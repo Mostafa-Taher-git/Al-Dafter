@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/config.schema.json",
+  "productName": "AL-Dafter",
+  "version": "0.1.0",
+  "identifier": "com.al-dafter.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420"
+  },
+  "app": {
+    "macOSPrivateApi": false,
+    "windows": [
+      {
+        "fullscreen": false,
+        "height": 720,
+        "width": 1100,
+        "minWidth": 640,
+        "minHeight": 480,
+        "resizable": true,
+        "title": "AL-Dafter",
+        "center": true,
+        "decorations": true
+      }
+    ],
+    "security": {
+      "capability": {
+        "default": true,
+        "defaultTestWindow": true,
+        "defaultRole": "default"
+      },
+      "webviewInstall": {
+        "downloadsAllowed": true,
+        "installerType": "recommended"
+      }
+    }
+  },
+  "plugins": {
+    "shell": {
+      "open": true
+    }
+  }
+}
