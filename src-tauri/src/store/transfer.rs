@@ -1,7 +1,7 @@
 // Phase 23/19 — Local Markdown/JSON export and folder import.
 // No network, no cloud: files stay on this device.
 
-use super::{new_id, now_ms, RepoError, RepoResult};
+use super::{RepoError, RepoResult};
 use crate::model::{CreateObjectInput, Object};
 use rusqlite::Connection;
 use std::path::PathBuf;
