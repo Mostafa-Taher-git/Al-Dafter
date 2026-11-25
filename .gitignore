@@ -1,0 +1,28 @@
+node_modules/
+dist/
+.next/
+.vite/
+
+# Rust
+src-tauri/target/
+target/
+
+# Databases & data (local-first, never committed)
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+al-dafter-test-*
+
+# Local logs/config
+logs/
+.al-dafter*/
+
+# Editor/IDE
+.vscode/
+.idea/
+
+# Secrets never committed (Part 37.7)
+.env
+.env.*
+!env.example

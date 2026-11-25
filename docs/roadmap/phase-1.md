@@ -1,0 +1,36 @@
+# Roadmap Phase 1 — Application Foundation (Part 32, Phase 1)
+
+Goal: runnable Linux dev build of AL-Dafter (native app, local config, logging, SQLite init).
+
+## Deliverables
+
+- Tauri 2 app shell (`tauri.conf.json`, `src-tauri/`).
+- Storage dirs via `core::data_dir()`.
+- Local config (`settings.json`), logging (`logs/`), SQLite init (`db/mod.rs`).
+- DB migrations: `al-dafter.sqlite3`, `migration_log`.
+- Commands: `app_status`, `db_open`, `db_quick_check` (v0.1).
+
+## Steps
+
+1. Cargo skeleton builds (`cargo check`).
+2. `src-tauri/src/db.rs` — open connection, create schema.
+3. Logging via tauri-plugin-log (optional, setting).
+4. Windows build validation prepared (CI job; validate later).
+
+## Requirements (Part 32)
+
+CORE-001.
+
+## Tests
+
+`cargo test` unit tests (db open, migrations idempotent, quick_check ok).
+
+## Status (Phase 1)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Skeleton builds | TODO | `cargo check` output |
+| Data dir creation | TODO | — |
+| SQLite init + migration | TODO | — |
+| Commands (app_status, db_open, db_quick_check) | DONE | `src-tauri/src/commands.rs` |
+| UI smoke | TODO | `npm run build`, `npx tauri dev` manual check |

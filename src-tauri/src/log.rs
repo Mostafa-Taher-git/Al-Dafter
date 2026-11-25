@@ -1,2 +1,3 @@
-// Phase 1 — Logging setup (tauri-plugin-log).
-// See docs/roadmap/phase-1.md
+// Phase 1 — Logging setup placeholder.
+// Later: tauri-plugin-log (see docs/architecture/security-architecture.md,
+// docs/testing/test-strategy.md).
