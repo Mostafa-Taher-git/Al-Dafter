@@ -1,4 +1,4 @@
-# Requirement traceability — v0.2.0 (Part 35)
+# Requirement traceability — v0.3.0 (Part 35)
 
 Requirements are tracked with stable IDs from Part 35. This table records: spec link,
 implementation, test, evidence and status.
@@ -13,7 +13,7 @@ implementation, test, evidence and status.
 | ID | Requirement | Spec | Impl | Test | Status | Evidence |
 |---|---|---|---|---|---|---|
 | CORE-001 | Tauri desktop initialization | ADR-0001 | `src-tauri/src/lib.rs`, `tauri.conf.json` | `npx tauri dev` smoke | DONE | Vite 8.3.8 + cargo dev build; app process + WebKitWebProcess alive; `docs/testing/test-results.md` |
-| CORE-002 | Unified SQLite database + migrations | ADR-0003, database-architecture.md | `src-tauri/src/db.rs` | `db_integration.rs`, `db::tests` | DONE | Schema v2, WAL, v1→v2 upgrade test, `quick_check` ok |
+| CORE-002 | Unified SQLite database + migrations | ADR-0003, database-architecture.md | `src-tauri/src/db.rs` | `db_integration.rs`, `db::tests` | DONE | Schema v4, WAL, v1→v4 upgrade test, `quick_check` ok |
 | WS-001 | Create Workspace | workspace-system.md §5.2 | `store/workspaces.rs`, `workspace_create` | `store::workspaces::tests` | DONE | Unit tests create/list/rename/soft-delete; UI inline create |
 | WS-002 | Create Space | workspace-system.md §5.3 | `store/spaces.rs`, `space_create` | `store::spaces::tests` | DONE | Per-workspace listing, empty-space delete guard; UI inline create |
 | WS-003 | Nested folders in a space | workspace-system.md (Folders) | `store/folders.rs`, `folder_*` commands | `store::folders::tests` | DONE | Cycle rejection, cross-space rejection, delete guard; UI folder chips/forms |
@@ -26,6 +26,11 @@ implementation, test, evidence and status.
 | REL-001 | Relations & Rollups (1:1, 1:N, M:N, progress) | database-relations.md §3 | `store/relations.rs`, `store/rollups.rs` | `store::relations::tests`, `store::rollups::tests`, `tests/phase3.rs` | DONE | Cardinality checks, bidirectional links, safe trashed-ref handling |
 | FORM-001 | Safe deterministic formula engine | database-relations.md §4 | `formula.rs` | `formula::tests`, `tests/phase3.rs` | DONE | Bounded lexer/parser/AST evaluator, zero eval/SQL |
 | DB-001 | Hybrid Databases, 6 views & linked views | database-relations.md §5 | `store/databases.rs`, `DatabaseWorkspace.tsx` | `store::databases::tests`, `src/lib/views.test.ts`, `tests/phase3.rs` | DONE | Table/List/Kanban/Calendar/Timeline/Gallery + structured query + space links |
+| FTS-001 | Full-text search + wiki backlinks | database-architecture.md, object-system.md | `store/search.rs`, `GlobalSearch.tsx`, `search_query`/`backlinks_for_object` | `tests/daily_use.rs`, `store::search::tests` | DONE | FTS synced on all object writes; Ctrl+K modal; backlinks from `[[title]]` |
+| FAV-001 | Favorites | workspace-system.md | `store/favorites.rs`, `FavoritesView.tsx`, star toggles | `tests/daily_use.rs` | DONE | `favorite_set`/`favorite_list`; dedicated view with count |
+| REV-001 | Revision history + restore | object-system.md | `store/revisions.rs`, `ObjectHistoryPanel.tsx` | `tests/daily_use.rs`, `store::revisions::tests` | DONE | Previous state recorded on edit; non-destructive restore |
+| TPL-001 | Reusable object templates | object-system.md | `store/templates.rs`, composer dropdown, History tab | `tests/daily_use.rs`, `store::templates::tests` | DONE | Save-as-template + instantiate into a space/folder |
+| UIX-001 | Dark mode + daily-use UI polish | frontend-architecture.md | `theme.tsx`, `index.html`, `styles/index.css` | typecheck, build, live IPC smoke | DONE | Pre-paint theme, `color-scheme`, dark badge variants, toasts, tabs, breadcrumbs |
 | P2P-001 | Direct device pairing + P2P protocol | ADR-0006, p2p-architecture.md | — | — | PROPOSED | Protocol proposal written; implementation Phase 9 |
 | I18N-001 | Arabic + English, RTL/LTR | ADR-0002, product docs | — | — | NOT_STARTED | Text inputs use `dir="auto"`; full i18n Phase 11 |
 

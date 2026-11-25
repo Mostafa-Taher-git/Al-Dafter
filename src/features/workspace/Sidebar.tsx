@@ -1,5 +1,15 @@
+import {
+  DatabaseIcon,
+  FolderIcon,
+  PencilIcon,
+  PlusIcon,
+  StarIcon,
+  TrashIcon,
+} from '@/lib/icons';
 import type { Space, Workspace } from '@/lib/types';
 import { useState } from 'react';
+
+export type ViewMode = 'space' | 'databases' | 'trash' | 'favorites';
 
 interface SidebarProps {
   workspaces: Workspace[];
@@ -8,8 +18,9 @@ interface SidebarProps {
   spaces: Space[];
   spaceId: string | null;
   onSelectSpace: (id: string) => void;
-  viewMode: 'space' | 'databases' | 'trash';
-  onViewModeChange: (mode: 'space' | 'databases' | 'trash') => void;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
+  favoriteCount: number;
   onCreateWorkspace: (name: string) => Promise<boolean>;
   onRenameWorkspace: (id: string, name: string) => Promise<boolean>;
   onCreateSpace: (name: string) => Promise<boolean>;
@@ -26,6 +37,7 @@ export function Sidebar({
   onSelectSpace,
   viewMode,
   onViewModeChange,
+  favoriteCount,
   onCreateWorkspace,
   onRenameWorkspace,
   onCreateSpace,
@@ -54,9 +66,7 @@ export function Sidebar({
   const submitWorkspaceRename = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     if (!workspaceId) return;
-    if (await onRenameWorkspace(workspaceId, wsRenameText)) {
-      setWsRename(false);
-    }
+    if (await onRenameWorkspace(workspaceId, wsRenameText)) setWsRename(false);
   };
 
   const submitSpace = async (event: React.FormEvent): Promise<void> => {
@@ -70,9 +80,7 @@ export function Sidebar({
   const submitSpaceRename = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     if (!spaceRenameId) return;
-    if (await onRenameSpace(spaceRenameId, spaceRenameText)) {
-      setSpaceRenameId(null);
-    }
+    if (await onRenameSpace(spaceRenameId, spaceRenameText)) setSpaceRenameId(null);
   };
 
   return (
@@ -84,7 +92,7 @@ export function Sidebar({
             {activeWorkspace && (
               <button
                 type="button"
-                className="icon-button"
+                className="icon-button small-icon"
                 aria-label="Rename workspace"
                 title="Rename workspace"
                 onClick={() => {
@@ -92,16 +100,17 @@ export function Sidebar({
                   setWsRename((v) => !v);
                 }}
               >
-                ✎
+                <PencilIcon size={14} />
               </button>
             )}
             <button
               type="button"
-              className="icon-button"
+              className="icon-button small-icon"
               aria-label="New workspace"
+              title="New workspace"
               onClick={() => setWsForm((v) => !v)}
             >
-              +
+              <PlusIcon size={15} />
             </button>
           </div>
         </div>
@@ -113,9 +122,7 @@ export function Sidebar({
         >
           {workspaces.length === 0 && <option value="">No workspaces</option>}
           {workspaces.map((workspace) => (
-            <option key={workspace.id} value={workspace.id}>
-              {workspace.name}
-            </option>
+            <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
           ))}
         </select>
         {wsRename && activeWorkspace && (
@@ -128,9 +135,7 @@ export function Sidebar({
               dir="auto"
               autoFocus
             />
-            <button className="button" type="submit" disabled={!wsRenameText.trim()}>
-              Save
-            </button>
+            <button className="button" type="submit" disabled={!wsRenameText.trim()}>Save</button>
           </form>
         )}
         {wsForm && (
@@ -143,9 +148,7 @@ export function Sidebar({
               dir="auto"
               autoFocus
             />
-            <button className="button" type="submit" disabled={!wsName.trim()}>
-              Add
-            </button>
+            <button className="button" type="submit" disabled={!wsName.trim()}>Add</button>
           </form>
         )}
       </div>
@@ -155,12 +158,13 @@ export function Sidebar({
           <span>Spaces</span>
           <button
             type="button"
-            className="icon-button"
+            className="icon-button small-icon"
             aria-label="New space"
+            title="New space"
             onClick={() => setSpaceForm((v) => !v)}
             disabled={!workspaceId}
           >
-            +
+            <PlusIcon size={15} />
           </button>
         </div>
         <nav className="space-list" aria-label="Spaces">
@@ -176,7 +180,7 @@ export function Sidebar({
                   onSelectSpace(space.id);
                 }}
               >
-                <span className="space-dot" aria-hidden="true" />
+                <FolderIcon size={15} />
                 <span className="space-name">{space.name}</span>
               </button>
               {space.id === spaceId && viewMode === 'space' && (
@@ -191,16 +195,16 @@ export function Sidebar({
                       setSpaceRenameText(space.name);
                     }}
                   >
-                    ✎
+                    <PencilIcon size={13} />
                   </button>
                   <button
                     type="button"
-                    className="icon-button small-icon"
+                    className="icon-button small-icon danger-hover"
                     aria-label={`Delete ${space.name}`}
                     title="Delete empty space"
                     onClick={() => void onDeleteSpace(space.id)}
                   >
-                    ×
+                    <TrashIcon size={13} />
                   </button>
                 </div>
               )}
@@ -218,9 +222,7 @@ export function Sidebar({
               dir="auto"
               autoFocus
             />
-            <button className="button" type="submit" disabled={!spaceRenameText.trim()}>
-              Save
-            </button>
+            <button className="button" type="submit" disabled={!spaceRenameText.trim()}>Save</button>
           </form>
         )}
         {spaceForm && (
@@ -233,23 +235,28 @@ export function Sidebar({
               dir="auto"
               autoFocus
             />
-            <button className="button" type="submit" disabled={!spaceName.trim()}>
-              Add
-            </button>
+            <button className="button" type="submit" disabled={!spaceName.trim()}>Add</button>
           </form>
         )}
       </div>
 
       <div className="sidebar-section">
-        <div className="sidebar-heading">
-          <span>Workspace Tools</span>
-        </div>
+        <div className="sidebar-heading"><span>Library</span></div>
+        <button
+          type="button"
+          className={viewMode === 'favorites' ? 'space-item is-active' : 'space-item'}
+          onClick={() => onViewModeChange(viewMode === 'favorites' ? 'space' : 'favorites')}
+        >
+          <StarIcon size={15} />
+          <span className="space-name">Favorites</span>
+          {favoriteCount > 0 && <span className="nav-count">{favoriteCount}</span>}
+        </button>
         <button
           type="button"
           className={viewMode === 'databases' ? 'space-item is-active' : 'space-item'}
           onClick={() => onViewModeChange(viewMode === 'databases' ? 'space' : 'databases')}
         >
-          <span className="space-dot" aria-hidden="true" />
+          <DatabaseIcon size={15} />
           <span className="space-name">Databases &amp; Schema</span>
         </button>
         <button
@@ -257,15 +264,15 @@ export function Sidebar({
           className={viewMode === 'trash' ? 'space-item is-active' : 'space-item'}
           onClick={() => onViewModeChange(viewMode === 'trash' ? 'space' : 'trash')}
         >
-          <span className="space-dot" aria-hidden="true" />
+          <TrashIcon size={15} />
           <span className="space-name">Trash</span>
         </button>
       </div>
 
       <footer className="sidebar-footer">
-        <span>Local-first</span>
-        <span aria-hidden="true">·</span>
-        <span>v0.3</span>
+        <span className="status-dot" aria-hidden="true" />
+        <span>Local-first · offline</span>
+        <span className="nav-version">v0.3</span>
       </footer>
     </aside>
   );

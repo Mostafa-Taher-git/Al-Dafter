@@ -27,6 +27,26 @@ and database system without duplicating objects or running unsafe dynamic SQL/JS
 - **Phase 2 UI gaps closed**: folder rename/move/delete controls (`L-007`), Trash browser
   & restore (`L-008`), workspace/space rename & guarded delete, and placement folder/alias editing.
 
+## Daily-use hardening (this pass)
+
+Backend modules that existed but were never wired are now connected and tested:
+
+- **FTS5 search end-to-end** — `objects.rs` syncs `objects_fts` on create, update,
+  trash, restore and duplicate; `search_query` + `backlinks_for_object` commands;
+  global search modal with `Ctrl+K`, keyboard navigation, snippets and wiki backlinks.
+- **Favorites** — `favorite_set` / `favorite_list` commands, star toggles in object
+  rows and editor, dedicated Favorites view with count.
+- **Revision history** — every edit records the previous state; History tab lists
+  revisions with non-destructive Restore; "Save as template" in the same tab.
+- **Templates** — `template_*` commands wired; composer "From template" dropdown
+  instantiates an independent object into the current space/folder.
+- **Dark mode fixed** — pre-paint theme application, `color-scheme` for native
+  controls, themed scrollbars/checkboxes, dark variants for all 12 type badges,
+  no hardcoded light surfaces, smooth transitions and reduced-motion support.
+- **UI polish** — tabbed editor, breadcrumbs, auto-dismissing toasts, word count,
+  `Ctrl+S` save, icons throughout, richer object rows with snippets, improved
+  empty states and responsive breakpoints.
+
 ## Status
 
 | Item | Status | Evidence |
@@ -38,10 +58,14 @@ and database system without duplicating objects or running unsafe dynamic SQL/JS
 | Safe Formula Engine | DONE | `formula::tests`; live evaluation inside `database_query` |
 | Database Builder + 6 Views + Linked Views | DONE | `store::databases::tests`, `src/lib/views.test.ts`, `DatabaseWorkspace.tsx` |
 | Phase 2 UI gaps (`L-007`, `L-008`) | DONE | `SpaceView.tsx` folder manage bar, `TrashView.tsx`, `Sidebar.tsx` |
+| FTS search + backlinks | DONE | `store/search.rs`, `tests/daily_use.rs`, `GlobalSearch.tsx`, IPC `search_query` |
+| Favorites | DONE | `store/favorites.rs`, `tests/daily_use.rs`, star buttons + Favorites view |
+| Revisions + templates | DONE | `store/revisions.rs`, `store/templates.rs`, `tests/daily_use.rs`, History tab |
+| Dark mode + UI polish | DONE | pre-paint theme, `color-scheme`, full CSS token rewrite, tabbed editor |
 
 ## Tests
 
-- `cargo test`: 29 unit + 3 DB integration + 3 Phase 2 integration + 1 Phase 3 integration = **36 passed**.
+- `cargo test`: 31 unit + 5 daily-use + 3 DB + 3 Phase 2 + 1 Phase 3 integration = **43 passed**.
 - `npm test`: 10 frontend tests passed (3 files).
 - `npm run typecheck`: passes.
 - `npm run build`: passes.

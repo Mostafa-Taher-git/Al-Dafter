@@ -808,3 +808,119 @@ pub fn database_query(
         include_archived.unwrap_or(false),
     ))
 }
+
+// -------------------------------------------------------------- search / wiki
+
+#[tauri::command]
+pub fn search_query(
+    query: String,
+    type_name: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<crate::model::SearchHit>, String> {
+    let db = db()?;
+    let rows = flat(store::search::query_objects(
+        db.conn(),
+        &query,
+        type_name.as_deref(),
+        limit.unwrap_or(50),
+    ))?;
+    crate::log::info(&format!("search_query -> {}", rows.len()));
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn backlinks_for_object(
+    object_id: String,
+) -> Result<Vec<crate::model::BacklinkItem>, String> {
+    let db = db()?;
+    flat(store::search::backlinks_for_object(db.conn(), &object_id))
+}
+
+// ------------------------------------------------------------------ favorites
+
+#[tauri::command]
+pub fn favorite_list() -> Result<Vec<ObjectListItem>, String> {
+    let db = db()?;
+    let rows = flat(store::favorites::list_favorites(db.conn()))?;
+    crate::log::info(&format!("favorite_list -> {}", rows.len()));
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn favorite_set(object_id: String, favorite: bool) -> Result<bool, String> {
+    let db = db()?;
+    flat(store::favorites::set_favorite(db.conn(), &object_id, favorite))
+}
+
+// ------------------------------------------------------------------ revisions
+
+#[tauri::command]
+pub fn revision_list(object_id: String) -> Result<Vec<crate::model::ObjectRevision>, String> {
+    let db = db()?;
+    flat(store::revisions::list_for_object(db.conn(), &object_id))
+}
+
+#[tauri::command]
+pub fn revision_restore(revision_id: String) -> Result<ObjectDetail, String> {
+    let db = db()?;
+    flat(store::revisions::restore(db.conn(), &revision_id))
+}
+
+// ------------------------------------------------------------------ templates
+
+#[tauri::command]
+pub fn template_list() -> Result<Vec<crate::model::TemplateRecord>, String> {
+    let db = db()?;
+    let rows = flat(store::templates::list(db.conn()))?;
+    crate::log::info(&format!("template_list -> {}", rows.len()));
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn template_create(
+    name: String,
+    type_name: String,
+    title_template: String,
+    content: String,
+) -> Result<crate::model::TemplateRecord, String> {
+    let db = db()?;
+    flat(store::templates::create(
+        db.conn(),
+        &name,
+        &type_name,
+        &title_template,
+        &content,
+    ))
+}
+
+#[tauri::command]
+pub fn template_create_from_object(
+    object_id: String,
+    name: String,
+) -> Result<crate::model::TemplateRecord, String> {
+    let db = db()?;
+    flat(store::templates::create_from_object(db.conn(), &object_id, &name))
+}
+
+#[tauri::command]
+pub fn template_instantiate(
+    template_id: String,
+    space_id: String,
+    folder_id: Option<String>,
+    title_override: Option<String>,
+) -> Result<ObjectDetail, String> {
+    let db = db()?;
+    flat(store::templates::instantiate(
+        db.conn(),
+        &template_id,
+        &space_id,
+        folder_id.as_deref(),
+        title_override.as_deref(),
+    ))
+}
+
+#[tauri::command]
+pub fn template_delete(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::templates::delete(db.conn(), &id))
+}

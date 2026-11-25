@@ -1,4 +1,5 @@
 import { api, errorMessage } from '@/lib/api';
+import { CloseIcon, MoonIcon, SearchIcon, SunIcon } from '@/lib/icons';
 import type {
   Folder,
   LinkedDatabaseView,
@@ -6,15 +7,18 @@ import type {
   ObjectListItem,
   ObjectType,
   Space,
+  TemplateRecord,
   Workspace,
 } from '@/lib/types';
 import { useTheme } from '@/features/theme';
-import { Sidebar } from '@/features/workspace/Sidebar';
+import { Sidebar, type ViewMode } from '@/features/workspace/Sidebar';
 import { SpaceView } from '@/features/objects/SpaceView';
 import { ObjectEditor } from '@/features/objects/ObjectEditor';
+import { FavoritesView } from '@/features/objects/FavoritesView';
 import { TrashView } from '@/features/objects/TrashView';
+import { GlobalSearch } from '@/features/search/GlobalSearch';
 import { DatabaseWorkspace } from '@/features/databases/DatabaseWorkspace';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface AppStatus {
   app: string;
@@ -24,7 +28,7 @@ interface AppStatus {
 }
 
 export function AppShell(): React.ReactElement {
-  const { theme, setTheme } = useTheme();
+  const { theme, toggle } = useTheme();
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
@@ -33,32 +37,54 @@ export function AppShell(): React.ReactElement {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [objects, setObjects] = useState<ObjectListItem[]>([]);
   const [types, setTypes] = useState<ObjectType[]>([]);
+  const [templates, setTemplates] = useState<TemplateRecord[]>([]);
+  const [favorites, setFavorites] = useState<ObjectListItem[]>([]);
   const [selected, setSelected] = useState<ObjectDetail | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null | undefined>(undefined);
   const [showArchived, setShowArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<'space' | 'databases' | 'trash'>('space');
+  const [viewMode, setViewMode] = useState<ViewMode>('space');
   const [linkedViews, setLinkedViews] = useState<LinkedDatabaseView[]>([]);
   const [trashedObjects, setTrashedObjects] = useState<ObjectListItem[]>([]);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const currentWorkspace = workspaces.find((w) => w.id === workspaceId) ?? null;
   const currentSpace = spaces.find((space) => space.id === spaceId) ?? null;
+  const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.object.id)), [favorites]);
+
+  // Auto-dismiss transient messages so the UI never gets stuck behind a banner.
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+  useEffect(() => {
+    if (!error) return;
+    const t = window.setTimeout(() => setError(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [error]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [loadedWorkspaces, loadedTypes, loadedStatus] = await Promise.all([
-          api.workspaces.list(),
-          api.objectTypes.list(),
-          api.status(),
-        ]);
+        const [loadedWorkspaces, loadedTypes, loadedStatus, loadedFavorites, loadedTemplates] =
+          await Promise.all([
+            api.workspaces.list(),
+            api.objectTypes.list(),
+            api.status(),
+            api.favorites.list(),
+            api.templates.list(),
+          ]);
         if (cancelled) return;
         setWorkspaces(loadedWorkspaces);
         setTypes(loadedTypes);
         setStatus(loadedStatus);
+        setFavorites(loadedFavorites);
+        setTemplates(loadedTemplates);
         setWorkspaceId((current) =>
           current && loadedWorkspaces.some((workspace) => workspace.id === current)
             ? current
@@ -68,9 +94,7 @@ export function AppShell(): React.ReactElement {
         if (!cancelled) setError(errorMessage(cause));
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -94,9 +118,7 @@ export function AppShell(): React.ReactElement {
         if (!cancelled) setError(errorMessage(cause));
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [workspaceId]);
 
   useEffect(() => {
@@ -123,9 +145,7 @@ export function AppShell(): React.ReactElement {
         if (!cancelled) setError(errorMessage(cause));
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [spaceId, showArchived, refreshSignal]);
 
   useEffect(() => {
@@ -139,10 +159,20 @@ export function AppShell(): React.ReactElement {
         if (!cancelled) setError(errorMessage(cause));
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [viewMode]);
+
+  // Global quick search shortcut.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   const reloadList = async (sid: string | null, archived = showArchived): Promise<void> => {
     if (!sid) return;
@@ -154,7 +184,13 @@ export function AppShell(): React.ReactElement {
   };
 
   const reloadDetail = async (id: string): Promise<void> => {
-    setSelected(await api.objects.get(id));
+    const detail = await api.objects.get(id);
+    setSelected(detail);
+  };
+
+  const openObjectEverywhere = (id: string): void => {
+    setViewMode('space');
+    void openObject(id);
   };
 
   const selectWorkspace = (id: string): void => {
@@ -171,12 +207,22 @@ export function AppShell(): React.ReactElement {
     setFolderFilter(undefined);
   };
 
+  const toggleFavorite = async (id: string): Promise<void> => {
+    try {
+      const wasFavorite = favoriteIds.has(id);
+      const isFavorite = await api.favorites.set(id, !wasFavorite);
+      setFavorites(await api.favorites.list());
+      setNotice(isFavorite ? 'Added to favorites.' : 'Removed from favorites.');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
   const createWorkspace = async (name: string): Promise<boolean> => {
     try {
       const workspace = await api.workspaces.create(name.trim());
       setWorkspaces((current) => [...current, workspace]);
       selectWorkspace(workspace.id);
-      setSpaces([]);
       setNotice(`Workspace “${workspace.name}” created.`);
       return true;
     } catch (cause) {
@@ -262,6 +308,23 @@ export function AppShell(): React.ReactElement {
     } catch (cause) {
       setError(errorMessage(cause));
       return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const useTemplate = async (templateId: string): Promise<void> => {
+    if (!spaceId) return;
+    setBusy(true);
+    try {
+      const folderId =
+        typeof folderFilter === 'string' ? folderFilter : null;
+      const detail = await api.templates.instantiate(templateId, spaceId, folderId);
+      await reloadList(spaceId);
+      setSelected(detail);
+      setNotice('Object created from template.');
+    } catch (cause) {
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -413,7 +476,7 @@ export function AppShell(): React.ReactElement {
       await reloadList(spaceId);
       if (viewMode === 'trash') await reloadTrash();
       setRefreshSignal((n) => n + 1);
-      setNotice('Moved to Trash.');
+      setNotice('Moved to Trash. You can restore it from the Trash view.');
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -427,6 +490,7 @@ export function AppShell(): React.ReactElement {
       await api.objects.restore(id);
       await reloadTrash();
       await reloadList(spaceId);
+      setRefreshSignal((n) => n + 1);
       setNotice('Object restored.');
     } catch (cause) {
       setError(errorMessage(cause));
@@ -516,28 +580,82 @@ export function AppShell(): React.ReactElement {
     }
   };
 
+  const editor = selected ? (
+    <ObjectEditor
+      detail={selected}
+      spaceId={spaceId}
+      spaceObjects={objects}
+      spaces={spaces}
+      busy={busy}
+      favorite={favoriteIds.has(selected.object.id)}
+      onClose={() => setSelected(null)}
+      onSave={saveObject}
+      onDuplicate={duplicateObject}
+      onArchiveToggle={toggleArchive}
+      onTrash={trashObject}
+      onAddPlacement={addPlacement}
+      onUpdatePlacement={updatePlacement}
+      onRemovePlacement={removePlacement}
+      onMoveHome={moveHome}
+      onToggleFavorite={(id) => void toggleFavorite(id)}
+      onRestored={(detail) => {
+        setSelected(detail);
+        if (spaceId) void reloadList(spaceId);
+      }}
+      onOpenObject={openObjectEverywhere}
+      onError={setError}
+      onNotice={setNotice}
+      onMetadataMutated={async () => {
+        await reloadList(spaceId);
+        setRefreshSignal((n) => n + 1);
+      }}
+    />
+  ) : null;
+
+  const viewLabel =
+    viewMode === 'favorites' ? 'Favorites' : viewMode === 'trash' ? 'Trash' : viewMode === 'databases' ? 'Databases' : null;
+
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            الدفتر
-          </span>
+          <span className="brand-mark" aria-hidden="true">الدفتر</span>
           <span className="brand-name">AL-Dafter</span>
         </div>
-        <div className="topbar-meta" title={status?.dataDir}>
-          <span className="status-dot" aria-hidden="true" />
-          <span className="small">
-            Local-first · SQLite v{status?.schemaVersion ?? '—'} · Phase {status?.phase ?? 3}
-          </span>
+        <div className="breadcrumb">
+          <span>{currentWorkspace?.name ?? 'No workspace'}</span>
+          {viewLabel ? (
+            <>
+              <span className="breadcrumb-sep" aria-hidden="true">/</span>
+              <span>{viewLabel}</span>
+            </>
+          ) : currentSpace ? (
+            <>
+              <span className="breadcrumb-sep" aria-hidden="true">/</span>
+              <span className="breadcrumb-current">{currentSpace.name}</span>
+            </>
+          ) : null}
         </div>
-        <button
-          type="button"
-          className="button ghost"
-          onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-        >
-          {theme === 'light' ? 'Dark' : 'Light'} theme
-        </button>
+        <div className="topbar-actions">
+          <button type="button" className="search-trigger" onClick={() => setSearchOpen(true)}>
+            <SearchIcon size={15} />
+            <span>Search everything</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <div className="topbar-meta" title={status?.dataDir}>
+            <span className="status-dot" aria-hidden="true" />
+            <span className="small">SQLite v{status?.schemaVersion ?? '—'}</span>
+          </div>
+          <button
+            type="button"
+            className="icon-button theme-toggle"
+            onClick={toggle}
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+          >
+            {theme === 'light' ? <MoonIcon size={18} /> : <SunIcon size={18} />}
+          </button>
+        </div>
       </header>
 
       <div className="shell">
@@ -551,8 +669,9 @@ export function AppShell(): React.ReactElement {
           viewMode={viewMode}
           onViewModeChange={(mode) => {
             setViewMode(mode);
-            if (mode === 'trash') setSelected(null);
+            if (mode !== 'space') setSelected(null);
           }}
+          favoriteCount={favorites.length}
           onCreateWorkspace={createWorkspace}
           onRenameWorkspace={renameWorkspace}
           onCreateSpace={createSpace}
@@ -561,23 +680,12 @@ export function AppShell(): React.ReactElement {
         />
 
         <main className="main">
-          {(error || notice) && (
-            <div
-              className={error ? 'banner is-error' : 'banner'}
-              role={error ? 'alert' : 'status'}
-            >
-              <span>{error ?? notice}</span>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  setError(null);
-                  setNotice(null);
-                }}
-              >
-                Dismiss
-              </button>
-            </div>
+          {viewMode === 'favorites' && (
+            <FavoritesView
+              items={favorites}
+              onOpenObject={openObjectEverywhere}
+              onRemoveFavorite={(id) => void toggleFavorite(id)}
+            />
           )}
 
           {viewMode === 'trash' && (
@@ -601,30 +709,7 @@ export function AppShell(): React.ReactElement {
                 onNotice={setNotice}
                 refreshSignal={refreshSignal}
               />
-              {selected && (
-                <ObjectEditor
-                  detail={selected}
-                  spaceId={spaceId}
-                  spaceObjects={objects}
-                  spaces={spaces}
-                  busy={busy}
-                  onClose={() => setSelected(null)}
-                  onSave={saveObject}
-                  onDuplicate={duplicateObject}
-                  onArchiveToggle={toggleArchive}
-                  onTrash={trashObject}
-                  onAddPlacement={addPlacement}
-                  onUpdatePlacement={updatePlacement}
-                  onRemovePlacement={removePlacement}
-                  onMoveHome={moveHome}
-                  onError={setError}
-                  onNotice={setNotice}
-                  onMetadataMutated={async () => {
-                    await reloadList(spaceId);
-                    setRefreshSignal((n) => n + 1);
-                  }}
-                />
-              )}
+              {editor}
             </div>
           )}
 
@@ -667,35 +752,40 @@ export function AppShell(): React.ReactElement {
                 onMoveFolder={moveFolder}
                 onDeleteFolder={deleteFolder}
                 onCreateType={createType}
+                templates={templates}
+                onUseTemplate={(id) => void useTemplate(id)}
+                favoriteIds={favoriteIds}
+                onToggleFavorite={(id) => void toggleFavorite(id)}
               />
-              {selected && (
-                <ObjectEditor
-                  detail={selected}
-                  spaceId={spaceId}
-                  spaceObjects={objects}
-                  spaces={spaces}
-                  busy={busy}
-                  onClose={() => setSelected(null)}
-                  onSave={saveObject}
-                  onDuplicate={duplicateObject}
-                  onArchiveToggle={toggleArchive}
-                  onTrash={trashObject}
-                  onAddPlacement={addPlacement}
-                  onUpdatePlacement={updatePlacement}
-                  onRemovePlacement={removePlacement}
-                  onMoveHome={moveHome}
-                  onError={setError}
-                  onNotice={setNotice}
-                  onMetadataMutated={async () => {
-                    await reloadList(spaceId);
-                    setRefreshSignal((n) => n + 1);
-                  }}
-                />
-              )}
+              {editor}
             </div>
           )}
         </main>
       </div>
+
+      {(error || notice) && (
+        <div
+          className={error ? 'toast is-error' : 'toast'}
+          role={error ? 'alert' : 'status'}
+        >
+          <span>{error ?? notice}</span>
+          <button
+            type="button"
+            className="icon-button small-icon"
+            aria-label="Dismiss message"
+            onClick={() => { setError(null); setNotice(null); }}
+          >
+            <CloseIcon size={14} />
+          </button>
+        </div>
+      )}
+
+      {searchOpen && (
+        <GlobalSearch
+          onClose={() => setSearchOpen(false)}
+          onOpenObject={openObjectEverywhere}
+        />
+      )}
     </div>
   );
 }

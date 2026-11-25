@@ -88,6 +88,17 @@ pub fn run() {
       commands::database_list_linked_in_space,
       commands::database_unlink_from_space,
       commands::database_query,
+      commands::search_query,
+      commands::backlinks_for_object,
+      commands::favorite_list,
+      commands::favorite_set,
+      commands::revision_list,
+      commands::revision_restore,
+      commands::template_list,
+      commands::template_create,
+      commands::template_create_from_object,
+      commands::template_instantiate,
+      commands::template_delete,
     ])
     .setup(|app| {
       core::init_directories(app.handle()).map_err(std::io::Error::other)?;

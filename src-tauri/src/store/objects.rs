@@ -156,6 +156,7 @@ pub fn create(conn: &Connection, input: &CreateObjectInput) -> RepoResult<Object
         params![new_id(), id, input.space_id, input.folder_id, position, now],
     )?;
     tx.commit()?;
+    super::search::sync_object_fts(conn, &id)?;
     detail(conn, &id)
 }
 
@@ -165,20 +166,19 @@ pub fn update(
     title: Option<&str>,
     content: Option<&str>,
 ) -> RepoResult<ObjectDetail> {
-    let _ = get(conn, id)?;
+    let before = get(conn, id)?;
+    let new_title = title.map(str::trim).unwrap_or(&before.title).to_string();
+    let new_content = content.unwrap_or(&before.content).to_string();
+    // Keep an undoable revision of the previous state (Phase 4/8).
+    if new_title != before.title || new_content != before.content {
+        super::revisions::record(conn, id, &before.title, &before.content, "before edit")?;
+    }
     let now = now_ms();
-    if let Some(title) = title {
-        conn.execute(
-            "UPDATE objects SET title = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id, title.trim(), now],
-        )?;
-    }
-    if let Some(content) = content {
-        conn.execute(
-            "UPDATE objects SET content = ?2, updated_at = ?3 WHERE id = ?1",
-            params![id, content, now],
-        )?;
-    }
+    conn.execute(
+        "UPDATE objects SET title = ?2, content = ?3, updated_at = ?4 WHERE id = ?1",
+        params![id, new_title, new_content, now],
+    )?;
+    super::search::sync_object_fts(conn, id)?;
     detail(conn, id)
 }
 
@@ -190,6 +190,7 @@ pub fn trash(conn: &Connection, id: &str) -> RepoResult<()> {
         "UPDATE objects SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1",
         params![id, now],
     )?;
+    super::search::sync_object_fts(conn, id)?;
     Ok(())
 }
 
@@ -202,6 +203,7 @@ pub fn restore(conn: &Connection, id: &str) -> RepoResult<ObjectDetail> {
     if changed == 0 {
         return Err(RepoError::NotFound(format!("trashed object {id}")));
     }
+    super::search::sync_object_fts(conn, id)?;
     detail(conn, id)
 }
 
@@ -254,6 +256,7 @@ pub fn duplicate(conn: &Connection, id: &str) -> RepoResult<ObjectDetail> {
         params![super::new_id(), copy_id, home.space_id, home.folder_id, position, now],
     )?;
     tx.commit()?;
+    super::search::sync_object_fts(conn, &copy_id)?;
     detail(conn, &copy_id)
 }
 

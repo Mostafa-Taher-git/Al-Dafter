@@ -304,3 +304,38 @@ export interface DatabaseQueryResult {
   rollups: RelationRollup[];
   rows: DatabaseRow[];
 }
+
+// ------------------------------------------------------- daily-use additions
+
+export interface SearchHit {
+  object: ObjectRecord;
+  snippet: string;
+  homeSpaceId: string | null;
+  homeSpaceName: string | null;
+}
+
+export interface BacklinkItem {
+  sourceObjectId: string;
+  sourceTitle: string;
+  sourceTypeName: string;
+  linkText: string;
+}
+
+export interface ObjectRevision {
+  id: string;
+  objectId: string;
+  title: string;
+  content: string;
+  reason: string;
+  createdAt: number;
+}
+
+export interface TemplateRecord {
+  id: string;
+  name: string;
+  typeName: string;
+  titleTemplate: string;
+  content: string;
+  createdAt: number;
+  updatedAt: number;
+}

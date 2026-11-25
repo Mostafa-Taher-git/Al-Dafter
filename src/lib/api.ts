@@ -22,6 +22,10 @@ import type {
   RelationRollup,
   RelationType,
   RollupValue,
+  SearchHit,
+  BacklinkItem,
+  ObjectRevision,
+  TemplateRecord,
   Space,
   Tag,
   ViewConfig,
@@ -252,6 +256,35 @@ export const api = {
       invoke<void>('database_unlink_from_space', { linkId }),
     query: (databaseId: string, viewId?: string | null, includeArchived = false) =>
       invoke<DatabaseQueryResult>('database_query', { databaseId, viewId, includeArchived }),
+  },
+
+  search: {
+    query: (query: string, typeName?: string | null, limit?: number) =>
+      invoke<SearchHit[]>('search_query', { query, typeName, limit }),
+    backlinks: (objectId: string) =>
+      invoke<BacklinkItem[]>('backlinks_for_object', { objectId }),
+  },
+
+  favorites: {
+    list: () => invoke<ObjectListItem[]>('favorite_list'),
+    set: (objectId: string, favorite: boolean) =>
+      invoke<boolean>('favorite_set', { objectId, favorite }),
+  },
+
+  revisions: {
+    list: (objectId: string) => invoke<ObjectRevision[]>('revision_list', { objectId }),
+    restore: (revisionId: string) => invoke<ObjectDetail>('revision_restore', { revisionId }),
+  },
+
+  templates: {
+    list: () => invoke<TemplateRecord[]>('template_list'),
+    create: (name: string, typeName: string, titleTemplate: string, content: string) =>
+      invoke<TemplateRecord>('template_create', { name, typeName, titleTemplate, content }),
+    createFromObject: (objectId: string, name: string) =>
+      invoke<TemplateRecord>('template_create_from_object', { objectId, name }),
+    instantiate: (templateId: string, spaceId: string, folderId?: string | null, titleOverride?: string | null) =>
+      invoke<ObjectDetail>('template_instantiate', { templateId, spaceId, folderId, titleOverride }),
+    remove: (id: string) => invoke<void>('template_delete', { id }),
   },
 };
 

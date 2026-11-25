@@ -47,6 +47,11 @@ First run seeds a **Personal** workspace with an **Inbox** space.
 - Hybrid Databases & Linked Views with Table, List, Kanban, Calendar, Timeline, and Gallery views.
 - React shell: workspace/space switchers, folder management, object composer/editor,
   metadata & relations panel, databases & schema studio, Trash view, dark/light theme.
+- Global FTS5 search (`Ctrl+K`) with snippets and wiki-link backlinks.
+- Favorites with star toggles and a dedicated view; revision history with
+  non-destructive restore; reusable templates createable from any object.
+- Polished UI: tabbed editor (Content/Placements/Properties/History), breadcrumbs,
+  auto-dismissing toasts, word count, `Ctrl+S` save, icons, responsive layout.
 
 ## Documentation
 

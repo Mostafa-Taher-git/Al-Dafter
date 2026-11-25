@@ -3,14 +3,18 @@
 
 pub mod databases;
 pub mod error;
+pub mod favorites;
 pub mod folders;
 pub mod objects;
 pub mod placements;
 pub mod properties;
 pub mod relations;
+pub mod revisions;
 pub mod rollups;
+pub mod search;
 pub mod spaces;
 pub mod tags;
+pub mod templates;
 pub mod types;
 pub mod workspaces;
 

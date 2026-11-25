@@ -1,6 +1,14 @@
 import { buildFolderTree, flattenFolderTree, folderPath, folderSubtreeIds } from '@/lib/folders';
 import { displayTitle, formatDate, typeLabel } from '@/lib/format';
-import type { Folder, LinkedDatabaseView, ObjectListItem, ObjectType, Space } from '@/lib/types';
+import { StarIcon, TemplateIcon } from '@/lib/icons';
+import type {
+  Folder,
+  LinkedDatabaseView,
+  ObjectListItem,
+  ObjectType,
+  Space,
+  TemplateRecord,
+} from '@/lib/types';
 import { useEffect, useMemo, useState } from 'react';
 
 interface SpaceViewProps {
@@ -28,6 +36,10 @@ interface SpaceViewProps {
   onMoveFolder: (id: string, parentId: string | null) => Promise<boolean>;
   onDeleteFolder: (id: string) => Promise<boolean>;
   onCreateType: (typeName: string, label: string) => Promise<string | null>;
+  templates: TemplateRecord[];
+  onUseTemplate: (templateId: string) => void;
+  favoriteIds: Set<string>;
+  onToggleFavorite: (id: string) => void;
 }
 
 export function SpaceView({
@@ -51,6 +63,10 @@ export function SpaceView({
   onMoveFolder,
   onDeleteFolder,
   onCreateType,
+  templates,
+  onUseTemplate,
+  favoriteIds,
+  onToggleFavorite,
 }: SpaceViewProps): React.ReactElement {
   const [typeName, setTypeName] = useState('note');
   const [title, setTitle] = useState('');
@@ -189,6 +205,26 @@ export function SpaceView({
         >
           + Custom type
         </button>
+        {templates.length > 0 && (
+          <label className="template-picker" title="Create from a saved template">
+            <TemplateIcon size={14} />
+            <select
+              className="select compact"
+              value=""
+              onChange={(event) => {
+                if (event.target.value) onUseTemplate(event.target.value);
+              }}
+              aria-label="Create from template"
+            >
+              <option value="">From template…</option>
+              {templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {typeForm && (
           <form className="inline-form" onSubmit={submitType}>
             <input
@@ -353,29 +389,45 @@ export function SpaceView({
 
       <div className="object-list" role="list">
         {visibleObjects.map((item) => (
-          <button
+          <div
             key={item.placementId}
-            type="button"
+            className={item.object.id === selectedId ? 'object-row is-active' : 'object-row'}
             role="listitem"
-            className={
-              item.object.id === selectedId ? 'object-row is-active' : 'object-row'
-            }
-            onClick={() => onSelectObject(item.object.id)}
           >
-            <span className={`type-badge type-${item.object.typeName}`}>
-              {typeLabel(item.object.typeName)}
-            </span>
-            <span className="object-main">
-              <span className="object-title" dir="auto">
-                {displayTitle(item.object.title, item.alias)}
+            <button
+              type="button"
+              className="object-open"
+              onClick={() => onSelectObject(item.object.id)}
+            >
+              <span className={`type-badge type-${item.object.typeName}`}>
+                {typeLabel(item.object.typeName)}
               </span>
-              <span className="muted small">
-                {item.object.archivedAt ? 'Archived · ' : ''}
-                Updated {formatDate(item.object.updatedAt)}
+              <span className="object-main">
+                <span className="object-title" dir="auto">
+                  {displayTitle(item.object.title, item.alias)}
+                </span>
+                <span className="object-snippet" dir="auto">
+                  {item.object.content.replace(/[#*`>\[\]]/g, '').trim().slice(0, 110) || 'No content yet'}
+                </span>
+                <span className="muted small object-submeta">
+                  {item.object.archivedAt ? 'Archived · ' : ''}
+                  Updated {formatDate(item.object.updatedAt)}
+                </span>
               </span>
-            </span>
-            {item.placementKind === 'linked' && <span className="pill">Linked</span>}
-          </button>
+              {item.placementKind === 'linked' && <span className="pill">Linked</span>}
+            </button>
+            <button
+              type="button"
+              className={
+                favoriteIds.has(item.object.id) ? 'icon-button star-button is-starred' : 'icon-button star-button'
+              }
+              title={favoriteIds.has(item.object.id) ? 'Remove from favorites' : 'Add to favorites'}
+              aria-label={favoriteIds.has(item.object.id) ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={() => onToggleFavorite(item.object.id)}
+            >
+              <StarIcon size={17} filled={favoriteIds.has(item.object.id)} />
+            </button>
+          </div>
         ))}
         {visibleObjects.length === 0 && (
           <div className="empty">
