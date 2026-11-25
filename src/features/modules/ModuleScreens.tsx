@@ -1,4 +1,5 @@
 import { api, errorMessage } from '@/lib/api';
+import { GeometricPattern } from '@/features/brand/GeometricPattern';
 import { displayTitle } from '@/lib/format';
 import { BoltIcon, CheckIcon, ClockIcon, CloseIcon, DevicesIcon, FolderIcon, RepairIcon } from '@/lib/icons';
 import type {
@@ -459,6 +460,59 @@ export function TransferView({ onError, onNotice }: Props): React.ReactElement {
         </article>
       </div>
       {result && <div className="banner"><span className="mono">{result}</span></div>}
+    </section>
+  );
+}
+
+export function OnboardingView({ onError, onNotice }: Props): React.ReactElement {
+  const [done, setDone] = useState<boolean | null>(null);
+  const [pin, setPin] = useState('');
+  const [unlocked, setUnlocked] = useState(false);
+  useEffect(() => {
+    void Promise.all([api.system.onboardingStatus(), api.system.lockStatus()])
+      .then(([o, locked]) => { setDone(o); setUnlocked(!locked); })
+      .catch(fail(onError));
+  }, []);
+
+  return (
+    <section className="onboarding-screen">
+      <div className="onboarding-card">
+        <div className="onboarding-glyph">
+          <GeometricPattern variant="rosette" size={120} opacity={0.28} />
+          <GeometricPattern variant="rub" size={64} opacity={0.5} />
+        </div>
+        <h1 className="headline-lg">Welcome to AL-Dafter</h1>
+        <p className="muted">A private, offline workspace. No account, no cloud, no AI — your data stays on this device.</p>
+        {done === null ? <p className="muted small">Checking local environment…</p> : !done ? (
+          <form className="onboarding-form" onSubmit={(e) => {
+            e.preventDefault();
+            void api.system.onboardingComplete().then(() => { setDone(true); onNotice('Personal environment created.'); }).catch(fail(onError));
+          }}>
+            <label className="field"><span>Local app lock (optional)</span>
+              <input className="input" type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="4+ characters" dir="ltr" />
+            </label>
+            <button className="button primary" type="submit">Create personal environment</button>
+          </form>
+        ) : !unlocked ? (
+          <form className="onboarding-form" onSubmit={(e) => {
+            e.preventDefault();
+            void api.system.verifyLock(pin).then((ok) => {
+              if (ok) { setUnlocked(true); onNotice('Vault unlocked.'); } else onError('Incorrect local PIN.');
+            }).catch(fail(onError));
+          }}>
+            <label className="field"><span>Unlock local vault</span>
+              <input className="input" type="password" value={pin} onChange={(e) => setPin(e.target.value)} dir="ltr" autoFocus />
+            </label>
+            <button className="button primary" type="submit">Unlock vault</button>
+          </form>
+        ) : (
+          <div className="onboarding-form">
+            <p className="muted small">Environment ready. Continue from the sidebar.</p>
+            <button className="button" onClick={() => onNotice('Workspace ready.')}>Continue</button>
+          </div>
+        )}
+        <p className="muted small">All settings and identity data are stored locally in SQLite.</p>
+      </div>
     </section>
   );
 }

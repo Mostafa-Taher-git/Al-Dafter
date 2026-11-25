@@ -20,7 +20,7 @@ import { TasksView } from './TasksView';
 import { TemplatesView } from './TemplatesView';
 import {
   AutomationView, BackupView, DevicesView, FilesView, JournalView, RecoveryView,
-  SettingsView, TransferView, CalendarView,
+  SettingsView, TransferView, CalendarView, OnboardingView,
 } from '@/features/modules/ModuleScreens';
 import { AVAILABLE, type Destination } from './navigation';
 import { CloseIcon } from '@/lib/icons';
@@ -358,7 +358,8 @@ export function AppShell(): React.ReactElement {
       return <HomeDashboard spaces={spaces} objects={recent.map((h) => ({
         object: h.object, placementId: h.object.id, placementKind: 'home', folderId: null, alias: null,
       }))} favorites={favorites} workspaceName={currentWorkspace?.name ?? t('personal')}
-        onOpenObject={(id) => void openObject(id)} onNavigate={navigate} onSelectSpace={selectSpace} onQuickCapture={() => setCaptureOpen(true)} />;
+        onOpenObject={(id) => void openObject(id)} onNavigate={navigate} onSelectSpace={selectSpace} onQuickCapture={() => setCaptureOpen(true)}
+        accent={currentWorkspace?.color ?? null} />;
     }
     if (destination === 'tasks') return <TasksView spaces={spaces} onOpenObject={(id) => void openObject(id)} onError={setError} />;
     if (destination === 'favorites') return <FavoritesView items={favorites} onOpenObject={(id) => void openObject(id)} onRemoveFavorite={(id) => void toggleFavorite(id)} />;
@@ -373,6 +374,7 @@ export function AppShell(): React.ReactElement {
     if (destination === 'recovery') return <RecoveryView onNotice={setNotice} onError={setError} />;
     if (destination === 'settings') return <SettingsView onNotice={setNotice} onError={setError} />;
     if (destination === 'importexport') return <TransferView onNotice={setNotice} onError={setError} />;
+    if (destination === 'system') return <OnboardingView onNotice={setNotice} onError={setError} />;
     if (destination === 'databases') {
       return <div className={selected ? 'workspace has-editor' : 'workspace'}>
         <DatabaseWorkspace spaces={spaces} currentSpaceId={spaceId} types={types}

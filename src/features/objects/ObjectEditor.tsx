@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { formatSelection } from '@/lib/editor';
 import { buildFolderTree, flattenFolderTree } from '@/lib/folders';
 import { typeLabel } from '@/lib/format';
 import {
@@ -175,14 +176,11 @@ export function ObjectEditor({
   const insertMarkdown = (before: string, after = ''): void => {
     const el = textareaRef.current;
     if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const selected = content.slice(start, end);
-    const next = `${content.slice(0, start)}${before}${selected}${after}${content.slice(end)}`;
-    setContent(next);
+    const result = formatSelection(content, before, after, el.selectionStart, el.selectionEnd);
+    setContent(result.content);
     requestAnimationFrame(() => {
       el.focus();
-      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+      el.setSelectionRange(result.selectionStart, result.selectionEnd);
     });
   };
 

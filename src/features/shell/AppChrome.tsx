@@ -1,4 +1,5 @@
 import kufiLogo from '@/assets/aldafter-kufi.jpg';
+import { GeometricPattern } from '@/features/brand/GeometricPattern';
 import { useI18n } from '@/features/i18n';
 import {
   BellIcon, BoltIcon, CalendarIcon, ChevronDownIcon, ClockIcon, CloseIcon,
@@ -35,6 +36,9 @@ export function AppHeader({
       <div className="header-left">
         <img src={kufiLogo} className="kufi-mark" alt="AL-Dafter" title="الدفتر — AL-Dafter" />
         <span className="header-brand">AL-Dafter</span>
+        <span className="header-pattern-divider" aria-hidden="true">
+          <GeometricPattern variant="kufic" size={22} opacity={0.32} />
+        </span>
         <span className="header-sep" aria-hidden="true">/</span>
         <label className="workspace-switch">
           <span className="workspace-dot" aria-hidden="true" />
@@ -105,6 +109,7 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   recovery: <RepairIcon size={17} />, automation: <BoltIcon size={17} />,
   p2p: <DevicesIcon size={17} />, backup: <ClockIcon size={17} />,
   importexport: <FolderIcon size={17} />,
+  system: <SettingsIcon size={17} />,
   settings: <SettingsIcon size={17} />,
 };
 

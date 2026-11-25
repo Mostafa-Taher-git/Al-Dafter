@@ -1,6 +1,7 @@
 import { useI18n } from '@/features/i18n';
 import { displayTitle, formatDate, typeLabel } from '@/lib/format';
 import { BoltIcon, FolderIcon, StarIcon } from '@/lib/icons';
+import { GeometricPattern } from '@/features/brand/GeometricPattern';
 import type { ObjectListItem, Space } from '@/lib/types';
 import type { Destination } from './navigation';
 
@@ -13,10 +14,11 @@ interface HomeDashboardProps {
   onNavigate: (d: Destination) => void;
   onSelectSpace: (id: string) => void;
   onQuickCapture: () => void;
+  accent?: string | null;
 }
 
 export function HomeDashboard({
-  spaces, objects, favorites, workspaceName, onOpenObject, onNavigate, onQuickCapture, onSelectSpace,
+  spaces, objects, favorites, workspaceName, onOpenObject, onNavigate, onQuickCapture, onSelectSpace, accent,
 }: HomeDashboardProps): React.ReactElement {
   const { t } = useI18n();
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -27,11 +29,12 @@ export function HomeDashboard({
 
   return (
     <section className="home-dashboard">
-      <div className="page-head">
+      <div className="page-head identity-panel" style={accent ? { ['--workspace-accent' as string]: accent } : undefined}>
         <div>
           <h1 className="headline-lg">{workspaceName || t('personal')}</h1>
           <p className="muted">{today} · Local vault · {spaces.length} space{spaces.length === 1 ? '' : 's'}</p>
         </div>
+        <GeometricPattern variant="rub" size={92} opacity={0.16} className="identity-glyph" />
         <button type="button" className="button" onClick={onQuickCapture}><BoltIcon size={15} /> {t('quickCapture')}</button>
       </div>
 
