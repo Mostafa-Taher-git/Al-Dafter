@@ -29,8 +29,8 @@ CORE-001.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Skeleton builds | TODO | `cargo check` output |
-| Data dir creation | TODO | — |
-| SQLite init + migration | TODO | — |
-| Commands (app_status, db_open, db_quick_check) | DONE | `src-tauri/src/commands.rs` |
+| Skeleton builds | IN_PROGRESS | `cargo check` — resolving dev libs (see docs/testing/test-results.md) |
+| Data dir creation | DONE | `src-tauri/src/core.rs` (`data_dir()`), wired in `setup` |
+| SQLite init + migration | DONE | `src-tauri/src/db.rs` (`Db::open`, `init`, `migration_log`) |
+| Commands (app_status, db_open, db_quick_check) | DONE | `src-tauri/src/commands.rs`, registered in `lib.rs` |
 | UI smoke | TODO | `npm run build`, `npx tauri dev` manual check |
