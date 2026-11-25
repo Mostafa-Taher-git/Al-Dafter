@@ -1154,7 +1154,9 @@ pub fn page_create(space_id: String, parent_id: Option<String>, title: String) -
 #[tauri::command]
 pub fn page_tree(space_id: String) -> Result<Vec<crate::model::PageNode>, String> {
     let db = db()?;
-    flat(store::pages::list_tree(db.conn(), &space_id))
+    let rows = flat(store::pages::list_tree(db.conn(), &space_id))?;
+    crate::log::info(&format!("page_tree -> {}", rows.len()));
+    Ok(rows)
 }
 #[tauri::command]
 pub fn page_children(parent_id: Option<String>) -> Result<Vec<crate::model::PageNode>, String> {
@@ -1217,5 +1219,7 @@ pub fn whiteboard_save(object_id: String, nodes: Vec<crate::model::WhiteboardNod
 #[tauri::command]
 pub fn graph_data(workspace_id: Option<String>, space_id: Option<String>) -> Result<crate::model::GraphData, String> {
     let db = db()?;
-    flat(store::graph::build(db.conn(), workspace_id.as_deref(), space_id.as_deref()))
+    let data = flat(store::graph::build(db.conn(), workspace_id.as_deref(), space_id.as_deref()))?;
+    crate::log::info(&format!("graph_data -> {} nodes, {} edges", data.nodes.len(), data.edges.len()));
+    Ok(data)
 }
