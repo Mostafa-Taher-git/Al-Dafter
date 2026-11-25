@@ -44,6 +44,7 @@ pub fn run() {
       commands::object_unarchive,
       commands::object_duplicate,
       commands::object_move_home,
+      commands::object_set_type,
       commands::placement_list,
       commands::placement_add,
       commands::placement_update,

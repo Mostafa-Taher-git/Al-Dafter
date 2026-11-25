@@ -12,12 +12,13 @@ const fail = (onError: Props['onError']) => (cause: unknown) => onError(errorMes
 
 // ------------------------------------------------------------- journal view
 
-export function JournalView({ onError, onNotice, onOpenObject }: Props & { onOpenObject: (id: string) => void }): React.ReactElement {
+export function JournalView({ onError, onNotice, onOpenObject, spaceId }: Props & { onOpenObject: (id: string) => void; spaceId: string | null }): React.ReactElement {
   const [habits, setHabits] = useState<HabitRecord[]>([]);
   const [reminders, setReminders] = useState<ReminderRecord[]>([]);
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState('');
+  const [review, setReview] = useState<'day' | 'daily' | 'weekly'>('day');
 
   const load = (): void => {
     void Promise.all([api.habits.list(), api.reminders.list()])
@@ -28,7 +29,18 @@ export function JournalView({ onError, onNotice, onOpenObject }: Props & { onOpe
 
   return (
     <section className="space-view">
-      <header className="space-header"><div><h2 className="headline-lg">Habits, goals & journal</h2><p className="muted small">Local habits, streaks and reminders — no cloud, no AI.</p></div></header>
+      <header className="space-header"><div><h2 className="headline-lg">Habits, goals & journal</h2><p className="muted small">Local habits, streaks and reminders — no cloud, no AI.</p></div>
+        <button className="button" disabled={!spaceId} onClick={() => {
+          if (!spaceId) return;
+          void api.objects.create({ typeName: 'journal_entry', title: new Date().toLocaleDateString(), content: `# ${review === 'weekly' ? 'Weekly' : review === 'daily' ? 'Daily' : ''} review\n\n`, spaceId, folderId: null })
+            .then((detail) => { onOpenObject(detail.object.id); onNotice('Journal entry created.'); }).catch(fail(onError));
+        }}>New journal entry</button>
+      </header>
+      <div className="calendar-view-tabs" role="tablist">
+        {([['day', 'My Day'], ['daily', 'Daily Review'], ['weekly', 'Weekly Review']] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={review === id} className={review === id ? 'filter-tab is-active' : 'filter-tab'} onClick={() => setReview(id)}>{label}</button>
+        ))}
+      </div>
       <form className="composer" onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
@@ -291,6 +303,91 @@ export function RecoveryView({ onError }: Props): React.ReactElement {
               <div><span>Trashed objects</span><span>{report.trashedObjects}</span></div>
             </div>
           </article>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function CalendarView({ onError, onNotice }: Props): React.ReactElement {
+  const [view, setView] = useState<'day' | 'week' | 'month' | 'agenda'>('month');
+  const [reminders, setReminders] = useState<ReminderRecord[]>([]);
+  const [title, setTitle] = useState('');
+  const [when, setWhen] = useState('');
+  const [date, setDate] = useState(new Date());
+  const load = (): void => { void api.reminders.list().then(setReminders).catch(fail(onError)); };
+  useEffect(load, []);
+
+  const dayKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const eventsFor = (d: Date): ReminderRecord[] => reminders.filter((r) => dayKey(new Date(r.remindAt)) === dayKey(d));
+  const monthCells = (): Date[] => {
+    const first = new Date(date.getFullYear(), date.getMonth(), 1);
+    const start = new Date(first);
+    start.setDate(1 - first.getDay());
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(start); d.setDate(start.getDate() + i); return d;
+    });
+  };
+  const weekDays = (): Date[] => Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(date); d.setDate(date.getDate() - date.getDay() + i); return d;
+  });
+
+  const exportIcs = (): void => {
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AL-Dafter//Local//EN'];
+    for (const r of reminders) {
+      lines.push('BEGIN:VEVENT', `UID:${r.id}`, `DTSTAMP:${new Date(r.createdAt).toISOString().replace(/[-:]/g, '')}`,
+        `DTSTART:${new Date(r.remindAt).toISOString().replace(/[-:]/g, '')}`, `SUMMARY:${r.title}`, 'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    void navigator.clipboard?.writeText(lines.join('\r\n')).then(() => onNotice('ICS copied to clipboard.')).catch(fail(onError));
+  };
+
+  return (
+    <section className="space-view">
+      <header className="space-header">
+        <div><h2 className="headline-lg">{date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
+          <p className="muted small">Local reminders · direct notifications are separate from content sync.</p></div>
+        <div className="inline-form">
+          <button className="button" onClick={() => setDate(new Date())}>Today</button>
+          <button className="button" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
+          <button className="button" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
+          <button className="button" onClick={exportIcs}>Export .ics</button>
+        </div>
+      </header>
+
+      <div className="calendar-view-tabs" role="tablist">
+        {(['day', 'week', 'month', 'agenda'] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'filter-tab is-active' : 'filter-tab'} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>
+        ))}
+      </div>
+
+      <form className="composer" onSubmit={(e) => {
+        e.preventDefault();
+        if (!title.trim()) return;
+        void api.reminders.create(title.trim(), null, when ? new Date(when).getTime() : Date.now() + 3_600_000, 'none')
+          .then(() => { setTitle(''); setWhen(''); load(); onNotice('Event created.'); }).catch(fail(onError));
+      }}>
+        <input className="input grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New event" dir="auto" />
+        <input className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="When" />
+        <button className="button primary" type="submit" disabled={!title.trim()}>+ New event</button>
+      </form>
+
+      {view === 'agenda' ? (
+        <ul className="dash-list">{reminders.length === 0 ? <li className="muted">No events.</li> : reminders.map((r) => (
+          <li key={r.id}><span>{new Date(r.remindAt).toLocaleString()} · {r.title}</span>
+            <span className="inline-form">
+              <button className="link-button" onClick={() => void api.reminders.snooze(r.id, Date.now() + 900_000).then(load).catch(fail(onError))}>Snooze 15m</button>
+              <button className="link-button" onClick={() => void api.reminders.dismiss(r.id).then(load).catch(fail(onError))}>Dismiss</button>
+            </span></li>
+        ))}</ul>
+      ) : (
+        <div className="calendar-grid">
+          {(view === 'month' ? monthCells() : view === 'week' ? weekDays() : [date]).map((d, i) => (
+            <div key={i} className="calendar-cell">
+              <span className="calendar-day">{d.getDate()}{d.getMonth() !== date.getMonth() && view === 'month' ? ' ·' : ''}</span>
+              {eventsFor(d).map((r) => <button key={r.id} className="calendar-chip" title={r.title} onClick={() => void api.reminders.dismiss(r.id).then(load).catch(fail(onError))}>{r.title}</button>)}
+            </div>
+          ))}
         </div>
       )}
     </section>

@@ -262,6 +262,18 @@ pub fn duplicate(conn: &Connection, id: &str) -> RepoResult<ObjectDetail> {
     detail(conn, &copy_id)
 }
 
+/// Change an object's type without changing its identity or placements.
+pub fn set_type(conn: &Connection, id: &str, type_name: &str) -> RepoResult<ObjectDetail> {
+    let _ = get(conn, id)?;
+    let type_name = type_name.trim().to_ascii_lowercase();
+    super::types::ensure_exists(conn, &type_name)?;
+    conn.execute(
+        "UPDATE objects SET type_name = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, type_name, now_ms()],
+    )?;
+    detail(conn, id)
+}
+
 /// Move the home placement (never duplicates the object).
 pub fn move_home(
     conn: &Connection,

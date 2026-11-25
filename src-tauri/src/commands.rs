@@ -291,6 +291,12 @@ pub fn object_duplicate(id: String) -> Result<ObjectDetail, String> {
 }
 
 #[tauri::command]
+pub fn object_set_type(id: String, type_name: String) -> Result<ObjectDetail, String> {
+    let db = db()?;
+    flat(store::objects::set_type(db.conn(), &id, &type_name))
+}
+
+#[tauri::command]
 pub fn object_move_home(
     id: String,
     space_id: String,

@@ -132,3 +132,6 @@ export const LayersIcon = (p: IconProps): ReactElement => (
 export const DevicesIcon = (p: IconProps): ReactElement => (
   <Icon {...p}><rect x="2" y="4" width="14" height="10" rx="1" /><rect x="16" y="8" width="6" height="12" rx="1" /><path d="M6 18h6" /></Icon>
 );
+export const BookmarkIcon = (p: IconProps): ReactElement => (
+  <Icon {...p}><path d="M6 3h12v18l-6-4-6 4Z" /></Icon>
+);

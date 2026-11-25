@@ -96,6 +96,8 @@ export const api = {
     duplicate: (id: string) => invoke<ObjectDetail>('object_duplicate', { id }),
     moveHome: (id: string, spaceId: string, folderId?: string | null) =>
       invoke<ObjectDetail>('object_move_home', { id, spaceId, folderId }),
+    setType: (id: string, typeName: string) =>
+      invoke<ObjectDetail>('object_set_type', { id, typeName }),
   },
 
   placements: {

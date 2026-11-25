@@ -16,7 +16,8 @@ import {
 import type { Folder, ObjectDetail, ObjectListItem, Space } from '@/lib/types';
 import { ObjectHistoryPanel } from './ObjectHistoryPanel';
 import { ObjectMetadataPanel } from './ObjectMetadataPanel';
-import { useEffect, useMemo, useState } from 'react';
+import { MarkdownPreview } from './MarkdownPreview';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type EditorTab = 'content' | 'placements' | 'metadata' | 'history';
 
@@ -73,6 +74,8 @@ export function ObjectEditor({
   onMetadataMutated,
 }: ObjectEditorProps): React.ReactElement {
   const [tab, setTab] = useState<EditorTab>('content');
+  const [mode, setMode] = useState<'visual' | 'markdown'>('markdown');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [title, setTitle] = useState(detail.object.title);
   const [content, setContent] = useState(detail.object.content);
   const [linkSpaceId, setLinkSpaceId] = useState('');
@@ -169,6 +172,20 @@ export function ObjectEditor({
     setLinkFolderId('');
   };
 
+  const insertMarkdown = (before: string, after = ''): void => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const selected = content.slice(start, end);
+    const next = `${content.slice(0, start)}${before}${selected}${after}${content.slice(end)}`;
+    setContent(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  };
+
   const tabs: Array<{ id: EditorTab; label: string; icon: React.ReactNode }> = [
     { id: 'content', label: 'Content', icon: <NoteIcon size={14} /> },
     { id: 'placements', label: 'Placements', icon: <LinkIcon size={14} /> },
@@ -218,64 +235,84 @@ export function ObjectEditor({
 
       <div className="editor-body">
         {tab === 'content' && (
-          <form className="editor-form" onSubmit={submitSave}>
-            <label className="field">
-              <span>Title</span>
-              <input
-                className="input title-input"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                dir="auto"
-                placeholder="Untitled"
-              />
-            </label>
-            <label className="field">
-              <span>
-                Content (Markdown) <span className="muted">· {words} words · Ctrl+S to save</span>
-              </span>
-              <textarea
-                className="textarea"
-                value={content}
-                onChange={(event) => setContent(event.target.value)}
-                rows={14}
-                dir="auto"
-                placeholder="Write in Markdown… Use [[Object title]] to link objects."
-              />
-            </label>
-            <div className="row-actions">
-              <button className="button primary" type="submit" disabled={!dirty || busy}>
-                <CheckIcon size={14} /> Save
-              </button>
-              <button
-                className="button"
-                type="button"
-                disabled={busy}
-                onClick={() => onDuplicate(detail.object.id)}
-              >
-                <CopyIcon size={14} /> Duplicate
-              </button>
-              <button
-                className="button"
-                type="button"
-                disabled={busy}
-                onClick={() => onArchiveToggle(detail)}
-              >
-                <ArchiveIcon size={14} /> {detail.object.archivedAt ? 'Unarchive' : 'Archive'}
-              </button>
-              <button
-                className="button danger"
-                type="button"
-                disabled={busy}
-                onClick={() => onTrash(detail.object.id)}
-              >
-                <TrashIcon size={14} /> Trash
-              </button>
+          <>
+            <div className="editor-modes" role="tablist" aria-label="Editor modes">
+              <button type="button" role="tab" aria-selected={mode === 'visual'}
+                className={mode === 'visual' ? 'mode-tab is-active' : 'mode-tab'}
+                onClick={() => setMode('visual')}>Visual</button>
+              <button type="button" role="tab" aria-selected={mode === 'markdown'}
+                className={mode === 'markdown' ? 'mode-tab is-active' : 'mode-tab'}
+                onClick={() => setMode('markdown')}>Markdown</button>
             </div>
-            <p className="muted small editor-timestamps">
-              Created {new Date(detail.object.createdAt).toLocaleString()} · Last updated{' '}
-              {new Date(detail.object.updatedAt).toLocaleString()}
-            </p>
-          </form>
+            <div className="placement-banner">
+              <LinkIcon size={14} />
+              <span>Single source of truth · Placed in {detail.placements.map((p) => spaceName(p.spaceId)).join(' and ') || 'no spaces'}</span>
+            </div>
+            <form className="editor-form" onSubmit={submitSave}>
+              {mode === 'markdown' && (
+                <div className="editor-toolbar" aria-label="Formatting">
+                  <button type="button" onClick={() => insertMarkdown('# ')} title="Heading 1">H1</button>
+                  <button type="button" onClick={() => insertMarkdown('## ')} title="Heading 2">H2</button>
+                  <span className="toolbar-sep" aria-hidden="true" />
+                  <button type="button" onClick={() => insertMarkdown('**', '**')} title="Bold"><strong>B</strong></button>
+                  <button type="button" onClick={() => insertMarkdown('*', '*')} title="Italic"><em>I</em></button>
+                  <button type="button" onClick={() => insertMarkdown('- [ ] ')} title="Checklist">✓</button>
+                  <button type="button" onClick={() => insertMarkdown('`', '`')} title="Code">&lt;/&gt;</button>
+                  <button type="button" onClick={() => insertMarkdown('[[', ']]')} title="Link object">🔗</button>
+                  <span className="toolbar-hint muted small">Type / for blocks</span>
+                </div>
+              )}
+              <label className="field">
+                <span>Title</span>
+                <input
+                  className="input title-input"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  dir="auto"
+                  placeholder="Untitled"
+                />
+              </label>
+              {mode === 'markdown' ? (
+                <label className="field">
+                  <span>
+                    Content (Markdown) <span className="muted">· {words} words · Ctrl+S to save</span>
+                  </span>
+                  <textarea
+                    ref={textareaRef}
+                    className="textarea"
+                    value={content}
+                    onChange={(event) => setContent(event.target.value)}
+                    rows={14}
+                    dir="auto"
+                    placeholder="Write in Markdown… Use [[Object title]] to link objects."
+                  />
+                </label>
+              ) : (
+                <div className="field">
+                  <span>Preview <span className="muted">· {words} words</span></span>
+                  <MarkdownPreview source={content} />
+                </div>
+              )}
+              <div className="row-actions">
+                <button className="button primary" type="submit" disabled={!dirty || busy}>
+                  <CheckIcon size={14} /> Save
+                </button>
+                <button className="button" type="button" disabled={busy} onClick={() => onDuplicate(detail.object.id)}>
+                  <CopyIcon size={14} /> Duplicate
+                </button>
+                <button className="button" type="button" disabled={busy} onClick={() => onArchiveToggle(detail)}>
+                  <ArchiveIcon size={14} /> {detail.object.archivedAt ? 'Unarchive' : 'Archive'}
+                </button>
+                <button className="button danger" type="button" disabled={busy} onClick={() => onTrash(detail.object.id)}>
+                  <TrashIcon size={14} /> Trash
+                </button>
+              </div>
+              <p className="muted small editor-timestamps">
+                Created {new Date(detail.object.createdAt).toLocaleString()} · Last updated{' '}
+                {new Date(detail.object.updatedAt).toLocaleString()}
+              </p>
+            </form>
+          </>
         )}
 
         {tab === 'placements' && (

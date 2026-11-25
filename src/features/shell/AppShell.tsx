@@ -6,6 +6,7 @@ import type {
   SearchHit, Space, TemplateRecord, Workspace,
 } from '@/lib/types';
 import { SpaceView } from '@/features/objects/SpaceView';
+import { InboxView } from '@/features/objects/InboxView';
 import { ObjectEditor } from '@/features/objects/ObjectEditor';
 import { FavoritesView } from '@/features/objects/FavoritesView';
 import { TrashView } from '@/features/objects/TrashView';
@@ -19,7 +20,7 @@ import { TasksView } from './TasksView';
 import { TemplatesView } from './TemplatesView';
 import {
   AutomationView, BackupView, DevicesView, FilesView, JournalView, RecoveryView,
-  SettingsView, TransferView,
+  SettingsView, TransferView, CalendarView,
 } from '@/features/modules/ModuleScreens';
 import { AVAILABLE, type Destination } from './navigation';
 import { CloseIcon } from '@/lib/icons';
@@ -363,7 +364,8 @@ export function AppShell(): React.ReactElement {
     if (destination === 'favorites') return <FavoritesView items={favorites} onOpenObject={(id) => void openObject(id)} onRemoveFavorite={(id) => void toggleFavorite(id)} />;
     if (destination === 'trash') return <TrashView items={trashedObjects} busy={busy} onRestore={restoreObject} onClose={() => navigate('home')} />;
     if (destination === 'templates') return <TemplatesView onNotice={setNotice} onError={setError} />;
-    if (destination === 'journal') return <JournalView onNotice={setNotice} onError={setError} onOpenObject={(id) => void openObject(id)} />;
+    if (destination === 'calendar') return <CalendarView onNotice={setNotice} onError={setError} />;
+    if (destination === 'journal') return <JournalView spaceId={spaceId} onNotice={setNotice} onError={setError} onOpenObject={(id) => void openObject(id)} />;
     if (destination === 'automation') return <AutomationView onNotice={setNotice} onError={setError} />;
     if (destination === 'files') return <FilesView onNotice={setNotice} onError={setError} />;
     if (destination === 'p2p') return <DevicesView onNotice={setNotice} onError={setError} />;
@@ -378,10 +380,15 @@ export function AppShell(): React.ReactElement {
           onError={setError} onNotice={setNotice} refreshSignal={refreshSignal} />{editor}
       </div>;
     }
-    if (destination === 'inbox' || destination === 'space') {
+    if (destination === 'inbox') {
+      return <InboxView objects={objects} spaces={spaces}
+        onOpenObject={(id) => void openObject(id)} onError={setError} onNotice={setNotice}
+        onMutated={() => { if (spaceId) void reloadList(spaceId); setRefreshSignal((n) => n + 1); }} />;
+    }
+    if (destination === 'space') {
       if (!inboxSpace) return <div className="welcome"><h2>{t('personal')}</h2><p className="muted">Create a space in the sidebar.</p></div>;
       return <div className={selected ? 'workspace has-editor' : 'workspace'}>
-        <SpaceView space={destination === 'inbox' ? inboxSpace : (currentSpace ?? inboxSpace)}
+        <SpaceView space={currentSpace ?? inboxSpace}
           folders={folders} objects={objects} linkedViews={linkedViews} types={types}
           folderFilter={folderFilter} selectedId={selected?.object.id ?? null} showArchived={showArchived} busy={busy}
           onFolderFilterChange={setFolderFilter} onShowArchivedChange={setShowArchived}
@@ -426,7 +433,8 @@ export function AppShell(): React.ReactElement {
           <button type="button" className="header-icon" onClick={() => { setError(null); setNotice(null); }} aria-label="Dismiss"><CloseIcon size={14} /></button>
         </div>
       )}
-      {searchOpen && <GlobalSearch onClose={() => setSearchOpen(false)} onOpenObject={(id) => void openObject(id)} />}
+      {searchOpen && <GlobalSearch onClose={() => setSearchOpen(false)} onOpenObject={(id) => void openObject(id)}
+        onPeek={(id) => { setInspectorOpen(true); void openObject(id); }} />}
       {captureOpen && <QuickCapture spaces={spaces} onClose={() => setCaptureOpen(false)} onSave={(text, type, sid) => void quickCapture(text, type, sid)} />}
     </div>
   );

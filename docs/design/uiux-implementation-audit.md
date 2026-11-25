@@ -160,3 +160,28 @@ rich Tiptap editor. These remain explicit unavailable states or later increments
 Verification: `cargo test` 53 passed; `npm test` 10 passed; `npm run typecheck` and
 `npm run build` pass. New integration suite `tests/modules.rs` (6 tests) and transfer
 round-trip unit test cover the new repositories.
+
+## 11. Full Stitch screen review — alignment pass
+
+All 31 `code.html` files were read (not just inventoried). Screen-by-screen alignment:
+- **Home (light/dark)** and **RTL 1/2**: shell matches the 44px header, 240px sidebar,
+  36px tabs, inspector and status strip; Arabic chrome dictionary matches RTL labels.
+- **Note editor**: added Visual/Markdown mode tabs, formatting toolbar (H1/H2/bold/
+  italic/checklist/code/link) that really inserts Markdown, single-source-of-truth
+  placement banner, safe Markdown preview, and Relations/Properties/History tabs with
+  backlinks and placements.
+- **Inbox & quick capture**: dedicated triage screen with filter tabs, multi-select,
+  Convert to Task (real `object_set_type`), Add Placement, Move to Space, triage
+  inspector (type/space/tags) and E/Del keyboard actions.
+- **Advanced search center**: facet tabs, saved searches (local settings), bulk
+  Add Tag / Archive / Move to Trash with confirmation, side peek and result actions.
+- **Database builder**: existing six views plus real filter/sort/group builders and
+  saved configs; Graph view still pending.
+- **Habits/goals/journal**: My Day / Daily Review / Weekly Review tabs and New Journal
+  Entry creating a real `journal_entry` object.
+- **Calendar**: Day/Week/Month/Agenda, new events as reminders, snooze/dismiss, ICS export.
+- Remaining screens (backup, recovery, devices, templates, import/export, automation,
+  files, properties, migration, onboarding, empty/error states) are represented by the
+  functional screens in increment 2 or by explicit unavailable states where no backend
+  exists. Whiteboard, office/media, document viewer, research library, migration
+  dry-run and conflict resolution remain honest gaps.
