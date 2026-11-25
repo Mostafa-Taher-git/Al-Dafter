@@ -60,7 +60,7 @@ No new hues are introduced; these alias the approved palette.
 | Surface | Application |
 |---|---|
 | Header | Logo asset + subtle `kufic` band divider; workspace switcher as threshold. |
-| Sidebar / workspace tree | Iwans: quiet tonal surface, active item uses primary tint. |
+| Sidebar / workspace tree | Iwans: quiet tonal surface, active item uses primary tint. System tools live inside Settings, not as a sidebar category. |
 | Home dashboard | `rub` pattern in the identity/header panel, workspace accent from `workspaces.color`. |
 | Editor | Courtyard canvas; toolbar is a precise thin band; placement banner is the "link" threshold. |
 | Inbox / search | Facet bands mirror arcade rhythm; `rosette` only in search identity. |

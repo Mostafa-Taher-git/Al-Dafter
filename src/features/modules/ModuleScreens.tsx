@@ -1,5 +1,6 @@
 import { api, errorMessage } from '@/lib/api';
 import { GeometricPattern } from '@/features/brand/GeometricPattern';
+import type { Destination } from '@/features/shell/navigation';
 import { displayTitle } from '@/lib/format';
 import { BoltIcon, CheckIcon, ClockIcon, CloseIcon, DevicesIcon, FolderIcon, RepairIcon } from '@/lib/icons';
 import type {
@@ -395,7 +396,7 @@ export function CalendarView({ onError, onNotice }: Props): React.ReactElement {
   );
 }
 
-export function SettingsView({ onError, onNotice }: Props): React.ReactElement {
+export function SettingsView({ onError, onNotice, onNavigate }: Props & { onNavigate: (d: Destination) => void }): React.ReactElement {
   const [onboarded, setOnboarded] = useState(false);
   const [lockEnabled, setLockEnabled] = useState(false);
   const [pin, setPin] = useState('');
@@ -404,28 +405,59 @@ export function SettingsView({ onError, onNotice }: Props): React.ReactElement {
       .then(([o, l]) => { setOnboarded(o); setLockEnabled(l); }).catch(fail(onError));
   };
   useEffect(load, []);
+
+  const tools: Array<{ id: Destination; title: string; description: string; icon: React.ReactNode }> = [
+    { id: 'system', title: 'Setup & lock', description: 'First-run environment, local PIN and privacy.', icon: <RepairIcon size={18} /> },
+    { id: 'backup', title: 'Backup & recovery', description: 'Local snapshots with SQLite integrity verification.', icon: <ClockIcon size={18} /> },
+    { id: 'recovery', title: 'Recovery & vault health', description: 'Read-only data integrity and repair report.', icon: <RepairIcon size={18} /> },
+    { id: 'p2p', title: 'Devices & sync', description: 'Trusted device registry and manual sync log.', icon: <DevicesIcon size={18} /> },
+    { id: 'automation', title: 'Automation', description: 'Offline rules, triggers and execution log.', icon: <BoltIcon size={18} /> },
+    { id: 'importexport', title: 'Import & export', description: 'Portable Markdown and JSON for local files.', icon: <FolderIcon size={18} /> },
+  ];
+
   return (
     <section className="space-view">
-      <header className="space-header"><div><h2 className="headline-lg">Settings</h2><p className="muted small">Local-only preferences. No account, no cloud, no telemetry.</p></div></header>
-      <div className="dash-grid">
-        <article className="dash-card">
-          <h3 className="headline-sm">First launch</h3>
-          <p className="muted small">Onboarding state: {onboarded ? 'complete' : 'pending'}</p>
-          <button className="button" onClick={() => void api.system.onboardingComplete().then(() => { load(); onNotice('Onboarding marked complete.'); }).catch(fail(onError))}>Mark onboarding complete</button>
-        </article>
-        <article className="dash-card">
-          <h3 className="headline-sm">App lock</h3>
-          <p className="muted small">PIN is hashed locally. {lockEnabled ? 'A lock PIN is set.' : 'No lock PIN set.'}</p>
-          <form className="inline-form" onSubmit={(e) => {
-            e.preventDefault();
-            if (pin.trim().length < 4) return;
-            void api.system.setLock(pin.trim()).then(() => { setPin(''); load(); onNotice('Local lock PIN set.'); }).catch(fail(onError));
-          }}>
-            <input className="input" type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="4+ character PIN" dir="ltr" />
-            <button className="button" type="submit" disabled={pin.trim().length < 4}>Set PIN</button>
-          </form>
-        </article>
-      </div>
+      <header className="space-header identity-panel">
+        <div><h2 className="headline-lg">Settings</h2><p className="muted small">All system tools and local preferences. No account, no cloud, no telemetry.</p></div>
+        <GeometricPattern variant="kufic" size={64} opacity={0.14} className="identity-glyph" />
+      </header>
+
+      <section className="panel">
+        <h3>System tools</h3>
+        <div className="dash-grid settings-grid">
+          {tools.map((tool) => (
+            <article key={tool.id} className="dash-card settings-card">
+              <span className="settings-card-icon">{tool.icon}</span>
+              <h3 className="headline-sm">{tool.title}</h3>
+              <p className="muted small">{tool.description}</p>
+              <button type="button" className="button" onClick={() => onNavigate(tool.id)}>Open</button>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="panel">
+        <h3>Local preferences</h3>
+        <div className="dash-grid">
+          <article className="dash-card">
+            <h3 className="headline-sm">First launch</h3>
+            <p className="muted small">Onboarding state: {onboarded ? 'complete' : 'pending'}</p>
+            <button className="button" onClick={() => void api.system.onboardingComplete().then(() => { load(); onNotice('Onboarding marked complete.'); }).catch(fail(onError))}>Mark onboarding complete</button>
+          </article>
+          <article className="dash-card">
+            <h3 className="headline-sm">App lock</h3>
+            <p className="muted small">PIN is hashed locally. {lockEnabled ? 'A lock PIN is set.' : 'No lock PIN set.'}</p>
+            <form className="inline-form" onSubmit={(e) => {
+              e.preventDefault();
+              if (pin.trim().length < 4) return;
+              void api.system.setLock(pin.trim()).then(() => { setPin(''); load(); onNotice('Local lock PIN set.'); }).catch(fail(onError));
+            }}>
+              <input className="input" type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="4+ character PIN" dir="ltr" />
+              <button className="button" type="submit" disabled={pin.trim().length < 4}>Set PIN</button>
+            </form>
+          </article>
+        </div>
+      </section>
     </section>
   );
 }

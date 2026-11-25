@@ -372,7 +372,7 @@ export function AppShell(): React.ReactElement {
     if (destination === 'p2p') return <DevicesView onNotice={setNotice} onError={setError} />;
     if (destination === 'backup') return <BackupView onNotice={setNotice} onError={setError} />;
     if (destination === 'recovery') return <RecoveryView onNotice={setNotice} onError={setError} />;
-    if (destination === 'settings') return <SettingsView onNotice={setNotice} onError={setError} />;
+    if (destination === 'settings') return <SettingsView onNotice={setNotice} onError={setError} onNavigate={navigate} />;
     if (destination === 'importexport') return <TransferView onNotice={setNotice} onError={setError} />;
     if (destination === 'system') return <OnboardingView onNotice={setNotice} onError={setError} />;
     if (destination === 'databases') {
@@ -407,6 +407,7 @@ export function AppShell(): React.ReactElement {
   return (
     <div className="app">
       <AppHeader
+        destination={destination} onNavigate={navigate}
         workspace={currentWorkspace} workspaces={workspaces} breadcrumb={breadcrumb}
         onSelectWorkspace={(id) => { setWorkspaceId(id); setSpaces([]); setSpaceId(null); }}
         onSearch={() => setSearchOpen(true)} onQuickCapture={() => setCaptureOpen(true)}

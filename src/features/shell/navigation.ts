@@ -9,7 +9,7 @@ export type Destination =
 export interface NavItem {
   id: Destination;
   labelKey: string;
-  group: 'global' | 'library' | 'system';
+  group: 'global' | 'library';
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -27,13 +27,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'whiteboard', labelKey: 'whiteboard', group: 'library' },
   { id: 'templates', labelKey: 'templates', group: 'library' },
   { id: 'journal', labelKey: 'journal', group: 'library' },
-  { id: 'recovery', labelKey: 'recovery', group: 'system' },
-  { id: 'automation', labelKey: 'automation', group: 'system' },
-  { id: 'p2p', labelKey: 'devices', group: 'system' },
-  { id: 'backup', labelKey: 'backup', group: 'system' },
-  { id: 'importexport', labelKey: 'importExport', group: 'system' },
-  { id: 'system', labelKey: 'onboarding', group: 'system' },
-  { id: 'settings', labelKey: 'settings', group: 'system' },
+  // System tools live inside the Settings page, not as a sidebar category.
+  { id: 'settings', labelKey: 'settings', group: 'library' },
 ];
 
 export const AVAILABLE: ReadonlySet<Destination> = new Set([

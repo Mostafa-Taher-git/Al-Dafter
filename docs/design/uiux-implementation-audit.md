@@ -120,7 +120,7 @@ Implemented:
 - **Application shell**: 44px header (Kufic diamond mark, workspace switcher, breadcrumb,
   global search with `Ctrl+K`, gold Quick Capture, local/sync pill, notifications,
   language, theme, inspector toggles); 240px collapsible nav sidebar (Global / Library /
-  System groups, workspace space tree, counts); 36px tab bar (Home + opened objects,
+  Library groups, workspace space tree, counts); 36px tab bar (Home + opened objects,
   closable tabs); 300px contextual inspector; 28px status strip.
 - **Bilingual RTL/LTR**: `en`/`ar-EG` switch persisted in localStorage, applied pre-paint
   in `index.html`, `dir` on `<html>`, logical CSS properties, Noto Kufi Arabic for chrome,

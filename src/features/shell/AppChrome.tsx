@@ -14,6 +14,8 @@ import { useState } from 'react';
 // ------------------------------------------------------------------ header
 
 interface HeaderProps {
+  destination: Destination;
+  onNavigate: (d: Destination) => void;
   workspace: Workspace | null;
   workspaces: Workspace[];
   breadcrumb: string;
@@ -27,10 +29,11 @@ interface HeaderProps {
 }
 
 export function AppHeader({
-  workspace, workspaces, breadcrumb, onSelectWorkspace, onSearch, onQuickCapture,
+  destination, onNavigate, workspace, workspaces, breadcrumb, onSelectWorkspace, onSearch, onQuickCapture,
   theme, onToggleTheme, onToggleInspector, onToggleLanguage,
 }: HeaderProps): React.ReactElement {
   const { t, language } = useI18n();
+  const systemTool = ['system', 'backup', 'recovery', 'automation', 'p2p', 'importexport'].includes(destination);
   return (
     <header className="app-header">
       <div className="header-left">
@@ -48,6 +51,12 @@ export function AppHeader({
           <ChevronDownIcon size={13} />
         </label>
         <nav className="header-breadcrumb" aria-label="Breadcrumb">
+          {systemTool && (
+            <>
+              <span className="header-sep" aria-hidden="true">›</span>
+              <button type="button" className="breadcrumb-link" onClick={() => onNavigate('settings')}>{t('settings')}</button>
+            </>
+          )}
           <span className="header-sep" aria-hidden="true">›</span>
           <span>{breadcrumb}</span>
         </nav>
@@ -147,7 +156,7 @@ export function NavSidebar({
       <button type="button" className="sidebar-collapse" onClick={onToggleCollapsed} title="Collapse sidebar">
         {collapsed ? <ChevronDownIcon size={14} /> : <span>‹</span>}
       </button>
-      {(['global', 'library', 'system'] as const).map((group) => (
+      {(['global', 'library'] as const).map((group) => (
         <div className="nav-group" key={group}>
           {!collapsed && <div className="nav-group-title">{t(group === 'global' ? 'global' : group)}</div>}
           <ul className="nav-list">
