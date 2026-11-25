@@ -29,11 +29,12 @@ CORE-001.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Skeleton builds | DONE | `cargo check` PASS — `Finished dev profile [unoptimized + debuginfo] target(s) in 1.09s` (see docs/testing/test-results.md) |
+| Skeleton builds | DONE | `cargo check` PASS — `Finished dev profile [unoptimized + debuginfo] target(s) in 1.09s` |
 | Data dir creation | DONE | `src-tauri/src/core.rs` (`data_dir()`), wired in `setup` |
-| SQLite init + migration | DONE | `src-tauri/src/db.rs` (`Db::open`, `init`, `migration_log`) |
+| SQLite init + migration | DONE | `src-tauri/src/db.rs` (`Db::open`, `init`, `migration_log`); `PRAGMA user_version = 1` |
 | Commands (app_status, db_open, db_quick_check) | DONE | `src-tauri/src/commands.rs`, registered in `lib.rs` |
-| UI smoke | TODO | `npx tauri dev` manual check (DISPLAY=:0 set; `xvfb-run npx tauri dev` fallback) |
+| Tests | DONE | `cargo test` PASS — 2 unit (db.rs) + 3 integration (tests/db_integration.rs) + 0 doc tests (see docs/testing/test-results.md) |
+| UI smoke | TODO | `npx tauri dev` manual check (DISPLAY=:0 set) |
 
 ## Smoke test commands (Phase 1)
 
