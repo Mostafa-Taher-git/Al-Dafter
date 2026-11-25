@@ -35,4 +35,13 @@ fn db_is_reopenable_idempotently() {
     let _ = Db::open(db_path(&dir)).unwrap();
     let db = Db::open(db_path(&dir)).unwrap();
     assert_eq!(db.quick_check().unwrap(), "ok");
+    let n: i64 = db
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM migration_log WHERE name = 'schema_v0'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 1);
 }

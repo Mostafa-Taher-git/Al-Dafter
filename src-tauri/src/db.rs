@@ -103,8 +103,10 @@ impl Db {
             DROP TABLE IF EXISTS migration_log_entry_v0;
 
             INSERT INTO migration_log (name, applied_at)
-            SELECT 'schema_v0', ?1
+            SELECT 'schema_v0', CAST(strftime('%s','now') AS INTEGER) * 1000
             WHERE NOT EXISTS (SELECT 1 FROM migration_log WHERE name = 'schema_v0');
+
+            PRAGMA user_version = 1;
             "#,
         )?;
         // Best-effort: record version marker.
@@ -185,11 +187,21 @@ mod tests {
         std::process::id().to_string()
     }
 
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "al-dafter-test-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     #[test]
     fn creates_schema_and_quick_check_ok() {
-        let db = temp_db();
+        let dir = temp_dir("creates");
+        let db = Db::open(db_path(&dir)).unwrap();
         assert_eq!(db.quick_check().unwrap(), "ok");
-        // migration recorded
         let n: i64 = db
             .conn()
             .query_row("SELECT COUNT(*) FROM migration_log", [], |r| r.get(0))
@@ -199,9 +211,18 @@ mod tests {
 
     #[test]
     fn is_idempotent_on_reopen() {
-        let db = temp_db();
-        drop(db);
-        let db2 = temp_db();
+        let dir = temp_dir("reopen");
+        let _ = Db::open(db_path(&dir)).unwrap();
+        let db2 = Db::open(db_path(&dir)).unwrap();
         assert_eq!(db2.quick_check().unwrap(), "ok");
+        let n: i64 = db2
+            .conn()
+            .query_row(
+                "SELECT COUNT(*) FROM migration_log WHERE name = 'schema_v0'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 1);
     }
 }
