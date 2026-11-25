@@ -31,6 +31,12 @@ implementation, test, evidence and status.
 | REV-001 | Revision history + restore | object-system.md | `store/revisions.rs`, `ObjectHistoryPanel.tsx` | `tests/daily_use.rs`, `store::revisions::tests` | DONE | Previous state recorded on edit; non-destructive restore |
 | TPL-001 | Reusable object templates | object-system.md | `store/templates.rs`, composer dropdown, History tab | `tests/daily_use.rs`, `store::templates::tests` | DONE | Save-as-template + instantiate into a space/folder |
 | UIX-001 | Dark mode + daily-use UI polish | frontend-architecture.md | `theme.tsx`, `index.html`, `styles/index.css` | typecheck, build, live IPC smoke | DONE | Pre-paint theme, `color-scheme`, dark badge variants, toasts, tabs, breadcrumbs |
+| REQ-01 | Design system & brand | `al_dafter_design_system.md` | `styles/index.css`, `icons.tsx`, `AppChrome.tsx` | typecheck, build, live smoke | DONE (adapted) | Approved tokens translated to offline CSS; Kufic diamond mark; no CDN assets |
+| REQ-02 | Home & dashboards | coverage matrix §1 | `HomeDashboard.tsx` | live IPC `search_query -> 1` | DONE | Real DB counts, quick capture, tasks/inbox/spaces/favorites widgets |
+| REQ-03 | Quick capture & inbox | coverage matrix §1 | `AppChrome.tsx`, `AppShell.tsx` | typecheck, build | DONE | Modal saves real object via `object_create`; Inbox uses seeded space |
+| REQ-21 | Advanced search | coverage matrix §1 | `GlobalSearch.tsx`, `AppHeader` | `tests/daily_use.rs`, live IPC | DONE (partial) | Ctrl+K modal + FTS; saved searches & bulk actions pending |
+| REQ-04/05 | Note editor & projects | coverage matrix §1 | `ObjectEditor.tsx`, `TasksView.tsx` | typecheck | PARTIAL | Hybrid Markdown editor still textarea; Tiptap POC pending |
+| REQ-27 | Empty/error/confirmation states | coverage matrix §1 | CSS + screens | code inspection | PARTIAL | Empty states on all wired screens; full system pending |
 | P2P-001 | Direct device pairing + P2P protocol | ADR-0006, p2p-architecture.md | — | — | PROPOSED | Protocol proposal written; implementation Phase 9 |
 | I18N-001 | Arabic + English, RTL/LTR | ADR-0002, product docs | — | — | NOT_STARTED | Text inputs use `dir="auto"`; full i18n Phase 11 |
 

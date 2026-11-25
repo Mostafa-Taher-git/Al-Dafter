@@ -11,6 +11,11 @@
         try {
           var saved = localStorage.getItem('al-dafter-theme');
           document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
+          var lang = localStorage.getItem('al-dafter-language');
+          if (lang === 'ar') {
+            document.documentElement.lang = 'ar-EG';
+            document.documentElement.dir = 'rtl';
+          }
         } catch (e) {
           document.documentElement.dataset.theme = 'light';
         }
