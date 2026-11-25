@@ -117,13 +117,11 @@ impl Db {
 
     /// Integrity check used in CI and tests (Part 37.2/37.3).
     pub fn quick_check(&self) -> Result<String, DbError> {
-        let mut rows = self
-            .conn
-            .prepare("PRAGMA quick_check;")?
-            .query_map([], |r| r.get::<_, String>(0))?;
+        let mut stmt = self.conn.prepare("PRAGMA quick_check;")?;
+        let mut rows = stmt.query([])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row);
+            out.push(row.get::<_, String>(0)?);
         }
         Ok(out.join("\n"))
     }

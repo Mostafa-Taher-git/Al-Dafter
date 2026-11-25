@@ -6,7 +6,7 @@ pub mod core;
 pub mod db;
 pub mod log;
 
-use tauri::{generate_handler, Builder, Manager};
+use tauri::{generate_handler, Builder};
 
 pub fn run() {
   Builder::default()
@@ -17,7 +17,6 @@ pub fn run() {
     ])
     .setup(|app| {
       core::init_directories(app.handle())?;
-      app.manage(core::open_db()?);
       Ok(())
     })
     .run(tauri::generate_context!())
