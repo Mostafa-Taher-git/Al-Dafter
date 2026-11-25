@@ -1,6 +1,6 @@
-# Database Architecture — v0.1.0 (Phase 0 initial design, Part 7)
+# Database Architecture — v0.2.0 (Phase 2, Part 7)
 
-> Unified SQLite database; local-first; no cloud.
+> Unified SQLite database; local-first; no cloud; one database per device.
 
 ## 1. Storage paths
 
@@ -15,7 +15,7 @@ Structure:
 
 ```
 <data-dir>/
-├── al-dafter.sqlite3     # Unified database
+├── al-dafter.sqlite3     # Unified database (all workspaces share it)
 ├── data/                 # Managed files (Phase 8; PDFs etc. from Phase 10)
 ├── config/settings.json  # Local settings (Phase 5+)
 └── logs/                 # Application logs (Phase 1)
@@ -24,77 +24,77 @@ Structure:
 ## 2. Unified database (ADR-0003)
 
 Single SQLite file, opened via `rusqlite` (bundled) in `src-tauri/`.
+The app opens it at startup (`src-tauri/src/lib.rs`), runs `PRAGMA quick_check`,
+and seeds a Personal workspace + Inbox space on first run.
 
-Versioning: `PRAGMA user_version` integer; migrations in `src-tauri/migrations/` applied on startup; `migration_log` table records history.
+Connection pragmas (`Db::open` in `src-tauri/src/db.rs`):
+
+- `journal_mode = WAL`
+- `foreign_keys = ON`
+- `busy_timeout = 5000`
+
+### Migrations
+
+- Append-only list `MIGRATIONS: &[(version, SQL)]` in `db.rs`.
+- `PRAGMA user_version` stores the last applied version (`LATEST_SCHEMA_VERSION = 2`).
+- Each pending migration runs inside a transaction and records `schema_vN` in `migration_log`.
+- Opening a database newer than the build fails with a schema error instead of corrupting it.
+- v1 → v2 upgrade is covered by `db::tests::upgrades_existing_v1_database`.
 
 ### Integrity checks
 
 - CI/manual: `PRAGMA quick_check` (Part 37.2, 37.3).
 - Backup: `src-tauri/backup.rs` (Phase 8) creates timestamped file copies.
 
-## 3. Initial schema (v0.1.0, Phase 1 + Phase 2 seeds)
+## 3. Schema v2 (Phase 1 + Phase 2)
 
-```sql
--- Workspaces (Part 5.2) and Spaces (Part 5.3)
-CREATE TABLE workspaces (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  created_at INTEGER NOT NULL,   -- unix ms
-  updated_at INTEGER NOT NULL,
-  deleted_at INTEGER
-);
+### Workspaces and organization (Part 5)
 
-CREATE TABLE spaces (
-  id TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id),
-  name TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  deleted_at INTEGER
-);
+| Table | Columns |
+|---|---|
+| `workspaces` | `id`, `name`, `description`, `color`, `position`, `created_at`, `updated_at`, `deleted_at` |
+| `spaces` | `id`, `workspace_id`, `name`, `description`, `position`, `created_at`, `updated_at`, `deleted_at` |
+| `folders` | `id`, `space_id`, `parent_id`, `name`, `position`, `created_at`, `updated_at`, `deleted_at` |
+| `placements` | see below |
 
--- Objects (ADR-0004: universal identity + placements)
-CREATE TABLE objects (
-  id TEXT PRIMARY KEY,                    -- universal identity
-  type_name TEXT NOT NULL DEFAULT 'note',-- built-in or custom type
-  content TEXT NOT NULL,                  -- JSON blob (ADR-0005 metadata + markdown)
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  deleted_at INTEGER                      -- soft delete (Phase 8)
-);
+- Folders are nested (`parent_id`) within one space. The store rejects cross-space
+  parents and cycles (`folder_move` uses a recursive CTE).
+- Spaces/folders can only be soft-deleted while empty; this avoids orphaned objects
+  until a full Trash UI lands (Phase 5+).
 
-CREATE TABLE placements (
-  id TEXT PRIMARY KEY,                    -- placement identity
-  object_id TEXT NOT NULL REFERENCES objects(id),
-  space_id TEXT NOT NULL REFERENCES spaces(id),
-  data JSON,                              -- placement-specific overrides (Part 6.3)
-  created_at INTEGER NOT NULL
-);
+### Universal objects (Part 6, ADR-0004)
 
--- Folders & hierarchy (Part 5.3, 6.4)
-CREATE TABLE folders (
-  id TEXT PRIMARY KEY,
-  space_id TEXT NOT NULL,
-  parent_id TEXT,
-  name TEXT NOT NULL
-);
+| Table | Columns |
+|---|---|
+| `objects` | `id`, `type_name`, `title`, `content`, `created_at`, `updated_at`, `archived_at`, `deleted_at` |
+| `object_types` | `type_name`, `label`, `builtin`, `created_at` |
+| `placements` | `id`, `object_id`, `space_id`, `folder_id`, `kind`, `position`, `alias`, `icon`, `color`, `visible`, `data`, `created_at`, `updated_at` |
 
--- Tags (Part 8.1)
-CREATE TABLE tags (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  color TEXT,
-  created_at INTEGER NOT NULL
-);
-CREATE TABLE object_tags (object_id TEXT, tag_id TEXT, PRIMARY KEY(object_id, tag_id));
+- `objects.id` is a UUIDv4 created by the Rust core; never reused.
+- Built-in types seeded in v2: `note`, `document`, `task`, `project`, `resource`,
+  `event`, `goal`, `journal_entry`, `whiteboard`, `file`, `bookmark`, `image`.
+- Custom types are rows in `object_types` (`builtin = 0`); no table per type.
+- `objects.content` is Markdown text (ADR-0005). Metadata lives in columns, not a
+  single JSON blob.
+- Trash = `objects.deleted_at`; archive = `objects.archived_at`. Neither destroys rows.
+- Placement `kind` is `home` or `linked`. A partial unique index guarantees at most
+  one home placement per object:
+  `CREATE UNIQUE INDEX idx_placements_one_home ON placements(object_id) WHERE kind = 'home'`.
+- Placement overrides (`alias`, `icon`, `color`, `visible`, `position`, `folder_id`)
+  never modify the original object.
 
--- Settings (local-only)
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+### Tags, settings, devices
 
--- FTS5 for search (Part 28, activated in Phase 1)
--- CREATE VIRTUAL TABLE objects_fts USING fts5(...)  -- see Phase 1 docs
-```
+| Table | Purpose |
+|---|---|
+| `tags`, `object_tags` | Global tags (Phase 3 UI) |
+| `settings` | Local key/value settings |
+| `devices` | Trusted device identities for P2P (Phase 9) |
 
-Phase 2 extends with custom object types (Part 9), rollups (Part 3), etc.
+### Indexes
+
+`idx_spaces_workspace`, `idx_folders_space`, `idx_placements_object`,
+`idx_placements_space`, `idx_objects_type`, `idx_placements_one_home`.
 
 ## 4. P2P tables (Phase 9)
 
@@ -104,8 +104,9 @@ Phase 2 extends with custom object types (Part 9), rollups (Part 3), etc.
 ## 5. Testing deliverables (Part 33)
 
 - `docs/testing/test-strategy.md`, `test-results.md`, `known-limitations.md`
-- Rust unit tests: `#[cfg(test)]` modules + `cargo test`
-- Integration tests: `src-tauri/tests/`
-- P2P/UI tests after implementation
+- Rust unit tests: `#[cfg(test)]` modules per store module + `cargo test`
+- Integration tests: `src-tauri/tests/db_integration.rs`, `src-tauri/tests/phase2.rs`
+- Frontend unit tests: `src/lib/folders.test.ts` (`npm test`)
+- P2P/UI end-to-end tests after implementation
 
 See `docs/testing/requirements-traceability.md` for the matrix format.

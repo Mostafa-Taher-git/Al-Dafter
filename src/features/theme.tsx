@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -7,7 +7,17 @@ interface ThemeContextValue {
   setTheme: (mode: ThemeMode) => void;
 }
 
+const STORAGE_KEY = 'al-dafter-theme';
+
 const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function initialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
@@ -15,12 +25,22 @@ export function useTheme(): ThemeContextValue {
   return ctx;
 }
 
-/** ThemeProvider — Phase 5 theming. Persistence: localStorage; synced via settings store. */
+/** Local-only theme, persisted in localStorage (no server, no telemetry). */
 export function ThemeProvider({ children }: { children: React.ReactNode }): React.ReactElement {
-  const [theme, setTheme] = React.useState<ThemeMode>('light');
+  const [theme, setTheme] = React.useState<ThemeMode>(initialTheme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {
+      // Storage may be unavailable in restricted webviews; theme still applies.
+    }
+  }, [theme]);
+
   return (
     <ThemeContext.Provider value={{ theme, setTheme }}>
-      <div data-theme={theme}>{children}</div>
+      {children}
     </ThemeContext.Provider>
   );
 }

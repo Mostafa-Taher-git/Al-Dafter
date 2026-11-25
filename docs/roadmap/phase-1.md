@@ -33,8 +33,8 @@ CORE-001.
 | Data dir creation | DONE | `src-tauri/src/core.rs` (`data_dir()`), wired in `setup` |
 | SQLite init + migration | DONE | `src-tauri/src/db.rs` (`Db::open`, `init`, `migration_log`); `PRAGMA user_version = 1` |
 | Commands (app_status, db_open, db_quick_check) | DONE | `src-tauri/src/commands.rs`, registered in `lib.rs` |
-| Tests | DONE | `cargo test` PASS — 2 unit (db.rs) + 3 integration (tests/db_integration.rs) + 0 doc tests (see docs/testing/test-results.md) |
-| UI smoke | TODO | `npx tauri dev` manual check (DISPLAY=:0 set) |
+| Tests | DONE | `cargo test` PASS — 2 unit (db.rs) + 3 integration (tests/db_integration.rs) + 0 doc tests at Phase 1; current suite is larger (see Phase 2) |
+| UI smoke | DONE | `npx tauri dev`: Vite 8.3.8 ready, cargo dev build, app process + `WebKitWebProcess` alive, data dirs created, SQLite file created, `PRAGMA quick_check` = ok (see docs/testing/test-results.md) |
 
 ## Smoke test commands (Phase 1)
 

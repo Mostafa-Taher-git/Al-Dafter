@@ -14,10 +14,10 @@
     "strict": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "src/features/*": ["src/features/*"]
+      "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "src-tauri"]
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
 }

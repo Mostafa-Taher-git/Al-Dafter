@@ -38,7 +38,7 @@ fn db_is_reopenable_idempotently() {
     let n: i64 = db
         .conn()
         .query_row(
-            "SELECT COUNT(*) FROM migration_log WHERE name = 'schema_v0'",
+            "SELECT COUNT(*) FROM migration_log WHERE name = 'schema_v2'",
             [],
             |r| r.get(0),
         )

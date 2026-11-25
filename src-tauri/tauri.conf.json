@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "identifier": "com.al-dafter.app",
   "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420"
   },
@@ -24,11 +26,6 @@
     ],
     "security": {
       "capabilities": []
-    }
-  },
-  "plugins": {
-    "shell": {
-      "open": true
     }
   }
 }
