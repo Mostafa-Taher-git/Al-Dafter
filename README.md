@@ -30,16 +30,23 @@ logs/app.log        # local log (no telemetry)
 
 First run seeds a **Personal** workspace with an **Inbox** space.
 
-## Current capabilities (Phase 2)
+## Current capabilities (Phase 3)
 
-- Workspaces, spaces and nested folders, with guarded deletes; rename/move/delete
-  commands are implemented and tested (UI currently exposes create/select/filter).
-- Universal objects with UUID identity and Markdown content.
+- Workspaces, spaces and nested folders, with inline create, rename, cycle-safe move,
+  and guarded deletes.
+- Universal objects with UUID identity, Markdown content, Trash browser/restore, archive,
+  duplicate, and move home.
 - 12 built-in types plus custom type creation.
-- One home placement + linked placements; per-placement alias/visibility/position.
-- Move home, duplicate, archive/unarchive, trash/restore.
-- React shell: workspace/space switchers, folder filters, object composer/editor,
-  custom type form, placements panel, dark/light theme, Arabic-friendly inputs.
+- One home placement + linked placements; per-placement folder target, alias, visibility,
+  and placement-local tags.
+- Hybrid Tag system (global & space-scoped tags, colors, rename, duplicate merge, usage counts).
+- Custom Properties (17 typed definitions with validation, defaults, required checks, and formulas).
+- Advanced Relations (`one_to_one`, `one_to_many`, `many_to_many`, bidirectional backlinks)
+  and Rollups (`count`, `count_checked`, `percent_checked`, `sum`, `avg`, `min`, `max`).
+- Safe deterministic Formula engine (no arbitrary JS/Rust/SQL execution).
+- Hybrid Databases & Linked Views with Table, List, Kanban, Calendar, Timeline, and Gallery views.
+- React shell: workspace/space switchers, folder management, object composer/editor,
+  metadata & relations panel, databases & schema studio, Trash view, dark/light theme.
 
 ## Documentation
 
@@ -61,6 +68,8 @@ for the schema, and [docs/roadmap/phase-2.md](docs/roadmap/phase-2.md) for curre
 
 - **Phase 0 (Discovery & Architecture Validation): COMPLETE**
 - **Phase 1 (Application Foundation): COMPLETE** — DB, startup, logging, tests, smoke.
-- **Phase 2 (Universal Object and Workspace Engine): CORE COMPLETE** — remaining UI
-  gaps (custom type form, folder management, Trash browser) listed in
-  [docs/roadmap/phase-2.md](docs/roadmap/phase-2.md).
+- **Phase 2 (Universal Object and Workspace Engine): COMPLETE** — workspace/space/folder
+  management, placements, archive, and Trash restore UI.
+- **Phase 3 (Database and Relations): COMPLETE** — tags, custom properties, relations,
+  rollups, safe formulas, and Table/List/Kanban/Calendar/Timeline/Gallery database views.
+  See [docs/roadmap/phase-3.md](docs/roadmap/phase-3.md).

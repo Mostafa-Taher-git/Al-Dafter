@@ -9,7 +9,7 @@ use rusqlite::{params, Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 
 /// Latest schema version known to this build.
-pub const LATEST_SCHEMA_VERSION: i64 = 2;
+pub const LATEST_SCHEMA_VERSION: i64 = 4;
 
 /// Unified database handle (ADR-0003).
 pub struct Db {
@@ -150,7 +150,318 @@ INSERT OR IGNORE INTO object_types (type_name, label, builtin, created_at) VALUE
     ('image',        'Image',        1, CAST(strftime('%s','now') AS INTEGER) * 1000);
 "#;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, SCHEMA_V1), (2, SCHEMA_V2)];
+const SCHEMA_V3: &str = r#"
+-- Phase 3: Tags (global + space-scoped + placement-local, Part 8.1).
+ALTER TABLE tags ADD COLUMN space_id TEXT REFERENCES spaces(id);
+ALTER TABLE tags ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_scope_name
+    ON tags(COALESCE(space_id, ''), LOWER(name));
+
+CREATE TABLE IF NOT EXISTS placement_tags (
+    placement_id TEXT NOT NULL REFERENCES placements(id) ON DELETE CASCADE,
+    tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (placement_id, tag_id)
+);
+
+-- Custom Properties (Part 8.2, 9).
+CREATE TABLE IF NOT EXISTS property_definitions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    key TEXT NOT NULL,
+    prop_type TEXT NOT NULL CHECK (prop_type IN (
+        'text', 'rich_text', 'number', 'currency', 'date', 'date_range',
+        'checkbox', 'select', 'multi_select', 'url', 'email', 'file',
+        'relation', 'rating', 'formula', 'created_at', 'modified_at'
+    )),
+    space_id TEXT REFERENCES spaces(id),
+    required INTEGER NOT NULL DEFAULT 0,
+    default_value TEXT,
+    options_json TEXT NOT NULL DEFAULT '{}',
+    description TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_prop_defs_scope_key
+    ON property_definitions(COALESCE(space_id, ''), LOWER(key));
+
+CREATE TABLE IF NOT EXISTS object_type_properties (
+    type_name TEXT NOT NULL REFERENCES object_types(type_name),
+    property_id TEXT NOT NULL REFERENCES property_definitions(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    required_override INTEGER,
+    PRIMARY KEY (type_name, property_id)
+);
+
+CREATE TABLE IF NOT EXISTS property_values (
+    object_id TEXT NOT NULL REFERENCES objects(id),
+    property_id TEXT NOT NULL REFERENCES property_definitions(id) ON DELETE CASCADE,
+    value_json TEXT NOT NULL,
+    text_value TEXT,
+    num_value REAL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (object_id, property_id)
+);
+CREATE INDEX IF NOT EXISTS idx_prop_vals_prop_num ON property_values(property_id, num_value);
+CREATE INDEX IF NOT EXISTS idx_prop_vals_prop_text ON property_values(property_id, text_value);
+
+-- Relations & Rollups (Part 8.3).
+CREATE TABLE IF NOT EXISTS relation_types (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    inverse_name TEXT NOT NULL,
+    cardinality TEXT NOT NULL CHECK (cardinality IN ('one_to_one', 'one_to_many', 'many_to_many')),
+    bidirectional INTEGER NOT NULL DEFAULT 1,
+    source_type TEXT REFERENCES object_types(type_name),
+    target_type TEXT REFERENCES object_types(type_name),
+    space_id TEXT REFERENCES spaces(id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS object_relations (
+    id TEXT PRIMARY KEY,
+    relation_type_id TEXT NOT NULL REFERENCES relation_types(id) ON DELETE CASCADE,
+    source_object_id TEXT NOT NULL REFERENCES objects(id),
+    target_object_id TEXT NOT NULL REFERENCES objects(id),
+    position INTEGER NOT NULL DEFAULT 0,
+    data_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    UNIQUE(relation_type_id, source_object_id, target_object_id)
+);
+CREATE INDEX IF NOT EXISTS idx_obj_rel_source ON object_relations(source_object_id, relation_type_id);
+CREATE INDEX IF NOT EXISTS idx_obj_rel_target ON object_relations(target_object_id, relation_type_id);
+
+CREATE TABLE IF NOT EXISTS relation_rollups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    key TEXT NOT NULL,
+    owner_type_name TEXT REFERENCES object_types(type_name),
+    relation_type_id TEXT NOT NULL REFERENCES relation_types(id) ON DELETE CASCADE,
+    target_property_id TEXT REFERENCES property_definitions(id) ON DELETE SET NULL,
+    aggregation TEXT NOT NULL CHECK (aggregation IN (
+        'count', 'count_checked', 'count_unchecked', 'percent_checked',
+        'sum', 'avg', 'min', 'max', 'values'
+    )),
+    space_id TEXT REFERENCES spaces(id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rollups_scope_key
+    ON relation_rollups(COALESCE(space_id, ''), LOWER(key));
+
+-- Databases, Sources, Views, Linked Database Views (Part 10).
+CREATE TABLE IF NOT EXISTS databases (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    scope TEXT NOT NULL CHECK (scope IN ('local', 'global')),
+    space_id TEXT REFERENCES spaces(id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS database_sources (
+    id TEXT PRIMARY KEY,
+    database_id TEXT NOT NULL REFERENCES databases(id) ON DELETE CASCADE,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('space', 'type', 'tag', 'all')),
+    source_ref TEXT,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_db_sources_db ON database_sources(database_id);
+
+CREATE TABLE IF NOT EXISTS database_views (
+    id TEXT PRIMARY KEY,
+    database_id TEXT NOT NULL REFERENCES databases(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    view_type TEXT NOT NULL CHECK (view_type IN (
+        'table', 'list', 'kanban', 'calendar', 'timeline', 'gallery'
+    )),
+    config_json TEXT NOT NULL DEFAULT '{}',
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_db_views_db ON database_views(database_id, position);
+
+CREATE TABLE IF NOT EXISTS linked_database_views (
+    id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL REFERENCES spaces(id),
+    database_id TEXT NOT NULL REFERENCES databases(id) ON DELETE CASCADE,
+    view_id TEXT REFERENCES database_views(id) ON DELETE SET NULL,
+    title TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_linked_db_views_space ON linked_database_views(space_id, position);
+
+-- FTS5 index check & foundation (Part 7.3).
+CREATE VIRTUAL TABLE IF NOT EXISTS objects_fts USING fts5(
+    object_id UNINDEXED,
+    title,
+    content
+);
+"#;
+
+const SCHEMA_V4: &str = r#"
+-- Phase 4: Object revisions & templates (Part 13, 7.2).
+CREATE TABLE IF NOT EXISTS object_revisions (
+    id TEXT PRIMARY KEY,
+    object_id TEXT NOT NULL REFERENCES objects(id),
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'save',
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_revisions_object ON object_revisions(object_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS templates (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type_name TEXT NOT NULL REFERENCES object_types(type_name),
+    title_template TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+-- Phase 5: Global favorites & dashboards (Part 11, 12).
+CREATE TABLE IF NOT EXISTS favorites (
+    object_id TEXT PRIMARY KEY REFERENCES objects(id),
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dashboards (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('global', 'workspace')),
+    workspace_id TEXT REFERENCES workspaces(id),
+    layout_profile TEXT NOT NULL DEFAULT 'default',
+    widgets_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+-- Phase 6: Habits, habit logs & reminders (Part 15, 16).
+CREATE TABLE IF NOT EXISTS habits (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    frequency TEXT NOT NULL DEFAULT 'daily',
+    target_count INTEGER NOT NULL DEFAULT 1,
+    color TEXT,
+    created_at INTEGER NOT NULL,
+    archived_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS habit_logs (
+    habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+    log_date TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (habit_id, log_date)
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    object_id TEXT REFERENCES objects(id),
+    remind_at INTEGER NOT NULL,
+    recurrence TEXT NOT NULL DEFAULT 'none',
+    snoozed_until INTEGER,
+    dismissed_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(dismissed_at, remind_at);
+
+-- Phase 7: Local automation engine (Part 22).
+CREATE TABLE IF NOT EXISTS automation_rules (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    trigger_event TEXT NOT NULL CHECK (trigger_event IN ('object_created', 'object_updated', 'object_trashed')),
+    filter_type TEXT,
+    action_kind TEXT NOT NULL CHECK (action_kind IN ('add_tag', 'set_property', 'create_reminder')),
+    action_value TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_logs (
+    id TEXT PRIMARY KEY,
+    rule_id TEXT NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+    object_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_automation_logs_created ON automation_logs(created_at DESC);
+
+-- Phase 8: Managed files & external references (Part 18).
+CREATE TABLE IF NOT EXISTS attachments (
+    id TEXT PRIMARY KEY,
+    object_id TEXT REFERENCES objects(id),
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    stored_path TEXT NOT NULL,
+    sha256_hex TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS external_references (
+    id TEXT PRIMARY KEY,
+    object_id TEXT REFERENCES objects(id),
+    label TEXT NOT NULL,
+    target_path TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+-- Phase 9 & 11: Trusted devices, sync log & installed extensions (Part 25, 29).
+CREATE TABLE IF NOT EXISTS trusted_devices (
+    id TEXT PRIMARY KEY,
+    device_name TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    pair_code_hash TEXT NOT NULL,
+    last_synced_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_log (
+    id TEXT PRIMARY KEY,
+    peer_id TEXT,
+    direction TEXT NOT NULL,
+    status TEXT NOT NULL,
+    items_transferred INTEGER NOT NULL DEFAULT 0,
+    conflicts INTEGER NOT NULL DEFAULT 0,
+    details TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS installed_extensions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    permissions_json TEXT NOT NULL DEFAULT '[]',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+-- Backfill FTS5 index for existing active objects.
+INSERT INTO objects_fts (object_id, title, content)
+SELECT o.id, o.title, o.content
+FROM objects o
+WHERE o.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM objects_fts f WHERE f.object_id = o.id);
+"#;
+
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, SCHEMA_V1),
+    (2, SCHEMA_V2),
+    (3, SCHEMA_V3),
+    (4, SCHEMA_V4),
+];
 
 impl Db {
     /// Open the unified database at `path`, applying pending migrations.
@@ -320,7 +631,7 @@ mod tests {
             conn.pragma_update(None, "user_version", 1i64).unwrap();
         }
         let db = Db::open(path).unwrap();
-        assert_eq!(db.user_version().unwrap(), 2);
+        assert_eq!(db.user_version().unwrap(), LATEST_SCHEMA_VERSION);
         let has_title: i64 = db
             .conn()
             .query_row(
@@ -331,5 +642,26 @@ mod tests {
             .unwrap();
         assert_eq!(has_title, 1);
         assert_eq!(db.quick_check().unwrap(), "ok");
+    }
+
+    #[test]
+    fn fts5_is_available_in_bundled_sqlite() {
+        let dir = temp_dir("fts5");
+        let db = Db::open(db_path(&dir)).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO objects_fts (object_id, title, content) VALUES ('o1', 'Roadmap', 'Phase 3 databases')",
+                [],
+            )
+            .unwrap();
+        let matched: String = db
+            .conn()
+            .query_row(
+                "SELECT object_id FROM objects_fts WHERE objects_fts MATCH 'databases'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(matched, "o1");
     }
 }

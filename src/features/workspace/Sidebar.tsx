@@ -8,8 +8,13 @@ interface SidebarProps {
   spaces: Space[];
   spaceId: string | null;
   onSelectSpace: (id: string) => void;
+  viewMode: 'space' | 'databases' | 'trash';
+  onViewModeChange: (mode: 'space' | 'databases' | 'trash') => void;
   onCreateWorkspace: (name: string) => Promise<boolean>;
+  onRenameWorkspace: (id: string, name: string) => Promise<boolean>;
   onCreateSpace: (name: string) => Promise<boolean>;
+  onRenameSpace: (id: string, name: string) => Promise<boolean>;
+  onDeleteSpace: (id: string) => Promise<boolean>;
 }
 
 export function Sidebar({
@@ -19,19 +24,38 @@ export function Sidebar({
   spaces,
   spaceId,
   onSelectSpace,
+  viewMode,
+  onViewModeChange,
   onCreateWorkspace,
+  onRenameWorkspace,
   onCreateSpace,
+  onRenameSpace,
+  onDeleteSpace,
 }: SidebarProps): React.ReactElement {
   const [wsForm, setWsForm] = useState(false);
   const [wsName, setWsName] = useState('');
+  const [wsRename, setWsRename] = useState(false);
+  const [wsRenameText, setWsRenameText] = useState('');
   const [spaceForm, setSpaceForm] = useState(false);
   const [spaceName, setSpaceName] = useState('');
+  const [spaceRenameId, setSpaceRenameId] = useState<string | null>(null);
+  const [spaceRenameText, setSpaceRenameText] = useState('');
+
+  const activeWorkspace = workspaces.find((w) => w.id === workspaceId) ?? null;
 
   const submitWorkspace = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     if (await onCreateWorkspace(wsName)) {
       setWsName('');
       setWsForm(false);
+    }
+  };
+
+  const submitWorkspaceRename = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault();
+    if (!workspaceId) return;
+    if (await onRenameWorkspace(workspaceId, wsRenameText)) {
+      setWsRename(false);
     }
   };
 
@@ -43,19 +67,43 @@ export function Sidebar({
     }
   };
 
+  const submitSpaceRename = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault();
+    if (!spaceRenameId) return;
+    if (await onRenameSpace(spaceRenameId, spaceRenameText)) {
+      setSpaceRenameId(null);
+    }
+  };
+
   return (
     <aside className="sidebar" aria-label="Workspaces and spaces">
       <div className="sidebar-section">
         <div className="sidebar-heading">
           <span>Workspace</span>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="New workspace"
-            onClick={() => setWsForm((v) => !v)}
-          >
-            +
-          </button>
+          <div className="sidebar-actions">
+            {activeWorkspace && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Rename workspace"
+                title="Rename workspace"
+                onClick={() => {
+                  setWsRenameText(activeWorkspace.name);
+                  setWsRename((v) => !v);
+                }}
+              >
+                ✎
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="New workspace"
+              onClick={() => setWsForm((v) => !v)}
+            >
+              +
+            </button>
+          </div>
         </div>
         <select
           className="select"
@@ -70,6 +118,21 @@ export function Sidebar({
             </option>
           ))}
         </select>
+        {wsRename && activeWorkspace && (
+          <form className="inline-form" onSubmit={submitWorkspaceRename}>
+            <input
+              className="input"
+              value={wsRenameText}
+              onChange={(event) => setWsRenameText(event.target.value)}
+              placeholder="Workspace name"
+              dir="auto"
+              autoFocus
+            />
+            <button className="button" type="submit" disabled={!wsRenameText.trim()}>
+              Save
+            </button>
+          </form>
+        )}
         {wsForm && (
           <form className="inline-form" onSubmit={submitWorkspace}>
             <input
@@ -77,6 +140,7 @@ export function Sidebar({
               value={wsName}
               onChange={(event) => setWsName(event.target.value)}
               placeholder="Workspace name"
+              dir="auto"
               autoFocus
             />
             <button className="button" type="submit" disabled={!wsName.trim()}>
@@ -101,18 +165,64 @@ export function Sidebar({
         </div>
         <nav className="space-list" aria-label="Spaces">
           {spaces.map((space) => (
-            <button
-              key={space.id}
-              type="button"
-              className={space.id === spaceId ? 'space-item is-active' : 'space-item'}
-              onClick={() => onSelectSpace(space.id)}
-            >
-              <span className="space-dot" aria-hidden="true" />
-              <span className="space-name">{space.name}</span>
-            </button>
+            <div key={space.id} className="space-row">
+              <button
+                type="button"
+                className={
+                  viewMode === 'space' && space.id === spaceId ? 'space-item is-active' : 'space-item'
+                }
+                onClick={() => {
+                  onViewModeChange('space');
+                  onSelectSpace(space.id);
+                }}
+              >
+                <span className="space-dot" aria-hidden="true" />
+                <span className="space-name">{space.name}</span>
+              </button>
+              {space.id === spaceId && viewMode === 'space' && (
+                <div className="space-row-actions">
+                  <button
+                    type="button"
+                    className="icon-button small-icon"
+                    aria-label={`Rename ${space.name}`}
+                    title="Rename space"
+                    onClick={() => {
+                      setSpaceRenameId(spaceRenameId === space.id ? null : space.id);
+                      setSpaceRenameText(space.name);
+                    }}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button small-icon"
+                    aria-label={`Delete ${space.name}`}
+                    title="Delete empty space"
+                    onClick={() => void onDeleteSpace(space.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+            </div>
           ))}
           {spaces.length === 0 && <p className="muted small">No spaces yet.</p>}
         </nav>
+        {spaceRenameId && (
+          <form className="inline-form" onSubmit={submitSpaceRename}>
+            <input
+              className="input"
+              value={spaceRenameText}
+              onChange={(event) => setSpaceRenameText(event.target.value)}
+              placeholder="Space name"
+              dir="auto"
+              autoFocus
+            />
+            <button className="button" type="submit" disabled={!spaceRenameText.trim()}>
+              Save
+            </button>
+          </form>
+        )}
         {spaceForm && (
           <form className="inline-form" onSubmit={submitSpace}>
             <input
@@ -120,6 +230,7 @@ export function Sidebar({
               value={spaceName}
               onChange={(event) => setSpaceName(event.target.value)}
               placeholder="Space name"
+              dir="auto"
               autoFocus
             />
             <button className="button" type="submit" disabled={!spaceName.trim()}>
@@ -129,10 +240,32 @@ export function Sidebar({
         )}
       </div>
 
+      <div className="sidebar-section">
+        <div className="sidebar-heading">
+          <span>Workspace Tools</span>
+        </div>
+        <button
+          type="button"
+          className={viewMode === 'databases' ? 'space-item is-active' : 'space-item'}
+          onClick={() => onViewModeChange(viewMode === 'databases' ? 'space' : 'databases')}
+        >
+          <span className="space-dot" aria-hidden="true" />
+          <span className="space-name">Databases &amp; Schema</span>
+        </button>
+        <button
+          type="button"
+          className={viewMode === 'trash' ? 'space-item is-active' : 'space-item'}
+          onClick={() => onViewModeChange(viewMode === 'trash' ? 'space' : 'trash')}
+        >
+          <span className="space-dot" aria-hidden="true" />
+          <span className="space-name">Trash</span>
+        </button>
+      </div>
+
       <footer className="sidebar-footer">
         <span>Local-first</span>
         <span aria-hidden="true">·</span>
-        <span>v0.1</span>
+        <span>v0.3</span>
       </footer>
     </aside>
   );

@@ -34,8 +34,8 @@ duplicating it.
 | Lifecycle operations | DONE | Duplicate/move/archive/trash/restore tests; editor actions |
 | UI shell | DONE (functional) | `npm run build`; IPC verified through `logs/app.log` (`app_status invoked`) |
 | Custom type creation UI | DONE | Composer → “+ Custom type” form; backend command + tests |
-| Folder rename/move/delete UI | PARTIAL | Commands + tests exist; UI exposes create/filter only |
-| Full Trash/restore UI | PARTIAL | Backend trash/restore tested; UI trash yes, restore browser later (Phase 5) |
+| Folder rename/move/delete UI | DONE | Commands + tests + inline manage bar in `SpaceView.tsx` |
+| Full Trash/restore UI | DONE | `object_list_trashed` + `TrashView.tsx` restore browser |
 | Visual screenshot evidence | BLOCKED | GNOME/Wayland denies `org.gnome.Shell.Screenshot`; see known limitations |
 
 ## Tests
@@ -49,5 +49,4 @@ duplicating it.
 ## Next (Phase 3)
 
 Custom properties, tags, relations, rollups, safe formulas, database views
-(table/list/kanban/calendar/timeline/gallery). Do not start Phase 3 before
-finishing the UI gaps above or explicitly deferring them.
+(table/list/kanban/calendar/timeline/gallery) — see [phase-3.md](phase-3.md).

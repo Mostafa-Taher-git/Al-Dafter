@@ -1,9 +1,14 @@
+import { api } from '@/lib/api';
+import { buildFolderTree, flattenFolderTree } from '@/lib/folders';
 import { typeLabel } from '@/lib/format';
-import type { ObjectDetail, Space } from '@/lib/types';
-import { useEffect, useState } from 'react';
+import type { Folder, ObjectDetail, ObjectListItem, Space } from '@/lib/types';
+import { ObjectMetadataPanel } from './ObjectMetadataPanel';
+import { useEffect, useMemo, useState } from 'react';
 
 interface ObjectEditorProps {
   detail: ObjectDetail;
+  spaceId: string | null;
+  spaceObjects: ObjectListItem[];
   spaces: Space[];
   busy: boolean;
   onClose: () => void;
@@ -11,13 +16,24 @@ interface ObjectEditorProps {
   onDuplicate: (id: string) => Promise<void>;
   onArchiveToggle: (detail: ObjectDetail) => Promise<void>;
   onTrash: (id: string) => Promise<void>;
-  onAddPlacement: (objectId: string, spaceId: string, alias: string) => Promise<void>;
+  onAddPlacement: (
+    objectId: string,
+    spaceId: string,
+    folderId: string | null,
+    alias: string,
+  ) => Promise<void>;
+  onUpdatePlacement: (placementId: string, alias: string) => Promise<void>;
   onRemovePlacement: (placementId: string) => Promise<void>;
-  onMoveHome: (objectId: string, spaceId: string) => Promise<void>;
+  onMoveHome: (objectId: string, spaceId: string, folderId: string | null) => Promise<void>;
+  onError: (msg: string) => void;
+  onNotice: (msg: string) => void;
+  onMetadataMutated: () => Promise<void>;
 }
 
 export function ObjectEditor({
   detail,
+  spaceId,
+  spaceObjects,
   spaces,
   busy,
   onClose,
@@ -26,32 +42,81 @@ export function ObjectEditor({
   onArchiveToggle,
   onTrash,
   onAddPlacement,
+  onUpdatePlacement,
   onRemovePlacement,
   onMoveHome,
+  onError,
+  onNotice,
+  onMetadataMutated,
 }: ObjectEditorProps): React.ReactElement {
   const [title, setTitle] = useState(detail.object.title);
   const [content, setContent] = useState(detail.object.content);
   const [linkSpaceId, setLinkSpaceId] = useState('');
+  const [linkFolderId, setLinkFolderId] = useState('');
+  const [linkFolders, setLinkFolders] = useState<Folder[]>([]);
   const [linkAlias, setLinkAlias] = useState('');
   const [moveSpaceId, setMoveSpaceId] = useState('');
+  const [moveFolderId, setMoveFolderId] = useState('');
+  const [moveFolders, setMoveFolders] = useState<Folder[]>([]);
+  const [editingPlacementId, setEditingPlacementId] = useState<string | null>(null);
+  const [editingAlias, setEditingAlias] = useState('');
 
   useEffect(() => {
     setTitle(detail.object.title);
     setContent(detail.object.content);
+    setEditingPlacementId(null);
   }, [detail.object.id, detail.object.updatedAt, detail.object.title, detail.object.content]);
 
   useEffect(() => {
     const home = detail.placements.find((placement) => placement.kind === 'home');
     const fallback = spaces.find((space) => space.id !== home?.spaceId) ?? spaces[0];
-    const moveTarget = spaces.find((space) => space.id !== home?.spaceId);
     setLinkSpaceId(fallback?.id ?? '');
-    setMoveSpaceId(moveTarget?.id ?? '');
+    setMoveSpaceId(home?.spaceId ?? spaces[0]?.id ?? '');
+    setMoveFolderId(home?.folderId ?? '');
     setLinkAlias('');
+    setLinkFolderId('');
   }, [detail.object.id, detail.placements, spaces]);
 
-  const homeSpaceId =
-    detail.placements.find((placement) => placement.kind === 'home')?.spaceId ?? null;
-  const moveTargets = spaces.filter((space) => space.id !== homeSpaceId);
+  useEffect(() => {
+    if (!linkSpaceId) {
+      setLinkFolders([]);
+      return;
+    }
+    let cancelled = false;
+    void api.folders.list(linkSpaceId).then((rows) => {
+      if (!cancelled) setLinkFolders(rows);
+    }).catch(() => {
+      if (!cancelled) setLinkFolders([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkSpaceId]);
+
+  useEffect(() => {
+    if (!moveSpaceId) {
+      setMoveFolders([]);
+      return;
+    }
+    let cancelled = false;
+    void api.folders.list(moveSpaceId).then((rows) => {
+      if (!cancelled) setMoveFolders(rows);
+    }).catch(() => {
+      if (!cancelled) setMoveFolders([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [moveSpaceId]);
+
+  const flatLinkFolders = useMemo(
+    () => flattenFolderTree(buildFolderTree(linkFolders)),
+    [linkFolders],
+  );
+  const flatMoveFolders = useMemo(
+    () => flattenFolderTree(buildFolderTree(moveFolders)),
+    [moveFolders],
+  );
 
   const dirty = title !== detail.object.title || content !== detail.object.content;
   const spaceName = (id: string): string =>
@@ -65,8 +130,9 @@ export function ObjectEditor({
   const submitLink = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     if (!linkSpaceId) return;
-    await onAddPlacement(detail.object.id, linkSpaceId, linkAlias);
+    await onAddPlacement(detail.object.id, linkSpaceId, linkFolderId || null, linkAlias);
     setLinkAlias('');
+    setLinkFolderId('');
   };
 
   return (
@@ -148,11 +214,48 @@ export function ObjectEditor({
                 {placement.kind === 'home' ? 'Home' : 'Linked'}
               </span>
               <span className="grow">{spaceName(placement.spaceId)}</span>
-              {placement.alias && <span className="muted small">{placement.alias}</span>}
+              {editingPlacementId === placement.id ? (
+                <form
+                  className="inline-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void onUpdatePlacement(placement.id, editingAlias).then(() =>
+                      setEditingPlacementId(null),
+                    );
+                  }}
+                >
+                  <input
+                    className="input"
+                    value={editingAlias}
+                    onChange={(event) => setEditingAlias(event.target.value)}
+                    placeholder="Display alias"
+                    dir="auto"
+                    autoFocus
+                  />
+                  <button className="button" type="submit" disabled={busy}>
+                    Save
+                  </button>
+                </form>
+              ) : (
+                <>
+                  {placement.alias && <span className="muted small">{placement.alias}</span>}
+                  <button
+                    type="button"
+                    className="link-button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditingPlacementId(placement.id);
+                      setEditingAlias(placement.alias ?? '');
+                    }}
+                  >
+                    Alias
+                  </button>
+                </>
+              )}
               {placement.kind === 'linked' && (
                 <button
                   type="button"
-                  className="link-button"
+                  className="link-button danger"
                   disabled={busy}
                   onClick={() => onRemovePlacement(placement.id)}
                 >
@@ -167,12 +270,29 @@ export function ObjectEditor({
           <select
             className="select compact"
             value={linkSpaceId}
-            onChange={(event) => setLinkSpaceId(event.target.value)}
+            onChange={(event) => {
+              setLinkSpaceId(event.target.value);
+              setLinkFolderId('');
+            }}
             aria-label="Link to space"
           >
             {spaces.map((space) => (
               <option key={space.id} value={space.id}>
                 {space.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="select compact"
+            value={linkFolderId}
+            onChange={(event) => setLinkFolderId(event.target.value)}
+            aria-label="Link target folder"
+          >
+            <option value="">Space root</option>
+            {flatLinkFolders.map((node) => (
+              <option key={node.folder.id} value={node.folder.id}>
+                {'  '.repeat(node.depth)}
+                {node.folder.name}
               </option>
             ))}
           </select>
@@ -192,28 +312,54 @@ export function ObjectEditor({
           className="inline-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (moveSpaceId) void onMoveHome(detail.object.id, moveSpaceId);
+            if (moveSpaceId) void onMoveHome(detail.object.id, moveSpaceId, moveFolderId || null);
           }}
         >
           <select
             className="select compact"
             value={moveSpaceId}
-            onChange={(event) => setMoveSpaceId(event.target.value)}
+            onChange={(event) => {
+              setMoveSpaceId(event.target.value);
+              setMoveFolderId('');
+            }}
             aria-label="Move home placement"
-            disabled={moveTargets.length === 0}
+            disabled={spaces.length === 0}
           >
-            {moveTargets.length === 0 && <option value="">No other space</option>}
-            {moveTargets.map((space) => (
+            {spaces.length === 0 && <option value="">No space</option>}
+            {spaces.map((space) => (
               <option key={space.id} value={space.id}>
                 {space.name}
               </option>
             ))}
           </select>
+          <select
+            className="select compact"
+            value={moveFolderId}
+            onChange={(event) => setMoveFolderId(event.target.value)}
+            aria-label="Move home target folder"
+          >
+            <option value="">Space root</option>
+            {flatMoveFolders.map((node) => (
+              <option key={node.folder.id} value={node.folder.id}>
+                {'  '.repeat(node.depth)}
+                {node.folder.name}
+              </option>
+            ))}
+          </select>
           <button className="button" type="submit" disabled={busy || !moveSpaceId}>
-            Move home here
+            Move home
           </button>
         </form>
       </section>
+
+      <ObjectMetadataPanel
+        detail={detail}
+        spaceId={spaceId}
+        spaceObjects={spaceObjects}
+        onError={onError}
+        onNotice={onNotice}
+        onMutated={onMetadataMutated}
+      />
     </aside>
   );
 }

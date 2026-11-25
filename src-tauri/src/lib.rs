@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod core;
 pub mod db;
+pub mod formula;
 pub mod log;
 pub mod model;
 pub mod store;
@@ -35,6 +36,7 @@ pub fn run() {
       commands::object_create,
       commands::object_get,
       commands::object_list,
+      commands::object_list_trashed,
       commands::object_update,
       commands::object_trash,
       commands::object_restore,
@@ -46,6 +48,46 @@ pub fn run() {
       commands::placement_add,
       commands::placement_update,
       commands::placement_remove,
+      commands::tag_list,
+      commands::tag_create,
+      commands::tag_update,
+      commands::tag_merge,
+      commands::tag_delete,
+      commands::tag_list_for_object,
+      commands::tag_attach_object,
+      commands::tag_detach_object,
+      commands::tag_list_for_placement,
+      commands::tag_attach_placement,
+      commands::tag_detach_placement,
+      commands::property_list_definitions,
+      commands::property_create_definition,
+      commands::property_update_definition,
+      commands::property_delete_definition,
+      commands::property_attach_to_type,
+      commands::property_list_for_type,
+      commands::property_set_value,
+      commands::property_list_for_object,
+      commands::relation_type_list,
+      commands::relation_type_create,
+      commands::relation_link,
+      commands::relation_unlink,
+      commands::relation_list_for_object,
+      commands::rollup_list,
+      commands::rollup_create,
+      commands::rollup_evaluate_for_object,
+      commands::formula_validate,
+      commands::database_list,
+      commands::database_get,
+      commands::database_create,
+      commands::database_add_source,
+      commands::database_delete,
+      commands::database_view_create,
+      commands::database_view_update,
+      commands::database_view_delete,
+      commands::database_link_to_space,
+      commands::database_list_linked_in_space,
+      commands::database_unlink_from_space,
+      commands::database_query,
     ])
     .setup(|app| {
       core::init_directories(app.handle()).map_err(std::io::Error::other)?;

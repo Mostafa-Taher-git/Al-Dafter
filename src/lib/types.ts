@@ -87,3 +87,220 @@ export interface CreateObjectInput {
   spaceId: string;
   folderId?: string | null;
 }
+
+// ---------------------------------------------------------------- Phase 3 types
+
+export type PropertyType =
+  | 'text'
+  | 'rich_text'
+  | 'number'
+  | 'currency'
+  | 'date'
+  | 'date_range'
+  | 'checkbox'
+  | 'select'
+  | 'multi_select'
+  | 'url'
+  | 'email'
+  | 'file'
+  | 'relation'
+  | 'rating'
+  | 'formula'
+  | 'created_at'
+  | 'modified_at';
+
+export interface Tag {
+  id: string;
+  name: string;
+  color: string | null;
+  spaceId: string | null;
+  usageCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PropertyDefinition {
+  id: string;
+  name: string;
+  key: string;
+  propType: PropertyType;
+  spaceId: string | null;
+  required: boolean;
+  defaultValue: unknown;
+  options: Record<string, unknown>;
+  description: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PropertyValueRecord {
+  objectId: string;
+  propertyId: string;
+  value: unknown;
+  textValue: string | null;
+  numValue: number | null;
+  updatedAt: number;
+}
+
+export interface CreatePropertyInput {
+  name: string;
+  key: string;
+  propType: PropertyType;
+  spaceId?: string | null;
+  required?: boolean;
+  defaultValue?: unknown;
+  options?: Record<string, unknown>;
+  description?: string;
+}
+
+export type Cardinality = 'one_to_one' | 'one_to_many' | 'many_to_many';
+
+export interface RelationType {
+  id: string;
+  name: string;
+  inverseName: string;
+  cardinality: Cardinality;
+  bidirectional: boolean;
+  sourceType: string | null;
+  targetType: string | null;
+  spaceId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ObjectRelationItem {
+  id: string;
+  relationTypeId: string;
+  relationLabel: string;
+  direction: 'outgoing' | 'incoming';
+  relatedObjectId: string;
+  relatedTitle: string;
+  relatedTypeName: string;
+  position: number;
+  data: Record<string, unknown>;
+  createdAt: number;
+}
+
+export type RollupAggregation =
+  | 'count'
+  | 'count_checked'
+  | 'count_unchecked'
+  | 'percent_checked'
+  | 'sum'
+  | 'avg'
+  | 'min'
+  | 'max'
+  | 'values';
+
+export interface RelationRollup {
+  id: string;
+  name: string;
+  key: string;
+  ownerTypeName: string | null;
+  relationTypeId: string;
+  targetPropertyId: string | null;
+  aggregation: RollupAggregation;
+  spaceId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RollupValue {
+  rollupId: string;
+  key: string;
+  value: unknown;
+}
+
+export type DatabaseViewType =
+  | 'table'
+  | 'list'
+  | 'kanban'
+  | 'calendar'
+  | 'timeline'
+  | 'gallery';
+
+export interface StructuredFilter {
+  field: string;
+  op: string;
+  value?: unknown;
+}
+
+export interface StructuredSort {
+  field: string;
+  descending?: boolean;
+}
+
+export interface ViewConfig {
+  filters?: StructuredFilter[];
+  sorts?: StructuredSort[];
+  groupBy?: string | null;
+  visibleProperties?: string[];
+  dateField?: string | null;
+  endDateField?: string | null;
+  kanbanField?: string | null;
+}
+
+export interface DatabaseRecord {
+  id: string;
+  name: string;
+  description: string;
+  scope: 'local' | 'global';
+  spaceId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
+export interface DatabaseSource {
+  id: string;
+  databaseId: string;
+  sourceKind: 'space' | 'type' | 'tag' | 'all';
+  sourceRef: string | null;
+  createdAt: number;
+}
+
+export interface DatabaseView {
+  id: string;
+  databaseId: string;
+  name: string;
+  viewType: DatabaseViewType;
+  config: ViewConfig;
+  position: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LinkedDatabaseView {
+  id: string;
+  spaceId: string;
+  databaseId: string;
+  databaseName: string;
+  viewId: string | null;
+  title: string | null;
+  position: number;
+  createdAt: number;
+}
+
+export interface DatabaseDetail {
+  database: DatabaseRecord;
+  sources: DatabaseSource[];
+  views: DatabaseView[];
+}
+
+export interface DatabaseRow {
+  object: ObjectRecord;
+  tags: Tag[];
+  properties: Record<string, unknown>;
+  rollups: Record<string, unknown>;
+  formulas: Record<string, unknown>;
+}
+
+export interface DatabaseQueryResult {
+  database: DatabaseRecord;
+  sources: DatabaseSource[];
+  views: DatabaseView[];
+  activeView: DatabaseView | null;
+  properties: PropertyDefinition[];
+  rollups: RelationRollup[];
+  rows: DatabaseRow[];
+}

@@ -1,4 +1,4 @@
-# Frontend Architecture — v0.2.0 (Phase 2, ADR-0002)
+# Frontend Architecture — v0.3.0 (Phase 3, ADR-0002)
 
 React 19 + TypeScript (strict) + Vite 8. Single window, no router or server; all
 state is local and every mutation goes through Tauri IPC.
@@ -7,21 +7,26 @@ state is local and every mutation goes through Tauri IPC.
 
 ```
 src/
-├── App.tsx                      # ThemeProvider + AppShell
-├── main.tsx                     # React root, imports plain CSS
+├── App.tsx                             # ThemeProvider + AppShell
+├── main.tsx                            # React root, imports plain CSS
 ├── features/
-│   ├── theme.tsx                # Theme context (light/dark, localStorage)
-│   ├── shell/AppShell.tsx       # Data loading, selection and mutations
-│   ├── workspace/Sidebar.tsx    # Workspace selector + space list + inline create
+│   ├── theme.tsx                       # Theme context (light/dark, localStorage)
+│   ├── shell/AppShell.tsx              # Data loading, navigation mode, mutations
+│   ├── workspace/Sidebar.tsx           # Workspace/space rename/delete + mode switcher
+│   ├── databases/
+│   │   └── DatabaseWorkspace.tsx       # DB builder, Schema & Tags studio, 6 views
 │   └── objects/
-│       ├── SpaceView.tsx        # Composer, folder chips, object list
-│       └── ObjectEditor.tsx     # Title/Markdown editor + placements panel
+│       ├── SpaceView.tsx               # Composer, folder manage/filter, linked DB views
+│       ├── TrashView.tsx               # Trashed objects browser + restore
+│       ├── ObjectEditor.tsx            # Markdown editor + placements panel
+│       └── ObjectMetadataPanel.tsx     # Tags, custom properties, relations & backlinks
 ├── lib/
-│   ├── api.ts                   # Typed invoke() wrappers for every command
-│   ├── types.ts                 # TS mirror of model.rs (camelCase)
-│   ├── folders.ts               # Tree, flatten, path, subtree helpers
-│   └── format.ts                # Title/type/date formatting
-└── styles/index.css             # Design tokens, layout, components
+│   ├── api.ts                          # Typed invoke() wrappers for every command
+│   ├── types.ts                        # TS mirror of model.rs (camelCase)
+│   ├── folders.ts                      # Tree, flatten, path, subtree helpers
+│   ├── format.ts                       # Title/type/date formatting
+│   └── views.ts                        # Kanban grouping, calendar month, date spans
+└── styles/index.css                    # Design tokens, layout, components
 ```
 
 ## State and data flow

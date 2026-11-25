@@ -1,6 +1,7 @@
 import { api, errorMessage } from '@/lib/api';
 import type {
   Folder,
+  LinkedDatabaseView,
   ObjectDetail,
   ObjectListItem,
   ObjectType,
@@ -11,6 +12,8 @@ import { useTheme } from '@/features/theme';
 import { Sidebar } from '@/features/workspace/Sidebar';
 import { SpaceView } from '@/features/objects/SpaceView';
 import { ObjectEditor } from '@/features/objects/ObjectEditor';
+import { TrashView } from '@/features/objects/TrashView';
+import { DatabaseWorkspace } from '@/features/databases/DatabaseWorkspace';
 import { useEffect, useState } from 'react';
 
 interface AppStatus {
@@ -33,6 +36,10 @@ export function AppShell(): React.ReactElement {
   const [selected, setSelected] = useState<ObjectDetail | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null | undefined>(undefined);
   const [showArchived, setShowArchived] = useState(false);
+  const [viewMode, setViewMode] = useState<'space' | 'databases' | 'trash'>('space');
+  const [linkedViews, setLinkedViews] = useState<LinkedDatabaseView[]>([]);
+  const [trashedObjects, setTrashedObjects] = useState<ObjectListItem[]>([]);
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -96,19 +103,22 @@ export function AppShell(): React.ReactElement {
     if (!spaceId) {
       setFolders([]);
       setObjects([]);
+      setLinkedViews([]);
       setSelected(null);
       return;
     }
     let cancelled = false;
     void (async () => {
       try {
-        const [loadedFolders, loadedObjects] = await Promise.all([
+        const [loadedFolders, loadedObjects, loadedLinked] = await Promise.all([
           api.folders.list(spaceId),
           api.objects.list(spaceId, showArchived),
+          api.databases.listLinkedInSpace(spaceId),
         ]);
         if (cancelled) return;
         setFolders(loadedFolders);
         setObjects(loadedObjects);
+        setLinkedViews(loadedLinked);
       } catch (cause) {
         if (!cancelled) setError(errorMessage(cause));
       }
@@ -116,11 +126,31 @@ export function AppShell(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [spaceId, showArchived]);
+  }, [spaceId, showArchived, refreshSignal]);
+
+  useEffect(() => {
+    if (viewMode !== 'trash') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const loaded = await api.objects.listTrashed(null);
+        if (!cancelled) setTrashedObjects(loaded);
+      } catch (cause) {
+        if (!cancelled) setError(errorMessage(cause));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode]);
 
   const reloadList = async (sid: string | null, archived = showArchived): Promise<void> => {
     if (!sid) return;
     setObjects(await api.objects.list(sid, archived));
+  };
+
+  const reloadTrash = async (): Promise<void> => {
+    setTrashedObjects(await api.objects.listTrashed(null));
   };
 
   const reloadDetail = async (id: string): Promise<void> => {
@@ -155,6 +185,18 @@ export function AppShell(): React.ReactElement {
     }
   };
 
+  const renameWorkspace = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const updated = await api.workspaces.update(id, { name: name.trim() });
+      setWorkspaces((current) => current.map((w) => (w.id === id ? updated : w)));
+      setNotice(`Workspace renamed to “${updated.name}”.`);
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    }
+  };
+
   const createSpace = async (name: string): Promise<boolean> => {
     if (!workspaceId) return false;
     try {
@@ -162,6 +204,35 @@ export function AppShell(): React.ReactElement {
       setSpaces((current) => [...current, space]);
       selectSpace(space.id);
       setNotice(`Space “${space.name}” created.`);
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    }
+  };
+
+  const renameSpace = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const updated = await api.spaces.update(id, { name: name.trim() });
+      setSpaces((current) => current.map((s) => (s.id === id ? updated : s)));
+      setNotice(`Space renamed to “${updated.name}”.`);
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    }
+  };
+
+  const deleteSpace = async (id: string): Promise<boolean> => {
+    try {
+      await api.spaces.remove(id);
+      const remaining = spaces.filter((s) => s.id !== id);
+      setSpaces(remaining);
+      if (spaceId === id) {
+        selectSpace(remaining[0]?.id ?? '');
+        if (remaining.length === 0) setSpaceId(null);
+      }
+      setNotice('Space deleted.');
       return true;
     } catch (cause) {
       setError(errorMessage(cause));
@@ -203,6 +274,55 @@ export function AppShell(): React.ReactElement {
       await api.folders.create(spaceId, name.trim(), parentId);
       setFolders(await api.folders.list(spaceId));
       setNotice('Folder created.');
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renameFolder = async (id: string, name: string): Promise<boolean> => {
+    if (!spaceId) return false;
+    setBusy(true);
+    try {
+      await api.folders.update(id, name.trim());
+      setFolders(await api.folders.list(spaceId));
+      setNotice('Folder renamed.');
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveFolder = async (id: string, parentId: string | null): Promise<boolean> => {
+    if (!spaceId) return false;
+    setBusy(true);
+    try {
+      await api.folders.move(id, parentId);
+      setFolders(await api.folders.list(spaceId));
+      setNotice('Folder moved.');
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteFolder = async (id: string): Promise<boolean> => {
+    if (!spaceId) return false;
+    setBusy(true);
+    try {
+      await api.folders.remove(id);
+      setFolders(await api.folders.list(spaceId));
+      if (folderFilter === id) setFolderFilter(undefined);
+      setNotice('Folder deleted.');
       return true;
     } catch (cause) {
       setError(errorMessage(cause));
@@ -291,7 +411,23 @@ export function AppShell(): React.ReactElement {
       await api.objects.trash(id);
       setSelected(null);
       await reloadList(spaceId);
+      if (viewMode === 'trash') await reloadTrash();
+      setRefreshSignal((n) => n + 1);
       setNotice('Moved to Trash.');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreObject = async (id: string): Promise<void> => {
+    setBusy(true);
+    try {
+      await api.objects.restore(id);
+      await reloadTrash();
+      await reloadList(spaceId);
+      setNotice('Object restored.');
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -302,14 +438,34 @@ export function AppShell(): React.ReactElement {
   const addPlacement = async (
     objectId: string,
     targetSpaceId: string,
+    targetFolderId: string | null,
     alias: string,
   ): Promise<void> => {
     setBusy(true);
     try {
-      await api.placements.add(objectId, targetSpaceId, null, alias.trim() || undefined);
+      await api.placements.add(
+        objectId,
+        targetSpaceId,
+        targetFolderId,
+        alias.trim() || undefined,
+      );
       await reloadDetail(objectId);
       await reloadList(spaceId);
       setNotice('Linked placement added.');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updatePlacement = async (placementId: string, alias: string): Promise<void> => {
+    setBusy(true);
+    try {
+      await api.placements.update(placementId, { alias });
+      if (selected) await reloadDetail(selected.object.id);
+      await reloadList(spaceId);
+      setNotice('Placement updated.');
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -331,10 +487,14 @@ export function AppShell(): React.ReactElement {
     }
   };
 
-  const moveHome = async (objectId: string, targetSpaceId: string): Promise<void> => {
+  const moveHome = async (
+    objectId: string,
+    targetSpaceId: string,
+    targetFolderId: string | null,
+  ): Promise<void> => {
     setBusy(true);
     try {
-      const updated = await api.objects.moveHome(objectId, targetSpaceId, null);
+      const updated = await api.objects.moveHome(objectId, targetSpaceId, targetFolderId);
       setSelected(updated);
       await reloadList(spaceId);
       setNotice('Home placement moved.');
@@ -342,6 +502,17 @@ export function AppShell(): React.ReactElement {
       setError(errorMessage(cause));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const unlinkDatabaseView = async (linkId: string): Promise<void> => {
+    if (!spaceId) return;
+    try {
+      await api.databases.unlinkFromSpace(linkId);
+      setLinkedViews(await api.databases.listLinkedInSpace(spaceId));
+      setNotice('Linked database view removed.');
+    } catch (cause) {
+      setError(errorMessage(cause));
     }
   };
 
@@ -357,7 +528,7 @@ export function AppShell(): React.ReactElement {
         <div className="topbar-meta" title={status?.dataDir}>
           <span className="status-dot" aria-hidden="true" />
           <span className="small">
-            Local-first · SQLite v{status?.schemaVersion ?? '—'} · Phase {status?.phase ?? 2}
+            Local-first · SQLite v{status?.schemaVersion ?? '—'} · Phase {status?.phase ?? 3}
           </span>
         </div>
         <button
@@ -377,8 +548,16 @@ export function AppShell(): React.ReactElement {
           spaces={spaces}
           spaceId={spaceId}
           onSelectSpace={selectSpace}
+          viewMode={viewMode}
+          onViewModeChange={(mode) => {
+            setViewMode(mode);
+            if (mode === 'trash') setSelected(null);
+          }}
           onCreateWorkspace={createWorkspace}
+          onRenameWorkspace={renameWorkspace}
           onCreateSpace={createSpace}
+          onRenameSpace={renameSpace}
+          onDeleteSpace={deleteSpace}
         />
 
         <main className="main">
@@ -401,43 +580,32 @@ export function AppShell(): React.ReactElement {
             </div>
           )}
 
-          {!workspaceId && (
-            <div className="welcome">
-              <h1>Welcome to AL-Dafter</h1>
-              <p className="muted">
-                Your private, offline workspace. Create a workspace in the sidebar to begin.
-              </p>
-            </div>
+          {viewMode === 'trash' && (
+            <TrashView
+              items={trashedObjects}
+              busy={busy}
+              onRestore={restoreObject}
+              onClose={() => setViewMode('space')}
+            />
           )}
 
-          {workspaceId && !currentSpace && (
-            <div className="welcome">
-              <h1>No space selected</h1>
-              <p className="muted">Create a space in the sidebar to start adding objects.</p>
-            </div>
-          )}
-
-          {currentSpace && (
+          {viewMode === 'databases' && (
             <div className={selected ? 'workspace has-editor' : 'workspace'}>
-              <SpaceView
-                space={currentSpace}
-                folders={folders}
-                objects={objects}
+              <DatabaseWorkspace
+                spaces={spaces}
+                currentSpaceId={spaceId}
                 types={types}
-                folderFilter={folderFilter}
-                selectedId={selected?.object.id ?? null}
-                showArchived={showArchived}
-                busy={busy}
-                onFolderFilterChange={setFolderFilter}
-                onShowArchivedChange={setShowArchived}
+                selectedObjectId={selected?.object.id ?? null}
                 onSelectObject={(id) => void openObject(id)}
-                onCreateObject={createObject}
-                onCreateFolder={createFolder}
-                onCreateType={createType}
+                onError={setError}
+                onNotice={setNotice}
+                refreshSignal={refreshSignal}
               />
               {selected && (
                 <ObjectEditor
                   detail={selected}
+                  spaceId={spaceId}
+                  spaceObjects={objects}
                   spaces={spaces}
                   busy={busy}
                   onClose={() => setSelected(null)}
@@ -446,8 +614,82 @@ export function AppShell(): React.ReactElement {
                   onArchiveToggle={toggleArchive}
                   onTrash={trashObject}
                   onAddPlacement={addPlacement}
+                  onUpdatePlacement={updatePlacement}
                   onRemovePlacement={removePlacement}
                   onMoveHome={moveHome}
+                  onError={setError}
+                  onNotice={setNotice}
+                  onMetadataMutated={async () => {
+                    await reloadList(spaceId);
+                    setRefreshSignal((n) => n + 1);
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          {viewMode === 'space' && !workspaceId && (
+            <div className="welcome">
+              <h1>Welcome to AL-Dafter</h1>
+              <p className="muted">
+                Your private, offline workspace. Create a workspace in the sidebar to begin.
+              </p>
+            </div>
+          )}
+
+          {viewMode === 'space' && workspaceId && !currentSpace && (
+            <div className="welcome">
+              <h1>No space selected</h1>
+              <p className="muted">Create a space in the sidebar to start adding objects.</p>
+            </div>
+          )}
+
+          {viewMode === 'space' && currentSpace && (
+            <div className={selected ? 'workspace has-editor' : 'workspace'}>
+              <SpaceView
+                space={currentSpace}
+                folders={folders}
+                objects={objects}
+                linkedViews={linkedViews}
+                types={types}
+                folderFilter={folderFilter}
+                selectedId={selected?.object.id ?? null}
+                showArchived={showArchived}
+                busy={busy}
+                onFolderFilterChange={setFolderFilter}
+                onShowArchivedChange={setShowArchived}
+                onSelectObject={(id) => void openObject(id)}
+                onOpenDatabases={() => setViewMode('databases')}
+                onUnlinkDatabaseView={unlinkDatabaseView}
+                onCreateObject={createObject}
+                onCreateFolder={createFolder}
+                onRenameFolder={renameFolder}
+                onMoveFolder={moveFolder}
+                onDeleteFolder={deleteFolder}
+                onCreateType={createType}
+              />
+              {selected && (
+                <ObjectEditor
+                  detail={selected}
+                  spaceId={spaceId}
+                  spaceObjects={objects}
+                  spaces={spaces}
+                  busy={busy}
+                  onClose={() => setSelected(null)}
+                  onSave={saveObject}
+                  onDuplicate={duplicateObject}
+                  onArchiveToggle={toggleArchive}
+                  onTrash={trashObject}
+                  onAddPlacement={addPlacement}
+                  onUpdatePlacement={updatePlacement}
+                  onRemovePlacement={removePlacement}
+                  onMoveHome={moveHome}
+                  onError={setError}
+                  onNotice={setNotice}
+                  onMetadataMutated={async () => {
+                    await reloadList(spaceId);
+                    setRefreshSignal((n) => n + 1);
+                  }}
                 />
               )}
             </div>

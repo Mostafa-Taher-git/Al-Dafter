@@ -74,6 +74,55 @@ pub fn list_in_space(
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+/// List trashed objects (`deleted_at IS NOT NULL`), optionally scoped to a space.
+pub fn list_trashed(conn: &Connection, space_id: Option<&str>) -> RepoResult<Vec<ObjectListItem>> {
+    if let Some(sid) = space_id {
+        super::spaces::get(conn, sid)?;
+        let mut stmt = conn.prepare(
+            "SELECT o.id, o.type_name, o.title, o.content, o.created_at, o.updated_at, \
+                    o.archived_at, o.deleted_at, p.id, p.kind, p.folder_id, p.alias \
+             FROM objects o \
+             JOIN placements p ON p.object_id = o.id AND p.id = ( \
+                 SELECT p2.id FROM placements p2 \
+                 WHERE p2.object_id = o.id AND p2.space_id = ?1 \
+                 ORDER BY CASE p2.kind WHEN 'home' THEN 0 ELSE 1 END, p2.position, p2.created_at \
+                 LIMIT 1 \
+             ) \
+             WHERE o.deleted_at IS NOT NULL \
+             ORDER BY o.deleted_at DESC, o.title COLLATE NOCASE ASC",
+        )?;
+        let rows = stmt.query_map([sid], |row| {
+            Ok(ObjectListItem {
+                object: map(row)?,
+                placement_id: row.get(8)?,
+                placement_kind: row.get(9)?,
+                folder_id: row.get(10)?,
+                alias: row.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    } else {
+        let mut stmt = conn.prepare(
+            "SELECT o.id, o.type_name, o.title, o.content, o.created_at, o.updated_at, \
+                    o.archived_at, o.deleted_at, p.id, p.kind, p.folder_id, p.alias \
+             FROM objects o \
+             JOIN placements p ON p.object_id = o.id AND p.kind = 'home' \
+             WHERE o.deleted_at IS NOT NULL \
+             ORDER BY o.deleted_at DESC, o.title COLLATE NOCASE ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(ObjectListItem {
+                object: map(row)?,
+                placement_id: row.get(8)?,
+                placement_kind: row.get(9)?,
+                folder_id: row.get(10)?,
+                alias: row.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+}
+
 pub fn create(conn: &Connection, input: &CreateObjectInput) -> RepoResult<ObjectDetail> {
     let type_name = input.type_name.trim().to_ascii_lowercase();
     super::types::ensure_exists(conn, &type_name)?;
@@ -318,8 +367,11 @@ mod tests {
         trash(f.db.conn(), &id).unwrap();
         assert!(get(f.db.conn(), &id).is_err());
         assert!(list_in_space(f.db.conn(), &f.space.id, false).unwrap().is_empty());
+        assert_eq!(list_trashed(f.db.conn(), Some(&f.space.id)).unwrap().len(), 1);
+        assert_eq!(list_trashed(f.db.conn(), None).unwrap().len(), 1);
 
         restore(f.db.conn(), &id).unwrap();
+        assert!(list_trashed(f.db.conn(), None).unwrap().is_empty());
         assert_eq!(list_in_space(f.db.conn(), &f.space.id, false).unwrap().len(), 1);
 
         archive(f.db.conn(), &id).unwrap();

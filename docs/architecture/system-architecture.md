@@ -1,4 +1,4 @@
-# System Architecture — AL-Dafter (v0.2.0, Phase 2)
+# System Architecture — AL-Dafter (v0.3.0, Phase 3)
 
 > Local-first, offline-first personal digital workspace. Desktop-first (Tauri 2); future mobile.
 >

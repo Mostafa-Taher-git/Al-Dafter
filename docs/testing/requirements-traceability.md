@@ -21,6 +21,11 @@ implementation, test, evidence and status.
 | OBJ-002 | Multiple placements (home + linked) | object-system.md (Placements) | `store/placements.rs` | `store::placements::tests`, `tests/phase2.rs` | DONE | Partial unique home index; link/unlink; home removal rejected |
 | OBJ-003 | Move / duplicate / archive / trash / restore | object-system.md (Operations) | `store/objects.rs` | `store::objects::tests`, `tests/phase2.rs` | DONE | Object lifecycle test across two spaces; editor actions |
 | OBJ-004 | Custom object types | object-system.md (Types) | `store/types.rs`, `object_type_*` | `store::types::tests` | DONE | Backend + tests; composer “+ Custom type” form |
+| TAG-001 | Hybrid tags (global, space, placement, merge) | database-relations.md §1 | `store/tags.rs`, `ObjectMetadataPanel.tsx` | `store::tags::tests` | DONE | Global + space + placement tags, duplicate merge, usage counts |
+| PROP-001 | Reusable custom properties (17 types) | database-relations.md §2 | `store/properties.rs`, `ObjectMetadataPanel.tsx` | `store::properties::tests` | DONE | Typed validation, indexed projections, type attachment |
+| REL-001 | Relations & Rollups (1:1, 1:N, M:N, progress) | database-relations.md §3 | `store/relations.rs`, `store/rollups.rs` | `store::relations::tests`, `store::rollups::tests`, `tests/phase3.rs` | DONE | Cardinality checks, bidirectional links, safe trashed-ref handling |
+| FORM-001 | Safe deterministic formula engine | database-relations.md §4 | `formula.rs` | `formula::tests`, `tests/phase3.rs` | DONE | Bounded lexer/parser/AST evaluator, zero eval/SQL |
+| DB-001 | Hybrid Databases, 6 views & linked views | database-relations.md §5 | `store/databases.rs`, `DatabaseWorkspace.tsx` | `store::databases::tests`, `src/lib/views.test.ts`, `tests/phase3.rs` | DONE | Table/List/Kanban/Calendar/Timeline/Gallery + structured query + space links |
 | P2P-001 | Direct device pairing + P2P protocol | ADR-0006, p2p-architecture.md | — | — | PROPOSED | Protocol proposal written; implementation Phase 9 |
 | I18N-001 | Arabic + English, RTL/LTR | ADR-0002, product docs | — | — | NOT_STARTED | Text inputs use `dir="auto"`; full i18n Phase 11 |
 

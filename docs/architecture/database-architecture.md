@@ -1,4 +1,4 @@
-# Database Architecture — v0.2.0 (Phase 2, Part 7)
+# Database Architecture — v0.3.0 (Phase 3, Part 7)
 
 > Unified SQLite database; local-first; no cloud; one database per device.
 
@@ -36,10 +36,11 @@ Connection pragmas (`Db::open` in `src-tauri/src/db.rs`):
 ### Migrations
 
 - Append-only list `MIGRATIONS: &[(version, SQL)]` in `db.rs`.
-- `PRAGMA user_version` stores the last applied version (`LATEST_SCHEMA_VERSION = 2`).
+- `PRAGMA user_version` stores the last applied version (`LATEST_SCHEMA_VERSION = 3`).
 - Each pending migration runs inside a transaction and records `schema_vN` in `migration_log`.
 - Opening a database newer than the build fails with a schema error instead of corrupting it.
-- v1 → v2 upgrade is covered by `db::tests::upgrades_existing_v1_database`.
+- v1 → v2 → v3 upgrade is covered by `db::tests::upgrades_existing_v1_database`.
+- FTS5 availability is verified by `db::tests::fts5_is_available_in_bundled_sqlite` (`objects_fts`).
 
 ### Integrity checks
 
@@ -83,11 +84,15 @@ Connection pragmas (`Db::open` in `src-tauri/src/db.rs`):
 - Placement overrides (`alias`, `icon`, `color`, `visible`, `position`, `folder_id`)
   never modify the original object.
 
-### Tags, settings, devices
+### Tags, properties, relations, databases (Schema v3)
 
 | Table | Purpose |
 |---|---|
-| `tags`, `object_tags` | Global tags (Phase 3 UI) |
+| `tags`, `object_tags`, `placement_tags` | Global, space-scoped, and placement-local tags |
+| `property_definitions`, `object_type_properties`, `property_values` | Reusable typed property schemas + indexed values |
+| `relation_types`, `object_relations`, `relation_rollups` | Typed 1:1 / 1:N / M:N relations, properties, and rollups |
+| `databases`, `database_sources`, `database_views`, `linked_database_views` | Hybrid databases, structured views, and space-linked views |
+| `objects_fts` | FTS5 virtual table for full-text indexing |
 | `settings` | Local key/value settings |
 | `devices` | Trusted device identities for P2P (Phase 9) |
 

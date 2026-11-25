@@ -1,12 +1,13 @@
-import { buildFolderTree, flattenFolderTree, folderSubtreeIds } from '@/lib/folders';
+import { buildFolderTree, flattenFolderTree, folderPath, folderSubtreeIds } from '@/lib/folders';
 import { displayTitle, formatDate, typeLabel } from '@/lib/format';
-import type { Folder, ObjectListItem, ObjectType, Space } from '@/lib/types';
-import { useMemo, useState } from 'react';
+import type { Folder, LinkedDatabaseView, ObjectListItem, ObjectType, Space } from '@/lib/types';
+import { useEffect, useMemo, useState } from 'react';
 
 interface SpaceViewProps {
   space: Space;
   folders: Folder[];
   objects: ObjectListItem[];
+  linkedViews: LinkedDatabaseView[];
   types: ObjectType[];
   folderFilter: string | null | undefined;
   selectedId: string | null;
@@ -15,12 +16,17 @@ interface SpaceViewProps {
   onFolderFilterChange: (value: string | null | undefined) => void;
   onShowArchivedChange: (value: boolean) => void;
   onSelectObject: (id: string) => void;
+  onOpenDatabases: () => void;
+  onUnlinkDatabaseView: (linkId: string) => Promise<void>;
   onCreateObject: (input: {
     typeName: string;
     title: string;
     folderId: string | null;
   }) => Promise<boolean>;
   onCreateFolder: (name: string, parentId: string | null) => Promise<boolean>;
+  onRenameFolder: (id: string, name: string) => Promise<boolean>;
+  onMoveFolder: (id: string, parentId: string | null) => Promise<boolean>;
+  onDeleteFolder: (id: string) => Promise<boolean>;
   onCreateType: (typeName: string, label: string) => Promise<string | null>;
 }
 
@@ -28,6 +34,7 @@ export function SpaceView({
   space,
   folders,
   objects,
+  linkedViews,
   types,
   folderFilter,
   selectedId,
@@ -36,8 +43,13 @@ export function SpaceView({
   onFolderFilterChange,
   onShowArchivedChange,
   onSelectObject,
+  onOpenDatabases,
+  onUnlinkDatabaseView,
   onCreateObject,
   onCreateFolder,
+  onRenameFolder,
+  onMoveFolder,
+  onDeleteFolder,
   onCreateType,
 }: SpaceViewProps): React.ReactElement {
   const [typeName, setTypeName] = useState('note');
@@ -46,12 +58,33 @@ export function SpaceView({
   const [folderForm, setFolderForm] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [folderParent, setFolderParent] = useState<string>('');
+  const [renameFolderText, setRenameFolderText] = useState('');
+  const [moveFolderParent, setMoveFolderParent] = useState<string>('');
   const [typeForm, setTypeForm] = useState(false);
   const [typeSlug, setTypeSlug] = useState('');
   const [typeText, setTypeText] = useState('');
 
   const tree = useMemo(() => buildFolderTree(folders), [folders]);
   const flatFolders = useMemo(() => flattenFolderTree(tree), [tree]);
+
+  const activeFolder = useMemo(
+    () =>
+      typeof folderFilter === 'string'
+        ? folders.find((f) => f.id === folderFilter) ?? null
+        : null,
+    [folders, folderFilter],
+  );
+
+  useEffect(() => {
+    if (activeFolder) {
+      setRenameFolderText(activeFolder.name);
+      setMoveFolderParent(activeFolder.parentId ?? '');
+      setFolderId(activeFolder.id);
+    } else {
+      setRenameFolderText('');
+      setMoveFolderParent('');
+    }
+  }, [activeFolder]);
 
   const visibleObjects = useMemo(() => {
     if (folderFilter === undefined) return objects;
@@ -249,6 +282,75 @@ export function SpaceView({
         </form>
       )}
 
+      {activeFolder && (
+        <div className="folder-manage" aria-label="Manage selected folder">
+          <span className="muted small">
+            Folder: <strong>{folderPath(folders, activeFolder.id)}</strong>
+          </span>
+          <form
+            className="inline-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void onRenameFolder(activeFolder.id, renameFolderText);
+            }}
+          >
+            <input
+              className="input"
+              value={renameFolderText}
+              onChange={(event) => setRenameFolderText(event.target.value)}
+              aria-label="Rename folder"
+              dir="auto"
+            />
+            <button
+              className="button"
+              type="submit"
+              disabled={busy || !renameFolderText.trim() || renameFolderText.trim() === activeFolder.name}
+            >
+              Rename
+            </button>
+          </form>
+          <form
+            className="inline-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void onMoveFolder(activeFolder.id, moveFolderParent || null);
+            }}
+          >
+            <select
+              className="select compact"
+              value={moveFolderParent}
+              onChange={(event) => setMoveFolderParent(event.target.value)}
+              aria-label="Move folder under parent"
+            >
+              <option value="">Top level</option>
+              {flatFolders
+                .filter((node) => node.folder.id !== activeFolder.id)
+                .map((node) => (
+                  <option key={node.folder.id} value={node.folder.id}>
+                    {'  '.repeat(node.depth)}
+                    {node.folder.name}
+                  </option>
+                ))}
+            </select>
+            <button
+              className="button"
+              type="submit"
+              disabled={busy || (moveFolderParent || null) === activeFolder.parentId}
+            >
+              Move
+            </button>
+          </form>
+          <button
+            type="button"
+            className="button danger"
+            disabled={busy}
+            onClick={() => void onDeleteFolder(activeFolder.id)}
+          >
+            Delete empty folder
+          </button>
+        </div>
+      )}
+
       <div className="object-list" role="list">
         {visibleObjects.map((item) => (
           <button
@@ -284,6 +386,30 @@ export function SpaceView({
           </div>
         )}
       </div>
+
+      {linkedViews.length > 0 && (
+        <section className="panel" aria-label="Linked database views">
+          <h3>Linked Database Views</h3>
+          <div className="linked-views-grid">
+            {linkedViews.map((lv) => (
+              <div key={lv.id} className="placement-row">
+                <span className="pill is-home">DB</span>
+                <span className="grow">{lv.title || lv.databaseName}</span>
+                <button type="button" className="link-button" onClick={onOpenDatabases}>
+                  Open
+                </button>
+                <button
+                  type="button"
+                  className="link-button danger"
+                  onClick={() => void onUnlinkDatabaseView(lv.id)}
+                >
+                  Unlink
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </section>
   );
 }

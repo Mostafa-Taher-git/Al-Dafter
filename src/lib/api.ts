@@ -5,12 +5,26 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CreateObjectInput,
+  CreatePropertyInput,
+  DatabaseDetail,
+  DatabaseQueryResult,
+  DatabaseRecord,
+  DatabaseView,
   Folder,
+  LinkedDatabaseView,
   ObjectDetail,
   ObjectListItem,
+  ObjectRelationItem,
   ObjectType,
   Placement,
+  PropertyDefinition,
+  PropertyValueRecord,
+  RelationRollup,
+  RelationType,
+  RollupValue,
   Space,
+  Tag,
+  ViewConfig,
   Workspace,
 } from './types';
 
@@ -55,6 +69,8 @@ export const api = {
   objects: {
     list: (spaceId: string, includeArchived = false) =>
       invoke<ObjectListItem[]>('object_list', { spaceId, includeArchived }),
+    listTrashed: (spaceId?: string | null) =>
+      invoke<ObjectListItem[]>('object_list_trashed', { spaceId }),
     get: (id: string) => invoke<ObjectDetail>('object_get', { id }),
     create: (input: CreateObjectInput) => invoke<ObjectDetail>('object_create', { input }),
     update: (id: string, patch: { title?: string; content?: string }) =>
@@ -93,6 +109,149 @@ export const api = {
       },
     ) => invoke<Placement>('placement_update', { id, ...patch }),
     remove: (id: string) => invoke<void>('placement_remove', { id }),
+  },
+
+  tags: {
+    list: (spaceId?: string | null) => invoke<Tag[]>('tag_list', { spaceId }),
+    create: (name: string, color?: string | null, spaceId?: string | null) =>
+      invoke<Tag>('tag_create', { name, color, spaceId }),
+    update: (
+      id: string,
+      patch: { name?: string; color?: string; promoteGlobal?: boolean },
+    ) => invoke<Tag>('tag_update', { id, ...patch }),
+    merge: (sourceId: string, targetId: string) =>
+      invoke<Tag>('tag_merge', { sourceId, targetId }),
+    remove: (id: string) => invoke<void>('tag_delete', { id }),
+    listForObject: (objectId: string) =>
+      invoke<Tag[]>('tag_list_for_object', { objectId }),
+    attachObject: (objectId: string, tagId: string) =>
+      invoke<Tag[]>('tag_attach_object', { objectId, tagId }),
+    detachObject: (objectId: string, tagId: string) =>
+      invoke<Tag[]>('tag_detach_object', { objectId, tagId }),
+    listForPlacement: (placementId: string) =>
+      invoke<Tag[]>('tag_list_for_placement', { placementId }),
+    attachPlacement: (placementId: string, tagId: string) =>
+      invoke<Tag[]>('tag_attach_placement', { placementId, tagId }),
+    detachPlacement: (placementId: string, tagId: string) =>
+      invoke<Tag[]>('tag_detach_placement', { placementId, tagId }),
+  },
+
+  properties: {
+    listDefinitions: (spaceId?: string | null) =>
+      invoke<PropertyDefinition[]>('property_list_definitions', { spaceId }),
+    createDefinition: (input: CreatePropertyInput) =>
+      invoke<PropertyDefinition>('property_create_definition', { input }),
+    updateDefinition: (
+      id: string,
+      patch: {
+        name?: string;
+        required?: boolean;
+        options?: Record<string, unknown>;
+        description?: string;
+      },
+    ) => invoke<PropertyDefinition>('property_update_definition', { id, ...patch }),
+    deleteDefinition: (id: string) => invoke<void>('property_delete_definition', { id }),
+    attachToType: (typeName: string, propertyId: string, requiredOverride?: boolean) =>
+      invoke<void>('property_attach_to_type', { typeName, propertyId, requiredOverride }),
+    listForType: (typeName: string) =>
+      invoke<PropertyDefinition[]>('property_list_for_type', { typeName }),
+    setValue: (objectId: string, propertyId: string, value: unknown) =>
+      invoke<PropertyValueRecord | null>('property_set_value', { objectId, propertyId, value }),
+    listForObject: (objectId: string) =>
+      invoke<PropertyValueRecord[]>('property_list_for_object', { objectId }),
+  },
+
+  relations: {
+    listTypes: (spaceId?: string | null) =>
+      invoke<RelationType[]>('relation_type_list', { spaceId }),
+    createType: (input: {
+      name: string;
+      inverseName: string;
+      cardinality: string;
+      bidirectional?: boolean;
+      sourceType?: string | null;
+      targetType?: string | null;
+      spaceId?: string | null;
+    }) => invoke<RelationType>('relation_type_create', input),
+    link: (
+      relationTypeId: string,
+      sourceObjectId: string,
+      targetObjectId: string,
+      data?: Record<string, unknown>,
+    ) =>
+      invoke<string>('relation_link', {
+        relationTypeId,
+        sourceObjectId,
+        targetObjectId,
+        data,
+      }),
+    unlink: (relationId: string) => invoke<void>('relation_unlink', { relationId }),
+    listForObject: (objectId: string) =>
+      invoke<ObjectRelationItem[]>('relation_list_for_object', { objectId }),
+  },
+
+  rollups: {
+    list: (spaceId?: string | null) => invoke<RelationRollup[]>('rollup_list', { spaceId }),
+    create: (input: {
+      name: string;
+      key: string;
+      ownerTypeName?: string | null;
+      relationTypeId: string;
+      targetPropertyId?: string | null;
+      aggregation: string;
+      spaceId?: string | null;
+    }) => invoke<RelationRollup>('rollup_create', input),
+    evaluateForObject: (objectId: string) =>
+      invoke<RollupValue[]>('rollup_evaluate_for_object', { objectId }),
+  },
+
+  formula: {
+    validate: (expression: string) => invoke<void>('formula_validate', { expression }),
+  },
+
+  databases: {
+    list: (spaceId?: string | null) => invoke<DatabaseRecord[]>('database_list', { spaceId }),
+    get: (id: string) => invoke<DatabaseDetail>('database_get', { id }),
+    create: (input: {
+      name: string;
+      description?: string;
+      scope: 'local' | 'global';
+      spaceId?: string | null;
+      sourceKind: 'space' | 'type' | 'tag' | 'all';
+      sourceRef?: string | null;
+    }) => invoke<DatabaseDetail>('database_create', input),
+    addSource: (databaseId: string, sourceKind: string, sourceRef?: string | null) =>
+      invoke<DatabaseDetail>('database_add_source', { databaseId, sourceKind, sourceRef }),
+    remove: (id: string) => invoke<void>('database_delete', { id }),
+    createView: (
+      databaseId: string,
+      name: string,
+      viewType: string,
+      config?: ViewConfig,
+    ) => invoke<DatabaseView>('database_view_create', { databaseId, name, viewType, config }),
+    updateView: (
+      viewId: string,
+      patch: { name?: string; viewType?: string; config?: ViewConfig },
+    ) => invoke<DatabaseView>('database_view_update', { viewId, ...patch }),
+    deleteView: (viewId: string) => invoke<void>('database_view_delete', { viewId }),
+    linkToSpace: (
+      spaceId: string,
+      databaseId: string,
+      viewId?: string | null,
+      title?: string,
+    ) =>
+      invoke<LinkedDatabaseView>('database_link_to_space', {
+        spaceId,
+        databaseId,
+        viewId,
+        title,
+      }),
+    listLinkedInSpace: (spaceId: string) =>
+      invoke<LinkedDatabaseView[]>('database_list_linked_in_space', { spaceId }),
+    unlinkFromSpace: (linkId: string) =>
+      invoke<void>('database_unlink_from_space', { linkId }),
+    query: (databaseId: string, viewId?: string | null, includeArchived = false) =>
+      invoke<DatabaseQueryResult>('database_query', { databaseId, viewId, includeArchived }),
   },
 };
 
