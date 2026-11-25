@@ -46,6 +46,10 @@ implementation, test, evidence and status.
 | REQ-24 | Recovery & integrity | coverage matrix §1 | `store/integrity.rs`, `RecoveryView` | `tests/modules.rs` | DONE | Read-only report, no auto-delete |
 | REQ-26 (local) | Onboarding & lock | coverage matrix §1 | `store/system.rs`, `SettingsView` | `tests/modules.rs` | PARTIAL | Local state/PIN; permissions/diagnostics pending |
 | REQ-01 | Approved logo | Stitch Kufic asset | `src/assets/aldafter-kufi.jpg`, header | build | DONE | Real supplied art used |
+| PAGE-001 | Pages as objects, nested hierarchy | page-first-architecture.md | `store/pages.rs`, `PageView.tsx` | `store::pages::tests` | DONE | Recursive tree, breadcrumbs, cycle-safe move |
+| PAGE-002 | Block builder + slash menu | page-first-architecture.md | `store/blocks.rs`, `PageView.tsx` | `store::blocks::tests` | DONE | 12 block kinds, insert/update/reorder/delete |
+| PAGE-003 | Embedded whiteboard block | page-first-architecture.md | `store/whiteboards.rs`, `WhiteboardCanvas.tsx` | `store::whiteboards::tests` | DONE | Structured nodes/edges by reference; expand/collapse |
+| GRAPH-001 | Dedicated global graph from real data | page-first-architecture.md | `store/graph.rs`, `GraphView.tsx` | `store::graph::tests` | DONE | Relations + page links + wiki links; filters, inspector |
 | P2P-001 | Direct device pairing + P2P protocol | ADR-0006, p2p-architecture.md | — | — | PROPOSED | Protocol proposal written; implementation Phase 9 |
 | I18N-001 | Arabic + English, RTL/LTR | ADR-0002, product docs | — | — | NOT_STARTED | Text inputs use `dir="auto"`; full i18n Phase 11 |
 

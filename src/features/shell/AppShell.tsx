@@ -15,6 +15,9 @@ import { DatabaseWorkspace } from '@/features/databases/DatabaseWorkspace';
 import {
   AppHeader, Inspector, NavSidebar, QuickCapture, StatusBar, TabBar, UnavailableView,
 } from './AppChrome';
+import { GraphView } from '@/features/pages/GraphView';
+import { PageView } from '@/features/pages/PageView';
+import type { PageNode } from '@/lib/types';
 import { HomeDashboard } from './HomeDashboard';
 import { TasksView } from './TasksView';
 import { TemplatesView } from './TemplatesView';
@@ -50,6 +53,8 @@ export function AppShell(): React.ReactElement {
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', label: 'Home', destination: 'home' }]);
   const [activeTab, setActiveTab] = useState('home');
   const [linkedViews, setLinkedViews] = useState<LinkedDatabaseView[]>([]);
+  const [pageTree, setPageTree] = useState<PageNode[]>([]);
+  const [currentPageId, setCurrentPageId] = useState<string | null>(null);
   const [trashedObjects, setTrashedObjects] = useState<ObjectListItem[]>([]);
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -108,8 +113,10 @@ export function AppShell(): React.ReactElement {
     let cancelled = false;
     void Promise.all([
       api.folders.list(spaceId), api.objects.list(spaceId, showArchived), api.databases.listLinkedInSpace(spaceId),
-    ]).then(([f, o, l]) => {
-      if (!cancelled) { setFolders(f); setObjects(o); setLinkedViews(l); }
+    ]).then(async ([f, o, l]) => {
+      if (cancelled) return;
+      setFolders(f); setObjects(o); setLinkedViews(l);
+      try { const tree = await api.pages.tree(spaceId); if (!cancelled) setPageTree(tree); } catch { if (!cancelled) setPageTree([]); }
     }).catch((cause) => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [spaceId, showArchived, refreshSignal]);
@@ -170,10 +177,20 @@ export function AppShell(): React.ReactElement {
     } catch (cause) { setError(errorMessage(cause)); } finally { setBusy(false); }
   };
 
+  const openPage = (id: string): void => {
+    setCurrentPageId(id);
+    setDestination('page');
+    setSelected(null);
+    if (spaceId) void api.pages.tree(spaceId).then(setPageTree).catch(() => undefined);
+    setTabs((cur) => cur.some((t) => t.id === id) ? cur : [...cur, { id, label: 'Page', destination: 'page' }]);
+    setActiveTab(id);
+  };
+
   const selectTab = (tab: Tab): void => {
     setActiveTab(tab.id);
     if (tab.id === 'home') { setDestination('home'); setSelected(null); }
     else if (tab.id === 'space') { setDestination('space'); setSelected(null); }
+    else if (tab.destination === 'page') { openPage(tab.id); }
     else void openObject(tab.id);
   };
 
@@ -354,6 +371,15 @@ export function AppShell(): React.ReactElement {
 
   const inboxSpace = spaces.find((s) => s.name.toLowerCase() === 'inbox') ?? currentSpace;
   const mainContent = (() => {
+    if (destination === 'graph') {
+      return <GraphView workspaces={workspaces} spaces={spaces} workspaceId={workspaceId} spaceId={spaceId}
+        onOpenObject={(id) => void openObject(id)} onError={setError} />;
+    }
+    if (destination === 'page' && currentPageId) {
+      return <PageView pageId={currentPageId} spaceId={spaceId} spaces={spaces}
+        onOpenPage={openPage} onOpenObject={(id) => void openObject(id)}
+        onError={setError} onNotice={setNotice} />;
+    }
     if (destination === 'home') {
       return <HomeDashboard spaces={spaces} objects={recent.map((h) => ({
         object: h.object, placementId: h.object.id, placementKind: 'home', folderId: null, alias: null,
@@ -419,6 +445,7 @@ export function AppShell(): React.ReactElement {
           onSelectSpace={selectSpace} onCreateSpace={(name) => void createSpace(name)}
           favorites={favorites.length} inboxCount={objects.length}
           taskCount={recent.filter((h) => h.object.typeName === 'task').length}
+          pageTree={pageTree} onOpenPage={openPage}
           collapsed={sidebarCollapsed} onToggleCollapsed={() => setSidebarCollapsed((v) => !v)} />
 
         <div className="app-center">

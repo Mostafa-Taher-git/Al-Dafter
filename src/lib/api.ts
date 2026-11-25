@@ -14,6 +14,7 @@ import type {
   LinkedDatabaseView,
   ObjectDetail,
   ObjectListItem,
+  ObjectRecord,
   ObjectRelationItem,
   ObjectType,
   Placement,
@@ -36,6 +37,12 @@ import type {
   TrustedDevice,
   SyncLogItem,
   BackupInfo,
+  PageNode,
+  PageBlock,
+  WhiteboardDoc,
+  WhiteboardNode,
+  WhiteboardEdge,
+  GraphData,
   Space,
   Tag,
   ViewConfig,
@@ -362,6 +369,38 @@ export const api = {
     exportMarkdown: (dir?: string) => invoke<{ count: number; path: string }>('export_markdown', { dir }),
     exportJson: () => invoke<string>('export_json'),
     importMarkdown: (path: string) => invoke<number>('import_markdown_folder', { path }),
+  },
+
+  pages: {
+    create: (spaceId: string, parentId: string | null, title: string) =>
+      invoke<ObjectDetail>('page_create', { spaceId, parentId, title }),
+    tree: (spaceId: string) => invoke<PageNode[]>('page_tree', { spaceId }),
+    children: (parentId?: string | null) => invoke<PageNode[]>('page_children', { parentId }),
+    move: (id: string, parentId: string | null, spaceId?: string | null) =>
+      invoke<void>('page_move', { id, parentId, spaceId }),
+    breadcrumbs: (id: string) => invoke<ObjectRecord[]>('page_breadcrumbs', { id }),
+  },
+
+  blocks: {
+    list: (pageId: string) => invoke<PageBlock[]>('block_list', { pageId }),
+    insert: (pageId: string, kind: string, content: string, data?: Record<string, unknown>, position?: number) =>
+      invoke<PageBlock>('block_insert', { pageId, kind, content, data, position }),
+    update: (id: string, content: string, data?: Record<string, unknown>) =>
+      invoke<PageBlock>('block_update', { id, content, data }),
+    move: (id: string, position: number) => invoke<void>('block_move', { id, position }),
+    remove: (id: string) => invoke<void>('block_delete', { id }),
+  },
+
+  whiteboards: {
+    create: (spaceId: string, name: string) => invoke<WhiteboardDoc>('whiteboard_create', { spaceId, name }),
+    get: (objectId: string) => invoke<WhiteboardDoc>('whiteboard_get', { objectId }),
+    save: (objectId: string, nodes: WhiteboardNode[], edges: WhiteboardEdge[]) =>
+      invoke<WhiteboardDoc>('whiteboard_save', { objectId, nodes, edges }),
+  },
+
+  graph: {
+    data: (workspaceId?: string | null, spaceId?: string | null) =>
+      invoke<GraphData>('graph_data', { workspaceId, spaceId }),
   },
 };
 

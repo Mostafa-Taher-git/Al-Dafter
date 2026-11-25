@@ -7,7 +7,7 @@ import {
   InboxIcon, LayersIcon, MoonIcon, PanelIcon, PencilIcon, PlusIcon, RepairIcon,
   SearchIcon, SettingsIcon, StarIcon, SunIcon, TagIcon, TaskIcon, TrashIcon,
 } from '@/lib/icons';
-import type { ObjectDetail, Space, Workspace } from '@/lib/types';
+import type { ObjectDetail, PageNode, Space, Workspace } from '@/lib/types';
 import { NAV_ITEMS, type Destination } from './navigation';
 import { useState } from 'react';
 
@@ -104,6 +104,8 @@ interface SidebarProps {
   favorites: number;
   inboxCount: number;
   taskCount: number;
+  pageTree: PageNode[];
+  onOpenPage: (id: string) => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
 }
@@ -119,12 +121,14 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   p2p: <DevicesIcon size={17} />, backup: <ClockIcon size={17} />,
   importexport: <FolderIcon size={17} />,
   system: <SettingsIcon size={17} />,
+  graph: <LayersIcon size={17} />,
+  page: <FolderIcon size={17} />,
   settings: <SettingsIcon size={17} />,
 };
 
 export function NavSidebar({
   destination, onNavigate, spaces, spaceId, onSelectSpace, onCreateSpace,
-  favorites, inboxCount, taskCount, collapsed, onToggleCollapsed,
+  favorites, inboxCount, taskCount, pageTree, onOpenPage, collapsed, onToggleCollapsed,
 }: SidebarProps): React.ReactElement {
   const { t } = useI18n();
   const [creating, setCreating] = useState(false);
@@ -190,6 +194,19 @@ export function NavSidebar({
               <FolderIcon size={14} /> <span>{space.name}</span>
             </button>
           ))}
+          {pageTree.length > 0 && (
+            <div className="page-tree">
+              <div className="nav-group-title">{t('pages')}</div>
+              {pageTree.map((page) => (
+                <button key={page.object.id} type="button"
+                  className={destination === 'page' ? 'tree-item page-tree-item is-active' : 'tree-item page-tree-item'}
+                  style={{ paddingInlineStart: `${18 + page.depth * 12}px` }}
+                  onClick={() => onOpenPage(page.object.id)}>
+                  ◈ <span>{page.object.title || 'Untitled page'}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </aside>

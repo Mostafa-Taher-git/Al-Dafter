@@ -1,4 +1,4 @@
-# Database Architecture — v0.3.0 (Phase 3, Part 7)
+# Database Architecture — v0.6.0 (Phase 3 + page-first, schema v5)
 
 > Unified SQLite database; local-first; no cloud; one database per device.
 
@@ -36,11 +36,17 @@ Connection pragmas (`Db::open` in `src-tauri/src/db.rs`):
 ### Migrations
 
 - Append-only list `MIGRATIONS: &[(version, SQL)]` in `db.rs`.
-- `PRAGMA user_version` stores the last applied version (`LATEST_SCHEMA_VERSION = 3`).
+- `PRAGMA user_version` stores the last applied version (`LATEST_SCHEMA_VERSION = 5`).
 - Each pending migration runs inside a transaction and records `schema_vN` in `migration_log`.
 - Opening a database newer than the build fails with a schema error instead of corrupting it.
 - v1 → v2 → v3 upgrade is covered by `db::tests::upgrades_existing_v1_database`.
 - FTS5 availability is verified by `db::tests::fts5_is_available_in_bundled_sqlite` (`objects_fts`).
+
+### Schema v5 (page-first)
+
+Adds `objects.parent_id`, `page_blocks`, `whiteboards`, and the `page` built-in type.
+Pages remain universal objects; embedded whiteboards and subpage blocks are references.
+See `docs/architecture/page-first-architecture.md`.
 
 ### Integrity checks
 

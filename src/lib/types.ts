@@ -380,3 +380,34 @@ export interface IntegrityReport {
   quickCheck: string; objects: number; placements: number; orphanPlacements: number;
   objectsWithoutHome: number; brokenWikiLinks: number; trashedObjects: number; healthy: boolean;
 }
+
+// ------------------------------------------------------- page-first workspace
+
+export interface PageNode {
+  object: ObjectRecord;
+  parentId: string | null;
+  childCount: number;
+  depth: number;
+}
+export interface PageBlock {
+  id: string;
+  pageId: string;
+  kind: string;
+  content: string;
+  data: Record<string, unknown>;
+  position: number;
+  createdAt: number;
+  updatedAt: number;
+}
+export interface WhiteboardNode {
+  id: string; kind: string; text: string; x: number; y: number; objectId: string | null;
+}
+export interface WhiteboardEdge { id: string; from: string; to: string }
+export interface WhiteboardDoc {
+  objectId: string; nodes: WhiteboardNode[]; edges: WhiteboardEdge[];
+}
+export interface GraphNode {
+  id: string; title: string; typeName: string; spaceId: string | null;
+}
+export interface GraphEdge { from: string; to: string; kind: string }
+export interface GraphData { nodes: GraphNode[]; edges: GraphEdge[] }

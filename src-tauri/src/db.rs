@@ -9,7 +9,7 @@ use rusqlite::{params, Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 
 /// Latest schema version known to this build.
-pub const LATEST_SCHEMA_VERSION: i64 = 4;
+pub const LATEST_SCHEMA_VERSION: i64 = 5;
 
 /// Unified database handle (ADR-0003).
 pub struct Db {
@@ -456,11 +456,41 @@ WHERE o.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM objects_fts f WHERE f.object_id = o.id);
 "#;
 
+const SCHEMA_V5: &str = r#"
+-- Page-first architecture (Part: page-first workspace).
+-- Pages are objects with parent_id; blocks and whiteboards are structured content.
+ALTER TABLE objects ADD COLUMN parent_id TEXT REFERENCES objects(id);
+
+CREATE TABLE IF NOT EXISTS page_blocks (
+    id TEXT PRIMARY KEY,
+    page_id TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    data_json TEXT NOT NULL DEFAULT '{}',
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_page_blocks_page ON page_blocks(page_id, position);
+
+CREATE TABLE IF NOT EXISTS whiteboards (
+    id TEXT PRIMARY KEY,
+    object_id TEXT NOT NULL UNIQUE REFERENCES objects(id) ON DELETE CASCADE,
+    data_json TEXT NOT NULL DEFAULT '{"nodes":[],"edges":[]}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO object_types (type_name, label, builtin, created_at)
+VALUES ('page', 'Page', 1, CAST(strftime('%s','now') AS INTEGER) * 1000);
+"#;
+
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, SCHEMA_V1),
     (2, SCHEMA_V2),
     (3, SCHEMA_V3),
     (4, SCHEMA_V4),
+    (5, SCHEMA_V5),
 ];
 
 impl Db {

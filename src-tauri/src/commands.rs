@@ -1143,3 +1143,79 @@ pub fn import_markdown_folder(path: String) -> Result<usize, String> {
     let db = db()?;
     flat(store::transfer::import_markdown_folder(db.conn(), &path))
 }
+
+// --------------------------------------------------------- pages & blocks
+
+#[tauri::command]
+pub fn page_create(space_id: String, parent_id: Option<String>, title: String) -> Result<ObjectDetail, String> {
+    let db = db()?;
+    flat(store::pages::create(db.conn(), &space_id, parent_id.as_deref(), &title))
+}
+#[tauri::command]
+pub fn page_tree(space_id: String) -> Result<Vec<crate::model::PageNode>, String> {
+    let db = db()?;
+    flat(store::pages::list_tree(db.conn(), &space_id))
+}
+#[tauri::command]
+pub fn page_children(parent_id: Option<String>) -> Result<Vec<crate::model::PageNode>, String> {
+    let db = db()?;
+    flat(store::pages::children(db.conn(), parent_id.as_deref()))
+}
+#[tauri::command]
+pub fn page_move(id: String, parent_id: Option<String>, space_id: Option<String>) -> Result<(), String> {
+    let db = db()?;
+    flat(store::pages::move_page(db.conn(), &id, parent_id.as_deref(), space_id.as_deref()))
+}
+#[tauri::command]
+pub fn page_breadcrumbs(id: String) -> Result<Vec<crate::model::Object>, String> {
+    let db = db()?;
+    flat(store::pages::breadcrumbs(db.conn(), &id))
+}
+
+#[tauri::command]
+pub fn block_list(page_id: String) -> Result<Vec<crate::model::PageBlock>, String> {
+    let db = db()?;
+    flat(store::blocks::list(db.conn(), &page_id))
+}
+#[tauri::command]
+pub fn block_insert(page_id: String, kind: String, content: String, data: Option<serde_json::Value>, position: Option<i64>) -> Result<crate::model::PageBlock, String> {
+    let db = db()?;
+    flat(store::blocks::insert(db.conn(), &page_id, &kind, &content, &data.unwrap_or_else(|| serde_json::json!({})), position))
+}
+#[tauri::command]
+pub fn block_update(id: String, content: String, data: Option<serde_json::Value>) -> Result<crate::model::PageBlock, String> {
+    let db = db()?;
+    flat(store::blocks::update(db.conn(), &id, &content, &data.unwrap_or_else(|| serde_json::json!({}))))
+}
+#[tauri::command]
+pub fn block_move(id: String, position: i64) -> Result<(), String> {
+    let db = db()?;
+    flat(store::blocks::move_block(db.conn(), &id, position))
+}
+#[tauri::command]
+pub fn block_delete(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::blocks::remove(db.conn(), &id))
+}
+
+#[tauri::command]
+pub fn whiteboard_create(space_id: String, name: String) -> Result<crate::model::WhiteboardDoc, String> {
+    let db = db()?;
+    flat(store::whiteboards::create(db.conn(), &space_id, &name))
+}
+#[tauri::command]
+pub fn whiteboard_get(object_id: String) -> Result<crate::model::WhiteboardDoc, String> {
+    let db = db()?;
+    flat(store::whiteboards::get(db.conn(), &object_id))
+}
+#[tauri::command]
+pub fn whiteboard_save(object_id: String, nodes: Vec<crate::model::WhiteboardNode>, edges: Vec<crate::model::WhiteboardEdge>) -> Result<crate::model::WhiteboardDoc, String> {
+    let db = db()?;
+    flat(store::whiteboards::save(db.conn(), &object_id, &nodes, &edges))
+}
+
+#[tauri::command]
+pub fn graph_data(workspace_id: Option<String>, space_id: Option<String>) -> Result<crate::model::GraphData, String> {
+    let db = db()?;
+    flat(store::graph::build(db.conn(), workspace_id.as_deref(), space_id.as_deref()))
+}

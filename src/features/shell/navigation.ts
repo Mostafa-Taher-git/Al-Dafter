@@ -1,5 +1,5 @@
 export type Destination =
-  | 'home' | 'inbox' | 'tasks' | 'calendar'
+  | 'home' | 'inbox' | 'tasks' | 'calendar' | 'graph' | 'page'
   | 'space' | 'databases' | 'favorites' | 'trash'
   | 'recovery' | 'templates' | 'schema' | 'journal'
   | 'files' | 'documents' | 'research' | 'whiteboard' | 'office'
@@ -17,6 +17,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'inbox', labelKey: 'inbox', group: 'global' },
   { id: 'tasks', labelKey: 'tasks', group: 'global' },
   { id: 'calendar', labelKey: 'calendar', group: 'global' },
+  { id: 'graph', labelKey: 'graph', group: 'global' },
   { id: 'space', labelKey: 'spaces', group: 'global' },
   { id: 'databases', labelKey: 'databases', group: 'global' },
   { id: 'favorites', labelKey: 'favorites', group: 'library' },
@@ -33,5 +34,5 @@ export const NAV_ITEMS: NavItem[] = [
 
 export const AVAILABLE: ReadonlySet<Destination> = new Set([
   'home', 'inbox', 'tasks', 'space', 'databases', 'favorites', 'trash', 'templates',
-  'journal', 'automation', 'files', 'p2p', 'backup', 'recovery', 'settings', 'importexport', 'system',
+  'journal', 'automation', 'files', 'p2p', 'backup', 'recovery', 'settings', 'importexport', 'system', 'graph', 'page',
 ]);

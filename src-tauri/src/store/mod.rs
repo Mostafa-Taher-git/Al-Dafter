@@ -3,15 +3,18 @@
 
 pub mod automation;
 pub mod backup;
+pub mod blocks;
 pub mod databases;
 pub mod devices;
 pub mod error;
 pub mod favorites;
 pub mod files;
 pub mod folders;
+pub mod graph;
 pub mod habits;
 pub mod integrity;
 pub mod objects;
+pub mod pages;
 pub mod placements;
 pub mod properties;
 pub mod relations;
@@ -25,6 +28,7 @@ pub mod tags;
 pub mod templates;
 pub mod transfer;
 pub mod types;
+pub mod whiteboards;
 pub mod workspaces;
 
 pub use error::{RepoError, RepoResult};

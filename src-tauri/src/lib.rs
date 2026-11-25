@@ -138,6 +138,20 @@ pub fn run() {
       commands::export_markdown,
       commands::export_json,
       commands::import_markdown_folder,
+      commands::page_create,
+      commands::page_tree,
+      commands::page_children,
+      commands::page_move,
+      commands::page_breadcrumbs,
+      commands::block_list,
+      commands::block_insert,
+      commands::block_update,
+      commands::block_move,
+      commands::block_delete,
+      commands::whiteboard_create,
+      commands::whiteboard_get,
+      commands::whiteboard_save,
+      commands::graph_data,
     ])
     .setup(|app| {
       core::init_directories(app.handle()).map_err(std::io::Error::other)?;
