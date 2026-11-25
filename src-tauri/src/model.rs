@@ -477,6 +477,19 @@ pub struct ExtensionRecord {
     pub created_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrityReport {
+    pub quick_check: String,
+    pub objects: i64,
+    pub placements: i64,
+    pub orphan_placements: i64,
+    pub objects_without_home: i64,
+    pub broken_wiki_links: i64,
+    pub trashed_objects: i64,
+    pub healthy: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

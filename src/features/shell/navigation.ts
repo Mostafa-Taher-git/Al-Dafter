@@ -26,13 +26,16 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'research', labelKey: 'research', group: 'library' },
   { id: 'whiteboard', labelKey: 'whiteboard', group: 'library' },
   { id: 'templates', labelKey: 'templates', group: 'library' },
+  { id: 'journal', labelKey: 'journal', group: 'library' },
   { id: 'recovery', labelKey: 'recovery', group: 'system' },
   { id: 'automation', labelKey: 'automation', group: 'system' },
   { id: 'p2p', labelKey: 'devices', group: 'system' },
   { id: 'backup', labelKey: 'backup', group: 'system' },
+  { id: 'importexport', labelKey: 'importExport', group: 'system' },
   { id: 'settings', labelKey: 'settings', group: 'system' },
 ];
 
 export const AVAILABLE: ReadonlySet<Destination> = new Set([
   'home', 'inbox', 'tasks', 'space', 'databases', 'favorites', 'trash', 'templates',
+  'journal', 'automation', 'files', 'p2p', 'backup', 'recovery', 'settings', 'importexport',
 ]);

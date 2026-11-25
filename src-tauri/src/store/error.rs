@@ -18,6 +18,12 @@ impl From<rusqlite::Error> for RepoError {
     }
 }
 
+impl From<std::io::Error> for RepoError {
+    fn from(e: std::io::Error) -> Self {
+        RepoError::Validation(format!("filesystem: {e}"))
+    }
+}
+
 impl fmt::Display for RepoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

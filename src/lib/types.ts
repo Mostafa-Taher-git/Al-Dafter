@@ -339,3 +339,44 @@ export interface TemplateRecord {
   createdAt: number;
   updatedAt: number;
 }
+
+// ------------------------------------------------------- remaining modules
+
+export interface HabitRecord {
+  id: string; name: string; frequency: string; targetCount: number;
+  color: string | null; todayCount: number; streak: number; createdAt: number;
+}
+export interface ReminderRecord {
+  id: string; title: string; objectId: string | null; remindAt: number;
+  recurrence: string; snoozedUntil: number | null; dismissedAt: number | null; createdAt: number;
+}
+export interface AutomationRule {
+  id: string; name: string; triggerEvent: string; filterType: string | null;
+  actionKind: string; actionValue: string; enabled: boolean; createdAt: number; updatedAt: number;
+}
+export interface AutomationLogItem {
+  id: string; ruleId: string; ruleName: string; objectId: string;
+  status: string; message: string; createdAt: number;
+}
+export interface AttachmentRecord {
+  id: string; objectId: string | null; fileName: string; mimeType: string;
+  sizeBytes: number; storedPath: string; sha256Hex: string; createdAt: number;
+}
+export interface ExternalReferenceRecord {
+  id: string; objectId: string | null; label: string; targetPath: string;
+  existsOnDisk: boolean; createdAt: number;
+}
+export interface TrustedDevice {
+  id: string; deviceName: string; endpoint: string; lastSyncedAt: number | null; createdAt: number;
+}
+export interface SyncLogItem {
+  id: string; peerId: string | null; direction: string; status: string;
+  itemsTransferred: number; conflicts: number; details: string; createdAt: number;
+}
+export interface BackupInfo {
+  fileName: string; path: string; sizeBytes: number; createdAt: number; quickCheckOk: boolean;
+}
+export interface IntegrityReport {
+  quickCheck: string; objects: number; placements: number; orphanPlacements: number;
+  objectsWithoutHome: number; brokenWikiLinks: number; trashedObjects: number; healthy: boolean;
+}

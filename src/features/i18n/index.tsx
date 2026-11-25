@@ -30,6 +30,8 @@ const ar = {
   recovery: 'الاستعادة والسلامة',
   automation: 'الأتمتة',
   backup: 'النسخ الاحتياطي',
+  journal: 'العادات والمذكرات',
+  importExport: 'الاستيراد والتصدير',
   close: 'إغلاق',
 } as const;
 
@@ -43,7 +45,7 @@ const enDict: Record<string, string> = {
   en: 'English',
   files: 'Files', documents: 'Documents', research: 'Research', whiteboard: 'Whiteboard',
   templates: 'Templates', recovery: 'Recovery & vault', automation: 'Automation',
-  backup: 'Backup', close: 'Close',
+  backup: 'Backup', journal: 'Habits & journal', importExport: 'Import & export', close: 'Close',
 };
 
 type Dict = Record<keyof typeof ar, string>;

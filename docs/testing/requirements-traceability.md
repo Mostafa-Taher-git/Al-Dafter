@@ -37,6 +37,15 @@ implementation, test, evidence and status.
 | REQ-21 | Advanced search | coverage matrix §1 | `GlobalSearch.tsx`, `AppHeader` | `tests/daily_use.rs`, live IPC | DONE (partial) | Ctrl+K modal + FTS; saved searches & bulk actions pending |
 | REQ-04/05 | Note editor & projects | coverage matrix §1 | `ObjectEditor.tsx`, `TasksView.tsx` | typecheck | PARTIAL | Hybrid Markdown editor still textarea; Tiptap POC pending |
 | REQ-27 | Empty/error/confirmation states | coverage matrix §1 | CSS + screens | code inspection | PARTIAL | Empty states on all wired screens; full system pending |
+| REQ-09/10 | Habits, journal, reminders | coverage matrix §1 | `store/{habits,reminders}.rs`, `JournalView` | `tests/modules.rs` | DONE | Real streaks, logs, snooze/dismiss |
+| REQ-11 | Local automation | coverage matrix §1 | `store/automation.rs`, `AutomationView` | `tests/modules.rs` | DONE | Rules trigger on object events; audit log |
+| REQ-12 | Files & external refs | coverage matrix §1 | `store/files.rs`, `FilesView` | `tests/modules.rs` | DONE | Path records, existence checks; relink wizard pending |
+| REQ-16 (local) | Device registry | coverage matrix §1 | `store/devices.rs`, `DevicesView` | `tests/modules.rs` | PARTIAL | Pair/revoke/log local only; no network transport |
+| REQ-18 | Backup & recovery | coverage matrix §1 | `store/backup.rs`, `BackupView` | Rust tests + build | DONE | Verified local snapshots |
+| REQ-19/20 | Migration & import/export | coverage matrix §1 | `store/transfer.rs`, `TransferView` | transfer unit test | PARTIAL | Markdown/JSON import/export; change detection pending |
+| REQ-24 | Recovery & integrity | coverage matrix §1 | `store/integrity.rs`, `RecoveryView` | `tests/modules.rs` | DONE | Read-only report, no auto-delete |
+| REQ-26 (local) | Onboarding & lock | coverage matrix §1 | `store/system.rs`, `SettingsView` | `tests/modules.rs` | PARTIAL | Local state/PIN; permissions/diagnostics pending |
+| REQ-01 | Approved logo | Stitch Kufic asset | `src/assets/aldafter-kufi.jpg`, header | build | DONE | Real supplied art used |
 | P2P-001 | Direct device pairing + P2P protocol | ADR-0006, p2p-architecture.md | — | — | PROPOSED | Protocol proposal written; implementation Phase 9 |
 | I18N-001 | Arabic + English, RTL/LTR | ADR-0002, product docs | — | — | NOT_STARTED | Text inputs use `dir="auto"`; full i18n Phase 11 |
 

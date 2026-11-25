@@ -136,7 +136,27 @@ Verification: `cargo test` 43 passed; `npm test` 10 passed; `npm run typecheck` 
 `workspace_list`, `object_type_list`, `favorite_list`, `template_list`, `search_query -> 1`,
 `space_list`, `app_status` and no error/panic lines.
 
-Still missing (later increments): REQ-09/10/11/12/13/14/15/16/17/18/19/20/25/26/27 and
-the rich Tiptap editor — each needs backend + real UI together, not a mock screen.
-Screenshot verification is blocked on this Wayland host (GNOME denies programmatic
-screenshots); verification used live IPC logs and code inspection instead.
+## 10. Implementation increment 2 — remaining local modules
+
+Schema v4 already contained the tables; no migration was needed. Added real repositories,
+Tauri commands, typed IPC and functional screens (no mock data):
+
+| REQ | Module | Backend | Screen |
+|---|---|---|---|
+| REQ-09/10 | Habits, streaks, reminders, snooze/dismiss | `store/habits.rs`, `store/reminders.rs` | `JournalView` |
+| REQ-11 | Offline automation rules + audit log, triggered on object create/update | `store/automation.rs` | `AutomationView` |
+| REQ-12 | Managed attachments + external refs with on-disk existence checks | `store/files.rs` | `FilesView` |
+| REQ-16 (local part) | Trusted-device registry, pair-code hash, revocation, manual sync log | `store/devices.rs` | `DevicesView` |
+| REQ-18 | Local backup snapshots with `quick_check` verification | `store/backup.rs` | `BackupView` |
+| REQ-19/20 | Markdown/JSON export and Markdown-folder import (no auto-sync) | `store/transfer.rs` | `TransferView` |
+| REQ-24 | Read-only integrity report (never auto-deletes) | `store/integrity.rs` | `RecoveryView` |
+| REQ-26 (local part) | Onboarding state, local PIN lock, settings | `store/system.rs` | `SettingsView` |
+| REQ-01 | Approved Square Kufic logo used as app icon | `src/assets/aldafter-kufi.jpg` | header |
+
+**Not transport-implemented (honest):** actual P2P network sync, conflict resolution,
+notification channel, office/PDF/media editors, whiteboard canvas, research library,
+rich Tiptap editor. These remain explicit unavailable states or later increments.
+
+Verification: `cargo test` 53 passed; `npm test` 10 passed; `npm run typecheck` and
+`npm run build` pass. New integration suite `tests/modules.rs` (6 tests) and transfer
+round-trip unit test cover the new repositories.

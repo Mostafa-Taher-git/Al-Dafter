@@ -1,20 +1,29 @@
 // Phase 2 — Local repository layer over the unified SQLite database.
 // Every function takes a Connection so commands can open the DB per call.
 
+pub mod automation;
+pub mod backup;
 pub mod databases;
+pub mod devices;
 pub mod error;
 pub mod favorites;
+pub mod files;
 pub mod folders;
+pub mod habits;
+pub mod integrity;
 pub mod objects;
 pub mod placements;
 pub mod properties;
 pub mod relations;
+pub mod reminders;
 pub mod revisions;
 pub mod rollups;
 pub mod search;
 pub mod spaces;
+pub mod system;
 pub mod tags;
 pub mod templates;
+pub mod transfer;
 pub mod types;
 pub mod workspaces;
 

@@ -924,3 +924,216 @@ pub fn template_delete(id: String) -> Result<(), String> {
     let db = db()?;
     flat(store::templates::delete(db.conn(), &id))
 }
+
+// ----------------------------------------------------- habits / reminders
+
+#[tauri::command]
+pub fn habit_list() -> Result<Vec<crate::model::HabitRecord>, String> {
+    let db = db()?;
+    flat(store::habits::list(db.conn()))
+}
+#[tauri::command]
+pub fn habit_create(name: String, frequency: String, target_count: i64, color: Option<String>) -> Result<crate::model::HabitRecord, String> {
+    let db = db()?;
+    flat(store::habits::create(db.conn(), &name, &frequency, target_count, color.as_deref()))
+}
+#[tauri::command]
+pub fn habit_log(id: String, count: i64, note: String) -> Result<crate::model::HabitRecord, String> {
+    let db = db()?;
+    flat(store::habits::log_today(db.conn(), &id, count, &note))
+}
+#[tauri::command]
+pub fn habit_archive(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::habits::archive(db.conn(), &id))
+}
+
+#[tauri::command]
+pub fn reminder_list() -> Result<Vec<crate::model::ReminderRecord>, String> {
+    let db = db()?;
+    flat(store::reminders::list(db.conn()))
+}
+#[tauri::command]
+pub fn reminder_create(title: String, object_id: Option<String>, remind_at: i64, recurrence: String) -> Result<crate::model::ReminderRecord, String> {
+    let db = db()?;
+    flat(store::reminders::create(db.conn(), &title, object_id.as_deref(), remind_at, &recurrence))
+}
+#[tauri::command]
+pub fn reminder_snooze(id: String, until: i64) -> Result<crate::model::ReminderRecord, String> {
+    let db = db()?;
+    flat(store::reminders::snooze(db.conn(), &id, until))
+}
+#[tauri::command]
+pub fn reminder_dismiss(id: String) -> Result<crate::model::ReminderRecord, String> {
+    let db = db()?;
+    flat(store::reminders::dismiss(db.conn(), &id))
+}
+#[tauri::command]
+pub fn reminder_delete(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::reminders::delete(db.conn(), &id))
+}
+
+// --------------------------------------------------------------- automation
+
+#[tauri::command]
+pub fn automation_list_rules() -> Result<Vec<crate::model::AutomationRule>, String> {
+    let db = db()?;
+    flat(store::automation::list_rules(db.conn()))
+}
+#[tauri::command]
+pub fn automation_create_rule(name: String, trigger_event: String, filter_type: Option<String>, action_kind: String, action_value: String) -> Result<crate::model::AutomationRule, String> {
+    let db = db()?;
+    flat(store::automation::create_rule(db.conn(), &name, &trigger_event, filter_type.as_deref(), &action_kind, &action_value))
+}
+#[tauri::command]
+pub fn automation_toggle_rule(id: String, enabled: bool) -> Result<crate::model::AutomationRule, String> {
+    let db = db()?;
+    flat(store::automation::toggle(db.conn(), &id, enabled))
+}
+#[tauri::command]
+pub fn automation_delete_rule(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::automation::delete_rule(db.conn(), &id))
+}
+#[tauri::command]
+pub fn automation_list_log() -> Result<Vec<crate::model::AutomationLogItem>, String> {
+    let db = db()?;
+    flat(store::automation::list_log(db.conn()))
+}
+
+// -------------------------------------------------------------------- files
+
+#[tauri::command]
+pub fn attachment_list() -> Result<Vec<crate::model::AttachmentRecord>, String> {
+    let db = db()?;
+    flat(store::files::list_attachments(db.conn()))
+}
+#[tauri::command]
+pub fn attachment_add(object_id: Option<String>, path: String) -> Result<crate::model::AttachmentRecord, String> {
+    let db = db()?;
+    flat(store::files::add_attachment(db.conn(), object_id.as_deref(), &path))
+}
+#[tauri::command]
+pub fn attachment_remove(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::files::remove_attachment(db.conn(), &id))
+}
+#[tauri::command]
+pub fn external_list() -> Result<Vec<crate::model::ExternalReferenceRecord>, String> {
+    let db = db()?;
+    flat(store::files::list_external(db.conn()))
+}
+#[tauri::command]
+pub fn external_add(object_id: Option<String>, label: String, path: String) -> Result<crate::model::ExternalReferenceRecord, String> {
+    let db = db()?;
+    flat(store::files::add_external(db.conn(), object_id.as_deref(), &label, &path))
+}
+#[tauri::command]
+pub fn external_remove(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::files::remove_external(db.conn(), &id))
+}
+
+// ------------------------------------------------------- devices / sync log
+
+#[tauri::command]
+pub fn device_list() -> Result<Vec<crate::model::TrustedDevice>, String> {
+    let db = db()?;
+    flat(store::devices::list_devices(db.conn()))
+}
+#[tauri::command]
+pub fn device_pair(name: String, endpoint: String, pair_code: String) -> Result<crate::model::TrustedDevice, String> {
+    let db = db()?;
+    flat(store::devices::pair(db.conn(), &name, &endpoint, &pair_code))
+}
+#[tauri::command]
+pub fn device_revoke(id: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::devices::revoke(db.conn(), &id))
+}
+#[tauri::command]
+pub fn sync_log_list() -> Result<Vec<crate::model::SyncLogItem>, String> {
+    let db = db()?;
+    flat(store::devices::list_log(db.conn()))
+}
+
+// ---------------------------------------------------------- backup & repair
+
+#[tauri::command]
+pub fn backup_create() -> Result<crate::model::BackupInfo, String> {
+    let db = db()?;
+    flat(store::backup::create(db.conn()))
+}
+#[tauri::command]
+pub fn backup_list() -> Result<Vec<crate::model::BackupInfo>, String> {
+    flat(store::backup::list())
+}
+#[tauri::command]
+pub fn backup_verify(file_name: String) -> Result<bool, String> {
+    flat(store::backup::verify(&file_name))
+}
+#[tauri::command]
+pub fn integrity_report() -> Result<crate::model::IntegrityReport, String> {
+    let db = db()?;
+    flat(store::integrity::report(db.conn()))
+}
+
+// --------------------------------------------------------------- system/UX
+
+#[tauri::command]
+pub fn setting_get(key: String) -> Result<Option<String>, String> {
+    let db = db()?;
+    flat(store::system::get_setting(db.conn(), &key))
+}
+#[tauri::command]
+pub fn setting_set(key: String, value: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::system::set_setting(db.conn(), &key, &value))
+}
+#[tauri::command]
+pub fn onboarding_status() -> Result<bool, String> {
+    let db = db()?;
+    flat(store::system::onboarding_done(db.conn()))
+}
+#[tauri::command]
+pub fn onboarding_complete() -> Result<(), String> {
+    let db = db()?;
+    flat(store::system::complete_onboarding(db.conn()))
+}
+#[tauri::command]
+pub fn lock_status() -> Result<bool, String> {
+    let db = db()?;
+    flat(store::system::lock_enabled(db.conn()))
+}
+#[tauri::command]
+pub fn lock_set(pin: String) -> Result<(), String> {
+    let db = db()?;
+    flat(store::system::set_lock(db.conn(), &pin))
+}
+#[tauri::command]
+pub fn lock_verify(pin: String) -> Result<bool, String> {
+    let db = db()?;
+    flat(store::system::verify_lock(db.conn(), &pin))
+}
+
+// ------------------------------------------------------------ import/export
+
+#[tauri::command]
+pub fn export_markdown(dir: Option<String>) -> Result<serde_json::Value, String> {
+    let db = db()?;
+    match flat(store::transfer::export_markdown(db.conn(), dir.as_deref())) {
+        Ok((count, path)) => Ok(serde_json::json!({ "count": count, "path": path })),
+        Err(e) => Err(e),
+    }
+}
+#[tauri::command]
+pub fn export_json() -> Result<String, String> {
+    let db = db()?;
+    flat(store::transfer::export_json(db.conn()))
+}
+#[tauri::command]
+pub fn import_markdown_folder(path: String) -> Result<usize, String> {
+    let db = db()?;
+    flat(store::transfer::import_markdown_folder(db.conn(), &path))
+}

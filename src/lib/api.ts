@@ -26,6 +26,16 @@ import type {
   BacklinkItem,
   ObjectRevision,
   TemplateRecord,
+  IntegrityReport,
+  HabitRecord,
+  ReminderRecord,
+  AutomationRule,
+  AutomationLogItem,
+  AttachmentRecord,
+  ExternalReferenceRecord,
+  TrustedDevice,
+  SyncLogItem,
+  BackupInfo,
   Space,
   Tag,
   ViewConfig,
@@ -285,6 +295,71 @@ export const api = {
     instantiate: (templateId: string, spaceId: string, folderId?: string | null, titleOverride?: string | null) =>
       invoke<ObjectDetail>('template_instantiate', { templateId, spaceId, folderId, titleOverride }),
     remove: (id: string) => invoke<void>('template_delete', { id }),
+  },
+
+  habits: {
+    list: () => invoke<HabitRecord[]>('habit_list'),
+    create: (name: string, frequency: string, targetCount: number, color?: string | null) =>
+      invoke<HabitRecord>('habit_create', { name, frequency, targetCount, color }),
+    log: (id: string, count: number, note: string) => invoke<HabitRecord>('habit_log', { id, count, note }),
+    archive: (id: string) => invoke<void>('habit_archive', { id }),
+  },
+
+  reminders: {
+    list: () => invoke<ReminderRecord[]>('reminder_list'),
+    create: (title: string, objectId: string | null, remindAt: number, recurrence: string) =>
+      invoke<ReminderRecord>('reminder_create', { title, objectId, remindAt, recurrence }),
+    snooze: (id: string, until: number) => invoke<ReminderRecord>('reminder_snooze', { id, until }),
+    dismiss: (id: string) => invoke<ReminderRecord>('reminder_dismiss', { id }),
+    remove: (id: string) => invoke<void>('reminder_delete', { id }),
+  },
+
+  automation: {
+    listRules: () => invoke<AutomationRule[]>('automation_list_rules'),
+    createRule: (name: string, triggerEvent: string, filterType: string | null, actionKind: string, actionValue: string) =>
+      invoke<AutomationRule>('automation_create_rule', { name, triggerEvent, filterType, actionKind, actionValue }),
+    toggleRule: (id: string, enabled: boolean) => invoke<AutomationRule>('automation_toggle_rule', { id, enabled }),
+    deleteRule: (id: string) => invoke<void>('automation_delete_rule', { id }),
+    listLog: () => invoke<AutomationLogItem[]>('automation_list_log'),
+  },
+
+  files: {
+    attachments: () => invoke<AttachmentRecord[]>('attachment_list'),
+    addAttachment: (objectId: string | null, path: string) => invoke<AttachmentRecord>('attachment_add', { objectId, path }),
+    removeAttachment: (id: string) => invoke<void>('attachment_remove', { id }),
+    external: () => invoke<ExternalReferenceRecord[]>('external_list'),
+    addExternal: (objectId: string | null, label: string, path: string) => invoke<ExternalReferenceRecord>('external_add', { objectId, label, path }),
+    removeExternal: (id: string) => invoke<void>('external_remove', { id }),
+  },
+
+  devices: {
+    list: () => invoke<TrustedDevice[]>('device_list'),
+    pair: (name: string, endpoint: string, pairCode: string) => invoke<TrustedDevice>('device_pair', { name, endpoint, pairCode }),
+    revoke: (id: string) => invoke<void>('device_revoke', { id }),
+    log: () => invoke<SyncLogItem[]>('sync_log_list'),
+  },
+
+  backup: {
+    create: () => invoke<BackupInfo>('backup_create'),
+    list: () => invoke<BackupInfo[]>('backup_list'),
+    verify: (fileName: string) => invoke<boolean>('backup_verify', { fileName }),
+  },
+
+  system: {
+    integrity: () => invoke<IntegrityReport>('integrity_report'),
+    getSetting: (key: string) => invoke<string | null>('setting_get', { key }),
+    setSetting: (key: string, value: string) => invoke<void>('setting_set', { key, value }),
+    onboardingStatus: () => invoke<boolean>('onboarding_status'),
+    onboardingComplete: () => invoke<void>('onboarding_complete'),
+    lockStatus: () => invoke<boolean>('lock_status'),
+    setLock: (pin: string) => invoke<void>('lock_set', { pin }),
+    verifyLock: (pin: string) => invoke<boolean>('lock_verify', { pin }),
+  },
+
+  transfer: {
+    exportMarkdown: (dir?: string) => invoke<{ count: number; path: string }>('export_markdown', { dir }),
+    exportJson: () => invoke<string>('export_json'),
+    importMarkdown: (path: string) => invoke<number>('import_markdown_folder', { path }),
   },
 };
 

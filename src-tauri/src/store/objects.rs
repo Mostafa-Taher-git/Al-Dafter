@@ -157,6 +157,7 @@ pub fn create(conn: &Connection, input: &CreateObjectInput) -> RepoResult<Object
     )?;
     tx.commit()?;
     super::search::sync_object_fts(conn, &id)?;
+    let _ = super::automation::run_for_event(conn, "object_created", &id, &type_name);
     detail(conn, &id)
 }
 
@@ -179,6 +180,7 @@ pub fn update(
         params![id, new_title, new_content, now],
     )?;
     super::search::sync_object_fts(conn, id)?;
+    let _ = super::automation::run_for_event(conn, "object_updated", id, &before.type_name);
     detail(conn, id)
 }
 

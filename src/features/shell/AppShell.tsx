@@ -17,6 +17,10 @@ import {
 import { HomeDashboard } from './HomeDashboard';
 import { TasksView } from './TasksView';
 import { TemplatesView } from './TemplatesView';
+import {
+  AutomationView, BackupView, DevicesView, FilesView, JournalView, RecoveryView,
+  SettingsView, TransferView,
+} from '@/features/modules/ModuleScreens';
 import { AVAILABLE, type Destination } from './navigation';
 import { CloseIcon } from '@/lib/icons';
 import { useEffect, useMemo, useState } from 'react';
@@ -359,6 +363,14 @@ export function AppShell(): React.ReactElement {
     if (destination === 'favorites') return <FavoritesView items={favorites} onOpenObject={(id) => void openObject(id)} onRemoveFavorite={(id) => void toggleFavorite(id)} />;
     if (destination === 'trash') return <TrashView items={trashedObjects} busy={busy} onRestore={restoreObject} onClose={() => navigate('home')} />;
     if (destination === 'templates') return <TemplatesView onNotice={setNotice} onError={setError} />;
+    if (destination === 'journal') return <JournalView onNotice={setNotice} onError={setError} onOpenObject={(id) => void openObject(id)} />;
+    if (destination === 'automation') return <AutomationView onNotice={setNotice} onError={setError} />;
+    if (destination === 'files') return <FilesView onNotice={setNotice} onError={setError} />;
+    if (destination === 'p2p') return <DevicesView onNotice={setNotice} onError={setError} />;
+    if (destination === 'backup') return <BackupView onNotice={setNotice} onError={setError} />;
+    if (destination === 'recovery') return <RecoveryView onNotice={setNotice} onError={setError} />;
+    if (destination === 'settings') return <SettingsView onNotice={setNotice} onError={setError} />;
+    if (destination === 'importexport') return <TransferView onNotice={setNotice} onError={setError} />;
     if (destination === 'databases') {
       return <div className={selected ? 'workspace has-editor' : 'workspace'}>
         <DatabaseWorkspace spaces={spaces} currentSpaceId={spaceId} types={types}
