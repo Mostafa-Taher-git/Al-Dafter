@@ -12,8 +12,8 @@ export interface P2PSyncStore {
   saveState(roomId: string, state: Uint8Array): Promise<void>;
   snapshot(): Promise<WorkspaceSnapshot>;
   apply(snapshot: WorkspaceSnapshot): Promise<void>;
-  isInitialized(): Promise<boolean>;
-  markInitialized(): Promise<void>;
+  isInitialized(roomId: string): Promise<boolean>;
+  markInitialized(roomId: string): Promise<void>;
 }
 
 const SIGNALING_SERVERS = ['wss://signaling.yjs.dev', 'wss://y-webrtc-eu.fly.dev'];
@@ -48,8 +48,8 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
     saveState: async (roomId, state) => api.p2p.saveState(roomId, bytesToBase64(state)),
     snapshot: () => api.p2p.snapshot(),
     apply: (snapshot) => api.p2p.apply(snapshot),
-    isInitialized: () => api.p2p.isInitialized(),
-    markInitialized: () => api.p2p.markInitialized(),
+    isInitialized: (roomId) => api.p2p.isInitialized(roomId),
+    markInitialized: (roomId) => api.p2p.markInitialized(roomId),
   };
 }
 
@@ -70,15 +70,18 @@ export class P2PSyncEngine {
   private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
-  private materializeTimer: ReturnType<typeof setTimeout> | null = null;
   private applyingRemote = false;
+  private localSyncQueued = false;
+  private localMutationVersion = 0;
   private processingEnvelopes = Promise.resolve();
   private disposed = false;
+  private decryptionError = false;
 
   constructor(store: P2PSyncStore) {
     this.store = store;
     window.addEventListener('offline', this.handleOffline);
     window.addEventListener('online', this.handleOnline);
+    window.addEventListener('al-dafter:local-mutation', this.handleLocalMutation);
   }
 
   getStatus(): P2PSyncStatus {
@@ -94,27 +97,52 @@ export class P2PSyncEngine {
   async configure(credentials: P2PRoomCredentials | null): Promise<void> {
     if (this.disposed) return;
     if (!credentials) {
-      this.stopProvider();
+      if (this.credentials) {
+        this.stopProvider();
+        await this.processingEnvelopes;
+        await this.pollLocal();
+        await this.persistNow();
+      }
       this.credentials = null;
+      this.decryptionError = false;
       this.roomKey = null;
       this.setStatus({ state: 'offline', peers: 0, message: null });
       return;
     }
     if (this.credentials?.roomId === credentials.roomId && this.credentials.encryptionKey === credentials.encryptionKey && this.provider) return;
+    if (this.credentials) {
+      this.stopProvider();
+      await this.processingEnvelopes;
+      await this.pollLocal();
+      await this.persistNow();
+    }
     this.stopProvider();
+    this.doc.destroy();
+    this.wire.destroy();
+    this.doc = new Y.Doc();
+    this.wire = new Y.Doc();
+    this.envelopes = null;
+    this.seen.clear();
+    this.processingEnvelopes = Promise.resolve();
+    this.localSyncQueued = false;
     this.credentials = credentials;
+    this.decryptionError = false;
     this.roomKey = await deriveP2PRoomKey(credentials.encryptionKey, credentials.roomId);
     if (this.disposed || this.credentials !== credentials) return;
 
     const persisted = await this.store.loadState(credentials.roomId);
     if (persisted) Y.applyUpdate(this.doc, persisted, 'persisted');
     const local = await this.store.snapshot();
-    const initialized = await this.store.isInitialized();
-    if (!initialized && local.pages.length === 0 && snapshotFromDoc(this.doc).pages.length > 0) {
-      await this.store.apply(snapshotFromDoc(this.doc));
+    const initialized = await this.store.isInitialized(credentials.roomId);
+    if (!initialized) {
+      const persistedSnapshot = snapshotFromDoc(this.doc);
+      const hasPersistedWorkspace = persistedSnapshot.pages.length > 0 || persistedSnapshot.blocks.length > 0 || persistedSnapshot.databases.length > 0;
+      if (hasPersistedWorkspace) await this.store.apply(persistedSnapshot);
+      else applySnapshotToDoc(this.doc, local);
+      await this.store.markInitialized(credentials.roomId);
+    } else {
+      applySnapshotToDoc(this.doc, local);
     }
-    applySnapshotToDoc(this.doc, local);
-    await this.store.markInitialized();
 
     this.attachDocUpdateHandler();
     this.attachWireObserver();
@@ -148,29 +176,89 @@ export class P2PSyncEngine {
     const pending = this.envelopes.toArray().filter((item): item is EncryptedUpdate => isEnvelope(item) && !this.seen.has(item.id));
     if (pending.length === 0) return;
     this.processingEnvelopes = this.processingEnvelopes.then(async () => {
-      for (const envelope of pending) {
-        if (this.seen.has(envelope.id)) continue;
-        this.seen.add(envelope.id);
-        try {
-          const update = await decryptP2PUpdate(envelope, key);
-          this.applyingRemote = true;
-          Y.applyUpdate(this.doc, update, 'remote');
-          this.setStatus({ state: 'syncing', message: null });
-          this.scheduleMaterialize();
-        } catch {
-          this.setStatus({ state: 'error', message: 'A peer sent an update that could not be decrypted.' });
-        } finally {
-          this.applyingRemote = false;
+      const credentials = this.credentials;
+      if (this.disposed || !credentials) return;
+      this.applyingRemote = true;
+      const mutationVersion = this.localMutationVersion;
+      let decryptionFailed = false;
+      let localBaseline: Y.Doc | null = null;
+      let baselineVector: Uint8Array = new Uint8Array();
+      try {
+        await this.pollLocalInternal();
+        if (this.credentials !== credentials || this.disposed) return;
+        localBaseline = new Y.Doc();
+        Y.applyUpdate(localBaseline, Y.encodeStateAsUpdate(this.doc));
+        baselineVector = Y.encodeStateVector(this.doc);
+        for (const envelope of pending) {
+          if (this.seen.has(envelope.id)) continue;
+          this.seen.add(envelope.id);
+          try {
+            const update = await decryptP2PUpdate(envelope, key);
+            if (this.credentials !== credentials || this.disposed) return;
+            Y.applyUpdate(this.doc, update, 'remote');
+            this.setStatus({ state: 'syncing', message: null });
+          } catch {
+            decryptionFailed = true;
+            this.decryptionError = true;
+            this.setStatus({ state: 'error', message: 'A peer sent an update that could not be decrypted.' });
+          }
+        }
+        if (this.localMutationVersion === mutationVersion) {
+          if (!decryptionFailed) await this.materializeRemoteInternal();
+        } else this.localSyncQueued = true;
+      } finally {
+        this.applyingRemote = false;
+        if (this.disposed || this.credentials !== credentials) {
+          localBaseline?.destroy();
+          localBaseline = null;
         }
       }
+      if (this.localSyncQueued && localBaseline) await this.flushQueuedLocal(localBaseline, baselineVector);
+      else localBaseline?.destroy();
+    }).catch((error: unknown) => {
+      this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
     });
   }
 
+  private async flushQueuedLocal(localBaseline: Y.Doc, baselineVector: Uint8Array): Promise<void> {
+    const credentials = this.credentials;
+    let baseline: Y.Doc | null = localBaseline;
+    let vector = baselineVector;
+    this.applyingRemote = true;
+    try {
+      while (this.localSyncQueued && !this.disposed && this.credentials === credentials) {
+        const activeBaseline = baseline;
+        if (!activeBaseline) break;
+        this.localSyncQueued = false;
+        const local = await this.store.snapshot();
+        applySnapshotToDoc(activeBaseline, local);
+        const update = Y.encodeStateAsUpdate(activeBaseline, vector);
+        activeBaseline.destroy();
+        baseline = null;
+        if (this.disposed || this.credentials !== credentials) return;
+        Y.applyUpdate(this.doc, update, 'local-snapshot');
+        await this.materializeRemoteInternal();
+        if (this.localSyncQueued && !this.disposed && this.credentials === credentials) {
+          const next = new Y.Doc();
+          Y.applyUpdate(next, Y.encodeStateAsUpdate(this.doc));
+          baseline = next;
+          vector = Y.encodeStateVector(this.doc);
+        }
+      }
+    } finally {
+      baseline?.destroy();
+      this.applyingRemote = false;
+    }
+  }
+
   private async publishUpdate(update: Uint8Array): Promise<void> {
-    if (!this.roomKey || !this.envelopes) return;
-    const envelope = await encryptP2PUpdate(update, this.roomKey);
+    const key = this.roomKey;
+    const envelopes = this.envelopes;
+    if (!key || !envelopes || this.disposed) return;
+    const envelope = await encryptP2PUpdate(update, key);
+    if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
     this.seen.add(envelope.id);
-    this.envelopes.push([envelope]);
+    envelopes.push([envelope]);
   }
 
   private async publishSnapshot(): Promise<void> {
@@ -210,7 +298,7 @@ export class P2PSyncEngine {
       if (added.length > 0) void this.publishSnapshot();
       if (removed.length > 0 && peers === 0) this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
     });
-    this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 5000);
+    this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2000);
   }
 
   private startPeerJsFallback(): void {
@@ -231,7 +319,6 @@ export class P2PSyncEngine {
   private stopProvider(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.persistTimer) clearTimeout(this.persistTimer);
-    if (this.materializeTimer) clearTimeout(this.materializeTimer);
     if (this.peerJsTimer) clearTimeout(this.peerJsTimer);
     this.peerJsTimer = null;
     this.peerJs?.stop();
@@ -240,12 +327,18 @@ export class P2PSyncEngine {
     this.peerJsPeers = 0;
     this.pollTimer = null;
     this.persistTimer = null;
-    this.materializeTimer = null;
     this.provider?.destroy();
     this.provider = null;
     this.doc.off('update', this.handleDocUpdate);
     this.envelopes?.unobserveDeep(this.handleWireChange);
     this.envelopes = null;
+  }
+
+  private async persistNow(): Promise<void> {
+    if (!this.credentials) return;
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+    await this.store.saveState(this.credentials.roomId, Y.encodeStateAsUpdate(this.doc));
   }
 
   private schedulePersist(): void {
@@ -257,16 +350,8 @@ export class P2PSyncEngine {
     }, 300);
   }
 
-  private scheduleMaterialize(): void {
-    if (this.materializeTimer) return;
-    this.materializeTimer = setTimeout(() => {
-      this.materializeTimer = null;
-      void this.materializeRemote();
-    }, 120);
-  }
-
-  private async materializeRemote(): Promise<void> {
-    if (this.applyingRemote || !this.credentials) return;
+  private async materializeRemoteInternal(): Promise<void> {
+    if (!this.credentials) return;
     try {
       await this.store.apply(snapshotFromDoc(this.doc));
       await this.store.saveState(this.credentials.roomId, Y.encodeStateAsUpdate(this.doc));
@@ -277,15 +362,30 @@ export class P2PSyncEngine {
     }
   }
 
+  private async pollLocalInternal(): Promise<void> {
+    if (!this.credentials) return;
+    const snapshot = await this.store.snapshot();
+    applySnapshotToDoc(this.doc, snapshot);
+  }
+
   private async pollLocal(): Promise<void> {
-    if (this.applyingRemote || !this.credentials || document.visibilityState === 'hidden') return;
+    if (!this.credentials) return;
+    if (this.applyingRemote) {
+      this.localSyncQueued = true;
+      return;
+    }
     try {
-      const snapshot = await this.store.snapshot();
-      if (!this.applyingRemote) applySnapshotToDoc(this.doc, snapshot);
+      await this.pollLocalInternal();
     } catch (error) {
       this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
     }
   }
+
+  private readonly handleLocalMutation = (): void => {
+    this.localMutationVersion += 1;
+    if (this.applyingRemote) this.localSyncQueued = true;
+    else void this.pollLocal();
+  };
 
   async forceSync(): Promise<void> {
     if (!this.credentials) return;
@@ -296,6 +396,7 @@ export class P2PSyncEngine {
 
   reconnect(): void {
     if (!this.credentials) return;
+    this.decryptionError = false;
     this.provider?.destroy();
     this.provider = null;
     this.peerJs?.stop();
@@ -315,6 +416,7 @@ export class P2PSyncEngine {
   };
 
   private setStatus(patch: Partial<P2PSyncStatus>): void {
+    if (this.decryptionError && patch.state !== 'error') return;
     this.status = { ...this.status, ...patch };
     const detail = this.getStatus();
     for (const listener of this.listeners) listener(detail);
@@ -329,5 +431,6 @@ export class P2PSyncEngine {
     this.listeners.clear();
     window.removeEventListener('offline', this.handleOffline);
     window.removeEventListener('online', this.handleOnline);
+    window.removeEventListener('al-dafter:local-mutation', this.handleLocalMutation);
   }
 }

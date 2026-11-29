@@ -39,9 +39,9 @@ describe('P2P SQLite bridge', () => {
     const state = new Uint8Array([1, 2, 3, 4, 5]);
     target.setSyncState('abcdefghijklmnopqrstuv', state);
     expect(target.getSyncState('abcdefghijklmnopqrstuv')).toEqual(state);
-    expect(target.isP2PInitialized()).toBe(false);
-    target.markP2PInitialized();
-    expect(target.isP2PInitialized()).toBe(true);
+    expect(target.isP2PInitialized('abcdefghijklmnopqrstuv')).toBe(false);
+    target.markP2PInitialized('abcdefghijklmnopqrstuv');
+    expect(target.isP2PInitialized('abcdefghijklmnopqrstuv')).toBe(true);
     expect(target.status().schemaVersion).toBe(7);
   });
 });

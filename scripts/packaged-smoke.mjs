@@ -44,7 +44,8 @@ try {
   await page.getByRole('button', { name: 'Create private room', exact: true }).click();
   await page.waitForSelector('img[alt=\"AL-Dafter private sync pairing QR code\"]');
   await page.getByRole('button', { name: 'Close settings', exact: true }).click();
-  await page.waitForFunction(async () => await window.alDafter.p2p.isInitialized());
+  const roomId = await page.evaluate(async () => (await window.alDafter.settings.get('app-settings', {})).p2pRoomId);
+  await page.waitForFunction(async (id) => await window.alDafter.p2p.isInitialized(id), roomId);
   await page.waitForSelector('.sidebar-sync-dot');
   console.log('Packaged P2P: encrypted room initialized');
 } finally {

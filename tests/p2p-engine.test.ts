@@ -63,16 +63,21 @@ vi.mock('../src/renderer/peerjs-transport.js', () => ({
 import { P2PSyncEngine, type P2PSyncStore } from '../src/renderer/p2p-sync.js';
 import { applySnapshotToDoc } from '../src/shared/crdt.js';
 import { generateP2PRoom } from '../src/shared/p2p.js';
+import * as p2pCrypto from '../src/shared/p2p-crypto.js';
 import type { WorkspaceSnapshot } from '../src/shared/types.js';
 
 class MemoryStore implements P2PSyncStore {
+  onApply: (() => void) | null = null;
   constructor(public state: WorkspaceSnapshot, private persisted: Uint8Array | null = null, private initialized = true) {}
   async loadState(): Promise<Uint8Array | null> { return this.persisted; }
   async saveState(): Promise<void> {}
   async snapshot(): Promise<WorkspaceSnapshot> { return structuredClone(this.state); }
-  async apply(snapshot: WorkspaceSnapshot): Promise<void> { this.state = structuredClone(snapshot); }
-  async isInitialized(): Promise<boolean> { return this.initialized; }
-  async markInitialized(): Promise<void> { this.initialized = true; }
+  async apply(snapshot: WorkspaceSnapshot): Promise<void> {
+    this.state = structuredClone(snapshot);
+    this.onApply?.();
+  }
+  async isInitialized(_roomId: string): Promise<boolean> { return this.initialized; }
+  async markInitialized(_roomId: string): Promise<void> { this.initialized = true; }
 }
 
 function workspace(content = '<p>Hello</p>'): WorkspaceSnapshot {
@@ -97,6 +102,82 @@ afterEach(() => {
 });
 
 describe('P2P sync engine', () => {
+  it('restores an existing room instead of deleting it with the current workspace', async () => {
+    const room = generateP2PRoom();
+    const target = workspace('<p>Target room content</p>');
+    target.pages[0]!.title = 'Target room page';
+    const targetDoc = new Y.Doc();
+    applySnapshotToDoc(targetDoc, target);
+    const persisted = Y.encodeStateAsUpdate(targetDoc);
+    targetDoc.destroy();
+    const store = new MemoryStore(workspace('<p>Current room content</p>'), persisted, false);
+    const engine = new P2PSyncEngine(store);
+    try {
+      await engine.configure(room);
+      expect(store.state.pages[0]?.title).toBe('Target room page');
+      expect(store.state.blocks[0]?.content).toContain('Target room content');
+      expect(store.state.blocks[0]?.content).not.toContain('Current room content');
+    } finally {
+      engine.dispose();
+    }
+  });
+
+  it('preserves local mutations that finish while a remote update is being decrypted', async () => {
+    const room = generateP2PRoom();
+    const baseline = new Y.Doc();
+    applySnapshotToDoc(baseline, workspace());
+    const persisted = Y.encodeStateAsUpdate(baseline);
+    const baselineVector = Y.encodeStateVector(baseline);
+    baseline.destroy();
+    const store = new MemoryStore(workspace(), persisted);
+    let materializations = 0;
+    store.onApply = () => {
+      materializations += 1;
+      if (materializations > 2) return;
+      const next = structuredClone(store.state);
+      next.blocks[0]!.content = `<p>Local content ${materializations}</p>`;
+      store.state = next;
+      window.dispatchEvent(new Event('al-dafter:local-mutation'));
+    };
+    const engine = new P2PSyncEngine(store);
+    let releaseDecryption!: () => void;
+    let decryptionStarted!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseDecryption = resolve; });
+    const started = new Promise<void>((resolve) => { decryptionStarted = resolve; });
+    const decrypt = p2pCrypto.decryptP2PUpdate;
+    const spy = vi.spyOn(p2pCrypto, 'decryptP2PUpdate').mockImplementationOnce(async (...args) => {
+      decryptionStarted();
+      await gate;
+      return decrypt(...args);
+    });
+    try {
+      await engine.configure(room);
+      const remote = new Y.Doc();
+      Y.applyUpdate(remote, persisted);
+      const remoteSnapshot = workspace();
+      remoteSnapshot.pages[0]!.title = 'Remote title';
+      applySnapshotToDoc(remote, remoteSnapshot);
+      const key = await p2pCrypto.deriveP2PRoomKey(room.encryptionKey, room.roomId);
+      const envelope = await p2pCrypto.encryptP2PUpdate(Y.encodeStateAsUpdate(remote, baselineVector), key);
+      remote.destroy();
+      mock.providers[0]!.doc.getArray('envelopes').push([envelope]);
+      await started;
+      const local = structuredClone(store.state);
+      local.blocks[0]!.content = '<p>Local content</p>';
+      await store.apply(local);
+      window.dispatchEvent(new Event('al-dafter:local-mutation'));
+      releaseDecryption();
+      await vi.waitFor(() => {
+        expect(store.state.pages[0]?.title).toBe('Remote title');
+        expect(store.state.blocks[0]?.content).toBe('<p>Local content 2</p>');
+      }, { timeout: 5000 });
+    } finally {
+      releaseDecryption();
+      spy.mockRestore();
+      engine.dispose();
+    }
+  });
+
   it('merges two offline peers through encrypted envelopes and isolates a wrong-key room', async () => {
     const room = generateP2PRoom();
     const baseline = new Y.Doc();

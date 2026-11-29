@@ -73,8 +73,8 @@ const api: ALDafterApi = {
     saveState: (roomId, state) => ipcRenderer.invoke('p2p:save-state', { roomId, state }),
     snapshot: () => ipcRenderer.invoke('p2p:snapshot'),
     apply: (snapshot) => ipcRenderer.invoke('p2p:apply', snapshot),
-    isInitialized: () => ipcRenderer.invoke('p2p:is-initialized'),
-    markInitialized: () => ipcRenderer.invoke('p2p:mark-initialized'),
+    isInitialized: (roomId) => ipcRenderer.invoke('p2p:is-initialized', roomId),
+    markInitialized: (roomId) => ipcRenderer.invoke('p2p:mark-initialized', roomId),
   },
 };
 

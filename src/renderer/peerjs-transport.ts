@@ -32,7 +32,10 @@ export class PeerJsRoomTransport {
     this.clientId = `ad${alphanumeric(options.roomId)}${randomId()}`;
     this.updateHandler = (update, origin) => {
       if (origin === 'peerjs') return;
-      this.broadcast(update);
+      if (this.isHost) this.broadcast(update);
+      else if (this.hostConnection?.open) {
+        try { this.hostConnection.send(update); } catch { /* The close event schedules reconnection. */ }
+      }
     };
   }
 
@@ -109,6 +112,7 @@ export class PeerJsRoomTransport {
         const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : null;
         if (!bytes) return;
         Y.applyUpdate(this.options.doc, bytes, 'peerjs');
+        if (this.isHost) this.broadcast(bytes, connection);
       } catch {
         this.options.onError('A peer sent an invalid encrypted sync envelope.');
       }
@@ -127,9 +131,9 @@ export class PeerJsRoomTransport {
     });
   }
 
-  private broadcast(update: Uint8Array): void {
+  private broadcast(update: Uint8Array, exclude?: DataConnection): void {
     for (const connection of this.connections) {
-      if (!connection.open) continue;
+      if (connection === exclude || !connection.open) continue;
       try { connection.send(update); } catch { /* A closed peer is removed by its close event. */ }
     }
   }

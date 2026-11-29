@@ -164,9 +164,12 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
     removeMissing(blocks, new Set(snapshot.blocks.map((block) => block.id)));
     for (const block of snapshot.blocks) {
       const target = ensureMap(blocks, block.id);
-      const { content: _content, ...fields } = block;
+      const { content: _content, data, ...fields } = block;
       setFields(target, fields as unknown as Record<string, unknown>);
       updateText(ensureText(target, 'content'), block.content);
+      const dataMap = ensureMap(target, 'data');
+      for (const key of Array.from(dataMap.keys())) if (!(key in data)) dataMap.delete(key);
+      for (const [key, value] of Object.entries(data)) if (!dataMap.has(key) || !equal(dataMap.get(key), value)) dataMap.set(key, value);
     }
 
     const databases = entityMap(doc, 'databases');
@@ -221,13 +224,15 @@ function pageFromMap(id: string, value: YMap): PageRecord | null {
 
 function blockFromMap(id: string, value: YMap): BlockRecord | null {
   const content = value.get('content');
+  const data = value.get('data');
   const kind = value.get('kind');
   if (typeof kind !== 'string' || !BLOCK_KINDS.has(kind)) return null;
   return {
     id, pageId: text(value.get('pageId')), kind: kind as BlockRecord['kind'],
     content: content instanceof Y.Text ? content.toString() : text(content), checked: boolean(value.get('checked')),
-    data: record(value.get('data')) ? value.get('data') as Record<string, unknown> : {}, position: number(value.get('position')),
-    revision: number(value.get('revision'), 1), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
+    data: data instanceof Y.Map ? Object.fromEntries((data as YMap).entries()) as Record<string, unknown> : {},
+    position: number(value.get('position')), revision: number(value.get('revision'), 1),
+    createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
   };
 }
 

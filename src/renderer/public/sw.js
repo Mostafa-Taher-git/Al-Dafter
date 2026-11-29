@@ -120,8 +120,10 @@ async function initialize() {
 async function rollback() {
   const current = await activeState();
   const previous = await readControl(PREVIOUS_KEY);
-  if (!previous) throw new Error('No previous OTA bundle is available.');
-  await writeControl(ACTIVE_KEY, previous);
+  if (!previous || previous.cacheName === current?.cacheName) throw new Error('No previous OTA bundle is available.');
+  const control = await caches.open(CONTROL_CACHE);
+  await control.put(ACTIVE_KEY, new Response(JSON.stringify(previous), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }));
+  await control.delete(PREVIOUS_KEY);
   if (current?.cacheName) await caches.delete(current.cacheName);
   await notifyClients('AL_DAFTER_OTA_ROLLED_BACK', { version: previous.version });
   return previous;

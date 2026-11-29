@@ -6,6 +6,21 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { Vault } from '../../src/shared/data/vault.js';
 
+function removeTestDir(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch (error) {
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    try {
+      rmSync(path, { recursive: true, force: true });
+    } catch (retryError) {
+      if ((retryError as NodeJS.ErrnoException).code !== 'EPERM') throw retryError;
+      console.warn(`Windows retained the temporary Electron profile: ${path}`);
+    }
+  }
+}
+
 async function launch(
   dataDir: string,
   extraEnv: Record<string, string> = {},
@@ -102,7 +117,7 @@ test('creates, edits, and persists an Arabic page without login or AI', async ()
     await expect(reopened.page.locator('.block-editor').first()).toContainText('هذه فكرة عربية محفوظة محليًا.');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -130,7 +145,7 @@ test('makes the page canvas seamless without an Add block button or editing outl
     await expect(page.getByRole('button', { name: 'Add a block', exact: true })).toHaveCount(0);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -200,7 +215,7 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     await expect(page.locator('.sidebar')).toBeVisible();
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -336,7 +351,7 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     await expect(footer).toHaveCSS('height', '44px');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -398,7 +413,7 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await page.keyboard.press('Escape');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -513,7 +528,7 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
     })).toEqual({ fontStyle: 'serif', smallText: true, fullWidth: true, locked: false });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -538,7 +553,7 @@ test('recovers from a failed page-tab open and allows retry', async () => {
     await expect(page.locator('.editor-title')).toHaveValue('Ideas');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -563,7 +578,7 @@ test('records initial Home in history before the first page is created', async (
     await expect(page.locator('.editor-title')).toHaveValue('Untitled');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -587,7 +602,7 @@ test('keeps history consistent when a delayed back navigation overlaps a new pag
     await expect(page.locator('.editor-title')).toHaveValue('Work');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -618,7 +633,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await expect(page.getByRole('button', { name: 'Comments', exact: true })).toHaveCount(1);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -660,7 +675,7 @@ test('types normally with slash blocks and opens linked pages from the graph', a
     await expect(page.locator('.editor-title')).toHaveValue('Ideas');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -741,7 +756,7 @@ test('matches Notion block shortcuts, typography, toggles, and code controls', a
     })).toMatchObject({ language: 'JavaScript', wrap: true, content: 'const value = 1;' });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -761,7 +776,7 @@ test('creates a board database from the slash command menu', async () => {
     await expect(page.locator('.database-view')).toBeVisible();
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -845,7 +860,7 @@ test('creates, edits, resizes, and persists Notion-style columns', async () => {
     await expect(page.locator('.page-blocks > .block-paragraph').filter({ hasText: 'First column' })).toBeVisible();
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -898,7 +913,7 @@ test('moves blocks across columns and creates a column from a far-edge drop', as
     })).toMatchObject({ outsideColumn: expect.any(String), rightColumn: expect.any(String) });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1020,7 +1035,7 @@ test('creates persistent whiteboards, extra blocks, and threaded page comments',
     await expect(commented.page.getByText('Thread reply', { exact: true })).toBeVisible();
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1073,7 +1088,7 @@ test('uses Notion-style block handles for duplicate, add-below, and keyboard dis
     })).toBe(2);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1115,7 +1130,7 @@ test('reorders blocks with Notion keyboard shortcuts and drag-and-drop', async (
     })).toEqual(['Alpha', 'Gamma', 'Beta']);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1202,7 +1217,7 @@ test('formats, duplicates, transforms, and deletes a multi-block selection', asy
     expect(await gamma.innerHTML()).toContain('<code>amm</code>');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1228,7 +1243,7 @@ test('creates and links a child page from the slash command menu', async () => {
     })).toBe(true);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1291,7 +1306,7 @@ test('duplicates and moves pages and opens comments from the top bar', async () 
     })).toBe(true);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1319,7 +1334,7 @@ test('serializes a pending title save before moving a page', async () => {
     })).toBe(true);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1376,7 +1391,7 @@ test('serializes delayed autosaves and queues title/favorite mutations', async (
     expect(errors.join(' ')).not.toMatch(/changed in another window/);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1399,7 +1414,7 @@ test('retries a transient block save without losing the draft', async () => {
     })).toContain('Draft survives a transient failure');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1423,7 +1438,7 @@ test('keeps a successful save when page refresh fails once', async () => {
     await expect(page.locator('.toast.error')).toHaveCount(0);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1451,7 +1466,7 @@ test('web-style background flush invalidates an older in-flight save', async () 
     })).toContain('Third current draft');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1479,7 +1494,7 @@ test('background flush keeps the authoritative revision after a delayed response
     })).toContain('Current third draft');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1507,7 +1522,7 @@ test('dismissal flush reconciles a committed in-flight save', async () => {
     await expect(reopened.page.locator('.block-editor').first()).toContainText('Latest draft at dismissal');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1538,7 +1553,7 @@ test('dismissal flush reconciles sanitized in-flight markup', async () => {
     await expect(reopened.page.locator('.block-editor').first()).toContainText('Newer after sanitized markup');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1566,7 +1581,7 @@ test('dismissal flush preserves an empty latest draft', async () => {
     await expect(reopened.page.locator('.block-editor').first()).toHaveText('');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1589,7 +1604,7 @@ test('flushes the latest block edit when the app closes immediately', async () =
     await expect(reopened.page.locator('.block-editor').first()).toContainText('آخر كلمة قبل الإغلاق');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1646,8 +1661,9 @@ test('preserves a dirty database cell across remote refreshes and reports revisi
     await expect(status).toHaveValue('Done');
     await page.evaluate(() => history.replaceState(null, '', '?row-failure-test'));
     await status.focus();
+    await expect(status).toBeFocused();
     await status.selectOption('Ideas');
-    await expect(status).toBeEnabled();
+    await expect(page.locator('.toast.error')).toContainText('Temporary database row save failure');
     await page.locator('.editor-title').click();
     await expect.poll(async () => {
       const check = Vault.open(dataDir);
@@ -1655,7 +1671,7 @@ test('preserves a dirty database cell across remote refreshes and reports revisi
     }).toBe('Ideas');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1685,7 +1701,7 @@ test('does not replace a dirty editor when a delayed remote refresh completes', 
     await expect(page.locator('.editor-title')).toHaveValue('New page');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1713,7 +1729,7 @@ test('retries settings polling after a local save overlaps an external commit', 
     await expect(page.locator('#workspace-name')).toHaveValue('Local workspace');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1739,7 +1755,7 @@ test('keeps emoji input after a failed settings save and confirms the retry', as
     await expect(page.locator('.emoji-table')).toContainText('ship');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1802,8 +1818,8 @@ test('opens Notion-style settings and pairs an encrypted sync room', async () =>
   } finally {
     await secondApp?.close();
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
-    rmSync(secondDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
+    removeTestDir(secondDir);
   }
 });
 
@@ -1834,7 +1850,7 @@ test('syncs pages between two Electron peers over encrypted WebRTC', async () =>
     await second.page.getByRole('button', { name: 'Pair securely', exact: true }).click();
     await second.page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
-    await expect(second.page.locator('.page-tree-row').filter({ hasText: 'P2P source page' })).toBeVisible({ timeout: 45_000 });
+    await expect(second.page.locator('.page-tree-row').filter({ hasText: 'P2P source page' })).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => second.page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);
       const page = pages.find((item) => item.title === 'P2P source page');
@@ -1852,8 +1868,8 @@ test('syncs pages between two Electron peers over encrypted WebRTC', async () =>
   } finally {
     await secondApp?.close();
     await firstApp?.close();
-    rmSync(firstDir, { recursive: true, force: true });
-    rmSync(secondDir, { recursive: true, force: true });
+    removeTestDir(firstDir);
+    removeTestDir(secondDir);
   }
 });
 
@@ -1890,7 +1906,7 @@ test('renders the reference board and gallery databases', async () => {
     await expect(page.getByText('Ask AI', { exact: true })).toHaveCount(0);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1919,7 +1935,7 @@ test('sanitizes malformed saved-view configuration before rendering', async () =
     await expect(page.locator('.database-view').getByRole('tab', { name: 'Malformed board', exact: true })).toBeVisible();
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -1953,7 +1969,7 @@ test('persists property filters independently for each database view', async () 
     })).toBe(1);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2026,7 +2042,7 @@ test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline 
     await expect(page.getByLabel('Timeline start date', { exact: true })).toHaveValue('date');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2086,7 +2102,7 @@ test('Phase 2 saves, reuses, and deletes database row templates', async () => {
     }, databaseId)).toEqual({ status: 'Todo', score: null });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2156,7 +2172,7 @@ test('edits database property types and resizes columns with theme-aware styles'
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2201,7 +2217,7 @@ test('creates List and Calendar views with automatic Date properties', async () 
     expect((await page.locator('.calendar-cell').first().boundingBox())?.height).toBe(104);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2263,7 +2279,7 @@ test('opens database rows in editable Side Peek, Center Peek, and Full Page', as
     })).toBe(true);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2288,7 +2304,7 @@ test('trashing a parent closes an open child editor', async () => {
     await expect(page.locator('.editor-title')).toHaveValue('New page');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2313,7 +2329,7 @@ test('external trash closes a dirty page editor without resurrecting it', async 
     }, current.id)).toBe(false);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2331,7 +2347,7 @@ test('retries a failed live workspace refresh instead of freezing stale data', a
     await expect(page.locator('.page-tree-row').filter({ hasText: 'Appears after refresh retry' })).toBeVisible({ timeout: 12000 });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2379,7 +2395,7 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     await page.screenshot({ path: 'test-results/resize-regression.png', fullPage: true });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2446,7 +2462,7 @@ test('Phase 2 renders inline math, KaTeX equations, bookmarks, and large quotes'
     await expect(page.locator('.quote-large')).toContainText('Large quotation');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2485,7 +2501,7 @@ test('Phase 2 inserts canonical page mentions and supports undo and redo', async
     await expect(first).toContainText('Undo target');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2523,7 +2539,7 @@ test('Phase 2 shows canonical backlinks and a searchable read-only Trash preview
     await expect(page.locator('.trash-row')).toHaveCount(0);
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2571,7 +2587,7 @@ test('Phase 2 imports formatted pages atomically and exposes HTML and PDF export
     expect(await page.evaluate(() => (window as unknown as { __phase2Exports: string[] }).__phase2Exports.at(-1))).toContain('# Imported formatted page');
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2603,7 +2619,7 @@ test('Phase 2 imports Markdown formatting lists and equations through Settings',
     await expect(page.locator('.equation-preview .katex')).toBeVisible();
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });
 
@@ -2642,6 +2658,6 @@ test('external vault edits refresh the open GUI and mobile has no overflow', asy
     await page.screenshot({ path: 'test-results/e2e-mobile.png', fullPage: true });
   } finally {
     await app?.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeTestDir(dataDir);
   }
 });

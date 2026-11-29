@@ -90,6 +90,13 @@ test('web OTA verifies SHA-256 before activation and rolls back to the previous 
     await page.reload();
     await expect(page.locator('#version')).toHaveText('v1');
 
+    await page.evaluate(() => {
+      void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'AL_DAFTER_OTA_ROLLBACK' }));
+    });
+    await page.waitForTimeout(200);
+    await page.reload();
+    await expect(page.locator('#version')).toHaveText('v1');
+
     await writeBundle(rendererRoot, 'v3');
     const manifestPath = join(rendererRoot, 'ota', 'manifest.json');
     const tampered = JSON.parse(readFileSync(manifestPath, 'utf8'));

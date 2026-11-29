@@ -50,11 +50,13 @@ describe('serverless P2P sync', () => {
 
     const firstSnapshot = workspace();
     firstSnapshot.blocks[0]!.content = '<p>Hello A</p>';
+    firstSnapshot.blocks[0]!.data = { color: 'red' };
     firstSnapshot.databaseRows[0]!.cells = { title: 'Task', a: 1, b: 0 };
     applySnapshotToDoc(first, firstSnapshot);
 
     const secondSnapshot = workspace();
     secondSnapshot.blocks[0]!.content = '<p>Hello B</p>';
+    secondSnapshot.blocks[0]!.data = { indent: 2 };
     secondSnapshot.databaseRows[0]!.cells = { title: 'Task', a: 0, b: 2 };
     applySnapshotToDoc(second, secondSnapshot);
 
@@ -68,6 +70,7 @@ describe('serverless P2P sync', () => {
     expect(firstResult).toEqual(secondResult);
     expect(firstResult.blocks[0]?.content).toContain('A');
     expect(firstResult.blocks[0]?.content).toContain('B');
+    expect(firstResult.blocks[0]?.data).toMatchObject({ color: 'red', indent: 2 });
     expect(firstResult.databaseRows[0]?.cells).toMatchObject({ a: 1, b: 2 });
     first.destroy();
     second.destroy();

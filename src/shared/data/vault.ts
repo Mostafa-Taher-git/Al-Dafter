@@ -1621,12 +1621,14 @@ export class Vault {
     `).run(roomId, Buffer.from(state), Date.now());
   }
 
-  isP2PInitialized(): boolean {
-    return this.getAppMeta('p2p_initialized') === '1';
+  isP2PInitialized(roomId: string): boolean {
+    if (!/^[A-Za-z0-9_-]{22}$/.test(roomId)) throw new VaultError('validation', 'The sync room ID is invalid.');
+    return this.getAppMeta(`p2p_initialized_${roomId}`) === '1';
   }
 
-  markP2PInitialized(): void {
-    this.setAppMeta('p2p_initialized', '1');
+  markP2PInitialized(roomId: string): void {
+    if (!/^[A-Za-z0-9_-]{22}$/.test(roomId)) throw new VaultError('validation', 'The sync room ID is invalid.');
+    this.setAppMeta(`p2p_initialized_${roomId}`, '1');
   }
 
   getAppMeta(key: string): string | null {

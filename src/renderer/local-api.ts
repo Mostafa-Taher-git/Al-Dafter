@@ -75,15 +75,6 @@ async function readAll<T>(storeName: StoreName): Promise<T[]> {
   return requestResult(transaction.objectStore(storeName).getAll() as IDBRequest<T[]>);
 }
 
-async function replaceStore(storeName: StoreName, values: unknown[]): Promise<void> {
-  const db = await openDatabase();
-  const transaction = db.transaction(storeName, 'readwrite');
-  const store = transaction.objectStore(storeName);
-  store.clear();
-  for (const value of values) store.put(value);
-  await transactionDone(transaction);
-}
-
 function settingsRows(): Array<{ key: string; value: unknown }> {
   return Object.entries(state.settings).map(([key, value]) => ({ key, value }));
 }
@@ -97,17 +88,20 @@ function syncRows(): Array<{ key: string; value: string }> {
 }
 
 async function persist(): Promise<void> {
+  const db = await openDatabase();
   const snapshot = state.snapshot;
-  await Promise.all([
-    replaceStore('pages', snapshot.pages),
-    replaceStore('blocks', snapshot.blocks),
-    replaceStore('databases', snapshot.databases),
-    replaceStore('databaseRows', snapshot.databaseRows),
-    replaceStore('comments', snapshot.comments),
-    replaceStore('settings', settingsRows()),
-    replaceStore('meta', metaRows()),
-    replaceStore('syncDocs', syncRows()),
-  ]);
+  const entries: Array<[StoreName, unknown[]]> = [
+    ['pages', snapshot.pages], ['blocks', snapshot.blocks], ['databases', snapshot.databases],
+    ['databaseRows', snapshot.databaseRows], ['comments', snapshot.comments],
+    ['settings', settingsRows()], ['meta', metaRows()], ['syncDocs', syncRows()],
+  ];
+  const transaction = db.transaction(entries.map(([name]) => name), 'readwrite');
+  for (const [name, values] of entries) {
+    const store = transaction.objectStore(name);
+    store.clear();
+    for (const value of values) store.put(value);
+  }
+  await transactionDone(transaction);
 }
 
 function writeBackup(): void {
@@ -487,8 +481,8 @@ export const localApi: ALDafterApi = {
     saveState: async (roomId, value) => { await mutate((draft) => { draft.syncDocs[roomId] = value; }); },
     snapshot: async () => { await initializeLocalApi(); return clone(state.snapshot); },
     apply: async (snapshot) => { await mutate((draft) => { draft.snapshot = normalizeWorkspaceSnapshot(snapshot); }); },
-    isInitialized: async () => { await initializeLocalApi(); return state.meta.p2pInitialized === true; },
-    markInitialized: async () => { await mutate((draft) => { draft.meta.p2pInitialized = true; }); },
+    isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },
+    markInitialized: async (roomId) => { await mutate((draft) => { draft.meta[`p2pInitialized:${roomId}`] = true; }); },
   },
 };
 

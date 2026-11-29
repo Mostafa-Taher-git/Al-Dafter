@@ -22,4 +22,14 @@ if (process.platform === 'win32') {
   execFileSync('npm', ['version', version, '--no-git-tag-version', '--allow-same-version', '--ignore-scripts'], { stdio: 'inherit' });
 }
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+let publish = 'true';
+if (process.env.GITHUB_ACTIONS === 'true') {
+  try {
+    execFileSync('git', ['ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/v${version}`], { stdio: 'ignore' });
+    publish = 'false';
+  } catch {
+    publish = 'true';
+  }
+}
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `publish=${publish}\n`);
 console.log(`Prepared release version ${version}`);

@@ -90,7 +90,7 @@ export interface ALDafterApi {
     saveState(roomId: string, state: string): Promise<void>;
     snapshot(): Promise<WorkspaceSnapshot>;
     apply(snapshot: WorkspaceSnapshot): Promise<void>;
-    isInitialized(): Promise<boolean>;
-    markInitialized(): Promise<void>;
+    isInitialized(roomId: string): Promise<boolean>;
+    markInitialized(roomId: string): Promise<void>;
   };
 }

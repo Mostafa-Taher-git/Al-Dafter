@@ -243,8 +243,8 @@ function registerIpc(): void {
   ipcMain.handle('databases:set-view', (_event, payload: { id: string; viewType: Parameters<Vault['setDatabaseView']>[1]; viewConfig?: Record<string, unknown> }) => requireVault().setDatabaseView(payload.id, payload.viewType, payload.viewConfig));
   ipcMain.handle('databases:update-columns', (_event, payload: { id: string; columns: Parameters<Vault['updateDatabaseColumns']>[1]; expectedUpdatedAt?: number }) => requireVault().updateDatabaseColumns(payload.id, payload.columns, payload.expectedUpdatedAt));
   ipcMain.handle('databaseRows:add', (_event, payload: { databaseId: string; cells?: Record<string, string | number | boolean | null>; appearance?: { cover?: string | null; icon?: string | null } }) => requireVault().addDatabaseRow(payload.databaseId, payload.cells, payload.appearance));
-  ipcMain.handle('databaseRows:update', (event, payload: { id: string; cells: Record<string, string | number | boolean | null>; expectedRevision?: number; appearance?: { cover?: string | null; icon?: string | null } }) => {
-    if (process.env.AL_DAFTER_TEST_FAIL_ROW_UPDATE_ONCE === '1' && !testRowUpdateFailed && event.sender.getURL().includes('row-failure-test')) {
+  ipcMain.handle('databaseRows:update', (_event, payload: { id: string; cells: Record<string, string | number | boolean | null>; expectedRevision?: number; appearance?: { cover?: string | null; icon?: string | null } }) => {
+    if (process.env.AL_DAFTER_TEST_FAIL_ROW_UPDATE_ONCE === '1' && !testRowUpdateFailed && payload.cells.status === 'Ideas') {
       testRowUpdateFailed = true;
       throw new Error('Temporary database row save failure');
     }
@@ -287,8 +287,8 @@ function registerIpc(): void {
   });
   ipcMain.handle('p2p:snapshot', () => requireVault().getWorkspaceSnapshot());
   ipcMain.handle('p2p:apply', (_event, snapshot: WorkspaceSnapshot) => requireVault().applyWorkspaceSnapshot(snapshot));
-  ipcMain.handle('p2p:is-initialized', () => requireVault().isP2PInitialized());
-  ipcMain.handle('p2p:mark-initialized', () => requireVault().markP2PInitialized());
+  ipcMain.handle('p2p:is-initialized', (_event, roomId: string) => requireVault().isP2PInitialized(roomId));
+  ipcMain.handle('p2p:mark-initialized', (_event, roomId: string) => requireVault().markP2PInitialized(roomId));
   ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
