@@ -1,28 +1,37 @@
 node_modules/
+out/
 dist/
-.next/
-.vite/
+release/
+release-tabs/
+release-workspace/
+release-updates/
+release-updates2/
+release-updates3/
+release-notion/
+release-sidebar/
+release-navigation/
+release-audit/
+release-final/
+release-parity/
+coverage/
+test-results/
+playwright-report/
+.impeccable/
+*.log
 
-# Rust
-src-tauri/target/
-target/
+# Local vaults and generated agent config
+.al-dafter/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+agent-config.local.json
 
-# Databases & data (local-first, never committed)
-*.sqlite3
-*.db
-*.db-shm
-*.db-wal
-al-dafter-test-*
-
-# Local logs/config
-logs/
-.al-dafter*/
-
-# Editor/IDE
-.vscode/
-.idea/
-
-# Secrets never committed (Part 37.7)
+# Environment and secrets
 .env
 .env.*
-!env.example
+!.env.example
+
+# Editors
+.vscode/
+.idea/
+.DS_Store

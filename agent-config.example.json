@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "al-dafter": {
+      "command": "node",
+      "args": ["./bin/al-dafter-mcp.js"]
+    }
+  }
+}

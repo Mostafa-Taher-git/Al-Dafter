@@ -1,0 +1,385 @@
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import * as z from 'zod/v4';
+import { htmlToPlainText, markdownToHtml } from '../shared/content.js';
+import { Vault } from '../shared/data/vault.js';
+import type { BlockKind, CellValue } from '../shared/types.js';
+
+const blockKind = z.enum([
+  'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
+  'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
+  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'columnList',
+]);
+
+const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const destructive = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+
+function success(data: Record<string, unknown>) {
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
+    structuredContent: data,
+  };
+}
+
+function failure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return { content: [{ type: 'text' as const, text: message }], isError: true };
+}
+
+function withVault<T>(operation: (vault: Vault) => T): T {
+  const vault = Vault.open();
+  try {
+    return operation(vault);
+  } finally {
+    vault.close();
+  }
+}
+
+function pageView(vault: Vault, pageId: string) {
+  const detail = vault.getPage(pageId);
+  return {
+    page: detail.page,
+    blocks: detail.blocks.map((block) => ({
+      ...block,
+      plainText: htmlToPlainText(block.content),
+    })),
+    children: detail.children,
+  };
+}
+
+export function createServer(): McpServer {
+  const server = new McpServer({ name: 'al-dafter', version: '0.1.0' });
+
+  server.registerTool('al_dafter_status', {
+    title: 'Vault status',
+    description: 'Return local vault status, paths, counts, integrity, and schema version. No data is uploaded.',
+    inputSchema: z.object({}),
+    annotations: readOnly,
+  }, async () => {
+    try {
+      return success(withVault((vault) => ({ status: vault.status(), integrity: vault.integrityCheck() })));
+    } catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_search_pages', {
+    title: 'Search pages',
+    description: 'Search page titles and block text. Arabic search ignores diacritics and common letter variants.',
+    inputSchema: z.object({ query: z.string().max(500), limit: z.number().int().min(1).max(100).default(20) }),
+    annotations: readOnly,
+  }, async ({ query, limit }) => {
+    try { return success({ results: withVault((vault) => vault.search(query, limit)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_list_pages', {
+    title: 'List pages',
+    description: 'List pages in hierarchy order. Optionally include trashed pages or filter by parent page.',
+    inputSchema: z.object({
+      includeTrashed: z.boolean().default(false),
+      parentId: z.string().nullable().optional(),
+    }),
+    annotations: readOnly,
+  }, async ({ includeTrashed, parentId }) => {
+    try {
+      return success({ pages: withVault((vault) => vault.listPages(includeTrashed)
+        .filter((page) => parentId === undefined || page.parentId === parentId)) });
+    } catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_get_page', {
+    title: 'Get page',
+    description: 'Read a page, its ordered blocks, plain-text block content, and direct child pages.',
+    inputSchema: z.object({ pageId: z.string().min(1) }),
+    annotations: readOnly,
+  }, async ({ pageId }) => {
+    try { return success(withVault((vault) => pageView(vault, pageId))); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_create_page', {
+    title: 'Create page',
+    description: 'Create a local page, optionally under a parent and with initial Markdown or HTML content.',
+    inputSchema: z.object({
+      title: z.string().min(1).max(500),
+      parentId: z.string().nullable().optional(),
+      icon: z.string().max(80).optional(),
+      cover: z.string().max(2_000_000).nullable().optional(),
+      coverPosition: z.string().max(120).nullable().optional(),
+      content: z.string().max(1_000_000).optional(),
+    }),
+    annotations: write,
+  }, async ({ title, parentId, icon, cover, coverPosition, content }) => {
+    try {
+      return success(withVault((vault) => {
+        const created = vault.createPage({ title, parentId: parentId ?? null, icon, cover, coverPosition });
+        if (content?.trim()) vault.insertBlocks(created.page.id, [{ kind: 'paragraph', content: markdownToHtml(content) }]);
+        return pageView(vault, created.page.id);
+      }));
+    } catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_update_page', {
+    title: 'Update page',
+    description: 'Update page title, icon, cover, favorite, font/layout settings, or lock state. Use expectedRevision to avoid overwriting external edits.',
+    inputSchema: z.object({
+      pageId: z.string().min(1),
+      title: z.string().min(1).max(500).optional(),
+      icon: z.string().max(80).optional(),
+      cover: z.string().max(2_000_000).nullable().optional(),
+      coverPosition: z.string().max(120).nullable().optional(),
+      favorite: z.boolean().optional(),
+      fontStyle: z.enum(['default', 'serif', 'mono']).optional(),
+      smallText: z.boolean().optional(),
+      fullWidth: z.boolean().optional(),
+      locked: z.boolean().optional(),
+      expectedRevision: z.number().int().positive().optional(),
+    }),
+    annotations: write,
+  }, async ({ pageId, ...patch }) => {
+    try { return success({ page: withVault((vault) => vault.updatePage(pageId, patch)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_move_page', {
+    title: 'Move page',
+    description: 'Move a page under another page or to the root. Cycles are rejected.',
+    inputSchema: z.object({ pageId: z.string().min(1), parentId: z.string().nullable() }),
+    annotations: write,
+  }, async ({ pageId, parentId }) => {
+    try { return success({ page: withVault((vault) => vault.movePage(pageId, parentId)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_trash_page', {
+    title: 'Trash page',
+    description: 'Move a page and its current subtree to Trash. This is reversible with restore_page.',
+    inputSchema: z.object({ pageId: z.string().min(1) }),
+    annotations: destructive,
+  }, async ({ pageId }) => {
+    try { withVault((vault) => vault.trashPage(pageId)); return success({ pageId, trashed: true }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_restore_page', {
+    title: 'Restore page',
+    description: 'Restore a page and the subtree that was trashed with it.',
+    inputSchema: z.object({ pageId: z.string().min(1) }),
+    annotations: write,
+  }, async ({ pageId }) => {
+    try { return success({ page: withVault((vault) => vault.restorePage(pageId)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_append_block', {
+    title: 'Append block',
+    description: 'Append a block to a page, or insert it after a block. Content accepts Markdown or safe HTML.',
+    inputSchema: z.object({
+      pageId: z.string().min(1),
+      kind: blockKind.default('paragraph'),
+      content: z.string().max(1_000_000).default(''),
+      checked: z.boolean().optional(),
+      data: z.record(z.string(), z.unknown()).optional(),
+      afterId: z.string().nullable().optional(),
+    }),
+    annotations: write,
+  }, async ({ pageId, kind, content, checked, data, afterId }) => {
+    try {
+      return success(withVault((vault) => {
+        const [block] = vault.insertBlocks(pageId, [{ kind, content: markdownToHtml(content), checked, data, afterId }]);
+        return { block, page: pageView(vault, pageId).page };
+      }));
+    } catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_update_block', {
+    title: 'Update block',
+    description: 'Update block content, kind, checklist state, or structured block data. Content accepts Markdown or safe HTML.',
+    inputSchema: z.object({
+      blockId: z.string().min(1),
+      content: z.string().max(1_000_000).optional(),
+      kind: blockKind.optional(),
+      checked: z.boolean().optional(),
+      data: z.record(z.string(), z.unknown()).optional(),
+      expectedRevision: z.number().int().positive().optional(),
+    }),
+    annotations: write,
+  }, async ({ blockId, content, ...patch }) => {
+    try {
+      return success(withVault((vault) => ({
+        block: vault.updateBlock(blockId, { ...patch, content: content === undefined ? undefined : markdownToHtml(content) }),
+      })));
+    } catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_delete_block', {
+    title: 'Delete block',
+    description: 'Permanently delete one block. Prefer moving a page to Trash when removing a whole document.',
+    inputSchema: z.object({ blockId: z.string().min(1) }),
+    annotations: destructive,
+  }, async ({ blockId }) => {
+    try { withVault((vault) => vault.deleteBlock(blockId)); return success({ blockId, deleted: true }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_list_databases', {
+    title: 'List databases',
+    description: 'List local databases and their column schemas.',
+    inputSchema: z.object({}),
+    annotations: readOnly,
+  }, async () => {
+    try { return success({ databases: withVault((vault) => vault.listDatabases()) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_add_database_row', {
+    title: 'Add database row',
+    description: 'Add a row to a local database and create its linked detail page. Cells are keyed by column id and accept text, number, boolean, or null.',
+    inputSchema: z.object({
+      databaseId: z.string().min(1),
+      cells: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).default({}),
+      appearance: z.object({ cover: z.string().nullable().optional(), icon: z.string().nullable().optional() }).optional(),
+    }),
+    annotations: write,
+  }, async ({ databaseId, cells, appearance }) => {
+    try { return success({ row: withVault((vault) => vault.addDatabaseRow(databaseId, cells as Record<string, CellValue>, appearance)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_create_database', {
+    title: 'Create database',
+    description: 'Create a local table, board, gallery, list, or calendar database, optionally attached to a page.',
+    inputSchema: z.object({
+      name: z.string().min(1).max(200),
+      description: z.string().max(5_000).optional(),
+      icon: z.string().max(80).optional(),
+      pageId: z.string().nullable().optional(),
+      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar']).default('table'),
+      viewConfig: z.record(z.string(), z.unknown()).default({}),
+      columns: z.array(z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        type: z.enum(['text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email', 'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']),
+        options: z.array(z.string()).optional(),
+        width: z.number().min(80).max(600).optional(),
+      })).optional(),
+    }),
+    annotations: write,
+  }, async (input) => {
+    try { return success({ database: withVault((vault) => vault.createDatabase(input)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_get_database', {
+    title: 'Get database',
+    description: 'Read a database schema, current view configuration, and all rows.',
+    inputSchema: z.object({ databaseId: z.string().min(1) }),
+    annotations: readOnly,
+  }, async ({ databaseId }) => {
+    try { return success({ detail: withVault((vault) => vault.getDatabase(databaseId)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_set_database_view', {
+    title: 'Set database view',
+    description: 'Switch a local database between table, board, gallery, list, and calendar views.',
+    inputSchema: z.object({
+      databaseId: z.string().min(1),
+      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar']),
+      viewConfig: z.record(z.string(), z.unknown()).default({}),
+    }),
+    annotations: write,
+  }, async ({ databaseId, viewType, viewConfig }) => {
+    try { return success({ database: withVault((vault) => vault.setDatabaseView(databaseId, viewType, viewConfig)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_update_database_columns', {
+    title: 'Update database properties',
+    description: 'Replace a database property schema, including names, types, options, and widths. Use expectedUpdatedAt to avoid overwriting external edits.',
+    inputSchema: z.object({
+      databaseId: z.string().min(1),
+      columns: z.array(z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        type: z.enum(['text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email', 'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']),
+        options: z.array(z.string()).optional(),
+        width: z.number().min(80).max(600).optional(),
+      })).min(1),
+      expectedUpdatedAt: z.number().int().nonnegative().optional(),
+    }),
+    annotations: write,
+  }, async ({ databaseId, columns, expectedUpdatedAt }) => {
+    try { return success({ database: withVault((vault) => vault.updateDatabaseColumns(databaseId, columns, expectedUpdatedAt)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_update_database_row', {
+    title: 'Update database row',
+    description: 'Update row cells, cover, or icon. Use expectedRevision to avoid overwriting external edits.',
+    inputSchema: z.object({
+      rowId: z.string().min(1),
+      cells: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+      expectedRevision: z.number().int().positive().optional(),
+      appearance: z.object({ cover: z.string().nullable().optional(), icon: z.string().nullable().optional() }).optional(),
+    }),
+    annotations: write,
+  }, async ({ rowId, cells, expectedRevision, appearance }) => {
+    try { return success({ row: withVault((vault) => vault.updateDatabaseRow(rowId, cells as Record<string, CellValue>, expectedRevision, appearance)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_delete_database_row', {
+    title: 'Delete database row',
+    description: 'Permanently delete one database row.',
+    inputSchema: z.object({ rowId: z.string().min(1) }),
+    annotations: destructive,
+  }, async ({ rowId }) => {
+    try { withVault((vault) => vault.deleteDatabaseRow(rowId)); return success({ rowId, deleted: true }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_list_comments', {
+    title: 'List page comments',
+    description: 'Read local comments attached to a page.',
+    inputSchema: z.object({ pageId: z.string().min(1) }),
+    annotations: readOnly,
+  }, async ({ pageId }) => {
+    try { return success({ comments: withVault((vault) => vault.listComments(pageId)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_add_comment', {
+    title: 'Add page comment',
+    description: 'Add a local comment to a page.',
+    inputSchema: z.object({ pageId: z.string().min(1), content: z.string().min(1).max(20_000), parentId: z.string().nullable().optional() }),
+    annotations: write,
+  }, async ({ pageId, content, parentId }) => {
+    try { return success({ comment: withVault((vault) => vault.addComment(pageId, content, parentId ?? null)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_update_comment', {
+    title: 'Update comment',
+    description: 'Edit or resolve a local page comment.',
+    inputSchema: z.object({ commentId: z.string().min(1), content: z.string().min(1).max(20_000).optional(), resolved: z.boolean().optional() }),
+    annotations: write,
+  }, async ({ commentId, content, resolved }) => {
+    try { return success({ comment: withVault((vault) => resolved === undefined ? vault.updateComment(commentId, content ?? '') : vault.setCommentResolved(commentId, resolved)) }); }
+    catch (error) { return failure(error); }
+  });
+
+  server.registerTool('al_dafter_delete_comment', {
+    title: 'Delete comment',
+    description: 'Delete a local page comment.',
+    inputSchema: z.object({ commentId: z.string().min(1) }),
+    annotations: destructive,
+  }, async ({ commentId }) => {
+    try { withVault((vault) => vault.deleteComment(commentId)); return success({ commentId, deleted: true }); }
+    catch (error) { return failure(error); }
+  });
+
+  return server;
+}
+
+serveStdio(() => createServer());

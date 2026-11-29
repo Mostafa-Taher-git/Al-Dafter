@@ -1,0 +1,285 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare, MoreHorizontal,
+  Network, Palette, Plus, Star, Trash2, X,
+} from 'lucide-react';
+import type { PagePatch, PageRecord } from '../../shared/types.js';
+import { PageIcon } from './PageIcon';
+import { MovePageDialog } from './MovePageDialog';
+import { PageAppearanceMenu } from './PageAppearanceMenu';
+import logo from '../assets/al-dafter-logo.png';
+
+interface Props {
+  title: string;
+  page: PageRecord | null;
+  pages: PageRecord[];
+  viewKind: string;
+  saving: boolean;
+  editedAt: number;
+  favorite: boolean;
+  commentCount: number;
+  wordCount: number;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onBack: () => void;
+  onForward: () => void;
+  onToggleSidebar: () => void;
+  onOpenPage: (id: string) => void;
+  onShare: () => void;
+  onCopyLink: () => void;
+  onCopyContents: () => void;
+  onFavorite: () => void;
+  onDuplicate: () => void;
+  onMove: (parentId: string | null) => Promise<void>;
+  onAppearanceChange: (patch: PagePatch) => Promise<void>;
+  onToggleLock: () => Promise<void>;
+  onOpenGraph: () => void;
+  onComments: () => void;
+  onTrash: () => void;
+  onError: (message: string) => void;
+}
+
+function editedLabel(timestamp: number): string {
+  if (!timestamp) return 'Edited';
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 45) return 'Edited just now';
+  if (seconds < 3600) return `Edited ${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `Edited ${Math.floor(seconds / 3600)}h ago`;
+  if (seconds < 604800) return `Edited ${Math.floor(seconds / 86400)}d ago`;
+  return `Edited ${new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
+
+export interface WorkspaceTabItem {
+  key: string;
+  title: string;
+  icon: string;
+  active: boolean;
+}
+
+export function workspaceTabId(key: string): string {
+  return `workspace-tab-${key.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
+
+export function WorkspaceTabs({ items, onSelect, onClose, onNew }: {
+  items: WorkspaceTabItem[];
+  onSelect: (key: string) => void;
+  onClose: (key: string) => void;
+  onNew: () => void;
+}): React.ReactElement {
+  const moveFocus = (event: React.KeyboardEvent, index: number): void => {
+    let next = index;
+    if (event.key === 'ArrowRight') next = (index + 1) % items.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + items.length) % items.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else return;
+    event.preventDefault();
+    const item = items[next];
+    if (!item) return;
+    onSelect(item.key);
+    window.requestAnimationFrame(() => document.getElementById(workspaceTabId(item.key))?.focus());
+  };
+
+  return (
+    <nav className="workspace-tabs" aria-label="Open pages">
+      <div className="workspace-tab-list" role="tablist" aria-label="Workspace tabs">
+        {items.map((item, index) => (
+          <div className={`workspace-tab ${item.active ? 'is-active' : ''}`} key={item.key} role="presentation">
+            <button
+              type="button"
+              id={workspaceTabId(item.key)}
+              className="workspace-tab-select"
+              role="tab"
+              aria-selected={item.active}
+              aria-controls="workspace-tabpanel"
+              tabIndex={item.active ? 0 : -1}
+              onClick={() => onSelect(item.key)}
+              onKeyDown={(event) => moveFocus(event, index)}
+              title={item.title}
+            >
+              <PageIcon name={item.icon} size={15} />
+              <span dir="auto">{item.title || 'Untitled'}</span>
+            </button>
+            <button type="button" className="workspace-tab-close" onClick={() => onClose(item.key)} aria-label={`Close ${item.title || 'Untitled'} tab`} title="Close tab">
+              <X size={13} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="workspace-tab-add" onClick={onNew} aria-label="New tab" title="New tab"><Plus size={16} /></button>
+    </nav>
+  );
+}
+
+export function Topbar({
+  title, page, pages, viewKind, saving, editedAt, favorite, commentCount, wordCount,
+  canGoBack, canGoForward, onBack, onForward,
+  onToggleSidebar, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
+  onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onError,
+}: Props): React.ReactElement {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [appearancePosition, setAppearancePosition] = useState<React.CSSProperties>({});
+  const [privateOpen, setPrivateOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const isPage = viewKind === 'page' && page !== null;
+  const parent = page?.parentId ? pages.find((item) => item.id === page.parentId) : null;
+
+  useEffect(() => {
+    if (!moreOpen && !privateOpen) return;
+    const close = (event: MouseEvent): void => {
+      if (!(event.target as HTMLElement).closest('.topbar-popover-wrap')) {
+        setMoreOpen(false);
+        setPrivateOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [moreOpen, privateOpen]);
+
+  useEffect(() => {
+    setMoreOpen(false);
+    setPrivateOpen(false);
+    setAppearanceOpen(false);
+  }, [page?.id, viewKind]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const frame = window.requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus());
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMoreOpen(false);
+        moreButtonRef.current?.focus();
+        return;
+      }
+      const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+      const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      let next = current;
+      if (event.key === 'ArrowDown') next = (current + 1) % buttons.length;
+      else if (event.key === 'ArrowUp') next = (current - 1 + buttons.length) % buttons.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = buttons.length - 1;
+      else return;
+      event.preventDefault();
+      buttons[next]?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreOpen]);
+
+  const copy = (): void => {
+    onCopyLink();
+    setCopied(true);
+    setMoreOpen(false);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  const closeMoveDialog = (): void => {
+    setMoveOpen(false);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => moreButtonRef.current?.focus()));
+  };
+
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <button type="button" className="icon-button topbar-history" onClick={onBack} disabled={!canGoBack} aria-label="Go back" title="Go back"><ChevronLeft size={17} /></button>
+        <button type="button" className="icon-button topbar-history" onClick={onForward} disabled={!canGoForward} aria-label="Go forward" title="Go forward"><ChevronRight size={17} /></button>
+        <button type="button" className="topbar-brand" onClick={onToggleSidebar} aria-label="Toggle sidebar" title="Toggle sidebar">
+          <img src={logo} alt="AL-Dafter" />
+        </button>
+        <div className="breadcrumbs">
+          {isPage ? (
+            <>
+              {parent && <><button type="button" className="breadcrumb-parent" dir="auto" onClick={() => onOpenPage(parent.id)} title={parent.title}>{parent.title}</button><span className="breadcrumb-slash">/</span></>}
+              <PageIcon name={page.icon} size={16} />
+              <span className="breadcrumb-current" dir="auto">{title || 'Untitled'}</span>
+              <div className="topbar-popover-wrap">
+                <button type="button" className="private-badge" onClick={() => setPrivateOpen((open) => !open)} aria-expanded={privateOpen}>
+                  <Lock size={11} /><span>Private</span><ChevronDown size={11} />
+                </button>
+                {privateOpen && (
+                  <div className="topbar-popover private-popover">
+                    <strong>Private page</strong>
+                    <p>Only available in this local workspace.</p>
+                    <span><Lock size={13} /> Stored on this device</span>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <><PageIcon name={viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐' : viewKind === 'graph' ? 'network' : '🏠'} size={16} /><span className="breadcrumb-current">{title}</span></>
+          )}
+        </div>
+      </div>
+
+      <div className="topbar-actions">
+        <span className={`save-state ${saving ? 'is-saving' : ''}`} aria-live="polite">
+          {saving ? 'Saving…' : editedLabel(editedAt)}
+        </span>
+        <button type="button" className={`icon-button ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
+          <Network size={17} />
+        </button>
+        {isPage && (
+          <>
+            <button type="button" className="share-button" onClick={onShare}>Share</button>
+            <button type="button" className="icon-button optional-action" onClick={onCopyLink} aria-label="Copy local page link" title="Copy local link">
+              {copied ? <Check size={16} /> : <Link size={16} />}
+            </button>
+            <button type="button" className={`icon-button optional-action ${favorite ? 'is-favorite' : ''}`} onClick={onFavorite} aria-label={favorite ? 'Remove from Favorites' : 'Add to Favorites'} title={favorite ? 'Remove from Favorites' : 'Add to Favorites'}>
+              <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
+            </button>
+            <button type="button" className="icon-button comments-button" onClick={onComments} aria-label={commentCount > 0 ? `Comments, ${commentCount}` : 'Comments'} title="Comments">
+              <MessageSquare size={17} />{commentCount > 0 && <span className="comments-count">{commentCount}</span>}
+            </button>
+          </>
+        )}
+        {isPage && (
+          <div className="topbar-popover-wrap">
+            <button ref={moreButtonRef} type="button" className="icon-button" onClick={() => setMoreOpen((open) => !open)} aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
+              <MoreHorizontal size={18} />
+            </button>
+            {moreOpen && (
+              <div ref={menuRef} className="topbar-popover more-popover" role="menu" aria-label="Page actions">
+                <button type="button" role="menuitem" onClick={copy}><Copy size={15} />Copy local link</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} />Copy page contents</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} />Duplicate</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} />Move to</button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={page.locked}
+                  title={page.locked ? 'This page must be unlocked first' : undefined}
+                  onClick={() => {
+                    const rect = moreButtonRef.current?.getBoundingClientRect();
+                    setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
+                    setMoreOpen(false);
+                    setAppearanceOpen(true);
+                  }}
+                ><Palette size={15} />Appearance & layout</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} />Lock page<span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} />Export & help</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} />{favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+                <div className="menu-separator" />
+                <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} />Move to Trash</button>
+                <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
+              </div>
+            )}
+          </div>
+        )}
+        {isPage && moveOpen && (
+          <MovePageDialog page={page} pages={pages} onClose={closeMoveDialog} onMove={onMove} onError={onError} />
+        )}
+        {isPage && appearanceOpen && (
+          <PageAppearanceMenu page={page} style={appearancePosition} onClose={() => setAppearanceOpen(false)} onChange={onAppearanceChange} />
+        )}
+      </div>
+    </header>
+  );
+}

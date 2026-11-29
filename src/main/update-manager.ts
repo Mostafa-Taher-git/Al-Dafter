@@ -1,0 +1,132 @@
+import { app, BrowserWindow } from 'electron';
+import electronUpdater from 'electron-updater';
+import type { UpdateInfo } from 'electron-updater';
+import type { UpdateStatus } from '../shared/types.js';
+
+const { autoUpdater } = electronUpdater;
+
+export class UpdateManager {
+  private readonly status: UpdateStatus = {
+    supported: false,
+    currentVersion: app.getVersion(),
+    checking: false,
+    downloading: false,
+    progress: 0,
+    available: false,
+    version: null,
+    downloaded: false,
+    error: null,
+  };
+  private startupTimer: ReturnType<typeof setTimeout> | null = null;
+  private intervalTimer: ReturnType<typeof setInterval> | null = null;
+  private initialized = false;
+
+  constructor() {
+    this.status.supported = app.isPackaged && (process.platform === 'win32' || process.platform === 'linux');
+  }
+
+  initialize(): void {
+    if (!this.status.supported || this.initialized) return;
+    this.initialized = true;
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoRunAppAfterInstall = true;
+    autoUpdater.allowDowngrade = false;
+    autoUpdater.on('checking-for-update', () => {
+      this.status.checking = true;
+      this.status.error = null;
+      this.emit();
+    });
+    autoUpdater.on('update-available', (info: UpdateInfo) => {
+      this.status.checking = false;
+      this.status.available = true;
+      this.status.version = info.version;
+      this.status.downloaded = false;
+      this.status.progress = 0;
+      this.emit();
+    });
+    autoUpdater.on('update-not-available', () => {
+      this.status.checking = false;
+      this.status.available = false;
+      this.status.version = null;
+      this.status.downloaded = false;
+      this.status.progress = 0;
+      this.emit();
+    });
+    autoUpdater.on('download-progress', (progress) => {
+      this.status.downloading = true;
+      this.status.progress = Math.round(progress.percent);
+      this.emit();
+    });
+    autoUpdater.on('update-downloaded', () => {
+      this.status.checking = false;
+      this.status.downloading = false;
+      this.status.downloaded = true;
+      this.status.progress = 100;
+      this.emit();
+    });
+    autoUpdater.on('error', (error) => {
+      this.status.checking = false;
+      this.status.downloading = false;
+      this.status.error = error.message;
+      this.emit();
+    });
+    this.startupTimer = setTimeout(() => void this.check(), 15_000);
+    this.intervalTimer = setInterval(() => void this.check(), 6 * 60 * 60_000);
+  }
+
+  getStatus(): UpdateStatus {
+    return { ...this.status };
+  }
+
+  async check(): Promise<UpdateStatus> {
+    if (!this.status.supported || this.status.checking || this.status.downloading) return this.getStatus();
+    this.status.checking = true;
+    this.status.error = null;
+    this.emit();
+    try {
+      await autoUpdater.checkForUpdates();
+    } catch (error) {
+      this.status.error = error instanceof Error ? error.message : String(error);
+    } finally {
+      this.status.checking = false;
+      this.emit();
+    }
+    return this.getStatus();
+  }
+
+  async download(): Promise<UpdateStatus> {
+    if (!this.status.supported || !this.status.available || this.status.downloaded || this.status.downloading) return this.getStatus();
+    this.status.downloading = true;
+    this.status.progress = 0;
+    this.status.error = null;
+    this.emit();
+    try {
+      await autoUpdater.downloadUpdate();
+    } catch (error) {
+      this.status.error = error instanceof Error ? error.message : String(error);
+    } finally {
+      this.status.downloading = false;
+      this.emit();
+    }
+    return this.getStatus();
+  }
+
+  install(): void {
+    if (this.status.downloaded) autoUpdater.quitAndInstall(false, true);
+  }
+
+  dispose(): void {
+    if (this.startupTimer) clearTimeout(this.startupTimer);
+    if (this.intervalTimer) clearInterval(this.intervalTimer);
+    this.startupTimer = null;
+    this.intervalTimer = null;
+  }
+
+  private emit(): void {
+    const status = this.getStatus();
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.send('updates:status', status);
+    }
+  }
+}

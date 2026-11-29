@@ -1,0 +1,72 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { ALDafterApi } from '../shared/api.js';
+
+const api: ALDafterApi = {
+  status: () => ipcRenderer.invoke('vault:status'),
+  changeVersion: () => ipcRenderer.invoke('vault:change-version'),
+  integrity: () => ipcRenderer.invoke('vault:integrity'),
+  backup: () => ipcRenderer.invoke('vault:backup'),
+  showBackup: (path) => ipcRenderer.invoke('vault:show-backup', path),
+  openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
+  pages: {
+    list: (includeTrashed = false) => ipcRenderer.invoke('pages:list', includeTrashed),
+    get: (id) => ipcRenderer.invoke('pages:get', id),
+    create: (input) => ipcRenderer.invoke('pages:create', input),
+    update: (id, patch) => ipcRenderer.invoke('pages:update', { id, patch }),
+    move: (id, parentId) => ipcRenderer.invoke('pages:move', { id, parentId }),
+    trash: (id) => ipcRenderer.invoke('pages:trash', id),
+    restore: (id) => ipcRenderer.invoke('pages:restore', id),
+  },
+  blocks: {
+    get: (id) => ipcRenderer.invoke('blocks:get', id),
+    flush: (pending) => ipcRenderer.sendSync('blocks:flush', pending),
+    insert: (pageId, blocks) => ipcRenderer.invoke('blocks:insert', { pageId, blocks }),
+    update: (id, patch) => ipcRenderer.invoke('blocks:update', { id, patch }),
+    move: (id, afterId, options) => ipcRenderer.invoke('blocks:move', { id, afterId, options }),
+    delete: (id) => ipcRenderer.invoke('blocks:delete', id),
+  },
+  search: (query, limit) => ipcRenderer.invoke('search:query', { query, limit }),
+  databases: {
+    list: () => ipcRenderer.invoke('databases:list'),
+    get: (id) => ipcRenderer.invoke('databases:get', id),
+    create: (input) => ipcRenderer.invoke('databases:create', input),
+    setView: (id, viewType, viewConfig) => ipcRenderer.invoke('databases:set-view', { id, viewType, viewConfig }),
+    updateColumns: (id, columns, expectedUpdatedAt) => ipcRenderer.invoke('databases:update-columns', { id, columns, expectedUpdatedAt }),
+  },
+  databaseRows: {
+    add: (databaseId, cells, appearance) => ipcRenderer.invoke('databaseRows:add', { databaseId, cells, appearance }),
+    update: (id, cells, expectedRevision, appearance) => ipcRenderer.invoke('databaseRows:update', { id, cells, expectedRevision, appearance }),
+    delete: (id) => ipcRenderer.invoke('databaseRows:delete', id),
+  },
+  comments: {
+    list: (pageId) => ipcRenderer.invoke('comments:list', pageId),
+    add: (pageId, content, parentId = null) => ipcRenderer.invoke('comments:add', { pageId, content, parentId }),
+    update: (id, content) => ipcRenderer.invoke('comments:update', { id, content }),
+    resolve: (id, resolved) => ipcRenderer.invoke('comments:resolve', { id, resolved }),
+    delete: (id) => ipcRenderer.invoke('comments:delete', id),
+  },
+  settings: {
+    get: (key, fallback) => ipcRenderer.invoke('settings:get', { key, fallback }),
+    set: (key, value) => ipcRenderer.invoke('settings:set', { key, value }),
+    merge: (key, patch, fallback) => ipcRenderer.invoke('settings:merge', { key, patch, fallback }),
+  },
+  agentConfig: () => ipcRenderer.invoke('agent:config'),
+  updates: {
+    status: () => ipcRenderer.invoke('updates:status'),
+    check: () => ipcRenderer.invoke('updates:check'),
+    download: () => ipcRenderer.invoke('updates:download'),
+    install: () => ipcRenderer.invoke('updates:install'),
+  },
+  sync: {
+    status: () => ipcRenderer.invoke('mobile:status'),
+    setEnabled: (enabled) => ipcRenderer.invoke('mobile:set-enabled', enabled),
+    regeneratePairing: () => ipcRenderer.invoke('mobile:regenerate-pairing'),
+    listDevices: () => ipcRenderer.invoke('mobile:devices:list'),
+    updateDevice: (id, patch) => ipcRenderer.invoke('mobile:devices:update', { id, patch }),
+    revokeDevice: (id) => ipcRenderer.invoke('mobile:devices:revoke', id),
+  },
+  mobileStatus: () => ipcRenderer.invoke('mobile:status'),
+  setMobileEnabled: (enabled) => ipcRenderer.invoke('mobile:set-enabled', enabled),
+};
+
+contextBridge.exposeInMainWorld('alDafter', api);

@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "out/mcp",
+    "declaration": false,
+    "sourceMap": true
+  },
+  "include": [
+    "src/mcp/**/*.ts",
+    "src/shared/**/*.ts"
+  ],
+  "exclude": [
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts"
+  ]
+}

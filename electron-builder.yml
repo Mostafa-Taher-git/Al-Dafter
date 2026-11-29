@@ -1,0 +1,52 @@
+appId: com.al-dafter.app
+productName: AL-Dafter
+copyright: Copyright © 2026 AL-Dafter
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - bin/**/*
+  - assets/**/*
+  - agent-config.example.json
+extraMetadata:
+  main: out/main/index.js
+publish:
+  provider: github
+  owner: Mostafa-Taher-git
+  repo: AL-Dafter
+  releaseType: release
+  protocol: https
+asar: true
+npmRebuild: false
+compression: maximum
+win:
+  target:
+    - nsis
+  icon: build/icon.ico
+  artifactName: AL-Dafter-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: AL-Dafter
+linux:
+  target:
+    - AppImage
+    - deb
+  maintainer: AL-Dafter
+  icon: build/icons
+  category: Office
+  synopsis: Private local-first writing workspace
+  description: AL-Dafter personal workspace with local MCP agent access
+  artifactName: AL-Dafter-${version}.${ext}
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
