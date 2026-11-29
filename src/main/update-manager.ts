@@ -28,7 +28,7 @@ export class UpdateManager {
   initialize(): void {
     if (!this.status.supported || this.initialized) return;
     this.initialized = true;
-    autoUpdater.autoDownload = false;
+    autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.autoRunAppAfterInstall = true;
     autoUpdater.allowDowngrade = false;

@@ -573,12 +573,106 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - Lock is enforced in the renderer; external MCP writes are not yet blocked by lock state.
 - Serif/Mono use fallback font stacks rather than Notion's licensed `Lyon-Text` and `iawriter-mono` fonts.
 
+## Phase 2 — advanced Notion parity reference (2026-11-29)
+
+### Scope and cleanup
+
+- Explored the logged-in Notion web app on disposable scratch content only. No Notion AI, authentication, account, member, permission, billing, or collaboration action was invoked.
+- The Phase 2 scratch page `427e684b0743809bbcb3cb424b53f31c` was moved to Trash after exploration. Restore and read-only Trash preview were verified; the page remains in Trash for the normal retention period.
+- Notion was returned to Personal Home. The temporary `notion-phase2-snapshot.txt` accessibility dump was removed.
+- Exact live measurements below supplement the official [keyboard shortcuts](https://www.notion.com/help/keyboard-shortcuts), [writing and editing](https://www.notion.com/help/writing-and-editing-basics), [math equations](https://www.notion.com/help/math-equations), [synced blocks](https://www.notion.com/help/synced-blocks), [links and backlinks](https://www.notion.com/help/create-links-and-backlinks), [database views](https://www.notion.com/help/views-filters-and-sorts), [table view](https://www.notion.com/help/tables), [gallery view](https://www.notion.com/help/galleries), [timeline view](https://www.notion.com/help/timelines), and [database templates](https://www.notion.com/help/database-templates) references.
+
+### Advanced blocks and typography
+
+- Toggle headings render in `.notion-header-block`. A toggle H1 used an `H2` element with `aria-roledescription="heading level 1"`, `font-weight: 600`, `font-size: 30px`, and `line-height: 39px`.
+- Toggle arrow hit area is `24 × 24px` with `4px` radius. Its SVG uses `transform .2s ease-out`; closed is `rotateZ(-90deg)` and open is `rotateZ(0deg)`. Accessible labels are `Open` and `Close`.
+- Empty toggle placeholder is `Empty toggle. Click or drop blocks inside.` Keyboard documentation uses `Ctrl+Alt+T` to expand/coll all toggles in a toggle list.
+- Block equations use a `Equation (LaTeX)` input, live KaTeX preview above the source, syntax-token spans, and `display="block"`. Measured KaTeX font was `19.36px / 23.232px KaTeX_Main, "Times New Roman", serif`.
+- Invalid `\invalid{` removed the preview and displayed `KaTeX parse error: Undefined control sequence: \invalid at position 1: \̲i̲n̲v̲a̲l̲i̲d{`. The saved block uses a `620 × 32px` error surface at the reference width, `4px 8px` padding, dark background `rgb(80, 44, 41)`, and normal `16px / 24px` text.
+- Inline equations are created with `$$equation$$`, `Ctrl+Shift+E`, or the `√x` formatting action. Clicking an existing inline equation opens the live input; arrow navigation can open and close it. Copying inline LaTeX yields source code. A single-dollar synthetic-keyboard test consumed the delimiters but did not reliably render, so the documented `$$` and shortcut paths are the acceptance target.
+- TOC block has `8px` padding, transparent background, no border, and `16px / 24px` links in tertiary text `rgb(125, 122, 117)`. Measured rows were `704 × 30.1875px` with no padding/margin. Entries are stable block anchors such as `#<block-id>` and include the page title plus heading blocks.
+- Synced blocks render as `.notion-transclusion_container-block` with no permanent border in the idle state. Empty content occupies one `40px` text row. Hover exposes `Editing original`, drag, and add-below controls. Official behavior requires one editable original, copy/reference propagation, `Unsync`, and `Unsync all`; source deletion and >10-copy deletion have destructive edge cases that AL-Dafter must handle explicitly.
+- Five-column layout at a `720px` page measure uses five `107.1875px` columns and four fixed `46px` spacer elements. Columns use `flex: 0 0 auto`, `min-width: 0`, and `12px 0` vertical padding. The slash menu offers 2, 3, 4, and 5 columns.
+- Media slash results are Image, Video, Audio, Code, File, and Web bookmark. A bookmark starts with `Paste in https://…`, `Create bookmark`, and `Create a visual bookmark from a link.`
+- Created bookmark card: outer block `720 × 172px` with `8px` padding; inner link `704 × 156px`, `10px` radius, `1px solid rgb(56, 56, 54)`, dark translucent background `color(srgb 1 1 1 / .054902)`. Preview image measured `184.40625 × 154px`; favicon `21.296875 × 21.296875px`.
+- Quote default is `16px / 24px`. The block action menu exposes `Quote size → Default | Large`. Large quote measured `19.2px / 28.8px`, `8px` padding, and a `3px` inline-start border with `14px` inline padding.
+- File, audio, video, and image upload UI was identified but no arbitrary local file was uploaded. Their empty-state and upload-manager parity remains an implementation verification item.
+
+### Inline editing, clipboard, history, and navigation
+
+- `@` opens a mention menu containing date/reminder actions plus page results with icon, title, and parent context. Account/member invitation results are intentionally excluded from AL-Dafter.
+- `[[` opens the page-link menu first, including `Add new sub-page` and `Add new page in…`. Selecting Personal Home created a canonical `.notion-page-mention-token` anchor with text `Personal Home`, measured `138.046875 × 21px`, normal text color, transparent background, and no padding.
+- Page mentions update their displayed title when the target page is renamed. `Link to page` blocks affect sidebar hierarchy; inline `@` and `[[` mentions do not.
+- Live `Ctrl+Z` removed the inserted mention and left `@`; `Ctrl+Shift+Z` restored `Personal Home`, confirming the expected undo/redo path.
+- Official multi-block behavior: `Esc` selects the current block; `Ctrl+A` once selects that block; Shift+Up/Down expands selection; `Ctrl+D` duplicates; `Ctrl+/` edits selected blocks; `Ctrl+Shift+Arrow` moves selected blocks. Desktop margin drag selects whole/multiple blocks, while in-block drag supports partial rich text across paragraphs, lists, and callouts.
+- Rich clipboard acceptance target: internal block payload first, then sanitized HTML and plain-text fallback; preserve inline formatting, lists, checklists, links, mentions, math source, media references, and multi-block order. Cut/delete/duplicate/move must be atomic and undoable.
+- Navigation shortcuts: `Ctrl+P/K` search/jump, `Ctrl+L` copy page URL, `Ctrl+[` back, `Ctrl+]` forward, `Ctrl+N` new page, `Ctrl+T` new tab, `Ctrl+Shift+T` reopen closed tab, `Ctrl+Shift+L` theme toggle, and `Ctrl+K/J` previous/next database row while in Peek.
+
+### Page lifecycle, Trash, import, and export
+
+- Lock page removes all `contenteditable=true` nodes, disables New page, and exposes `Locked` plus `Re-lock`. Notion offers `Unlock for me` and `Unlock for everyone`; AL-Dafter is single-user and will expose one explicit unlock action. Lock must be enforced in Vault mutation methods, not only the renderer.
+- Page Actions contains Copy link, Copy page contents, Duplicate, Move to, Version history, Appearance & layout, Lock page, Move to Trash, and More. AI/collaboration entries were not used.
+- More contains Undo, Import, Export, and Open in Windows app. Export dialog offers `PDF`, `HTML`, and `Markdown & CSV`; controls include Database views, Page content, Include subpages, and Create folders for subpages.
+- Import supports drag/drop ZIP, CSV, PDF, text, Markdown, HTML, DOCX, and EPUB. ZIP converts each contained file into its own page and accepts up to 5 GB. No import file was submitted.
+- Trash has `Search pages in Trash`, Last edited by, In, and Teamspaces filters. Search is applied with Enter. Each row exposes Restore page and Permanently delete; footer states `Once a page has been in Trash for 30 days, it will be automatically deleted`.
+- Trashed page preview is read-only and shows mover/time, permanent-deletion countdown, Restore page, Permanently delete, and the saved content. Restoring the Phase 2 scratch page returned it to the sidebar; it was subsequently trashed again.
+- Backlinks appear above the title only when present. Personal Home showed `1 backlink`; the popup was `500 × 69.1875px`, heading `Linked to this page` at `12px / 16px`, and a source-page link with a block anchor. Backlinks must be generated from canonical mention/link indexes, not title text alone.
+
+### Databases and keyboard grid
+
+- Inline Table creation exposes `Name`, `Add property`, `New page`; table header is `36px`, body rows `37px`, and the inline view uses `0px 96px 15px` outer padding at the reference width.
+- View settings include Layout, Property visibility, Filter, Sort, Group, Conditional color, Copy link to view, Edit properties, Lock database, and More settings. Inline database controls appear on hover.
+- Add view offers Table, Board, Gallery, List, Chart, Dashboard, Timeline, Feed, Map, Calendar, Form, and New data source. Phase 2 implements Gallery and Timeline; AI/automation/form/dashboard extras are out of scope.
+- Filter builder starts with `Filter by…` and `Add advanced filter`. Advanced filters create rule groups with property/operator/value controls and support nested AND/OR groups up to three layers.
+- Sort builder uses `Sort by…`, direction (`Sort A → Z` observed), remove-rule, and delete-sort actions. Multiple sorts are reordered by drag handles and evaluated in order.
+- Group supports property grouping, subgrouping, manual/alphabetical/ascending group order, hidden groups, and hide-empty-groups.
+- Table calculations are per column: Count all, Count values, Count unique values, Count empty, Count not empty, Percent empty, Percent not empty, Earliest date, Latest date, Date range, plus Sum, Average, Median, Min, Max, and Range for Number properties. Calculations operate on the filtered result set.
+- Row templates are created from the New dropdown via `+ New template`. A template stores property defaults and full page content; new rows copy that content and remain independently editable. Repeating/nested template scheduling is outside the requested v0.2.0 local scope.
+- Gallery empty card measured `321 × 40px`, `10px` radius, `9px 14px 8px` padding, and a `1px` inset-like shadow `rgba(255,255,235,.1) 0 0 0 1px`. Gallery settings expose Page content/Page cover/Files & media preview, Medium card size, Fit media, and Compact/List card layout. Gallery opens Center peek by default.
+- Timeline automatically added a Date property when none existed. It rendered an eight-month horizontal canvas of `9151px`, a `32px` month-header row, `28px` day cells inside `40px` day columns, `36px` item rows, `Month`, `Today`, and `Manage in Calendar`. Timeline opens Side peek by default and supports Show table, Show timeline by Date, load limit, date-range resizing, and timeframe changes.
+- Keyboard grid acceptance target: arrow-key roving focus across rows/columns, Enter to edit/open, Escape to return to the grid, Tab/Shift+Tab traversal, `Ctrl+R` fill right, `Ctrl+D` fill down for multi-cell selection, and `Ctrl+/` bulk row actions. Full synthetic grid navigation was not separately live-verified.
+
+### Phase 2 AL-Dafter audit targets
+
+- Advanced blocks: add KaTeX inline/block rendering, stable TOC anchors, validated quote variants, typed bookmark/file/media views, synced-block source/reference integrity, and transactional 3–5 column membership repair.
+- Inline/clipboard/history: canonical mention anchors, backlink index, internal rich clipboard MIME, atomic multi-block operations, coalesced inverse-operation journal, and full undo/redo including deleted IDs and positions.
+- Page lifecycle: Trash-inclusive search, read-only Trashed preview, root-only Trash listing, restore, permanent delete/empty Trash with referential cleanup, Vault-enforced lock, lossless block serializers/parsers, HTML/PDF export, and atomic Markdown/HTML import.
+- Databases: persisted Timeline, nested filter AST and evaluator, ordered multi-sort, generic grouping/subgrouping, typed aggregations, row templates, and keyboard grid navigation. Preserve per-view settings and serialized mutation semantics from Sprint 5.
+- Highest-risk integrity seams: synced-source deletion/cycles, column membership, atomic block batches, Trash/database-row links, stale mention indexes, large media versus the mobile `1 MB` request limit, and concurrent whole-view writes.
+
+### Pinned sidebar footer — live reference and AL-Dafter implementation
+
+- Reference footer is a fixed `44px`-high flex row with `padding: 0 8px`, `gap: 2px`, `flex-shrink: 0`, and a `1px` top divider. It does not grow or wrap when the sidebar narrows.
+- At the `293px` reference sidebar width, the workspace switcher is `217 × 28px` at `x: 8`; Help and Library/Trash/more are each `28 × 28px` with `2px` gaps and `20 × 20px` icons. At the `270px` minimum, the switcher is `194 × 28px`, Help starts at `x: 204`, and the final icon ends at `x: 262`.
+- Workspace icon is `22 × 22px` with `3.5px` radius. The title is `14px / 20px`, weight `500`, `min-width: 0`, `overflow: hidden`, `text-overflow: ellipsis`, and `white-space: nowrap`. At minimum width the title box is `126px` while its text scroll width is `147px`; it truncates without wrapping or colliding with the icons.
+- Light reference colors: divider `rgb(240, 239, 237)`, workspace title `rgb(95, 94, 89)`, Help/grid icons `rgb(125, 122, 117)`, chevron `rgb(125, 122, 117)`. Dark reference colors: divider `rgb(44, 44, 43)`, workspace title `rgb(188, 186, 182)`, Help/grid icons and chevron `rgb(173, 169, 163)`.
+- Footer popovers open upward with a `4px` gap from the trigger, `10px` surface radius, `6px` item radius, and `28px` menu rows. The Help surface measured `260 × 291.40625px` at minimum sidebar width and ended at the Help trigger's top edge. The Library/Trash/more surface measured `240 × 181px` at `293px` sidebar width. The workspace menu surface is `284px` wide.
+- AL-Dafter now uses the same `44px` footer geometry, `22px` workspace icon, `28px` desktop icon targets, exact light/dark footer colors, and ellipsis truncation. The old stacked Customize/Trash/settings/profile rows were removed.
+- Workspace name opens offline Notebook settings, Customize sidebar, and Updates. Help opens local shortcuts, current update status, Check for updates, Update settings, and Export & backup. The grid icon opens Templates, Import, Export, and Trash; Templates creates Blank, Meeting notes, Reading list, or Weekly plan pages locally.
+- No Sign In, Sign Up, Log Out, account switching, member, permission, billing, collaboration, or Notion AI action was added. Footer menus explicitly remain local and account-free.
+- Focused Electron verification passed at `1151 × 793` with `270px` and `430px` sidebars, light/dark themes, long-title truncation, non-overlapping icon targets, upward popover geometry, keyboard focus/Escape behavior, all quick actions, template creation, and a `390px` mobile-width popover bound check.
+- Advanced database verification also passed for nested filters, ordered multi-sort, grouping, aggregations, Timeline, roving grid focus, and the full row-template save/reuse/delete lifecycle. Database toolbar popovers are now mutually exclusive so one surface cannot intercept another control.
+
+## Serverless end-to-end-encrypted P2P sync — 2026-11-29
+
+- Replaced the old LAN host/device-token sync path with a login-free room model. A device generates a 16-byte room ID and 32-byte encryption key; the copyable `ADP2P1.<roomId>.<encryptionKey>` code and QR contain both. Credentials are stored locally and are never included in workspace snapshots.
+- The existing Settings sync layout is preserved: status card, QR pairing card, text pairing field, connected-device cards, reconnect/force-sync, and unpair/reset controls. Mobile uses the official Capacitor barcode scanner; desktop accepts a pasted code or QR image. No Sign In, Sign Up, Log Out, account switching, member, permission, billing, or Notion AI UI was added.
+- `Y.Doc` is the canonical CRDT bridge. Pages and block content use shared maps and `Y.Text`; block metadata, database definitions, column order, row cells, and comments use nested CRDT maps/arrays. Local snapshot diffs use common-prefix/suffix text edits so concurrent offline character edits merge instead of overwriting whole blocks.
+- Incremental Yjs updates are persisted in SQLite schema v7 `sync_docs(room_id, state, updated_at)` on Electron. The Android and web adapters persist the same snapshot and CRDT state in IndexedDB with a synchronous localStorage recovery copy. A fresh-runtime persistence test verifies pages, blocks, indentation, and sync state survive restart; a browser E2E test confirms the app boots and persists with zero `/api/` requests.
+- Every local Yjs update is encrypted with AES-256-GCM using a PBKDF2-SHA256 key derived from the pairing secret and room ID (100,000 iterations). Only encrypted envelopes enter the WebRTC wire document. y-webrtc also receives the room secret to encrypt signaling and BroadcastChannel traffic.
+- Primary transport is `y-webrtc` with public STUN and public signaling relays. Live relay probes on 2026-11-29 found `signaling.yjs.dev` unavailable and the EU relay returning 503, so AL-Dafter automatically starts a PeerJS public-cloud signaling fallback after five seconds without y-webrtc peers. The fallback uses the same encrypted Yjs envelopes and direct WebRTC data channels; no custom signaling or storage server is deployed or required.
+- PeerJS uses an alphanumeric room-derived host ID with host election/retry. The host relays encrypted envelopes between paired devices; content remains end-to-end encrypted and is never stored by the signaling service. Local-network WebRTC host candidates are used when available.
+- The sidebar footer shows a subtle live sync dot; Settings shows `Synced • N peers online`, `Waiting for peers`, `Offline`, `Syncing…`, or an error state with Reconnect, Force sync, and Unpair actions.
+- Existing inline `@` / `[[` links, backlinks, synced blocks, database relations, and page models are unchanged. They continue to use the same IDs and content underneath the CRDT layer.
+- Verification passed: pairing-code round trips, AES-GCM wrong-key isolation, two offline peers merging the same block and different database cells, SQLite snapshot materialization/state persistence, IndexedDB restart persistence, and a real two-Electron-peer WebRTC test that created a page on one peer, synced its block content, then synced an edit back to the first peer.
+- References: [Yjs document updates](https://docs.yjs.dev/api/document-updates), [y-webrtc](https://github.com/yjs/y-webrtc), [PeerJS](https://peerjs.com/docs/), [Capacitor Barcode Scanner](https://capacitorjs.com/docs/apis/barcode-scanner), and [Capacitor security guidance](https://capacitorjs.com/docs/guides/security).
+
 ## Release status — 2026-11-29
 
-- Verified code is pushed to GitHub `main` at `4364e1b`.
-- [AL-Dafter v0.1.1](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.1.1) is published with the Windows installer, blockmap, and `latest.yml`; Windows automatic updates are enabled.
-- The ready Windows/Linux release workflow is preserved at `scripts/github-build-workflow.yml`. It could not be activated at `.github/workflows/build.yml` because the available PAT lacks `workflow` scope.
-- Local Linux AppImage packaging is additionally blocked on this Windows host by missing `mksquashfs`. Linux AppImage/deb assets and CI-driven future releases remain pending workflow activation on a Linux runner.
+- The last published release is [AL-Dafter v0.1.1](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.1.1) at `4364e1b`, with the Windows installer, blockmap, and `latest.yml`; Windows automatic updates are enabled.
+- The v0.2.0 candidate promotes the release workflow to `.github/workflows/build.yml` with Windows NSIS/blockmaps, Linux AppImage/deb, signed Android APK, and SHA-256 verified web OTA bundle jobs.
+- Local verification passed: `52` unit/integration tests, `57` end-to-end tests, production audit with zero known vulnerabilities, and the packaged Windows smoke test covering `24` MCP tools, GUI startup, updater support, and encrypted P2P room initialization.
+- Local Linux AppImage packaging remains blocked on this Windows host by missing `mksquashfs`; Linux assets are built on the GitHub Ubuntu runner.
 
 ## Change log
 
@@ -588,3 +682,5 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - 2026-11-28: Completed Sprint 3 live exploration and implemented core block typography, shortcuts, slash categories, toggle headings, code controls, and image layout parity.
 - 2026-11-28: Completed Sprint 4 live exploration, implemented handles/drag-and-drop/columns/multi-block selection/floating toolbar parity, hardened review findings, and verified `34` unit plus `42` end-to-end tests.
 - 2026-11-29: Completed Sprint 5 live exploration, implemented database properties/resizing, List/Calendar, editable peek modes, theme parity, and seamless click-to-type writing; added the final Gap & Defect Matrix and hardened concurrency/mobile/accessibility findings.
+- 2026-11-29: Implemented Phase 2 advanced blocks, clipboard/history, Trash/lock/import/export/backlinks, advanced database query views and row templates; rebuilt the pinned sidebar footer from live light/dark and minimum-width measurements with offline-only popovers and quick actions.
+- 2026-11-29: Added serverless Yjs/WebRTC sync with AES-GCM room encryption, SQLite/IndexedDB persistence, QR/text pairing, live peer status, PeerJS relay fallback, and the unified Windows/Linux/Android/OTA release workflow.

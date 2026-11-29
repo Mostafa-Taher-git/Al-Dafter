@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, ExternalLink, Globe2, ImagePlus, Maximize2, Plus, Trash2, Volume2, X } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, ExternalLink, FileDown, Globe2, ImagePlus, Maximize2, Play, Plus, Trash2, Upload, Volume2, X } from 'lucide-react';
+import 'katex/dist/katex.min.css';
 import { api } from '../api';
+import { renderMath } from '../../shared/math.js';
 import type { PageDetail } from '../../shared/types.js';
 
 type JsonObject = Record<string, unknown>;
@@ -153,21 +155,147 @@ export function EquationBlock({ data, onChange }: { data: JsonObject; onChange: 
   const [draft, setDraft] = useState(expression);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (document.activeElement !== inputRef.current) setDraft(expression); }, [expression]);
+  const rendered = renderMath(draft, true);
   return (
     <div className="equation-block">
-      <input ref={inputRef} value={draft} placeholder="E = mc²" aria-label="Equation expression" dir="auto" onChange={(event) => { setDraft(event.target.value); onChange({ ...value, expression: event.target.value }); }} />
-      {draft && <code dir="auto">{draft}</code>}
+      {rendered.error ? <div className="equation-error" role="status">KaTeX parse error: {rendered.error}</div> : draft ? (
+        <div className="equation-preview" dir="ltr" dangerouslySetInnerHTML={{ __html: rendered.html }} />
+      ) : null}
+      <input ref={inputRef} value={draft} placeholder="Equation (LaTeX)" aria-label="Equation expression" title="Equation (LaTeX)" dir="ltr" onChange={(event) => { setDraft(event.target.value); onChange({ ...value, expression: event.target.value }); }} />
     </div>
   );
 }
 
 export function TocBlock({ detail }: { detail: PageDetail }): React.ReactElement {
-  const headings = detail.blocks.filter((block) => /^heading[1-4]$/.test(block.kind));
+  const headings = detail.blocks.filter((block) => /^(heading[1-4]|toggleHeading[1-4])$/.test(block.kind));
   const open = (id: string): void => document.querySelector(`[data-block-id="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   return (
     <div className="toc-block">
-      <strong>On this page</strong>
-      {headings.length === 0 ? <span>Add headings to build a table of contents.</span> : headings.map((heading) => <button type="button" key={heading.id} className={`toc-${heading.kind}`} onClick={() => open(heading.id)}>{heading.content.replace(/<[^>]*>/g, '') || 'Untitled heading'}</button>)}
+      <button type="button" className="toc-page-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>{detail.page.title || 'Untitled'}</button>
+      {headings.map((heading) => <button type="button" key={heading.id} className={`toc-${heading.kind}`} onClick={() => open(heading.id)}>{heading.content.replace(/<[^>]*>/g, '') || 'Untitled'}</button>)}
+    </div>
+  );
+}
+
+function safeHttpUrl(value: string): string {
+  return /^https?:\/\//i.test(value) ? value : '';
+}
+
+export function BookmarkBlock({ data, onChange, onError }: { data: JsonObject; onChange: (data: JsonObject) => void; onError: (message: string) => void }): React.ReactElement {
+  const value = objectData(data);
+  const url = text(value.url);
+  const title = text(value.title);
+  const description = text(value.description);
+  const image = text(value.image);
+  const [urlDraft, setUrlDraft] = useState(url);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => { if (document.activeElement?.getAttribute('aria-label') !== 'Bookmark URL') setUrlDraft(url); }, [url]);
+  useEffect(() => setImageFailed(false), [image]);
+  const create = (): void => {
+    const next = urlDraft.trim();
+    if (!safeHttpUrl(next)) { onError('Paste a valid http or https link.'); return; }
+    onChange({ ...value, url: next, title: title || next });
+  };
+  if (!url) {
+    return (
+      <div className="bookmark-block-empty">
+        <div><Globe2 size={22} /><strong>Add a web bookmark</strong></div>
+        <div className="bookmark-url-form">
+          <input value={urlDraft} onChange={(event) => setUrlDraft(event.target.value)} placeholder="Paste in https://…" aria-label="Bookmark URL" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') create(); }} />
+          <button type="button" className="primary-button" onClick={create}>Create bookmark</button>
+        </div>
+        <span>Create a visual bookmark from a link.</span>
+      </div>
+    );
+  }
+  return (
+    <div className="bookmark-card">
+      {image && !imageFailed ? <img className="bookmark-preview" src={image} alt="" onError={() => setImageFailed(true)} /> : <div className="bookmark-preview bookmark-preview-fallback"><Globe2 size={34} /></div>}
+      <div className="bookmark-content">
+        <input value={title} placeholder="Bookmark title" aria-label="Bookmark title" dir="auto" onChange={(event) => onChange({ ...value, title: event.target.value })} />
+        <input value={description} placeholder="Bookmark description" aria-label="Bookmark description" dir="auto" onChange={(event) => onChange({ ...value, description: event.target.value })} />
+        <div className="bookmark-source"><Globe2 size={13} /><span dir="ltr">{url}</span><button type="button" aria-label="Open bookmark" onClick={() => void api.openExternal(url)}><ExternalLink size={14} /></button></div>
+        <details className="bookmark-edit"><summary>Edit link</summary><input value={urlDraft} aria-label="Bookmark URL" dir="ltr" onChange={(event) => setUrlDraft(event.target.value)} /><input value={image} placeholder="Preview image URL" aria-label="Bookmark preview image URL" dir="ltr" onChange={(event) => onChange({ ...value, image: event.target.value })} /><button type="button" className="secondary-button" onClick={create}>Apply link</button></details>
+      </div>
+      <button type="button" className="icon-button small bookmark-remove" aria-label="Remove bookmark" onClick={() => onChange({ ...value, url: '', title: '', description: '', image: '' })}><Trash2 size={14} /></button>
+    </div>
+  );
+}
+
+function videoEmbedUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : '';
+    }
+    if (/(^|\.)youtube\.com$/.test(parsed.hostname)) {
+      const id = parsed.searchParams.get('v') ?? parsed.pathname.match(/\/(?:embed|shorts)\/([^/]+)/)?.[1];
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : '';
+    }
+    if (/(^|\.)vimeo\.com$/.test(parsed.hostname)) {
+      const id = parsed.pathname.match(/\/(?:video\/)?(\d+)/)?.[1];
+      return id ? `https://player.vimeo.com/video/${encodeURIComponent(id)}` : '';
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+export function VideoBlock({ data, onChange, onError }: { data: JsonObject; onChange: (data: JsonObject) => void; onError: (message: string) => void }): React.ReactElement {
+  const value = objectData(data);
+  const url = text(value.url);
+  const [urlDraft, setUrlDraft] = useState(url);
+  useEffect(() => setUrlDraft(url), [url]);
+  const apply = (): void => {
+    const next = urlDraft.trim();
+    if (!safeHttpUrl(next)) { onError('Paste a valid video URL.'); return; }
+    onChange({ ...value, url: next });
+  };
+  if (!url) {
+    return <div className="video-block-empty"><VideoIcon /><input value={urlDraft} onChange={(event) => setUrlDraft(event.target.value)} placeholder="Paste a YouTube, Vimeo, or video link…" aria-label="Video URL" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') apply(); }} /><button type="button" className="secondary-button" onClick={apply}>Embed video</button></div>;
+  }
+  const embed = videoEmbedUrl(url);
+  const direct = /\.(mp4|webm|ogg)(?:$|[?#])/i.test(url);
+  return (
+    <div className="video-block">
+      {embed ? <iframe src={embed} title="Embedded video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /> : direct ? <video src={url} controls preload="metadata" aria-label="Video block" /> : <div className="video-link-fallback"><Play size={28} /><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></div>}
+      <div className="media-link-row"><input value={urlDraft} aria-label="Video URL" dir="ltr" onChange={(event) => setUrlDraft(event.target.value)} /><button type="button" className="secondary-button" onClick={apply}>Apply</button><button type="button" className="icon-button small" aria-label="Remove video" onClick={() => onChange({ ...value, url: '' })}><Trash2 size={14} /></button></div>
+    </div>
+  );
+}
+
+function VideoIcon(): React.ReactElement {
+  return <div className="media-icon"><Play size={20} /></div>;
+}
+
+export function FileBlock({ data, onChange, onError }: { data: JsonObject; onChange: (data: JsonObject) => void; onError: (message: string) => void }): React.ReactElement {
+  const value = objectData(data);
+  const url = text(value.url);
+  const name = text(value.name) || 'Attached file';
+  const fileData = text(value.fileData);
+  const [urlDraft, setUrlDraft] = useState(url);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => setUrlDraft(url), [url]);
+  const apply = (): void => {
+    const next = urlDraft.trim();
+    if (!safeHttpUrl(next)) { onError('Paste a valid file URL.'); return; }
+    onChange({ ...value, url: next });
+  };
+  const upload = (file: File): void => {
+    if (file.size > 1024 * 1024) { onError('Inline files must be 1 MB or smaller. Use a link for larger files.'); return; }
+    const reader = new FileReader();
+    reader.onerror = () => onError('Could not read that file.');
+    reader.onload = () => onChange({ ...value, url: '', name: file.name, mime: file.type, size: file.size, fileData: String(reader.result ?? '') });
+    reader.readAsDataURL(file);
+  };
+  const href = fileData || url;
+  return (
+    <div className="file-block">
+      <div className="file-block-card"><span className="media-icon"><FileDown size={22} /></span><div><strong dir="auto">{name}</strong><span>{fileData ? `${Number(value.size ?? 0).toLocaleString()} bytes` : url}</span></div>{href && <a className="secondary-button" href={href} download={name} target={url ? '_blank' : undefined} rel={url ? 'noopener noreferrer' : undefined}><FileDown size={14} />Download</a>}</div>
+      <div className="file-block-actions"><button type="button" className="secondary-button" onClick={() => inputRef.current?.click()}><Upload size={14} />Upload file</button><input value={urlDraft} onChange={(event) => setUrlDraft(event.target.value)} placeholder="Or paste a file link…" aria-label="File URL" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') apply(); }} /><button type="button" className="secondary-button" onClick={apply}>Apply</button>{href && <button type="button" className="icon-button small" aria-label="Remove file" onClick={() => onChange({ ...value, url: '', fileData: '', name: '', mime: '', size: 0 })}><Trash2 size={14} /></button>}</div>
+      <input ref={inputRef} className="visually-hidden" type="file" tabIndex={-1} aria-label="Upload file block" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) upload(file); }} />
     </div>
   );
 }

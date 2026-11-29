@@ -2,6 +2,7 @@ import type {
   AgentAccessConfig,
   AppSettings,
   BackupResult,
+  BacklinkRecord,
   BlockKind,
   BlockMoveOptions,
   BlockRecord,
@@ -13,14 +14,13 @@ import type {
   NewBlockInput,
   PageDetail,
   PagePatch,
+  PageImportInput,
   PageRecord,
   PageComment,
   SearchResult,
-  SyncDevice,
-  SyncMode,
-  MobileAccessStatus,
   UpdateStatus,
   VaultStatus,
+  WorkspaceSnapshot,
 } from './types.js';
 
 export interface ALDafterApi {
@@ -32,12 +32,15 @@ export interface ALDafterApi {
   openExternal(url: string): Promise<void>;
   pages: {
     list(includeTrashed?: boolean): Promise<PageRecord[]>;
-    get(id: string): Promise<PageDetail>;
+    get(id: string, includeTrashed?: boolean): Promise<PageDetail>;
     create(input: { title: string; icon?: string; parentId?: string | null; cover?: string | null; coverPosition?: string | null }): Promise<PageDetail>;
+    import(input: PageImportInput): Promise<PageDetail>;
     update(id: string, patch: PagePatch): Promise<PageRecord>;
     move(id: string, parentId: string | null): Promise<PageRecord>;
     trash(id: string): Promise<void>;
     restore(id: string): Promise<PageRecord>;
+    delete(id: string): Promise<void>;
+    emptyTrash(): Promise<number>;
   };
   blocks: {
     get(id: string): Promise<BlockRecord>;
@@ -47,7 +50,9 @@ export interface ALDafterApi {
     move(id: string, afterId: string | null, options?: BlockMoveOptions): Promise<void>;
     delete(id: string): Promise<void>;
   };
-  search(query: string, limit?: number): Promise<SearchResult[]>;
+  search(query: string, limit?: number, includeTrashed?: boolean): Promise<SearchResult[]>;
+  backlinks(pageId: string): Promise<BacklinkRecord[]>;
+  printPdf(html: string, fileName: string): Promise<string | null>;
   databases: {
     list(): Promise<DatabaseRecord[]>;
     get(id: string): Promise<DatabaseDetail>;
@@ -78,15 +83,14 @@ export interface ALDafterApi {
     check(): Promise<UpdateStatus>;
     download(): Promise<UpdateStatus>;
     install(): Promise<void>;
+    onStatus(listener: (status: UpdateStatus) => void): () => void;
   };
-  sync: {
-    status(): Promise<MobileAccessStatus>;
-    setEnabled(enabled: boolean): Promise<MobileAccessStatus>;
-    regeneratePairing(): Promise<MobileAccessStatus>;
-    listDevices(): Promise<SyncDevice[]>;
-    updateDevice(id: string, patch: { name?: string; mode?: SyncMode; pageIds?: string[] }): Promise<SyncDevice>;
-    revokeDevice(id: string): Promise<void>;
+  p2p: {
+    loadState(roomId: string): Promise<string | null>;
+    saveState(roomId: string, state: string): Promise<void>;
+    snapshot(): Promise<WorkspaceSnapshot>;
+    apply(snapshot: WorkspaceSnapshot): Promise<void>;
+    isInitialized(): Promise<boolean>;
+    markInitialized(): Promise<void>;
   };
-  mobileStatus(): Promise<MobileAccessStatus>;
-  setMobileEnabled(enabled: boolean): Promise<MobileAccessStatus>;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare, MoreHorizontal,
-  Network, Palette, Plus, Star, Trash2, X,
+  Network, Palette, Plus, Redo2, Star, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { PagePatch, PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
@@ -21,8 +21,12 @@ interface Props {
   wordCount: number;
   canGoBack: boolean;
   canGoForward: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   onBack: () => void;
   onForward: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onToggleSidebar: () => void;
   onOpenPage: (id: string) => void;
   onShare: () => void;
@@ -113,7 +117,7 @@ export function WorkspaceTabs({ items, onSelect, onClose, onNew }: {
 
 export function Topbar({
   title, page, pages, viewKind, saving, editedAt, favorite, commentCount, wordCount,
-  canGoBack, canGoForward, onBack, onForward,
+  canGoBack, canGoForward, canUndo, canRedo, onBack, onForward, onUndo, onRedo,
   onToggleSidebar, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
   onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onError,
 }: Props): React.ReactElement {
@@ -191,6 +195,8 @@ export function Topbar({
       <div className="topbar-left">
         <button type="button" className="icon-button topbar-history" onClick={onBack} disabled={!canGoBack} aria-label="Go back" title="Go back"><ChevronLeft size={17} /></button>
         <button type="button" className="icon-button topbar-history" onClick={onForward} disabled={!canGoForward} aria-label="Go forward" title="Go forward"><ChevronRight size={17} /></button>
+        <button type="button" className="icon-button topbar-history" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
+        <button type="button" className="icon-button topbar-history" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 size={16} /></button>
         <button type="button" className="topbar-brand" onClick={onToggleSidebar} aria-label="Toggle sidebar" title="Toggle sidebar">
           <img src={logo} alt="AL-Dafter" />
         </button>

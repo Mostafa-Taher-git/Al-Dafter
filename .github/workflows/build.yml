@@ -1,0 +1,197 @@
+name: Build AL-Dafter
+
+permissions:
+  contents: read
+
+concurrency:
+  group: al-dafter-release-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate release version
+        id: version
+        run: node scripts/prepare-release-version.mjs
+
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/prepare-release-version.mjs
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run verify
+      - run: npm run test:e2e -- --workers=1
+      - run: npm audit --audit-level=high
+      - run: npm run package:win
+      - run: node scripts/packaged-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AL-Dafter-windows-x64
+          if-no-files-found: error
+          path: |
+            release/AL-Dafter-Setup-*.exe
+            release/AL-Dafter-Setup-*.exe.blockmap
+            release/latest.yml
+
+  linux:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/prepare-release-version.mjs
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools libfuse2 libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils zip
+          gem install fpm --no-document
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify
+      - run: xvfb-run -a npm run test:e2e -- --workers=1
+      - run: npm audit --audit-level=high
+      - run: npm run package:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AL-Dafter-linux-x64
+          if-no-files-found: error
+          path: |
+            release/AL-Dafter-*.AppImage
+            release/AL-Dafter-*.deb
+            release/latest-linux.yml
+
+  android:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: node scripts/prepare-release-version.mjs
+      - run: npm ci
+      - run: npm run build:mobile
+      - name: Decode Android signing key
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "ANDROID_KEYSTORE_BASE64 is required for release APKs"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD is required"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "ANDROID_KEY_ALIAS is required"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "ANDROID_KEY_PASSWORD is required"; exit 1; }
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/al-dafter-release.jks"
+          chmod 600 "$RUNNER_TEMP/al-dafter-release.jks"
+      - name: Build release APK
+        if: github.event_name != 'pull_request'
+        working-directory: android
+        env:
+          AL_DAFTER_KEYSTORE_PATH: ${{ runner.temp }}/al-dafter-release.jks
+          AL_DAFTER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL_DAFTER_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AL_DAFTER_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash ./gradlew :app:assembleRelease
+      - name: Build debug APK for pull requests
+        if: github.event_name == 'pull_request'
+        working-directory: android
+        run: bash ./gradlew :app:assembleDebug
+      - name: Verify and collect APK
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          APK="$(find android/app/build/outputs/apk -name '*.apk' | sort | head -1)"
+          test -n "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$APKSIGNER" verify "$APK"
+          mkdir -p release-artifacts
+          cp "$APK" "release-artifacts/AL-Dafter-${RELEASE_VERSION}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AL-Dafter-android
+          if-no-files-found: error
+          path: release-artifacts/AL-Dafter-*.apk
+
+  web-ota:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/prepare-release-version.mjs
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - name: Package verified web OTA bundle
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p release-artifacts
+          cp out/renderer/ota/manifest.json release-artifacts/ota-manifest.json
+          (cd out/renderer && zip -qr "../../release-artifacts/AL-Dafter-Web-${RELEASE_VERSION}.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AL-Dafter-web-ota
+          if-no-files-found: error
+          path: |
+            release-artifacts/AL-Dafter-Web-*.zip
+            release-artifacts/ota-manifest.json
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [prepare, windows, linux, android, web-ota]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        working-directory: release-artifacts
+        run: |
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.prepare.outputs.version }}
+          name: AL-Dafter v${{ needs.prepare.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: release-artifacts/*

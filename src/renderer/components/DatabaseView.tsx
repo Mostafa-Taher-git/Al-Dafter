@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowDownUp, CalendarDays, Check, ChevronDown, Columns3, Filter, GalleryHorizontal, List,
+  ArrowDownUp, CalendarDays, Check, ChevronDown, Columns3, FileText, Filter, GalleryHorizontal, List,
   MoreHorizontal, Plus, Search, Table2, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
+import {
+  aggregateRows, dateRange, evaluateFilterGroup, filterGroupFromRules, flattenFilterRules,
+  groupDatabaseRows, normalizeFilterGroup, normalizeSorts, sortDatabaseRows,
+} from '../../shared/database-query.js';
 import type {
-  CellValue, DatabaseColumn, DatabaseDetail, DatabaseRowRecord, DatabaseViewType,
+  CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup,
+  DatabaseFilterOperator, DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate,
+  DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
 import { coverUrl, PageIcon } from './PageIcon';
 
@@ -19,21 +25,16 @@ interface Props {
   onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
 }
 
-type FilterOperator = 'is' | 'isNot' | 'contains' | 'isEmpty' | 'isNotEmpty';
-
-interface FilterRule {
-  id: string;
-  columnId: string;
-  operator: FilterOperator;
-  value: string;
-}
+type FilterOperator = DatabaseFilterOperator;
 
 interface SavedDatabaseView {
   id: string;
   name: string;
   type: DatabaseViewType;
   config: Record<string, unknown>;
-  filters?: FilterRule[];
+  filters?: DatabaseFilterRule[];
+  filterGroup?: DatabaseFilterGroup;
+  sorts?: DatabaseSort[];
 }
 
 const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
@@ -42,6 +43,7 @@ const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
   gallery: <GalleryHorizontal size={14} />,
   list: <List size={14} />,
   calendar: <CalendarDays size={14} />,
+  timeline: <CalendarDays size={14} />,
 };
 
 const PROPERTY_TYPES: DatabaseColumn['type'][] = [
@@ -298,16 +300,16 @@ function viewLabel(database: DatabaseDetail['database'], type: DatabaseViewType)
   if (database.name === 'Notes & drafts') return 'Important notes';
   if (database.name === 'Studue Web') return 'All courses';
   if (database.name === 'Graphic Design') return 'All tasks';
-  return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : 'Table';
+  return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
 }
 
-function normalizeFilters(value: unknown): FilterRule[] {
+function normalizeFilters(value: unknown): DatabaseFilterRule[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item, index) => {
     if (!item || typeof item !== 'object') return [];
-    const rule = item as Partial<FilterRule>;
+    const rule = item as Partial<DatabaseFilterRule>;
     if (typeof rule.columnId !== 'string' || !rule.columnId) return [];
-    if (!['is', 'isNot', 'contains', 'isEmpty', 'isNotEmpty'].includes(String(rule.operator))) return [];
+    if (!rule.operator || !['is', 'isNot', 'contains', 'doesNotContain', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty', 'before', 'after', 'onOrBefore', 'onOrAfter', 'greaterThan', 'lessThan', 'greaterOrEqual', 'lessOrEqual'].includes(String(rule.operator))) return [];
     return [{
       id: typeof rule.id === 'string' && rule.id ? rule.id : `filter-${index}`,
       columnId: rule.columnId,
@@ -321,20 +323,29 @@ function normalizeSavedConfig(database: DatabaseDetail['database'], type: Databa
   const config = value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
   if (type === 'board') {
     const statusOptions = database.columns.find((column) => column.id === 'status')?.options ?? ['Not started', 'In progress', 'Done'];
+    if (typeof config.groupBy !== 'string' || !database.columns.some((column) => column.id === config.groupBy)) config.groupBy = 'status';
+    const groupColumn = database.columns.find((column) => column.id === config.groupBy);
     const columns = Array.isArray(config.boardColumns)
       ? config.boardColumns.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map((item) => item.trim()).slice(0, 50)
       : [];
-    config.groupBy = 'status';
-    config.boardColumns = columns.length > 0 ? columns : statusOptions;
+    config.boardColumns = columns.length > 0 ? columns : groupColumn?.options ?? statusOptions;
   }
   if (type === 'gallery') {
     if (typeof config.cover !== 'string') delete config.cover;
     if (!['small', 'medium', 'large'].includes(String(config.cardSize))) delete config.cardSize;
+    if (typeof config.cardPreview !== 'string') delete config.cardPreview;
   }
-  if (type === 'calendar') {
+  if (type === 'calendar' || type === 'timeline') {
     if (typeof config.dateColumnId !== 'string') delete config.dateColumnId;
+    if (typeof config.endDateColumnId !== 'string') delete config.endDateColumnId;
     if (typeof config.showWeekends !== 'boolean') delete config.showWeekends;
+    if (typeof config.showTable !== 'boolean') delete config.showTable;
     if (!['side', 'center', 'full'].includes(String(config.peekMode))) delete config.peekMode;
+  }
+  if (config.aggregations !== undefined && (!config.aggregations || typeof config.aggregations !== 'object' || Array.isArray(config.aggregations))) delete config.aggregations;
+  if (config.template !== undefined) {
+    const template = config.template as Partial<DatabaseRowTemplate>;
+    if (typeof template.name !== 'string' || !template.cells || typeof template.cells !== 'object' || Array.isArray(template.cells)) delete config.template;
   }
   return config;
 }
@@ -348,14 +359,18 @@ function normalizeViews(database: DatabaseDetail['database']): SavedDatabaseView
     const views = stored.views.flatMap((item, index) => {
       if (!item || typeof item !== 'object') return [];
       const value = item as Partial<SavedDatabaseView>;
-      if (!['table', 'board', 'gallery', 'list', 'calendar'].includes(String(value.type))) return [];
+      if (!['table', 'board', 'gallery', 'list', 'calendar', 'timeline'].includes(String(value.type))) return [];
       const type = value.type as DatabaseViewType;
+      const filters = normalizeFilters(value.filters);
+      const filterGroup = normalizeFilterGroup(value.filterGroup ?? { id: 'root', mode: 'and', rules: filters, groups: [] });
       return [{
         id: typeof value.id === 'string' && value.id ? value.id : `view-${index}`,
         name: typeof value.name === 'string' && value.name.trim() ? value.name : viewLabel(database, type),
         type,
         config: normalizeSavedConfig(database, type, value.config),
-        filters: normalizeFilters(value.filters),
+        filters: flattenFilterRules(filterGroup),
+        filterGroup,
+        sorts: normalizeSorts(value.sorts),
       }];
     });
     if (views.length > 0) return views;
@@ -363,23 +378,112 @@ function normalizeViews(database: DatabaseDetail['database']): SavedDatabaseView
   return [{ id: 'default', name: viewLabel(database, database.viewType), type: database.viewType, config: normalizeSavedConfig(database, database.viewType, baseConfig) }];
 }
 
+function filterOperators(column: DatabaseColumn | undefined): FilterOperator[] {
+  if (column?.type === 'text' || column?.type === 'url' || column?.type === 'email' || column?.type === 'phone') {
+    return ['contains', 'doesNotContain', 'is', 'isNot', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty'];
+  }
+  if (column?.type === 'number') return ['is', 'isNot', 'greaterThan', 'lessThan', 'greaterOrEqual', 'lessOrEqual', 'isEmpty', 'isNotEmpty'];
+  if (column?.type === 'date' || column?.type === 'createdTime' || column?.type === 'lastEditedTime') {
+    return ['is', 'isNot', 'before', 'after', 'onOrBefore', 'onOrAfter', 'isEmpty', 'isNotEmpty'];
+  }
+  return ['is', 'isNot', 'isEmpty', 'isNotEmpty'];
+}
+
+const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
+  is: 'Is', isNot: 'Is not', contains: 'Contains', doesNotContain: 'Does not contain',
+  startsWith: 'Starts with', endsWith: 'Ends with', isEmpty: 'Is empty', isNotEmpty: 'Is not empty',
+  before: 'Before', after: 'After', onOrBefore: 'On or before', onOrAfter: 'On or after',
+  greaterThan: 'Greater than', lessThan: 'Less than', greaterOrEqual: 'Greater or equal', lessOrEqual: 'Less or equal',
+};
+
+function FilterGroupEditor({ group, columns, onChange, depth = 0 }: {
+  group: DatabaseFilterGroup;
+  columns: DatabaseColumn[];
+  onChange: (group: DatabaseFilterGroup) => void;
+  depth?: number;
+}): React.ReactElement {
+  const updateRule = (id: string, patch: Partial<DatabaseFilterRule>): void => {
+    onChange({ ...group, rules: group.rules.map((rule) => rule.id === id ? { ...rule, ...patch } : rule) });
+  };
+  return (
+    <div className={`filter-group depth-${depth}`}>
+      <div className="filter-group-header">
+        <select aria-label="Filter group logic" value={group.mode} onChange={(event) => onChange({ ...group, mode: event.target.value === 'or' ? 'or' : 'and' })}>
+          <option value="and">AND</option><option value="or">OR</option>
+        </select>
+        <button type="button" onClick={() => onChange({ ...group, rules: [...group.rules, { id: `filter-${crypto.randomUUID()}`, columnId: columns[0]?.id ?? 'title', operator: columns[0]?.type === 'text' ? 'contains' : 'is', value: '' }] })}><Plus size={13} />Add filter</button>
+        {depth < 3 && <button type="button" onClick={() => onChange({ ...group, groups: [...group.groups, { id: `group-${crypto.randomUUID()}`, mode: 'or', rules: [], groups: [] }] })}><Plus size={13} />Add group</button>}
+      </div>
+      {group.rules.map((rule) => {
+        const column = columns.find((item) => item.id === rule.columnId);
+        const operators = filterOperators(column);
+        return (
+          <div className="filter-rule" key={rule.id}>
+            <select aria-label="Filter property" value={rule.columnId} onChange={(event) => {
+              const nextColumn = columns.find((item) => item.id === event.target.value);
+              updateRule(rule.id, { columnId: event.target.value, operator: nextColumn?.type === 'text' ? 'contains' : 'is', value: '' });
+            }}>
+              {columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <select aria-label="Filter operator" value={rule.operator} onChange={(event) => updateRule(rule.id, { operator: event.target.value as FilterOperator })}>
+              {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
+            </select>
+            {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
+              column?.type === 'status' || column?.type === 'select' || column?.type === 'multiSelect' ? (
+                <select aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
+                  <option value="">Select</option>
+                  {(column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              ) : column?.type === 'checkbox' ? (
+                <select aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
+                  <option value="">Select</option><option value="true">Checked</option><option value="false">Unchecked</option>
+                </select>
+              ) : (
+                <input aria-label="Filter value" type={column?.type === 'date' ? 'date' : column?.type === 'number' ? 'number' : 'text'} value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })} placeholder="Value" />
+              )
+            )}
+            <button type="button" className="filter-remove" aria-label="Remove filter" onClick={() => onChange({ ...group, rules: group.rules.filter((item) => item.id !== rule.id) })}><X size={13} /></button>
+          </div>
+        );
+      })}
+      {group.groups.map((child) => (
+        <FilterGroupEditor key={child.id} group={child} columns={columns} depth={depth + 1}
+          onChange={(next) => onChange({ ...group, groups: group.groups.map((item) => item.id === child.id ? next : item) })} />
+      ))}
+    </div>
+  );
+}
+
+function FragmentRows({ groupLabel, columnCount, children }: {
+  groupLabel: string;
+  columnCount: number;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return <>{groupLabel && <tr className="table-group-row"><td colSpan={columnCount}>{groupLabel}</td></tr>}{children}</>;
+}
+
 export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek }: Props): React.ReactElement {
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [views, setViews] = useState<SavedDatabaseView[]>([]);
   const [activeViewId, setActiveViewId] = useState('');
-  const [viewMenu, setViewMenu] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [toolbarPopover, setToolbarPopover] = useState<'view' | 'filter' | 'sort' | 'group' | 'search' | 'more' | null>(null);
+  const viewMenu = toolbarPopover === 'view';
+  const filterOpen = toolbarPopover === 'filter';
+  const sortOpen = toolbarPopover === 'sort';
+  const groupOpen = toolbarPopover === 'group';
+  const searchOpen = toolbarPopover === 'search';
+  const moreOpen = toolbarPopover === 'more';
   const [query, setQuery] = useState('');
   const [hideCompleted, setHideCompleted] = useState(false);
   const [sortDescending, setSortDescending] = useState(false);
+  const [timelineAnchor, setTimelineAnchor] = useState(() => new Date());
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
   const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
   const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const resizeRef = useRef<{ id: string; startX: number; startWidth: number; width: number } | null>(null);
   const requestRef = useRef(0);
@@ -457,10 +561,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     if (!detail) return;
     const titleColumn = detail.database.columns.find((column) => column.id === 'title') ?? detail.database.columns[0];
     const statusColumn = detail.database.columns.find((column) => column.id === 'status');
+    const template = viewsRef.current.find((view) => view.id === activeViewIdRef.current)?.config.template as DatabaseRowTemplate | undefined;
     try {
       await api.databaseRows.add(databaseId, {
+        ...(template?.cells ?? {}),
         ...extraCells,
-        ...(titleColumn ? { [titleColumn.id]: 'Untitled' } : {}),
+        ...(titleColumn ? { [titleColumn.id]: extraCells?.[titleColumn.id] ?? template?.cells[titleColumn.id] ?? 'Untitled' } : {}),
         ...(statusColumn && status ? { [statusColumn.id]: status } : {}),
       }, { icon: '📄' });
       await load(true);
@@ -506,6 +612,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   };
 
   const openPropertyEditor = (column: DatabaseColumn | null, element: HTMLElement): void => {
+    setToolbarPopover(null);
     const rect = element.getBoundingClientRect();
     setPropertyPosition({ left: Math.min(Math.max(12, rect.left), window.innerWidth - 320), top: Math.min(Math.max(12, rect.bottom + 4), window.innerHeight - 430) });
     setPropertyDraft(column ? { ...column, options: column.options ? [...column.options] : undefined } : { id: '', name: 'New property', type: 'text', width: 200 });
@@ -598,38 +705,46 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     if (!detail) return;
     await flushPendingFilters();
     let workingDatabase = (await api.databases.get(databaseId)).database;
-    if (type === 'calendar' && !workingDatabase.columns.some((column) => column.type === 'date')) {
+    if ((type === 'calendar' || type === 'timeline') && !workingDatabase.columns.some((column) => column.type === 'date')) {
       const saved = await mutateColumns((columns) => [...columns, { id: 'date', name: 'Date', type: 'date', width: 160 }]);
       if (!saved) return;
       workingDatabase = (await api.databases.get(databaseId)).database;
     }
     const currentViews = viewsRef.current;
     const count = currentViews.filter((item) => item.type === type).length + 1;
-    const baseName = type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : 'Table';
+    const baseName = type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
     const config = type === 'board'
       ? { groupBy: 'status', boardColumns: workingDatabase.columns.find((column) => column.id === 'status')?.options ?? ['Not started', 'In progress', 'Done'] }
       : type === 'gallery' ? { cover: 'cover', cardSize: 'medium' }
-        : type === 'calendar' ? { dateColumnId: workingDatabase.columns.find((column) => column.type === 'date')?.id ?? 'date', showWeekends: true, peekMode: 'side' } : {};
+        : type === 'calendar' ? { dateColumnId: workingDatabase.columns.find((column) => column.type === 'date')?.id ?? 'date', showWeekends: true, peekMode: 'side' }
+          : type === 'timeline' ? { dateColumnId: workingDatabase.columns.find((column) => column.type === 'date')?.id ?? 'date', showTable: false, peekMode: 'side' } : {};
     const view: SavedDatabaseView = {
       id: `view-${Date.now().toString(36)}`,
       name: count === 1 ? baseName : `${baseName} ${count}`,
       type,
       config,
     };
-    setViewMenu(false);
+    setToolbarPopover(null);
     await persistViews([...currentViews, view], view.id);
   };
 
   const switchView = async (id: string): Promise<void> => {
+    setToolbarPopover(null);
     await flushPendingFilters();
     if (id === activeViewIdRef.current) return;
     await persistViews(viewsRef.current, id);
   };
 
-  const updateFilters = (nextFilters: FilterRule[]): void => {
+  const updateFilters = (nextFilters: DatabaseFilterRule[]): void => {
+    updateFilterGroup(filterGroupFromRules(nextFilters));
+  };
+
+  const updateFilterGroup = (nextGroup: DatabaseFilterGroup): void => {
     const viewId = activeViewIdRef.current;
     if (!viewId) return;
-    const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, filters: nextFilters } : view);
+    const nextViews = viewsRef.current.map((view) => view.id === viewId
+      ? { ...view, filterGroup: nextGroup, filters: flattenFilterRules(nextGroup) }
+      : view);
     viewsRef.current = nextViews;
     setViews(nextViews);
     if (filterSaveTimerRef.current) clearTimeout(filterSaveTimerRef.current);
@@ -639,8 +754,27 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     }, 250);
   };
 
+  const updateSorts = (nextSorts: DatabaseSort[]): void => {
+    const viewId = activeViewIdRef.current;
+    if (!viewId) return;
+    const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, sorts: nextSorts } : view);
+    viewsRef.current = nextViews;
+    setViews(nextViews);
+    void persistViews(nextViews, viewId);
+  };
+
+  const updateConfig = (patch: Record<string, unknown>): void => {
+    const viewId = activeViewIdRef.current;
+    if (!viewId) return;
+    const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, config: { ...view.config, ...patch } } : view);
+    viewsRef.current = nextViews;
+    setViews(nextViews);
+    void persistViews(nextViews, viewId);
+  };
+
   const activeViewFilters = useMemo(
-    () => views.find((view) => view.id === activeViewId)?.filters ?? [],
+    () => flattenFilterRules(views.find((view) => view.id === activeViewId)?.filterGroup
+      ?? filterGroupFromRules(views.find((view) => view.id === activeViewId)?.filters ?? [])),
     [activeViewId, views],
   );
 
@@ -649,26 +783,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const titleColumn = detail.database.columns.find((column) => column.id === 'title') ?? detail.database.columns[0];
     const completedColumn = detail.database.columns.find((column) => column.id === 'done');
     const normalized = query.trim().toLowerCase();
-    return detail.rows
+    const active = views.find((view) => view.id === activeViewId);
+    const filterGroup = active?.filterGroup ?? filterGroupFromRules(active?.filters ?? []);
+    const sorts = active?.sorts?.length
+      ? active.sorts
+      : titleColumn ? [{ id: 'default-title', columnId: titleColumn.id, direction: sortDescending ? 'desc' as const : 'asc' as const }] : [];
+    const filtered = detail.rows
       .filter((row) => !hideCompleted || !completedColumn || !row.cells[completedColumn.id])
-      .filter((row) => !normalized || String(titleColumn ? row.cells[titleColumn.id] ?? '' : '').toLowerCase().includes(normalized))
-      .filter((row) => activeViewFilters.every((rule) => {
-        const value = row.cells[rule.columnId];
-        const text = String(value ?? '').toLowerCase();
-        const expected = rule.value.toLowerCase();
-        if (rule.operator === 'isEmpty') return value === null || value === undefined || text === '';
-        if (rule.operator === 'isNotEmpty') return value !== null && value !== undefined && text !== '';
-        if (rule.operator === 'contains') return text.includes(expected);
-        if (rule.operator === 'isNot') return text !== expected;
-        return text === expected;
-      }))
-      .slice()
-      .sort((a, b) => {
-        const first = String(titleColumn ? a.cells[titleColumn.id] ?? '' : '');
-        const second = String(titleColumn ? b.cells[titleColumn.id] ?? '' : '');
-        return first.localeCompare(second) * (sortDescending ? -1 : 1);
-      });
-  }, [activeViewFilters, detail, hideCompleted, query, sortDescending]);
+      .filter((row) => !normalized || detail.database.columns.some((column) => String(row.cells[column.id] ?? '').toLowerCase().includes(normalized)));
+    return sortDatabaseRows(evaluateFilterGroup(filtered, detail.database.columns, filterGroup), detail.database.columns, sorts);
+  }, [activeViewId, detail, hideCompleted, query, sortDescending, views]);
 
   if (loading && !detail) return <div className="view-loading">Loading database…</div>;
   if (!detail) return <div className="empty-state"><h2>Database not found</h2><p>This view may have been removed.</p></div>;
@@ -676,14 +800,22 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const database = detail.database;
   const activeView = views.find((item) => item.id === activeViewId) ?? views[0];
   const viewType = activeView?.type ?? database.viewType;
+  const activeFilterGroup = activeView?.filterGroup ?? filterGroupFromRules(activeView?.filters ?? []);
+  const activeSorts = activeView?.sorts ?? [];
   const titleColumn = database.columns.find((column) => column.id === 'title') ?? database.columns[0];
   const statusColumn = database.columns.find((column) => column.id === 'status');
   const completedColumn = database.columns.find((column) => column.id === 'done');
-  const config = (activeView?.config ?? database.viewConfig) as { groupBy?: string; boardColumns?: string[]; cover?: string; cardSize?: string; cardPreview?: string; dateColumnId?: string; showWeekends?: boolean; peekMode?: string };
+  const config = (activeView?.config ?? database.viewConfig) as {
+    groupBy?: string; boardColumns?: string[]; cover?: string; cardSize?: string; cardPreview?: string;
+    dateColumnId?: string; endDateColumnId?: string; showWeekends?: boolean; peekMode?: string; showTable?: boolean;
+    aggregations?: Record<string, DatabaseAggregation>; template?: DatabaseRowTemplate;
+  };
+  const groupColumn = database.columns.find((column) => column.id === config.groupBy)
+    ?? database.columns.find((column) => column.id === 'status');
   const boardColumns = Array.isArray(config.boardColumns) && config.boardColumns.every((item) => typeof item === 'string')
     ? config.boardColumns
-    : statusColumn?.options ?? [];
-  const groupedByStatus = config.groupBy === 'status' && statusColumn;
+    : groupColumn?.options ?? [];
+  const groupedByStatus = Boolean(groupColumn);
   const calendarDateColumn = database.columns.find((column) => column.id === config.dateColumnId && column.type === 'date')
     ?? database.columns.find((column) => column.type === 'date');
   const showWeekends = config.showWeekends !== false;
@@ -697,6 +829,24 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     calendarRowsByDate.set(value, list);
   }
   const undatedRows = calendarDateColumn ? rows.filter((row) => !row.cells[calendarDateColumn.id]) : rows;
+  const timelineDateColumn = database.columns.find((column) => column.id === config.dateColumnId && column.type === 'date')
+    ?? database.columns.find((column) => column.type === 'date');
+  const timelineEndColumn = database.columns.find((column) => column.id === config.endDateColumnId && column.type === 'date');
+  const timelineStart = new Date(timelineAnchor.getFullYear(), timelineAnchor.getMonth() - 4, 1, 12);
+  const timelineEnd = new Date(timelineAnchor.getFullYear(), timelineAnchor.getMonth() + 5, 0, 12);
+  const timelineDays = Array.from({ length: Math.round((timelineEnd.getTime() - timelineStart.getTime()) / 86_400_000) + 1 }, (_, index) => {
+    const day = new Date(timelineStart);
+    day.setDate(timelineStart.getDate() + index);
+    return day;
+  });
+  const timelineMonthGroups: Array<{ label: string; days: number }> = [];
+  for (const day of timelineDays) {
+    const label = day.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const last = timelineMonthGroups.at(-1);
+    if (last?.label === label) last.days += 1;
+    else timelineMonthGroups.push({ label, days: 1 });
+  }
+  const timelineTodayIndex = timelineDays.findIndex((day) => dateKey(day) === dateKey(new Date()));
 
   const openRow = (row: DatabaseRowRecord): void => {
     if (!row.pageId) return;
@@ -712,6 +862,36 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const renderTitle = (row: DatabaseRowRecord, card = false): React.ReactElement => titleColumn ? (
     <DatabaseCell column={titleColumn} value={row.cells[titleColumn.id] ?? ''} revision={row.revision} compact={card} onSave={(value, expectedRevision) => saveCell(row, titleColumn.id, value, expectedRevision)} />
   ) : <span>Untitled</span>;
+
+  const tableGroups = config.groupBy && groupColumn
+    ? groupDatabaseRows(rows, groupColumn, config.boardColumns)
+    : [{ key: '', label: '', rows }];
+
+  const handleGridKeyDown = (event: React.KeyboardEvent<HTMLTableCellElement>, row: DatabaseRowRecord, columnIndex: number): void => {
+    if (event.target !== event.currentTarget) return;
+    const table = event.currentTarget.closest('table');
+    if (!table) return;
+    const rowElements = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr[data-row-id]'));
+    const rowIndex = rowElements.indexOf(event.currentTarget.closest('tr')!);
+    let nextRow = rowIndex;
+    let nextColumn = columnIndex;
+    if (event.key === 'ArrowUp') nextRow = Math.max(0, rowIndex - 1);
+    else if (event.key === 'ArrowDown') nextRow = Math.min(rowElements.length - 1, rowIndex + 1);
+    else if (event.key === 'ArrowLeft') nextColumn = Math.max(0, columnIndex - 1);
+    else if (event.key === 'ArrowRight') nextColumn = Math.min(database.columns.length - 1, columnIndex + 1);
+    else if (event.key === 'Enter') {
+      event.preventDefault();
+      event.currentTarget.querySelector<HTMLElement>('input,select,button')?.focus();
+      return;
+    } else return;
+    event.preventDefault();
+    const nextRowId = rowElements[nextRow]?.dataset.rowId;
+    const nextColumnId = database.columns[nextColumn]?.id;
+    if (!nextRowId || !nextColumnId) return;
+    setActiveCell({ rowId: nextRowId, columnId: nextColumnId });
+    const cell = table.querySelector<HTMLElement>(`tbody tr[data-row-id="${CSS.escape(nextRowId)}"] td[data-column-id="${CSS.escape(nextColumnId)}"]`);
+    cell?.focus();
+  };
 
   return (
     <section className={`database-view ${embedded ? 'is-embedded' : ''}`} aria-label={database.name}>
@@ -736,13 +916,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             </button>
           ))}
           <div className="view-add-wrap">
-            <button type="button" className="view-add-button" onClick={() => setViewMenu((open) => !open)} aria-label="Add view" title="Add view" aria-expanded={viewMenu}><Plus size={15} /></button>
+            <button type="button" className="view-add-button" onClick={() => setToolbarPopover((current) => current === 'view' ? null : 'view')} aria-label="Add view" title="Add view" aria-expanded={viewMenu}><Plus size={15} /></button>
             {viewMenu && (
               <div className="database-popover view-menu">
                 <div className="popover-title">Add a view</div>
-                {(['table', 'board', 'gallery', 'list', 'calendar'] as DatabaseViewType[]).map((type) => (
+                {(['table', 'board', 'gallery', 'list', 'calendar', 'timeline'] as DatabaseViewType[]).map((type) => (
                   <button type="button" key={type} onClick={() => void addView(type)}>
-                    {VIEW_ICONS[type]}<span>{type === 'table' ? 'Table view' : type === 'board' ? 'Board view' : type === 'gallery' ? 'Gallery view' : type === 'list' ? 'List view' : 'Calendar view'}</span>
+                    {VIEW_ICONS[type]}<span>{type === 'table' ? 'Table view' : type === 'board' ? 'Board view' : type === 'gallery' ? 'Gallery view' : type === 'list' ? 'List view' : type === 'calendar' ? 'Calendar view' : 'Timeline view'}</span>
                   </button>
                 ))}
               </div>
@@ -751,60 +931,68 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         </div>
         <div className="database-actions">
           {searchOpen && (
-            <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setSearchOpen(false); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
+            <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
           )}
-          <button type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setFilterOpen((open) => !open)} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
-          <button type="button" className={`icon-button small ${sortDescending ? 'is-active' : ''}`} onClick={() => setSortDescending((value) => !value)} title="Sort by name" aria-label="Sort by name"><ArrowDownUp size={15} /></button>
-          <button type="button" className="icon-button small" onClick={() => setSearchOpen((open) => !open)} title="Search" aria-label="Search rows"><Search size={15} /></button>
-          <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setMoreOpen((open) => !open)}><MoreHorizontal size={16} /></button>
+          <button type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
+          <button type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
+          <button type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
+          <button type="button" className="icon-button small" onClick={() => setToolbarPopover((current) => current === 'search' ? null : 'search')} title="Search" aria-label="Search rows"><Search size={15} /></button>
+          <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
           <button type="button" className="new-button" onClick={() => void addRow(boardColumns[0])}><Plus size={14} /><span>New</span></button>
           {moreOpen && (
             <div className="database-popover more-popover">
-              <button type="button" onClick={() => { setHideCompleted((value) => !value); setMoreOpen(false); }}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
-              <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); setMoreOpen(false); }}><X size={14} />Clear filters</button>
+              <button type="button" onClick={() => { setHideCompleted((value) => !value); setToolbarPopover(null); }}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
+              <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); setToolbarPopover(null); }}><X size={14} />Clear filters</button>
+              <div className="menu-separator" />
+              <button type="button" disabled={rows.length === 0} onClick={() => {
+                const first = rows[0];
+                if (!first || !titleColumn) return;
+                updateConfig({ template: { name: String(first.cells[titleColumn.id] ?? 'Untitled'), cells: { ...first.cells } } });
+                setToolbarPopover(null);
+              }}><FileText size={14} />Save first row as template</button>
+              {config.template && (
+                <>
+                  <button type="button" onClick={() => { void addRow(); setToolbarPopover(null); }}><Plus size={14} />New from “{config.template.name}”</button>
+                  <button type="button" onClick={() => { updateConfig({ template: undefined }); setToolbarPopover(null); }}><X size={14} />Delete row template</button>
+                </>
+              )}
             </div>
           )}
           {filterOpen && (
             <div className="database-popover filter-popover">
               <div className="popover-title">Filter</div>
               <button type="button" onClick={() => setHideCompleted((value) => !value)}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
-              {activeViewFilters.map((rule) => {
-                const column = database.columns.find((item) => item.id === rule.columnId);
-                const operators: FilterOperator[] = column?.type === 'text'
-                  ? ['contains', 'is', 'isNot', 'isEmpty', 'isNotEmpty']
-                  : ['is', 'isNot', 'isEmpty', 'isNotEmpty'];
-                return (
-                  <div className="filter-rule" key={rule.id}>
-                    <select aria-label="Filter property" value={rule.columnId} onChange={(event) => {
-                        const nextColumn = database.columns.find((item) => item.id === event.target.value);
-                        updateFilters(activeViewFilters.map((item) => item.id === rule.id ? { ...item, columnId: event.target.value, operator: nextColumn?.type === 'text' ? 'contains' : 'is', value: '' } : item));
-                      }}>
-                      {database.columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                    <select aria-label="Filter operator" value={rule.operator} onChange={(event) => updateFilters(activeViewFilters.map((item) => item.id === rule.id ? { ...item, operator: event.target.value as FilterOperator } : item))}>
-                      {operators.map((operator) => <option key={operator} value={operator}>{operator === 'isNot' ? 'Is not' : operator === 'isEmpty' ? 'Is empty' : operator === 'isNotEmpty' ? 'Is not empty' : operator === 'is' ? 'Is' : 'Contains'}</option>)}
-                    </select>
-                    {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
-                      column?.type === 'status' || column?.type === 'select' || column?.type === 'multiSelect' ? (
-                        <select aria-label="Filter value" value={rule.value} onChange={(event) => updateFilters(activeViewFilters.map((item) => item.id === rule.id ? { ...item, value: event.target.value } : item))}>
-                          <option value="">Select</option>
-                          {(column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                        </select>
-                      ) : column?.type === 'checkbox' ? (
-                        <select aria-label="Filter value" value={rule.value} onChange={(event) => updateFilters(activeViewFilters.map((item) => item.id === rule.id ? { ...item, value: event.target.value } : item))}>
-                          <option value="">Select</option><option value="true">Checked</option><option value="false">Unchecked</option>
-                        </select>
-                      ) : (
-                        <input aria-label="Filter value" type={column?.type === 'date' ? 'date' : column?.type === 'number' ? 'number' : 'text'} value={rule.value} onChange={(event) => updateFilters(activeViewFilters.map((item) => item.id === rule.id ? { ...item, value: event.target.value } : item))} placeholder="Value" />
-                      )
-                    )}
-                    <button type="button" className="filter-remove" aria-label="Remove filter" onClick={() => updateFilters(activeViewFilters.filter((item) => item.id !== rule.id))}><X size={13} /></button>
-                  </div>
-                );
-              })}
-              <button type="button" onClick={() => updateFilters([...activeViewFilters, { id: `filter-${Date.now().toString(36)}`, columnId: database.columns[0]?.id ?? 'title', operator: 'contains', value: '' }])}><Plus size={14} />Add filter</button>
+              <FilterGroupEditor group={activeFilterGroup} columns={database.columns} onChange={updateFilterGroup} />
               <div className="menu-separator" />
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); }}><X size={14} />Clear filters</button>
+            </div>
+          )}
+          {sortOpen && (
+            <div className="database-popover sort-popover">
+              <div className="popover-title">Sort</div>
+              {activeSorts.map((sort) => (
+                <div className="sort-rule" key={sort.id}>
+                  <select aria-label="Sort property" value={sort.columnId} onChange={(event) => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, columnId: event.target.value } : item))}>
+                    {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                  </select>
+                  <button type="button" onClick={() => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, direction: item.direction === 'asc' ? 'desc' : 'asc' } : item))}>{sort.direction === 'asc' ? 'Ascending' : 'Descending'}</button>
+                  <button type="button" className="filter-remove" aria-label="Remove sort" onClick={() => updateSorts(activeSorts.filter((item) => item.id !== sort.id))}><X size={13} /></button>
+                </div>
+              ))}
+              <button type="button" onClick={() => updateSorts([...activeSorts, { id: `sort-${crypto.randomUUID()}`, columnId: titleColumn?.id ?? database.columns[0]?.id ?? 'title', direction: 'asc' }])}><Plus size={14} />Add sort</button>
+            </div>
+          )}
+          {groupOpen && (
+            <div className="database-popover group-popover">
+              <div className="popover-title">Group</div>
+              <select aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
+                const column = database.columns.find((item) => item.id === event.target.value);
+                updateConfig({ groupBy: event.target.value || undefined, boardColumns: column?.options ?? [] });
+              }}>
+                <option value="">None</option>
+                {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+              </select>
+              {config.groupBy && <button type="button" onClick={() => updateConfig({ groupBy: undefined, boardColumns: [] })}><X size={14} />Remove grouping</button>}
             </div>
           )}
         </div>
@@ -814,7 +1002,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         <div className="board-scroll">
           <div className="board-view">
             {boardColumns.map((column, columnIndex) => {
-              const columnRows = rows.filter((row) => !groupedByStatus || String(row.cells[statusColumn!.id] ?? '') === column);
+              const columnRows = rows.filter((row) => !groupedByStatus || String(row.cells[groupColumn!.id] ?? '') === column);
               const colorIndex = columnIndex % 4;
               return (
                 <section
@@ -823,9 +1011,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   aria-label={column}
                   onDragOver={(event) => { if (groupedByStatus) event.preventDefault(); }}
                   onDrop={() => {
-                    if (!groupedByStatus || !draggedRowId || !statusColumn) return;
+                    if (!groupedByStatus || !draggedRowId || !groupColumn) return;
                     const row = detail.rows.find((item) => item.id === draggedRowId);
-                    if (row && row.cells[statusColumn.id] !== column) void saveCell(row, statusColumn.id, column, row.revision);
+                    if (row && row.cells[groupColumn.id] !== column) void saveCell(row, groupColumn.id, column, row.revision);
                     setDraggedRowId(null);
                   }}
                 >
@@ -834,7 +1022,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     <strong dir="auto">{column}</strong>
                     <span className="board-count">{columnRows.length}</span>
                     <button type="button" className="icon-button small" onClick={() => void addRow(column)} aria-label={`Add to ${column}`} title={`Add to ${column}`}><Plus size={14} /></button>
-                    <button type="button" className="icon-button small" title="Column options" aria-label={`${column} options`} onClick={() => setColumnMenu(columnMenu === column ? null : column)}><MoreHorizontal size={14} /></button>
+                    <button type="button" className="icon-button small" title="Column options" aria-label={`${column} options`} onClick={() => { setToolbarPopover(null); setColumnMenu(columnMenu === column ? null : column); }}><MoreHorizontal size={14} /></button>
                     {columnMenu === column && (
                       <div className="database-popover column-popover">
                         <button type="button" onClick={() => { void addRow(column); setColumnMenu(null); }}><Plus size={14} />Add card</button>
@@ -967,6 +1155,62 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         </div>
       )}
 
+      {viewType === 'timeline' && (
+        <div className="timeline-view">
+          <div className="timeline-toolbar">
+            <div>
+              <button type="button" aria-label="Previous timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
+              <button type="button" onClick={() => setTimelineAnchor(new Date())}>Today</button>
+              <button type="button" aria-label="Next timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
+              <strong>Month</strong>
+            </div>
+            <div>
+              <select aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
+                {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+              </select>
+              <select aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
+                <option value="">Same as start</option>
+                {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+              </select>
+              <button type="button" className={config.showTable ? 'is-active' : ''} onClick={() => updateConfig({ showTable: !config.showTable })}>Show table</button>
+            </div>
+          </div>
+          <div className="timeline-scroll">
+            <div className="timeline-inner" style={{ width: 200 + timelineDays.length * 40 }}>
+              <div className="timeline-header">
+                <div className="timeline-corner">Name</div>
+                <div className="timeline-month-row" style={{ width: timelineDays.length * 40 }}>
+                  {timelineMonthGroups.map((month) => <div key={month.label} style={{ width: month.days * 40 }}>{month.label}</div>)}
+                </div>
+                <div className="timeline-day-row" style={{ width: timelineDays.length * 40 }}>
+                  {timelineDays.map((day) => <span key={dateKey(day)} className={day.getDay() === 0 || day.getDay() === 6 ? 'is-weekend' : ''}>{day.getDate()}</span>)}
+                </div>
+              </div>
+              {rows.map((row) => {
+                const range = timelineDateColumn ? dateRange(row.cells[timelineDateColumn.id]) : null;
+                const endRange = timelineEndColumn ? dateRange(row.cells[timelineEndColumn.id]) : null;
+                const start = range?.start ?? timelineStart.getTime();
+                const end = endRange?.end ?? range?.end ?? start;
+                const startIndex = Math.max(0, Math.min(timelineDays.length - 1, Math.floor((start - timelineStart.getTime()) / 86_400_000)));
+                const endIndex = Math.max(startIndex, Math.min(timelineDays.length - 1, Math.floor((end - timelineStart.getTime()) / 86_400_000)));
+                return (
+                  <div className="timeline-row" key={row.id}>
+                    <button type="button" className="timeline-row-title" onClick={() => openRow(row)}><PageIcon name={row.icon ?? '📄'} size={15} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span></button>
+                    <div className="timeline-track" style={{ width: timelineDays.length * 40 }}>
+                      {timelineTodayIndex >= 0 && <span className="timeline-today" style={{ left: timelineTodayIndex * 40 }} />}
+                      {range && <button type="button" className="timeline-bar" style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40 }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {rows.some((row) => !timelineDateColumn || !row.cells[timelineDateColumn.id]) && (
+            <div className="timeline-undated"><strong>No date</strong>{rows.filter((row) => !timelineDateColumn || !row.cells[timelineDateColumn.id]).map((row) => <button type="button" key={row.id} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</button>)}</div>
+          )}
+        </div>
+      )}
+
       {viewType === 'table' && (
         <div className="table-scroll">
           <table className="data-table" style={{ width: database.columns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 40 }}>
@@ -990,25 +1234,54 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <th className="add-property-cell"><button type="button" aria-label="Add property" title="Add property" onClick={(event) => openPropertyEditor(null, event.currentTarget)}><Plus size={14} /></button></th>
             </tr></thead>
             <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.id}
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('input, select, button')) return;
-                    openRow(row);
-                  }}
-                >
-                  {database.columns.map((column) => (
-                    <td key={column.id} className={column.id === 'title' ? 'title-cell' : ''}>
-                      {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={16} />}
-                      <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
-                    </td>
+              {tableGroups.map((group) => (
+                <FragmentRows key={group.key} groupLabel={group.label} columnCount={database.columns.length + 1}>
+                  {group.rows.map((row) => (
+                    <tr
+                      key={row.id}
+                      data-row-id={row.id}
+                      onClick={(event) => {
+                        if ((event.target as HTMLElement).closest('input, select, button')) return;
+                        openRow(row);
+                      }}
+                    >
+                      {database.columns.map((column, columnIndex) => (
+                        <td
+                          key={column.id}
+                          data-column-id={column.id}
+                          className={column.id === 'title' ? 'title-cell' : ''}
+                          tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
+                          onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
+                          onKeyDown={(event) => handleGridKeyDown(event, row, columnIndex)}
+                        >
+                          {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={16} />}
+                          <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
+                        </td>
+                      ))}
+                      <td>{renderRowActions(row)}</td>
+                    </tr>
                   ))}
-                  <td>{renderRowActions(row)}</td>
-                </tr>
+                </FragmentRows>
               ))}
               <tr className="table-new-row"><td colSpan={database.columns.length + 1}><button type="button" onClick={() => void addRow()}><Plus size={14} />New page</button></td></tr>
             </tbody>
+            <tfoot>
+              <tr>
+                {database.columns.map((column) => {
+                  const aggregation = config.aggregations?.[column.id];
+                  return (
+                    <td key={column.id}>
+                      <select aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => updateConfig({ aggregations: { ...(config.aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
+                        <option value="">Calculate</option>
+                        {(['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'earliest', 'latest', 'dateRange', 'sum', 'average', 'median', 'min', 'max', 'range'] as DatabaseAggregation[]).map((type) => <option key={type} value={type}>{type.replace(/([A-Z])/g, ' $1')}</option>)}
+                      </select>
+                      {aggregation && <span className="aggregation-value">{aggregateRows(rows, column, aggregation)}</span>}
+                    </td>
+                  );
+                })}
+                <td />
+              </tr>
+            </tfoot>
           </table>
           {rows.length === 0 && <div className="table-empty-message">No rows match the current filters.</div>}
         </div>

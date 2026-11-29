@@ -1,0 +1,288 @@
+import * as Y from 'yjs';
+import type {
+  BlockRecord, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, PageComment, PageRecord,
+  WorkspaceSnapshot,
+} from './types.js';
+
+type YMap = Y.Map<unknown>;
+
+const BLOCK_KINDS = new Set([
+  'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
+  'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered', 'checklist', 'quote', 'callout',
+  'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList',
+]);
+
+export function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
+  return { pages: [], blocks: [], databases: [], databaseRows: [], comments: [] };
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function text(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function number(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function boolean(value: unknown, fallback = false): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
+  const source = record(value) ? value : {};
+  const pages = Array.isArray(source.pages) ? source.pages.flatMap((item) => {
+    if (!record(item) || typeof item.id !== 'string' || !item.id) return [];
+    return [{
+      id: item.id, title: text(item.title), icon: text(item.icon), cover: typeof item.cover === 'string' ? item.cover : null,
+      coverPosition: typeof item.coverPosition === 'string' ? item.coverPosition : null,
+      parentId: typeof item.parentId === 'string' ? item.parentId : null, position: number(item.position),
+      favorite: boolean(item.favorite), fontStyle: item.fontStyle === 'serif' || item.fontStyle === 'mono' ? item.fontStyle : 'default',
+      smallText: boolean(item.smallText), fullWidth: boolean(item.fullWidth), locked: boolean(item.locked),
+      revision: number(item.revision, 1), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+      trashedAt: typeof item.trashedAt === 'number' ? item.trashedAt : null, hiddenInTree: boolean(item.hiddenInTree),
+    } satisfies PageRecord];
+  }).slice(0, 100_000) : [];
+  const pageIds = new Set(pages.map((page) => page.id));
+  const blocks = Array.isArray(source.blocks) ? source.blocks.flatMap((item) => {
+    if (!record(item) || typeof item.id !== 'string' || !item.id || typeof item.pageId !== 'string' || !pageIds.has(item.pageId)) return [];
+    if (typeof item.kind !== 'string' || !BLOCK_KINDS.has(item.kind)) return [];
+    return [{
+      id: item.id, pageId: item.pageId, kind: item.kind as BlockRecord['kind'], content: text(item.content), checked: boolean(item.checked),
+      data: record(item.data) ? item.data : {}, position: number(item.position), revision: number(item.revision, 1),
+      createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+    } satisfies BlockRecord];
+  }).slice(0, 1_000_000) : [];
+  const databases = Array.isArray(source.databases) ? source.databases.flatMap((item) => {
+    if (!record(item) || typeof item.id !== 'string' || !item.id) return [];
+    const columns = Array.isArray(item.columns) ? item.columns.flatMap((column) => {
+      if (!record(column) || typeof column.id !== 'string' || typeof column.name !== 'string' || typeof column.type !== 'string') return [];
+      return [{ ...column, id: column.id, name: column.name, type: column.type } as unknown as DatabaseColumn];
+    }) : [];
+    return [{
+      id: item.id, name: text(item.name), description: text(item.description), icon: text(item.icon),
+      pageId: typeof item.pageId === 'string' && pageIds.has(item.pageId) ? item.pageId : null,
+      viewType: item.viewType === 'board' || item.viewType === 'gallery' || item.viewType === 'list' || item.viewType === 'calendar' || item.viewType === 'timeline' ? item.viewType : 'table',
+      viewConfig: record(item.viewConfig) ? item.viewConfig : {}, position: number(item.position), columns,
+      createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+    } satisfies DatabaseRecord];
+  }).slice(0, 100_000) : [];
+  const databaseIds = new Set(databases.map((database) => database.id));
+  const databaseRows = Array.isArray(source.databaseRows) ? source.databaseRows.flatMap((item) => {
+    if (!record(item) || typeof item.id !== 'string' || !item.id || typeof item.databaseId !== 'string' || !databaseIds.has(item.databaseId)) return [];
+    return [{
+      id: item.id, databaseId: item.databaseId, pageId: typeof item.pageId === 'string' && pageIds.has(item.pageId) ? item.pageId : null,
+      cells: record(item.cells) ? item.cells as DatabaseRowRecord['cells'] : {}, cover: typeof item.cover === 'string' ? item.cover : null,
+      icon: typeof item.icon === 'string' ? item.icon : null, position: number(item.position), revision: number(item.revision, 1),
+      createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+    } satisfies DatabaseRowRecord];
+  }).slice(0, 1_000_000) : [];
+  const comments = Array.isArray(source.comments) ? source.comments.flatMap((item) => {
+    if (!record(item) || typeof item.id !== 'string' || !item.id || typeof item.pageId !== 'string' || !pageIds.has(item.pageId)) return [];
+    return [{
+      id: item.id, pageId: item.pageId, parentId: typeof item.parentId === 'string' ? item.parentId : null,
+      content: text(item.content), resolved: boolean(item.resolved), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+    } satisfies PageComment];
+  }).slice(0, 1_000_000) : [];
+  return { pages, blocks, databases, databaseRows, comments };
+}
+
+function equal(first: unknown, second: unknown): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
+function setFields(target: YMap, values: Record<string, unknown>, excluded: string[] = []): void {
+  for (const [key, value] of Object.entries(values)) {
+    if (excluded.includes(key) || value === undefined) continue;
+    if (!target.has(key) || !equal(target.get(key), value)) target.set(key, value);
+  }
+}
+
+function ensureMap(parent: YMap, key: string): YMap {
+  const current = parent.get(key);
+  if (current instanceof Y.Map) return current as YMap;
+  const next = new Y.Map<unknown>();
+  parent.set(key, next);
+  return next;
+}
+
+function ensureText(parent: YMap, key: string): Y.Text {
+  const current = parent.get(key);
+  if (current instanceof Y.Text) return current;
+  const next = new Y.Text();
+  parent.set(key, next);
+  return next;
+}
+
+function updateText(target: Y.Text, next: string): void {
+  const previous = target.toString();
+  if (previous === next) return;
+  let prefix = 0;
+  while (prefix < previous.length && prefix < next.length && previous[prefix] === next[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < previous.length - prefix && suffix < next.length - prefix && previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix += 1;
+  target.delete(prefix, previous.length - prefix - suffix);
+  target.insert(prefix, next.slice(prefix, next.length - suffix));
+}
+
+function updateStringArray(target: Y.Array<string>, next: string[]): void {
+  const previous = target.toArray();
+  if (equal(previous, next)) return;
+  let prefix = 0;
+  while (prefix < previous.length && prefix < next.length && previous[prefix] === next[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < previous.length - prefix && suffix < next.length - prefix && previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix += 1;
+  target.delete(prefix, previous.length - prefix - suffix);
+  if (prefix < next.length - suffix) target.insert(prefix, next.slice(prefix, next.length - suffix));
+}
+
+function entityMap(doc: Y.Doc, key: string): YMap {
+  const current = doc.getMap<YMap>(key);
+  return current as unknown as YMap;
+}
+
+function removeMissing(target: YMap, ids: Set<string>): void {
+  for (const key of Array.from(target.keys())) if (!ids.has(key)) target.delete(key);
+}
+
+export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
+  const snapshot = normalizeWorkspaceSnapshot(input);
+  doc.transact(() => {
+    const pages = entityMap(doc, 'pages');
+    removeMissing(pages, new Set(snapshot.pages.map((page) => page.id)));
+    for (const page of snapshot.pages) {
+      const target = ensureMap(pages, page.id);
+      const { title: _title, ...fields } = page;
+      setFields(target, fields as unknown as Record<string, unknown>);
+      updateText(ensureText(target, 'title'), page.title);
+    }
+
+    const blocks = entityMap(doc, 'blocks');
+    removeMissing(blocks, new Set(snapshot.blocks.map((block) => block.id)));
+    for (const block of snapshot.blocks) {
+      const target = ensureMap(blocks, block.id);
+      const { content: _content, ...fields } = block;
+      setFields(target, fields as unknown as Record<string, unknown>);
+      updateText(ensureText(target, 'content'), block.content);
+    }
+
+    const databases = entityMap(doc, 'databases');
+    removeMissing(databases, new Set(snapshot.databases.map((database) => database.id)));
+    for (const database of snapshot.databases) {
+      const target = ensureMap(databases, database.id);
+      const { columns, ...fields } = database;
+      setFields(target, fields as unknown as Record<string, unknown>);
+      const columnMap = ensureMap(target, 'columns');
+      removeMissing(columnMap, new Set(columns.map((column) => column.id)));
+      for (const column of columns) setFields(ensureMap(columnMap, column.id), column as unknown as Record<string, unknown>);
+      let order = target.get('columnOrder');
+      if (!(order instanceof Y.Array)) {
+        order = new Y.Array<string>();
+        target.set('columnOrder', order);
+      }
+      updateStringArray(order as Y.Array<string>, columns.map((column) => column.id));
+    }
+
+    const rows = entityMap(doc, 'databaseRows');
+    removeMissing(rows, new Set(snapshot.databaseRows.map((row) => row.id)));
+    for (const row of snapshot.databaseRows) {
+      const target = ensureMap(rows, row.id);
+      const { cells, ...fields } = row;
+      setFields(target, fields as unknown as Record<string, unknown>);
+      const cellMap = ensureMap(target, 'cells');
+      for (const key of Array.from(cellMap.keys())) if (!(key in cells)) cellMap.delete(key);
+      for (const [key, value] of Object.entries(cells)) if (!cellMap.has(key) || !equal(cellMap.get(key), value)) cellMap.set(key, value);
+    }
+
+    const comments = entityMap(doc, 'comments');
+    removeMissing(comments, new Set(snapshot.comments.map((comment) => comment.id)));
+    for (const comment of snapshot.comments) setFields(ensureMap(comments, comment.id), comment as unknown as Record<string, unknown>);
+  }, 'local-snapshot');
+}
+
+function pageFromMap(id: string, value: YMap): PageRecord | null {
+  const title = value.get('title');
+  return {
+    id, title: title instanceof Y.Text ? title.toString() : text(title), icon: text(value.get('icon')),
+    cover: typeof value.get('cover') === 'string' ? value.get('cover') as string : null,
+    coverPosition: typeof value.get('coverPosition') === 'string' ? value.get('coverPosition') as string : null,
+    parentId: typeof value.get('parentId') === 'string' ? value.get('parentId') as string : null,
+    position: number(value.get('position')), favorite: boolean(value.get('favorite')),
+    fontStyle: value.get('fontStyle') === 'serif' || value.get('fontStyle') === 'mono' ? value.get('fontStyle') as PageRecord['fontStyle'] : 'default',
+    smallText: boolean(value.get('smallText')), fullWidth: boolean(value.get('fullWidth')), locked: boolean(value.get('locked')),
+    revision: number(value.get('revision'), 1), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
+    trashedAt: typeof value.get('trashedAt') === 'number' ? value.get('trashedAt') as number : null,
+    hiddenInTree: boolean(value.get('hiddenInTree')),
+  };
+}
+
+function blockFromMap(id: string, value: YMap): BlockRecord | null {
+  const content = value.get('content');
+  const kind = value.get('kind');
+  if (typeof kind !== 'string' || !BLOCK_KINDS.has(kind)) return null;
+  return {
+    id, pageId: text(value.get('pageId')), kind: kind as BlockRecord['kind'],
+    content: content instanceof Y.Text ? content.toString() : text(content), checked: boolean(value.get('checked')),
+    data: record(value.get('data')) ? value.get('data') as Record<string, unknown> : {}, position: number(value.get('position')),
+    revision: number(value.get('revision'), 1), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
+  };
+}
+
+function databaseFromMap(id: string, value: YMap): DatabaseRecord | null {
+  const columnsValue = value.get('columns');
+  const orderValue = value.get('columnOrder');
+  const columns = columnsValue instanceof Y.Map ? columnsValue as YMap : null;
+  const order = orderValue instanceof Y.Array ? orderValue.toArray().filter((item): item is string => typeof item === 'string') : columns ? Array.from(columns.keys()) : [];
+  return {
+    id, name: text(value.get('name')), description: text(value.get('description')), icon: text(value.get('icon')),
+    pageId: typeof value.get('pageId') === 'string' ? value.get('pageId') as string : null,
+    viewType: value.get('viewType') === 'board' || value.get('viewType') === 'gallery' || value.get('viewType') === 'list' || value.get('viewType') === 'calendar' || value.get('viewType') === 'timeline' ? value.get('viewType') as DatabaseRecord['viewType'] : 'table',
+    viewConfig: record(value.get('viewConfig')) ? value.get('viewConfig') as Record<string, unknown> : {}, position: number(value.get('position')),
+    columns: order.flatMap((columnId) => {
+      const column = columns?.get(columnId);
+      return record(column) ? [column as unknown as DatabaseColumn] : [];
+    }), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
+  };
+}
+
+function rowFromMap(id: string, value: YMap): DatabaseRowRecord {
+  const cells = value.get('cells');
+  return {
+    id, databaseId: text(value.get('databaseId')), pageId: typeof value.get('pageId') === 'string' ? value.get('pageId') as string : null,
+    cells: cells instanceof Y.Map ? Object.fromEntries(cells.entries()) as DatabaseRowRecord['cells'] : {},
+    cover: typeof value.get('cover') === 'string' ? value.get('cover') as string : null,
+    icon: typeof value.get('icon') === 'string' ? value.get('icon') as string : null,
+    position: number(value.get('position')), revision: number(value.get('revision'), 1),
+    createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
+  };
+}
+
+function commentFromMap(id: string, value: YMap): PageComment {
+  return {
+    id, pageId: text(value.get('pageId')), parentId: typeof value.get('parentId') === 'string' ? value.get('parentId') as string : null,
+    content: text(value.get('content')), resolved: boolean(value.get('resolved')),
+    createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
+  };
+}
+
+export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
+  const snapshot: WorkspaceSnapshot = { pages: [], blocks: [], databases: [], databaseRows: [], comments: [] };
+  for (const [id, value] of entityMap(doc, 'pages').entries()) if (value instanceof Y.Map) {
+    const page = pageFromMap(id, value as YMap);
+    if (page) snapshot.pages.push(page);
+  }
+  for (const [id, value] of entityMap(doc, 'blocks').entries()) if (value instanceof Y.Map) {
+    const block = blockFromMap(id, value as YMap);
+    if (block) snapshot.blocks.push(block);
+  }
+  for (const [id, value] of entityMap(doc, 'databases').entries()) if (value instanceof Y.Map) {
+    const database = databaseFromMap(id, value as YMap);
+    if (database) snapshot.databases.push(database);
+  }
+  for (const [id, value] of entityMap(doc, 'databaseRows').entries()) if (value instanceof Y.Map) snapshot.databaseRows.push(rowFromMap(id, value as YMap));
+  for (const [id, value] of entityMap(doc, 'comments').entries()) if (value instanceof Y.Map) snapshot.comments.push(commentFromMap(id, value as YMap));
+  return normalizeWorkspaceSnapshot(snapshot);
+}

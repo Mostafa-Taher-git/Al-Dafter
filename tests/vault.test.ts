@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -157,7 +156,7 @@ describe('Vault', () => {
   it('seeds the reference workspace with covers, board, gallery, and media blocks', () => {
     const vault = openVault();
     const pages = vault.listPages();
-    expect(vault.status().schemaVersion).toBe(6);
+    expect(vault.status().schemaVersion).toBe(7);
     expect(pages.filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(REFERENCE_TITLES);
     expect(pages.filter((page) => !page.hiddenInTree).every((page) => /\p{Extended_Pictographic}/u.test(page.icon))).toBe(true);
 
@@ -224,7 +223,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir);
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(6);
+    expect(vault.status().schemaVersion).toBe(7);
     expect(vault.listPages().filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(['Legacy page']);
     expect(vault.getPage('legacy-page').blocks[0]?.content).toContain('Keep this');
     expect(vault.getPage('legacy-page').page.cover).toBeNull();
@@ -273,7 +272,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir, { populate: false });
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(6);
+    expect(vault.status().schemaVersion).toBe(7);
     expect(vault.listPages()).toEqual([]);
     expect(vault.listDatabases()).toEqual([]);
     expect(vault.getAppMeta('reference_workspace')).toBeNull();
@@ -387,6 +386,50 @@ describe('Vault', () => {
     expect(vault.integrityCheck()).toBe('ok');
   });
 
+  it('enforces page lock in Vault mutations while allowing explicit unlock', () => {
+    const vault = openVault();
+    const page = vault.createPage({ title: 'Locked vault page' });
+    const [block] = vault.insertBlocks(page.page.id, [{ kind: 'paragraph', content: '<p>Before</p>' }]);
+    const current = vault.getPage(page.page.id).page;
+    vault.updatePage(page.page.id, { locked: true, expectedRevision: current.revision });
+    expect(() => vault.updatePage(page.page.id, { title: 'Nope' })).toThrow(/locked/);
+    expect(() => vault.insertBlocks(page.page.id, [{ kind: 'paragraph' }])).toThrow(/locked/);
+    expect(() => vault.updateBlock(block!.id, { content: '<p>Nope</p>' })).toThrow(/locked/);
+    expect(() => vault.moveBlock(block!.id, null)).toThrow(/locked/);
+    expect(() => vault.deleteBlock(block!.id)).toThrow(/locked/);
+    const unlocked = vault.updatePage(page.page.id, { locked: false });
+    expect(unlocked.locked).toBe(false);
+    expect(vault.updateBlock(block!.id, { content: '<p>After</p>' }).content).toContain('After');
+  });
+
+  it('lists Trash roots, searches Trash, and permanently deletes whole subtrees', () => {
+    const vault = openVault();
+    const root = vault.createPage({ title: 'Trash root' });
+    const child = vault.createPage({ title: 'Trash child', parentId: root.page.id });
+    vault.insertBlocks(child.page.id, [{ kind: 'paragraph', content: '<p>Find this trashed text</p>' }]);
+    vault.trashPage(root.page.id);
+    expect(vault.listTrashRoots().map((page) => page.id)).toEqual([root.page.id]);
+    expect(vault.search('Find this', 10, null, true)[0]?.page.id).toBe(child.page.id);
+    expect(vault.search('Find this', 10, null, false)).toEqual([]);
+    expect(vault.getPage(child.page.id, true).blocks).toHaveLength(1);
+    vault.deletePage(root.page.id);
+    expect(() => vault.getPage(root.page.id, true)).toThrow(/not found/);
+    expect(vault.listTrashRoots()).toEqual([]);
+  });
+
+  it('imports pages atomically and indexes canonical and legacy backlinks', () => {
+    const vault = openVault();
+    const target = vault.createPage({ title: 'Backlink target' });
+    const source = vault.createPage({ title: 'Backlink source' });
+    vault.insertBlocks(source.page.id, [{ kind: 'paragraph', content: `<p><a href="#page=${target.page.id}" data-page-id="${target.page.id}">Target</a></p>` }]);
+    expect(vault.backlinks(target.page.id)).toMatchObject([{ blockId: expect.any(String), page: { id: source.page.id } }]);
+    const before = vault.listPages(true).length;
+    expect(() => vault.importPage({ title: 'Broken import', blocks: [{ kind: 'not-a-block' as BlockKind }] })).toThrow(/Unsupported block kind/);
+    expect(vault.listPages(true)).toHaveLength(before);
+    const imported = vault.importPage({ title: 'Imported page', blocks: [{ kind: 'heading2', content: '<p>Imported heading</p>' }] });
+    expect(imported.blocks[0]?.kind).toBe('heading2');
+  });
+
   it('preserves audio and large media payloads across block type changes', () => {
     const vault = openVault();
     const page = vault.createPage({ title: 'Media blocks' });
@@ -419,7 +462,8 @@ describe('Vault', () => {
     });
     expect(updated).toMatchObject({ fontStyle: 'serif', smallText: true, fullWidth: true, locked: true });
     expect(vault.getPage(page.page.id).page).toMatchObject({ fontStyle: 'serif', smallText: true, fullWidth: true, locked: true });
-    const cleared = vault.updatePage(page.page.id, { icon: '', expectedRevision: updated.revision });
+    const unlocked = vault.updatePage(page.page.id, { locked: false, expectedRevision: updated.revision });
+    const cleared = vault.updatePage(page.page.id, { icon: '', expectedRevision: unlocked.revision });
     expect(cleared.icon).toBe('');
   });
 
@@ -438,6 +482,38 @@ describe('Vault', () => {
     expect(image?.data).toMatchObject({ align: 'right', width: 50 });
   });
 
+  it('propagates synced-block edits across pages and makes references independent when the source is deleted', () => {
+    const vault = openVault();
+    const first = vault.createPage({ title: 'First' });
+    const second = vault.createPage({ title: 'Second' });
+    const [source] = vault.insertBlocks(first.page.id, [{ kind: 'syncedBlock', content: '<p>Original</p>', data: { syncOriginal: true, color: 'blue' } }]);
+    const [reference] = vault.insertBlocks(second.page.id, [{ kind: 'syncedBlock', content: '<p>Original</p>', data: { syncOriginal: false, syncSourceId: source!.id, color: 'blue' } }]);
+    const updated = vault.updateBlock(source!.id, { content: '<p>Changed</p>', data: { syncOriginal: true, color: 'green' }, expectedRevision: source!.revision });
+    expect(updated.content).toContain('Changed');
+    expect(vault.getBlock(reference!.id)).toMatchObject({ content: '<p>Changed</p>', revision: 2 });
+    expect(vault.getBlock(reference!.id).data).toMatchObject({ syncSourceId: source!.id, color: 'green' });
+    const fromReference = vault.updateBlock(reference!.id, { content: '<p>From reference</p>', data: { syncOriginal: false, syncSourceId: source!.id, color: 'green' }, expectedRevision: 2 });
+    expect(fromReference.content).toContain('From reference');
+    expect(vault.getBlock(source!.id).content).toContain('From reference');
+    vault.deleteBlock(source!.id);
+    expect(vault.getBlock(reference!.id).data.syncSourceId).toBeUndefined();
+    expect(vault.getBlock(reference!.id).data.syncOriginal).toBe(true);
+  });
+
+  it('rejects cyclic synced-block references and persists quote and file metadata', () => {
+    const vault = openVault();
+    const page = vault.createPage({ title: 'Advanced blocks' });
+    const [quote, file, first] = vault.insertBlocks(page.page.id, [
+      { kind: 'quote', content: '<p>Large quote</p>', data: { size: 'large' } },
+      { kind: 'file', data: { name: 'note.txt', mime: 'text/plain', size: 4, fileData: 'data:text/plain;base64,QQ==' } },
+      { kind: 'syncedBlock', data: { syncOriginal: true } },
+    ]);
+    expect(quote?.data.size).toBe('large');
+    expect(file?.data).toMatchObject({ name: 'note.txt', mime: 'text/plain', size: 4 });
+    expect(() => vault.updateBlock(first!.id, { data: { syncOriginal: false, syncSourceId: 'missing-source' } })).toThrow(/not found/);
+    expect(() => vault.insertBlocks(page.page.id, [{ kind: 'file', data: { fileData: 'not-a-data-url' } }])).toThrow(/base64 data URL/);
+  });
+
   it('persists column lists and moves blocks before targets with structured data', () => {
     const vault = openVault();
     const page = vault.createPage({ title: 'Columns' });
@@ -454,6 +530,11 @@ describe('Vault', () => {
     expect(blocks[0]?.data.columns).toEqual([{ id: 'left', width: 40 }, { id: 'right', width: 60 }]);
     expect(blocks[1]?.data).toMatchObject({ columnListId: list!.id, columnId: 'right' });
     expect(blocks[2]?.data).toMatchObject({ columnListId: list!.id, columnId: 'left' });
+    const placedLeft = vault.getBlock(left!.id);
+    const editedLeft = vault.updateBlock(left!.id, {
+      content: '<p>Left edited</p>', data: { ...placedLeft.data, indent: 2 }, expectedRevision: placedLeft.revision,
+    });
+    expect(editedLeft.data).toMatchObject({ columnListId: list!.id, columnId: 'left', indent: 2 });
     expect(blocks[1]?.revision).toBe(2);
     expect(() => vault.moveBlock(left!.id, right!.id, { data: { columnListId: list!.id, columnId: 'left' }, expectedRevision: 999 }))
       .toThrow(/changed in another window/);
@@ -630,58 +711,23 @@ describe('Vault', () => {
     expect(first.status().changeVersion).toBe(before);
   });
 
-  it('adds the devices table when migrating an existing v3 vault', () => {
+  it('adds the CRDT sync_docs table when migrating an existing v3 vault', () => {
     const dir = tempDir();
     const first = openVault(dir);
     const page = first.createPage({ title: 'Keep during migration' });
     first.close();
     const v3 = new DatabaseSync(join(dir, 'al-dafter-notion.sqlite'));
-    v3.exec('DROP TABLE devices; PRAGMA user_version = 3');
+    v3.exec('DROP TABLE sync_docs; PRAGMA user_version = 3');
     v3.close();
 
     const migrated = openVault(dir);
-    expect(migrated.status().schemaVersion).toBe(6);
+    expect(migrated.status().schemaVersion).toBe(7);
     expect(migrated.getPage(page.page.id).page.title).toBe('Keep during migration');
-    expect(columnNames(migrated, 'devices')).toEqual([
-      'id', 'name', 'platform', 'token_hash', 'mode', 'page_ids_json',
-      'created_at', 'last_seen_at', 'revoked_at',
-    ]);
+    expect(columnNames(migrated, 'sync_docs')).toEqual(['room_id', 'state', 'updated_at']);
+    const state = new Uint8Array([9, 8, 7]);
+    migrated.setSyncState('abcdefghijklmnopqrstuv', state);
+    expect(migrated.getSyncState('abcdefghijklmnopqrstuv')).toEqual(state);
     expect(migrated.integrityCheck()).toBe('ok');
-  });
-
-  it('persists hashed device tokens and supports selection, touch, and revocation', () => {
-    const dir = tempDir();
-    const first = openVault(dir);
-    const paired = first.createSyncDevice({ name: 'Phone', platform: 'ios' });
-    expect(paired.token).toMatch(/^[A-Za-z0-9_-]{32,}$/);
-    expect(paired.device).toMatchObject({
-      name: 'Phone', platform: 'ios', mode: 'full', pageIds: [], revokedAt: null,
-    });
-    expect(inspect(first, 'SELECT token_hash FROM devices'))
-      .toEqual([{ token_hash: createHash('sha256').update(paired.token).digest('hex') }]);
-    expect(inspect(first, 'SELECT * FROM devices')[0]).not.toHaveProperty('token');
-    expect(first.findByToken(paired.token)?.id).toBe(paired.device.id);
-    expect(first.findByToken('not-a-device-token')).toBeNull();
-
-    const selected = first.updateSyncDevice(paired.device.id, {
-      name: 'Limited phone', mode: 'selected', pageIds: ['page-a', 'page-a', 'page-b'],
-    });
-    expect(selected).toMatchObject({
-      name: 'Limited phone', mode: 'selected', pageIds: ['page-a', 'page-b'],
-    });
-    first.touchSyncDevice(selected.id);
-    expect(first.findByToken(paired.token)?.lastSeenAt).toBeGreaterThanOrEqual(selected.lastSeenAt);
-    first.close();
-
-    const reopened = openVault(dir);
-    expect(reopened.findByToken(paired.token)).toMatchObject({
-      id: paired.device.id, name: 'Limited phone', mode: 'selected', pageIds: ['page-a', 'page-b'],
-    });
-    expect(reopened.listSyncDevices()).toHaveLength(1);
-    reopened.revokeSyncDevice(paired.device.id);
-    expect(reopened.findByToken(paired.token)).toBeNull();
-    expect(reopened.listSyncDevices()[0]?.revokedAt).toEqual(expect.any(Number));
-    expect(() => reopened.updateSyncDevice(paired.device.id, { mode: 'full' })).toThrow(/revoked/);
   });
 
   it('supports two processes writing the same WAL database', () => {

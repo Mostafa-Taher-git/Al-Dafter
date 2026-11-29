@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bell, BookOpen, Check, ChevronRight, Copy, Database, DatabaseBackup,
-  Download, ExternalLink, FileText, FolderInput, Globe2, HardDrive, Home, Laptop, Languages,
-  LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, Plus, QrCode, RefreshCw, Search,
-  Settings2, ShieldCheck, Smartphone, Smile, Star, Sun, Trash2, Upload, UserRound, Wifi,
+  Download, ExternalLink, FileText, FolderInput, Globe2, HardDrive, Home, Languages,
+  LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, Plus, RefreshCw, Search,
+  Settings2, ShieldCheck, Smile, Star, Sun, Trash2, Upload, UserRound, Wifi,
   Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
+import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
 import logo from '../assets/al-dafter-logo.png';
 import type {
   AgentAccessConfig, AppSettings, BackupResult, CellValue, DatabaseColumn,
-  MobileAccessStatus, NewBlockInput, PageRecord, SidebarGroup, SyncDevice, SyncMode, UpdateStatus, VaultStatus,
+  PageRecord, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
+import { P2PSyncPanel } from './P2PSyncPanel.js';
 
 interface Props {
   settings: AppSettings;
   pages: PageRecord[];
-  initialSection?: 'general' | 'sidebar';
+  initialSection?: 'general' | 'sidebar' | 'import' | 'sync' | 'updates';
   onSettings: (patch: Partial<AppSettings>) => Promise<boolean>;
   onSidebarTabsChange: (updater: (tabs: string[]) => string[]) => Promise<boolean>;
   onSidebarGroupsChange: (updater: (groups: SidebarGroup[]) => SidebarGroup[]) => Promise<boolean>;
@@ -24,6 +26,9 @@ interface Props {
   onClose: () => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
+  p2pStatus: P2PSyncStatus;
+  onP2PReconnect: () => void;
+  onP2PForceSync: () => Promise<void>;
 }
 
 type SectionId = 'account' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
@@ -49,7 +54,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools claude codex cursor gemini devin figma config' },
   { id: 'emoji', label: 'Emoji', description: 'Add custom emoji for your pages and workspace.', group: 'Connections', icon: Smile, keywords: 'emoji custom symbols icons table add remove' },
-  { id: 'sync', label: 'Sync & devices', description: 'Pair devices on your network and control what they can access.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code revoke pages network vpn' },
+  { id: 'sync', label: 'Sync & devices', description: 'Pair devices directly with encrypted peer-to-peer sync.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code webrtc p2p encrypted room peers offline' },
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
 ];
 
@@ -80,11 +85,6 @@ function initials(name: string): string {
   return name.trim().charAt(0).toUpperCase() || 'A';
 }
 
-function formatTimestamp(value: number | null | undefined): string {
-  if (!value) return 'Never';
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
-}
-
 function normalizeCustomEmoji(value: AppSettings['customEmoji'] | undefined): CustomEmojiEntry[] {
   const candidate: unknown = value;
   if (Array.isArray(candidate)) {
@@ -108,98 +108,6 @@ function normalizeCustomEmoji(value: AppSettings['customEmoji'] | undefined): Cu
 
 function fileTitle(file: File): string {
   return file.name.replace(/\.[^.]+$/, '').trim() || 'Imported';
-}
-
-function markdownToBlocks(text: string): NewBlockInput[] {
-  const blocks: NewBlockInput[] = [];
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? '';
-    if (/^```/.test(line.trim())) {
-      const codeLines: string[] = [];
-      index += 1;
-      while (index < lines.length && !/^```/.test(lines[index]?.trim() ?? '')) {
-        codeLines.push(lines[index] ?? '');
-        index += 1;
-      }
-      blocks.push({ kind: 'code', content: codeLines.join('\n') });
-      continue;
-    }
-    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
-    if (heading) {
-      blocks.push({ kind: `heading${heading[1]?.length ?? 1}` as NewBlockInput['kind'], content: heading[2]?.trim() ?? '' });
-    } else if (/^[-*+]\s+\[[ xX]\]\s+/.test(line)) {
-      blocks.push({ kind: 'checklist', content: line.replace(/^[-*+]\s+\[[ xX]\]\s+/, ''), checked: /\[[xX]\]/.test(line) });
-    } else if (/^[-*+]\s+/.test(line)) {
-      blocks.push({ kind: 'bulleted', content: line.replace(/^[-*+]\s+/, '') });
-    } else if (/^\d+[.)]\s+/.test(line)) {
-      blocks.push({ kind: 'numbered', content: line.replace(/^\d+[.)]\s+/, '') });
-    } else if (/^>\s?/.test(line)) {
-      blocks.push({ kind: 'quote', content: line.replace(/^>\s?/, '') });
-    } else if (/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
-      blocks.push({ kind: 'divider' });
-    } else if (line.trim()) {
-      blocks.push({ kind: 'paragraph', content: line.trim() });
-    }
-  }
-  return blocks;
-}
-
-function normalizedText(node: globalThis.Node): string {
-  return (node.textContent ?? '').replace(/\s+/g, ' ').trim();
-}
-
-function htmlToBlocks(html: string): { title: string; blocks: NewBlockInput[] } {
-  const document = new DOMParser().parseFromString(html, 'text/html');
-  document.querySelectorAll('script,style,noscript,svg,canvas,iframe').forEach((node) => node.remove());
-  const title = (document.querySelector('title')?.textContent ?? document.querySelector('h1')?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const blocks: NewBlockInput[] = [];
-  const visit = (node: globalThis.Node): void => {
-    if (node.nodeType === 3) {
-      const text = normalizedText(node);
-      if (text) blocks.push({ kind: 'paragraph', content: text });
-      return;
-    }
-    if (!(node instanceof HTMLElement)) return;
-    const tag = node.tagName.toLowerCase();
-    if (/^h[1-3]$/.test(tag)) {
-      const content = normalizedText(node);
-      if (content) blocks.push({ kind: `heading${tag.slice(1)}` as NewBlockInput['kind'], content });
-      return;
-    }
-    if (tag === 'p') {
-      const content = normalizedText(node);
-      if (content) blocks.push({ kind: 'paragraph', content });
-      return;
-    }
-    if (tag === 'ul' || tag === 'ol') {
-      Array.from(node.children).filter((child) => child.tagName.toLowerCase() === 'li').forEach((child) => {
-        const content = normalizedText(child);
-        if (content) blocks.push({ kind: tag === 'ul' ? 'bulleted' : 'numbered', content });
-      });
-      return;
-    }
-    if (tag === 'blockquote' || tag === 'pre') {
-      const content = (node.textContent ?? '').trim();
-      if (content) blocks.push({ kind: tag === 'pre' ? 'code' : 'quote', content });
-      return;
-    }
-    if (tag === 'hr') {
-      blocks.push({ kind: 'divider' });
-      return;
-    }
-    if (tag === 'table') {
-      Array.from(node.querySelectorAll('tr')).forEach((row) => {
-        const content = Array.from(row.querySelectorAll('th,td')).map(normalizedText).filter(Boolean).join(' · ');
-        if (content) blocks.push({ kind: 'paragraph', content });
-      });
-      return;
-    }
-    if (tag === 'br') return;
-    Array.from(node.childNodes).forEach(visit);
-  };
-  Array.from(document.body.childNodes).forEach(visit);
-  return { title, blocks };
 }
 
 function delimiterFor(text: string): string {
@@ -287,21 +195,14 @@ async function importOne(file: File): Promise<ImportResult> {
     return { kind: 'database', name: file.name, count: rows.length };
   }
   const parsed = extension === 'html' || extension === 'htm'
-    ? htmlToBlocks(text)
+    ? htmlToPageBlocks(text)
     : { title: '', blocks: markdownToBlocks(text) };
-  const created = await api.pages.create({
+  await api.pages.import({
     title: parsed.title || fileTitle(file),
     icon: extension === 'html' || extension === 'htm' ? '🌐' : extension === 'md' || extension === 'markdown' ? '📝' : '📄',
     parentId: null,
+    blocks: parsed.blocks,
   });
-  try {
-    for (let index = 0; index < parsed.blocks.length; index += 200) {
-      await api.blocks.insert(created.page.id, parsed.blocks.slice(index, index + 200));
-    }
-  } catch (error) {
-    await api.pages.trash(created.page.id).catch(() => undefined);
-    throw error;
-  }
   return { kind: 'page', name: file.name, count: parsed.blocks.length };
 }
 
@@ -345,219 +246,6 @@ function SidebarPreview({ tabs, name, icon }: { tabs: SidebarTabId[]; name: stri
       </div>
       <div className="sidebar-preview-footer"><span className="profile-avatar tiny">{initials(name)}</span><span>Local profile</span><Settings2 size={11} /></div>
     </div>
-  );
-}
-
-function SyncDevicesPanel({ pages, onDataChanged, onError, onNotice }: {
-  pages: PageRecord[];
-  onDataChanged: () => Promise<void>;
-  onError: (message: string) => void;
-  onNotice: (message: string) => void;
-}): React.ReactElement {
-  const [sync, setSync] = useState<MobileAccessStatus | null>(null);
-  const [devices, setDevices] = useState<SyncDevice[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [busyDevice, setBusyDevice] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [now, setNow] = useState(Date.now());
-  const [regenerating, setRegenerating] = useState(false);
-  const hostControlled = !window.alDafter;
-
-  const refresh = useCallback(async (): Promise<void> => {
-    if (!api.sync) throw new Error('Sync is not available in this version of AL-Dafter.');
-    const nextSync = await api.sync.status();
-    setSync(nextSync);
-    if (hostControlled) {
-      setDevices([]);
-    } else {
-      setDevices(await api.sync.listDevices());
-    }
-    setError('');
-  }, [hostControlled]);
-
-  useEffect(() => {
-    setLoading(true);
-    void refresh().catch((cause) => {
-      const message = messageOf(cause);
-      setError(message);
-      onError(message);
-    }).finally(() => setLoading(false));
-  }, [onError, refresh]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!sync?.enabled || hostControlled) return;
-    const timer = window.setInterval(() => { void refresh().catch((cause) => setError(messageOf(cause))); }, 5000);
-    return () => window.clearInterval(timer);
-  }, [hostControlled, refresh, sync?.enabled]);
-
-  const regeneratePairing = async (): Promise<void> => {
-    if (!api.sync) return;
-    setRegenerating(true);
-    try {
-      setSync(await api.sync.regeneratePairing());
-      onNotice('A new pairing QR code was generated.');
-    } catch (cause) {
-      onError(messageOf(cause));
-    } finally {
-      setRegenerating(false);
-    }
-  };
-
-  const toggleSync = async (): Promise<void> => {
-    if (!api.sync || !sync) return;
-    setRefreshing(true);
-    try {
-      const enabled = !sync.enabled;
-      setSync(await api.sync.setEnabled(enabled));
-      await refresh();
-      onNotice(enabled ? 'Local sync enabled.' : 'Local sync disabled.');
-    } catch (cause) {
-      onError(messageOf(cause));
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const syncNow = async (): Promise<void> => {
-    setRefreshing(true);
-    try {
-      await Promise.all([refresh(), onDataChanged()]);
-      onNotice('Sync status and workspace refreshed.');
-    } catch (cause) {
-      setError(messageOf(cause));
-      onError(messageOf(cause));
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const updateDevice = async (device: SyncDevice, patch: { name?: string; mode?: SyncMode; pageIds?: string[] }): Promise<void> => {
-    if (!api.sync) return;
-    setBusyDevice(device.id);
-    try {
-      const updated = await api.sync.updateDevice(device.id, patch);
-      setDevices((current) => current.map((item) => item.id === updated.id ? updated : item));
-      onNotice('Device access updated.');
-    } catch (cause) {
-      onError(messageOf(cause));
-      await refresh().catch(() => undefined);
-    } finally {
-      setBusyDevice(null);
-    }
-  };
-
-  const revokeDevice = async (device: SyncDevice): Promise<void> => {
-    if (!api.sync) return;
-    if (!window.confirm(`Revoke access for ${device.name}? This device will need to be paired again.`)) return;
-    setBusyDevice(device.id);
-    try {
-      await api.sync.revokeDevice(device.id);
-      setDevices((current) => current.filter((item) => item.id !== device.id));
-      onNotice(`${device.name} was revoked.`);
-    } catch (cause) {
-      onError(messageOf(cause));
-    } finally {
-      setBusyDevice(null);
-    }
-  };
-
-  const connected = devices.filter((device) => !device.revokedAt);
-  const pairingExpired = Boolean(sync?.pairingExpiresAt && sync.pairingExpiresAt <= now);
-  const statusTitle = !sync
-    ? loading ? 'Checking sync…' : 'Sync status unavailable'
-    : sync.enabled ? 'Sync is on' : 'Sync is off';
-  const statusDescription = !sync
-    ? loading ? 'Checking the desktop host and paired devices.' : 'AL-Dafter could not load the current sync status.'
-    : hostControlled
-      ? 'This device is paired. Sync is managed by the desktop host.'
-      : sync.enabled
-        ? 'The desktop host is accepting paired devices on this network.'
-        : 'Enable sync to pair a phone, tablet, or another computer.';
-  return (
-    <>
-      <SettingsGroup title="Local sync" description="Pair another device without creating an account or uploading your vault to a cloud service.">
-        <div className="sync-status-card">
-          <span className="sync-status-icon"><Wifi size={21} /></span>
-          <div><strong>{statusTitle}</strong><p>{statusDescription}</p></div>
-          <ToggleSwitch checked={sync?.enabled ?? false} onChange={() => void toggleSync()} label="Enable local sync" disabled={loading || refreshing || !sync || hostControlled} />
-        </div>
-        <div className="sync-explainer">
-          <span><LockKeyhole size={15} /><span><strong>No account needed.</strong> Pairing creates a device token stored only in this browser.</span></span>
-          <span><Wifi size={15} /><span><strong>Same network or VPN.</strong> Both devices must be able to reach the desktop host.</span></span>
-          <span><Monitor size={15} /><span><strong>Keep the desktop host running.</strong> AL-Dafter must be open to sync changes.</span></span>
-        </div>
-        {sync?.enabled && !hostControlled && (
-          <div className={`pairing-card ${pairingExpired ? 'is-expired' : ''}`}>
-            {pairingExpired
-              ? <span className="pairing-expired-icon"><QrCode size={30} /></span>
-              : sync.qrDataUrl && <img src={sync.qrDataUrl} alt="QR code to pair a device" />}
-            <div className="pairing-details">
-              <strong>{pairingExpired ? 'Pairing link expired' : 'Pair a new device'}</strong>
-              <p>{pairingExpired ? 'Generate a new QR code to pair another device.' : 'Scan the QR code or open this address on the other device.'}</p>
-              {!pairingExpired && sync.url && <code dir="ltr">{sync.url}</code>}
-              {!pairingExpired && <small>The one-time pairing link is exchanged for a device token automatically.</small>}
-              {!pairingExpired && sync.pairingExpiresAt && <small>Link expires in {Math.floor(Math.max(0, sync.pairingExpiresAt - now) / 60000)}:{String(Math.floor(Math.max(0, sync.pairingExpiresAt - now) / 1000) % 60).padStart(2, '0')}</small>}
-              <button type="button" className="secondary-button" disabled={regenerating} onClick={() => void regeneratePairing()}>{regenerating ? 'Generating…' : 'Generate new QR'}</button>
-            </div>
-          </div>
-        )}
-        <div className="settings-actions-row">
-          <button type="button" className="secondary-button" disabled={refreshing || loading} onClick={() => void syncNow()}><RefreshCw size={15} className={refreshing ? 'is-spinning' : ''} />{refreshing ? 'Refreshing…' : 'Sync now'}</button>
-        </div>
-        {error && <div className="settings-inline-error" role="alert">{error}</div>}
-      </SettingsGroup>
-
-      <SettingsGroup title="Connected devices" description={hostControlled ? 'Device access is managed on the desktop host.' : 'Control how much of the vault each paired device can access.'}>
-        {hostControlled ? <div className="settings-empty-state"><Monitor size={25} /><strong>Managed on the desktop host</strong><span>Open AL-Dafter on the host to change full or selected-page access.</span></div> : error ? <div className="settings-empty-state" role="alert"><Wifi size={25} /><strong>Couldn’t load paired devices</strong><span>Use Sync now to retry. Your existing device access has not been changed.</span></div> : loading ? <div className="settings-empty-state" role="status">Loading paired devices…</div> : connected.length === 0 ? (
-          <div className="settings-empty-state"><QrCode size={25} /><strong>No connected devices</strong><span>{sync?.enabled ? 'Pair a device using the QR code above to see it here.' : 'Enable sync and pair a device to see it here.'}</span></div>
-        ) : (
-          <div className="device-list">
-            {connected.map((device) => {
-              const DeviceIcon = /phone|android|ios|mobile/i.test(device.platform) ? Smartphone : Laptop;
-              const selected = device.mode === 'selected';
-              return (
-                <article className="device-card" key={device.id}>
-                  <div className="device-card-header">
-                    <span className="device-icon"><DeviceIcon size={19} /></span>
-                    <div className="device-identity"><strong dir="auto">{device.name}</strong><span>{device.platform} · Last seen {formatTimestamp(device.lastSeenAt)}</span></div>
-                    <button type="button" className="text-button danger-text" disabled={busyDevice === device.id} onClick={() => void revokeDevice(device)}>Revoke</button>
-                  </div>
-                  <div className="device-access-row">
-                    <label htmlFor={`sync-mode-${device.id}`}>Access</label>
-                    <select id={`sync-mode-${device.id}`} value={device.mode} disabled={busyDevice === device.id} onChange={(event) => void updateDevice(device, { mode: event.target.value as SyncMode })}>
-                      <option value="full">Full vault</option>
-                      <option value="selected">Selected pages</option>
-                    </select>
-                    <span>{selected ? `${device.pageIds.length} page${device.pageIds.length === 1 ? '' : 's'} selected` : 'All pages and databases'}</span>
-                  </div>
-                  <p className="device-scope-help">{selected ? 'Child pages and their database rows are included automatically. Selecting no pages gives this device no content access.' : 'This device can read and change every page, database, comment, and workspace setting.'}</p>
-                  {selected && (
-                    <div className="device-page-picker">
-                      <div className="device-page-picker-heading"><strong>Pages available to {device.name}</strong><span>{device.pageIds.length} selected</span></div>
-                      {pages.length === 0 ? <p className="settings-muted">No pages are available yet.</p> : (
-                        <div className="device-page-checklist">
-                          {pages.map((page) => {
-                            const checked = device.pageIds.includes(page.id);
-                            return <label key={page.id}><input type="checkbox" checked={checked} disabled={busyDevice === device.id} onChange={() => void updateDevice(device, { pageIds: checked ? device.pageIds.filter((id) => id !== page.id) : [...device.pageIds, page.id] })} /><span className="page-icon-emoji">{page.icon}</span><span dir="auto">{page.title || 'Untitled'}</span></label>;
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <div className="device-card-footer">Paired {formatTimestamp(device.createdAt)}</div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </SettingsGroup>
-    </>
   );
 }
 
@@ -613,7 +301,7 @@ function UpdatesPanel({ onError, onNotice }: { onError: (message: string) => voi
   );
 }
 
-export function SettingsView({ settings, pages, initialSection = 'general', onSettings, onSidebarTabsChange, onSidebarGroupsChange, onDataChanged, onClose, onError, onNotice }: Props): React.ReactElement {
+export function SettingsView({ settings, pages, initialSection = 'general', onSettings, onSidebarTabsChange, onSidebarGroupsChange, onDataChanged, onClose, onError, onNotice, p2pStatus, onP2PReconnect, onP2PForceSync }: Props): React.ReactElement {
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [query, setQuery] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1033,7 +721,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           </>
         );
       case 'sync':
-        return <SyncDevicesPanel pages={pages} onDataChanged={onDataChanged} onError={onError} onNotice={onNotice} />;
+        return <P2PSyncPanel settings={settings} status={p2pStatus} onSettings={onSettings} onReconnect={onP2PReconnect} onForceSync={onP2PForceSync} onNotice={onNotice} onError={onError} />;
       case 'updates':
         return <UpdatesPanel onError={onError} onNotice={onNotice} />;
     }

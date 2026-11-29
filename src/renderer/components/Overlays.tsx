@@ -1,44 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Download, FileJson,
-  FilePlus2, FileText, Filter, HardDrive, HelpCircle, Home, ListFilter,
+  FilePlus2, FileText, Filter, Globe2, HardDrive, HelpCircle, Home, ListFilter,
   Plus, Search, Star, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
+import { pageToHtml, pageToMarkdown } from '../page-format';
+export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../shared/types.js';
 import { coverUrl, PageIcon } from './PageIcon';
-
-function stripHtml(html: string): string {
-  return new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? '';
-}
-
-export function pageToMarkdown(detail: PageDetail): string {
-  const lines = [`# ${detail.page.title}`, ''];
-  for (const block of detail.blocks) {
-    const text = stripHtml(block.content);
-    if (block.kind === 'divider') lines.push('---', '');
-    else if (block.kind === 'heading1') lines.push(`# ${text}`, '');
-    else if (block.kind === 'heading2') lines.push(`## ${text}`, '');
-    else if (block.kind === 'heading3') lines.push(`### ${text}`, '');
-    else if (block.kind === 'bulleted') lines.push(`- ${text}`);
-    else if (block.kind === 'numbered') lines.push(`1. ${text}`);
-    else if (block.kind === 'checklist') lines.push(`- [${block.checked ? 'x' : ' '}] ${text}`);
-    else if (block.kind === 'quote') lines.push(`> ${text}`, '');
-    else if (block.kind === 'code') lines.push('```', text, '```', '');
-    else if (block.kind === 'callout') lines.push(`> 💡 ${text}`, '');
-    else if (text) {
-      const document = new DOMParser().parseFromString(block.content, 'text/html');
-      const link = document.querySelector('a')?.getAttribute('href');
-      lines.push(block.kind === 'bookmark' || block.kind === 'video' || block.kind === 'file'
-        ? `[${text}](${link ?? ''})` : text, '');
-    }
-  }
-  if (detail.children.length) {
-    lines.push('## Subpages', '');
-    for (const child of detail.children) lines.push(`- ${child.title}`);
-  }
-  return lines.join('\n').trim();
-}
 
 function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -212,6 +182,7 @@ export function ShareDialog({
 }): React.ReactElement {
   const [copied, setCopied] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => { if (event.key === 'Escape') onClose(); };
@@ -243,6 +214,19 @@ export function ShareDialog({
     }
   };
 
+  const exportPdf = async (): Promise<void> => {
+    if (!detail) return;
+    setExportingPdf(true);
+    try {
+      const path = await api.printPdf(pageToHtml(detail), safeFileName(detail.page.title));
+      if (path) onNotice(`PDF exported to ${path}`);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="share-dialog" role="dialog" aria-modal="true" aria-label="Local export and help">
@@ -255,6 +239,8 @@ export function ShareDialog({
             <div className="share-page-summary"><PageIcon name={detail.page.icon} size={22} /><div><strong dir="auto">{detail.page.title}</strong><span>{detail.blocks.length} blocks · Private page</span></div></div>
             <div className="export-options">
               <button type="button" onClick={() => { downloadFile(`${safeFileName(detail.page.title)}.md`, pageToMarkdown(detail), 'text/markdown'); onNotice('Markdown file exported.'); }}><FileText size={21} /><span><strong>Markdown</strong><small>Clean, portable text</small></span><Download size={15} /></button>
+              <button type="button" onClick={() => { downloadFile(`${safeFileName(detail.page.title)}.html`, pageToHtml(detail), 'text/html'); onNotice('HTML file exported.'); }}><Globe2 size={21} /><span><strong>HTML</strong><small>Formatted standalone page</small></span><Download size={15} /></button>
+              <button type="button" onClick={() => void exportPdf()} disabled={exportingPdf}><FileText size={21} /><span><strong>{exportingPdf ? 'Exporting…' : 'PDF'}</strong><small>Print-ready page</small></span><Download size={15} /></button>
               <button type="button" onClick={() => { downloadFile(`${safeFileName(detail.page.title)}.json`, JSON.stringify(detail, null, 2), 'application/json'); onNotice('JSON file exported.'); }}><FileJson size={21} /><span><strong>JSON</strong><small>Complete page data</small></span><Download size={15} /></button>
               <button type="button" onClick={() => void copyText()}>{copied ? <Check size={21} /> : <Copy size={21} />}<span><strong>{copied ? 'Copied' : 'Copy text'}</strong><small>Paste into another app</small></span></button>
               <button type="button" onClick={() => void backup()} disabled={backingUp}><HardDrive size={21} /><span><strong>{backingUp ? 'Backing up…' : 'Back up vault'}</strong><small>Create a local snapshot</small></span><Download size={15} /></button>
@@ -276,33 +262,105 @@ export function ShareDialog({
 }
 
 export function PageListView({
-  kind, pages, onOpenPage, onRestore, onClose,
+  kind, pages, onOpenPage, onRestore, onDelete, onEmptyTrash, onClose,
 }: {
   kind: 'favorites' | 'trash';
   pages: PageRecord[];
   onOpenPage: (id: string) => void;
   onRestore: (id: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onEmptyTrash: () => Promise<number>;
   onClose: () => void;
 }): React.ReactElement {
-  const title = kind === 'favorites' ? 'Favorites' : 'Trash';
-  const description = kind === 'favorites' ? 'Pages you want to keep close.' : 'Deleted pages can be restored with their subpages.';
+  const [query, setQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<PageRecord[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PageDetail | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const roots = useMemo(() => {
+    if (kind !== 'trash') return pages;
+    const trashedIds = new Set(pages.map((page) => page.id));
+    return pages.filter((page) => !page.parentId || !trashedIds.has(page.parentId));
+  }, [kind, pages]);
+  const rows = searchResults ?? roots;
+
+  useEffect(() => {
+    if (kind !== 'trash') { setSearchResults(null); return; }
+    if (!query.trim()) { setSearchResults(null); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api.search(query, 50, true).then((results) => {
+        if (!cancelled) setSearchResults(results.map((result) => result.page));
+      }).catch(() => { if (!cancelled) setSearchResults([]); });
+    }, 120);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [kind, query, pages]);
+
+  useEffect(() => {
+    setSelectedId((current) => current && rows.some((page) => page.id === current) ? current : rows[0]?.id ?? null);
+  }, [rows]);
+
+  useEffect(() => {
+    if (kind !== 'trash' || !selectedId) { setPreview(null); return; }
+    let cancelled = false;
+    void api.pages.get(selectedId, true).then((detail) => { if (!cancelled) setPreview(detail); })
+      .catch(() => { if (!cancelled) setPreview(null); });
+    return () => { cancelled = true; };
+  }, [kind, selectedId]);
+
+  if (kind === 'favorites') {
+    return (
+      <section className="list-view">
+        <header className="view-header"><span className="view-large-icon">⭐</span><h1>Favorites</h1><p>Pages you want to keep close.</p></header>
+        {pages.length === 0 ? (
+          <div className="empty-state"><span className="empty-state-icon"><Star size={27} /></span><h2>No favorites yet</h2><p>Use the star in the top bar to add a page.</p></div>
+        ) : (
+          <div className="page-list">{pages.map((page) => (
+            <div key={page.id} className="page-list-row"><button type="button" className="page-list-open" onClick={() => onOpenPage(page.id)}><PageIcon name={page.icon} size={20} /><span dir="auto">{page.title || 'Untitled'}</span><small>{new Date(page.updatedAt).toLocaleDateString()}</small></button></div>
+          ))}</div>
+        )}
+        <button type="button" className="link-button back-link" onClick={onClose}><ArrowLeft size={14} />Back</button>
+      </section>
+    );
+  }
+
   return (
-    <section className="list-view">
-      <header className="view-header"><span className="view-large-icon">{kind === 'favorites' ? '⭐' : '🗑️'}</span><h1>{title}</h1><p>{description}</p></header>
-      {pages.length === 0 ? (
-        <div className="empty-state"><span className="empty-state-icon">{kind === 'favorites' ? <Star size={27} /> : <Trash2 size={27} />}</span><h2>{kind === 'favorites' ? 'No favorites yet' : 'Trash is empty'}</h2><p>{kind === 'favorites' ? 'Use the star in the top bar to add a page.' : 'Pages you delete will appear here.'}</p></div>
+    <section className="list-view trash-view">
+      <header className="view-header"><span className="view-large-icon">🗑️</span><h1>Trash</h1><p>Deleted pages can be restored with their subpages.</p></header>
+      <div className="trash-toolbar">
+        <label className="trash-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages in Trash" aria-label="Search pages in Trash" />{query && <button type="button" aria-label="Clear Trash search" onClick={() => setQuery('')}><X size={14} /></button>}</label>
+        <button type="button" className="secondary-button" disabled={roots.length === 0} onClick={() => confirmEmpty ? void onEmptyTrash().then(() => setConfirmEmpty(false)) : setConfirmEmpty(true)}>{confirmEmpty ? 'Confirm empty Trash' : 'Empty Trash'}</button>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty-state"><span className="empty-state-icon"><Trash2 size={27} /></span><h2>{query ? 'No matching pages' : 'Trash is empty'}</h2><p>{query ? 'Try a different title or keyword.' : 'Pages you delete will appear here.'}</p></div>
       ) : (
-        <div className="page-list">
-          {pages.map((page) => (
-            <div key={page.id} className="page-list-row">
-              <button type="button" className="page-list-open" onClick={() => kind === 'favorites' ? onOpenPage(page.id) : undefined} disabled={kind === 'trash'}>
-                <PageIcon name={page.icon} size={20} /><span dir="auto">{page.title || 'Untitled'}</span><small>{new Date(page.updatedAt).toLocaleDateString()}</small>
-              </button>
-              {kind === 'trash' && <button type="button" className="secondary-button" onClick={() => void onRestore(page.id)}>Restore</button>}
-            </div>
-          ))}
+        <div className="trash-layout">
+          <div className="trash-list" role="listbox" aria-label="Trashed pages">
+            {rows.map((page) => (
+              <div key={page.id} className={`trash-row ${selectedId === page.id ? 'is-selected' : ''}`} role="option" aria-selected={selectedId === page.id} onMouseEnter={() => setSelectedId(page.id)} onClick={() => setSelectedId(page.id)}>
+                <PageIcon name={page.icon} size={20} /><span dir="auto">{page.title || 'Untitled'}</span>
+                <button type="button" className="secondary-button" onClick={(event) => { event.stopPropagation(); void onRestore(page.id); }}>Restore</button>
+                <button type="button" className="danger-button" onClick={(event) => { event.stopPropagation(); if (confirmId === page.id) void onDelete(page.id).then(() => setConfirmId(null)); else setConfirmId(page.id); }}>{confirmId === page.id ? 'Confirm' : 'Delete'}</button>
+              </div>
+            ))}
+          </div>
+          <aside className="trash-preview" aria-label="Trashed page preview">
+            {preview ? (
+              <>
+                <div className="trash-preview-banner">This page is in Trash. Restore it to edit.</div>
+                <div className="trash-preview-body"><PageIcon name={preview.page.icon} size={42} /><h2 dir="auto">{preview.page.title || 'Untitled'}</h2><p>Deleted {new Date(preview.page.trashedAt ?? preview.page.updatedAt).toLocaleString()}</p></div>
+                <div className="trash-preview-content">{preview.blocks.map((block) => (
+                  <div key={block.id} className={`trash-preview-block block-${block.kind}`}>
+                    {block.content ? <div dangerouslySetInnerHTML={{ __html: block.content }} /> : <span>{String(block.data.expression ?? block.data.title ?? block.data.url ?? block.data.name ?? '')}</span>}
+                  </div>
+                ))}</div>
+              </>
+            ) : <div className="empty-state">Select a page to preview it.</div>}
+          </aside>
         </div>
       )}
+      <footer className="trash-footer">Once a page has been in Trash for 30 days, it can be permanently deleted.</footer>
       <button type="button" className="link-button back-link" onClick={onClose}><ArrowLeft size={14} />Back</button>
     </section>
   );

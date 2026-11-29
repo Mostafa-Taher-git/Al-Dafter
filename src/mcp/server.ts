@@ -248,13 +248,13 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_create_database', {
     title: 'Create database',
-    description: 'Create a local table, board, gallery, list, or calendar database, optionally attached to a page.',
+    description: 'Create a local table, board, gallery, list, calendar, or timeline database, optionally attached to a page.',
     inputSchema: z.object({
       name: z.string().min(1).max(200),
       description: z.string().max(5_000).optional(),
       icon: z.string().max(80).optional(),
       pageId: z.string().nullable().optional(),
-      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar']).default('table'),
+      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']).default('table'),
       viewConfig: z.record(z.string(), z.unknown()).default({}),
       columns: z.array(z.object({
         id: z.string().min(1),
@@ -282,10 +282,10 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_set_database_view', {
     title: 'Set database view',
-    description: 'Switch a local database between table, board, gallery, list, and calendar views.',
+    description: 'Switch a local database between table, board, gallery, list, calendar, and timeline views.',
     inputSchema: z.object({
       databaseId: z.string().min(1),
-      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar']),
+      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']),
       viewConfig: z.record(z.string(), z.unknown()).default({}),
     }),
     annotations: write,

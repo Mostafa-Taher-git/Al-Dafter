@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AL-Dafter</string>
+    <string name="title_activity_main">AL-Dafter</string>
+    <string name="package_name">com.aldafter.app</string>
+    <string name="custom_url_scheme">com.aldafter.app</string>
+</resources>

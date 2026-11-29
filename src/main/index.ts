@@ -1,17 +1,16 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getDataDir } from '../shared/data/paths.js';
 import { Vault } from '../shared/data/vault.js';
 import { sanitizeContent } from '../shared/content.js';
-import type { AgentAccessConfig, BlockKind } from '../shared/types.js';
-import { MobileServer } from './mobile-server.js';
+import type { AgentAccessConfig, BlockKind, WorkspaceSnapshot } from '../shared/types.js';
 import type { UpdateManager } from './update-manager.js';
 
 const dirname = fileURLToPath(new URL('.', import.meta.url));
 const rendererRoot = join(dirname, '../renderer');
 let vault: Vault | null = null;
-let mobileServer: MobileServer | null = null;
 let updateManager: UpdateManager | null = null;
 let testBlockSaveFailed = false;
 let testBlockSaveSucceeded = false;
@@ -42,7 +41,6 @@ if (!hasLock) {
 
   void app.whenReady().then(async () => {
     vault = Vault.open(dataDir);
-    mobileServer = new MobileServer(dataDir, rendererRoot);
     if (app.isPackaged) {
       const { UpdateManager } = await import('./update-manager.js');
       updateManager = new UpdateManager();
@@ -96,11 +94,6 @@ function requireVault(): Vault {
   return vault;
 }
 
-function requireMobileServer(): MobileServer {
-  if (!mobileServer) throw new Error('The mobile server is not ready.');
-  return mobileServer;
-}
-
 function agentConfig(): AgentAccessConfig {
   if (app.isPackaged) {
     return {
@@ -145,7 +138,8 @@ function registerIpc(): void {
     }
     return requireVault().listPages(includeTrashed);
   });
-  ipcMain.handle('pages:get', async (event, id: string) => {
+  ipcMain.handle('pages:get', async (event, payload: { id: string; includeTrashed?: boolean }) => {
+    const id = payload.id;
     if (process.env.AL_DAFTER_TEST_FAIL_PAGE_OPEN_ONCE === '1' && !testPageOpenFailed && event.sender.getURL().includes('open-failure-test')) {
       testPageOpenFailed = true;
       throw new Error('Temporary page open failure');
@@ -158,9 +152,10 @@ function registerIpc(): void {
     if (Number.isFinite(testDelay) && testDelay > 0 && event.sender.getURL().includes('dirty-refresh-test')) {
       await new Promise((resolve) => setTimeout(resolve, testDelay));
     }
-    return requireVault().getPage(id);
+    return requireVault().getPage(id, payload.includeTrashed);
   });
   ipcMain.handle('pages:create', (_event, input: { title: string; icon?: string; parentId?: string | null }) => requireVault().createPage(input));
+  ipcMain.handle('pages:import', (_event, input: Parameters<Vault['importPage']>[0]) => requireVault().importPage(input));
   ipcMain.handle('pages:update', async (_event, payload: { id: string; patch: Parameters<Vault['updatePage']>[1] }) => {
     const testDelay = Number(process.env.AL_DAFTER_TEST_PAGE_DELAY_MS ?? 0);
     if (Number.isFinite(testDelay) && testDelay > 0) {
@@ -171,6 +166,8 @@ function registerIpc(): void {
   ipcMain.handle('pages:move', (_event, payload: { id: string; parentId: string | null }) => requireVault().movePage(payload.id, payload.parentId));
   ipcMain.handle('pages:trash', (_event, id: string) => requireVault().trashPage(id));
   ipcMain.handle('pages:restore', (_event, id: string) => requireVault().restorePage(id));
+  ipcMain.handle('pages:delete', (_event, id: string) => requireVault().deletePage(id));
+  ipcMain.handle('pages:empty-trash', () => requireVault().emptyTrash());
 
   ipcMain.handle('blocks:get', (_event, id: string) => requireVault().getBlock(id));
   ipcMain.on('blocks:flush', (event, pending: Array<{ id: string; content: string; kind?: BlockKind; checked?: boolean; data?: Record<string, unknown>; expectedRevision?: number; reconcile?: { content: string; kind: BlockKind; checked: boolean; data?: Record<string, unknown> } }>) => {
@@ -218,7 +215,28 @@ function registerIpc(): void {
   ipcMain.handle('blocks:move', (_event, payload: { id: string; afterId: string | null; options?: Parameters<Vault['moveBlock']>[2] }) => requireVault().moveBlock(payload.id, payload.afterId, payload.options));
   ipcMain.handle('blocks:delete', (_event, id: string) => requireVault().deleteBlock(id));
 
-  ipcMain.handle('search:query', (_event, payload: { query: string; limit?: number }) => requireVault().search(payload.query, payload.limit));
+  ipcMain.handle('search:query', (_event, payload: { query: string; limit?: number; includeTrashed?: boolean }) => requireVault().search(payload.query, payload.limit, null, payload.includeTrashed));
+  ipcMain.handle('backlinks:list', (_event, pageId: string) => requireVault().backlinks(pageId));
+  ipcMain.handle('export:print-pdf', async (_event, payload: { html: string; fileName: string }) => {
+    const result = await dialog.showSaveDialog({
+      title: 'Export page as PDF',
+      defaultPath: `${payload.fileName.replace(/\.pdf$/i, '')}.pdf`,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    const printWindow = new BrowserWindow({
+      show: false,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    try {
+      await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(payload.html)}`);
+      const pdf = await printWindow.webContents.printToPDF({ printBackground: true, pageSize: 'A4' });
+      await writeFile(result.filePath, pdf);
+      return result.filePath;
+    } finally {
+      printWindow.destroy();
+    }
+  });
   ipcMain.handle('databases:list', () => requireVault().listDatabases());
   ipcMain.handle('databases:get', (_event, id: string) => requireVault().getDatabase(id));
   ipcMain.handle('databases:create', (_event, input: Parameters<Vault['createDatabase']>[0]) => requireVault().createDatabase(input));
@@ -255,12 +273,22 @@ function registerIpc(): void {
     return merged;
   });
   ipcMain.handle('agent:config', () => agentConfig());
-  ipcMain.handle('mobile:status', () => mobileServer?.status() ?? { enabled: false, url: '', qrDataUrl: '', pairingExpiresAt: null });
-  ipcMain.handle('mobile:set-enabled', (_event, enabled: boolean) => mobileServer?.setEnabled(enabled));
-  ipcMain.handle('mobile:regenerate-pairing', () => requireMobileServer().regeneratePairing());
-  ipcMain.handle('mobile:devices:list', () => requireMobileServer().listDevices());
-  ipcMain.handle('mobile:devices:update', (_event, payload: { id: string; patch: Parameters<MobileServer['updateDevice']>[1] }) => requireMobileServer().updateDevice(payload.id, payload.patch));
-  ipcMain.handle('mobile:devices:revoke', (_event, id: string) => requireMobileServer().revokeDevice(id));
+  ipcMain.handle('p2p:load-state', (_event, roomId: string) => {
+    const state = requireVault().getSyncState(roomId);
+    return state ? Buffer.from(state).toString('base64') : null;
+  });
+  ipcMain.handle('p2p:save-state', (_event, payload: { roomId: string; state: string }) => {
+    if (typeof payload.state !== 'string' || payload.state.length > 90_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(payload.state)) {
+      throw new Error('The sync document state is invalid.');
+    }
+    const state = Buffer.from(payload.state, 'base64');
+    if (state.byteLength === 0 || state.byteLength > 64 * 1024 * 1024) throw new Error('The sync document state is invalid.');
+    requireVault().setSyncState(payload.roomId, new Uint8Array(state));
+  });
+  ipcMain.handle('p2p:snapshot', () => requireVault().getWorkspaceSnapshot());
+  ipcMain.handle('p2p:apply', (_event, snapshot: WorkspaceSnapshot) => requireVault().applyWorkspaceSnapshot(snapshot));
+  ipcMain.handle('p2p:is-initialized', () => requireVault().isP2PInitialized());
+  ipcMain.handle('p2p:mark-initialized', () => requireVault().markP2PInitialized());
   ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
@@ -276,8 +304,6 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   updateManager?.dispose();
   updateManager = null;
-  if (mobileServer) void mobileServer.stop();
-  mobileServer = null;
   vault?.close();
   vault = null;
 });

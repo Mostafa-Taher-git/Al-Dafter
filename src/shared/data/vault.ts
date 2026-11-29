@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,6 +7,7 @@ import type {
   BlockKind,
   BlockMoveOptions,
   BlockRecord,
+  BacklinkRecord,
   CellValue,
   DatabaseColumn,
   DatabaseColumnType,
@@ -17,24 +18,24 @@ import type {
   NewBlockInput,
   PageComment,
   PageDetail,
+  PageImportInput,
   PagePatch,
   PageRecord,
   SearchResult,
-  SyncDevice,
-  SyncMode,
-  PairSyncDeviceResult,
   VaultStatus,
+  WorkspaceSnapshot,
 } from '../types.js';
+import { normalizeWorkspaceSnapshot } from '../crdt.js';
 import { getDataDir, getDatabasePath } from './paths.js';
 import { seedReferenceWorkspace } from './seed.js';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
-  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'columnList',
+  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList',
 ]);
-const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar']);
+const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']);
 const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
   'text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email',
   'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy',
@@ -128,18 +129,6 @@ interface CommentRow {
   updated_at: number;
 }
 
-interface SyncDeviceRow {
-  id: string;
-  name: string;
-  platform: string;
-  token_hash: string;
-  mode: SyncMode;
-  page_ids_json: string;
-  created_at: number;
-  last_seen_at: number;
-  revoked_at: number | null;
-}
-
 function mapPage(row: PageRow): PageRecord {
   return {
     id: row.id,
@@ -220,25 +209,6 @@ function mapComment(row: CommentRow): PageComment {
   };
 }
 
-function mapSyncDevice(row: SyncDeviceRow): SyncDevice {
-  let pageIds: unknown = [];
-  try {
-    pageIds = JSON.parse(row.page_ids_json);
-  } catch {
-    pageIds = [];
-  }
-  return {
-    id: row.id,
-    name: row.name,
-    platform: row.platform,
-    mode: row.mode,
-    pageIds: Array.isArray(pageIds) ? pageIds.filter((id): id is string => typeof id === 'string') : [],
-    createdAt: row.created_at,
-    lastSeenAt: row.last_seen_at,
-    revokedAt: row.revoked_at,
-  };
-}
-
 function optionalText(value: string | null | undefined): string | null {
   const text = value?.trim();
   return text ? text : null;
@@ -261,6 +231,9 @@ function normalizeBlockData(kind: BlockKind, value: unknown, strict = true): Rec
   if (Number.isInteger(source.indent) && Number(source.indent) >= 0 && Number(source.indent) <= 5) result.indent = Number(source.indent);
   if (typeof source.columnListId === 'string' && source.columnListId) result.columnListId = source.columnListId.slice(0, 200);
   if (typeof source.columnId === 'string' && source.columnId) result.columnId = source.columnId.slice(0, 200);
+  if (typeof source.syncSourceId === 'string' && source.syncSourceId) result.syncSourceId = source.syncSourceId.slice(0, 200);
+  if (typeof source.syncOriginal === 'boolean') result.syncOriginal = source.syncOriginal;
+  if (kind === 'quote' && (source.size === 'default' || source.size === 'large')) result.size = source.size;
   if (kind === 'columnList' || source.columns !== undefined) {
     if (source.columns !== undefined && !Array.isArray(source.columns)) {
       if (strict) throw new VaultError('validation', 'Column list columns must be an array.');
@@ -339,13 +312,29 @@ function normalizeBlockData(kind: BlockKind, value: unknown, strict = true): Rec
       result.rows = rows.length > 0 ? rows : [['']];
     }
   }
-  if (source.url !== undefined || source.caption !== undefined || ['image', 'audio', 'embed'].includes(kind)) {
+  if (source.url !== undefined || source.caption !== undefined || ['image', 'audio', 'embed', 'video', 'bookmark', 'file'].includes(kind)) {
     if (source.url !== undefined && typeof source.url !== 'string') { if (strict) throw new VaultError('validation', 'Media URL must be text.'); }
     if (source.caption !== undefined && typeof source.caption !== 'string') { if (strict) throw new VaultError('validation', 'Media caption must be text.'); }
-    const isAudioPayload = typeof source.url === 'string' && source.url.startsWith('data:audio/');
+    const rawUrl = typeof source.url === 'string' ? source.url : '';
+    if (rawUrl && !/^(https?:\/\/|data:(?:image|audio|video)\/|\/)/i.test(rawUrl)) {
+      if (strict) throw new VaultError('validation', 'Media URL must use http, https, or an uploaded data payload.');
+    }
+    const isAudioPayload = rawUrl.startsWith('data:audio/');
     const maxUrlLength = kind === 'audio' || isAudioPayload ? 12 * 1024 * 1024 : kind === 'embed' ? 2048 : 4 * 1024 * 1024;
-    result.url = typeof source.url === 'string' ? source.url.slice(0, maxUrlLength) : '';
+    result.url = rawUrl.slice(0, maxUrlLength);
     result.caption = typeof source.caption === 'string' ? source.caption.slice(0, 2000) : '';
+  }
+  if (['bookmark', 'file'].includes(kind)) {
+    for (const key of ['title', 'description', 'image', 'name', 'mime'] as const) {
+      if (typeof source[key] === 'string') result[key] = (source[key] as string).slice(0, key === 'description' ? 4000 : 2000);
+    }
+    if (typeof source.fileData === 'string') {
+      if (source.fileData && !/^data:[^;]+;base64,/i.test(source.fileData)) {
+        if (strict) throw new VaultError('validation', 'File payload must be a base64 data URL.');
+      }
+      result.fileData = source.fileData.slice(0, 1_500_000);
+    }
+    if (typeof source.size === 'number' && Number.isFinite(source.size)) result.size = Math.max(0, Math.min(1_500_000, source.size));
   }
   if (source.expression !== undefined || kind === 'equation') {
     if (source.expression !== undefined && typeof source.expression !== 'string') { if (strict) throw new VaultError('validation', 'Equation must be text.'); }
@@ -464,24 +453,6 @@ function commentContent(value: string): string {
   if (!content) throw new VaultError('validation', 'A comment cannot be empty.');
   if (content.length > 10_000) throw new VaultError('validation', 'A comment must be 10,000 characters or fewer.');
   return content;
-}
-
-function syncTokenHash(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-function syncDeviceName(value: string): string {
-  if (typeof value !== 'string' || !value.trim()) throw new VaultError('validation', 'A device name is required.');
-  const name = value.trim();
-  if (name.length > 100) throw new VaultError('validation', 'A device name must be 100 characters or fewer.');
-  return name;
-}
-
-function syncPageIds(value: string[]): string[] {
-  if (!Array.isArray(value) || value.length > 1_000 || value.some((id) => typeof id !== 'string' || !id.trim())) {
-    throw new VaultError('validation', 'pageIds must be an array of non-empty page IDs.');
-  }
-  return [...new Set(value.map((id) => id.trim()))];
 }
 
 function asRow<T>(value: unknown): T {
@@ -635,16 +606,10 @@ export class Vault {
           updated_at INTEGER NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS devices (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          platform TEXT NOT NULL,
-          token_hash TEXT NOT NULL UNIQUE,
-          mode TEXT NOT NULL DEFAULT 'full' CHECK (mode IN ('full', 'selected')),
-          page_ids_json TEXT NOT NULL DEFAULT '[]',
-          created_at INTEGER NOT NULL,
-          last_seen_at INTEGER NOT NULL,
-          revoked_at INTEGER
+        CREATE TABLE IF NOT EXISTS sync_docs (
+          room_id TEXT PRIMARY KEY,
+          state BLOB NOT NULL,
+          updated_at INTEGER NOT NULL
         );
       `);
 
@@ -715,6 +680,11 @@ export class Vault {
     return asRow<PageRow>(row);
   }
 
+  private assertPageEditable(pageId: string): void {
+    const page = this.pageRow(pageId);
+    if (page.locked === 1) throw new VaultError('validation', 'This page is locked. Unlock it before editing.');
+  }
+
   listPages(includeTrashed = false): PageRecord[] {
     const rows = this.db.prepare(
       `SELECT * FROM pages ${includeTrashed ? '' : 'WHERE trashed_at IS NULL'}
@@ -723,9 +693,9 @@ export class Vault {
     return rows.map((row) => mapPage(asRow<PageRow>(row)));
   }
 
-  getPage(id: string): PageDetail {
-    const page = mapPage(this.pageRow(id));
-    const blocks = this.listBlocks(id);
+  getPage(id: string, includeTrashed = false): PageDetail {
+    const page = mapPage(this.pageRow(id, includeTrashed));
+    const blocks = this.listBlocks(id, includeTrashed);
     const children = this.db.prepare(
       'SELECT * FROM pages WHERE parent_id = ? AND trashed_at IS NULL AND hidden_in_tree = 0 ORDER BY position, title COLLATE NOCASE',
     ).all(id).map((row) => mapPage(asRow<PageRow>(row)));
@@ -747,7 +717,7 @@ export class Vault {
     const icon = input.icon === undefined ? 'file-text' : input.icon.trim();
     const cover = optionalText(input.cover);
     const coverPosition = optionalText(input.coverPosition);
-    if (input.parentId) this.pageRow(input.parentId);
+    if (input.parentId) this.assertPageEditable(input.parentId);
     const position = asRow<{ next: number }>(this.db.prepare(
       'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM pages WHERE parent_id IS ? AND trashed_at IS NULL',
     ).get(input.parentId ?? null)).next;
@@ -770,9 +740,27 @@ export class Vault {
     return { page, blocks: [], children: [] };
   }
 
+  importPage(input: PageImportInput): PageDetail {
+    if (!Array.isArray(input.blocks) || input.blocks.length > 500) {
+      throw new VaultError('validation', 'Import no more than 500 blocks at once.');
+    }
+    return this.transaction(() => {
+      const page = this.createPageInside({
+        title: input.title,
+        icon: input.icon,
+        parentId: input.parentId ?? null,
+      });
+      for (const block of input.blocks) this.insertBlockInside(page.id, block);
+      return this.getPage(page.id);
+    });
+  }
+
   updatePage(id: string, patch: PagePatch): PageRecord {
     return this.transaction(() => {
       const current = this.pageRow(id);
+      if (current.locked === 1 && Object.keys(patch).some((key) => !['locked', 'expectedRevision'].includes(key))) {
+        throw new VaultError('validation', 'This page is locked. Unlock it before editing.');
+      }
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== current.revision) {
         throw new VaultError('conflict', 'This page changed in another window. Reload it before saving.');
       }
@@ -884,8 +872,80 @@ export class Vault {
     return mapPage(this.pageRow(id));
   }
 
-  listBlocks(pageId: string): BlockRecord[] {
-    this.pageRow(pageId);
+  listTrashRoots(): PageRecord[] {
+    return this.db.prepare(`
+      SELECT * FROM pages
+      WHERE trashed_at IS NOT NULL
+        AND (parent_id IS NULL OR parent_id NOT IN (SELECT id FROM pages WHERE trashed_at IS NOT NULL))
+      ORDER BY updated_at DESC, title COLLATE NOCASE
+    `).all().map((row) => mapPage(asRow<PageRow>(row)));
+  }
+
+  deletePage(id: string): void {
+    this.transaction(() => this.deletePageInside(id));
+  }
+
+  private deletePageInside(id: string): void {
+    const page = this.pageRow(id, true);
+    if (page.trashed_at === null) throw new VaultError('validation', 'Only pages in Trash can be permanently deleted.');
+    const subtree = this.db.prepare(`
+      WITH RECURSIVE subtree(id) AS (
+        SELECT ?1
+        UNION ALL
+        SELECT p.id FROM pages p JOIN subtree s ON p.parent_id = s.id
+      )
+      SELECT id FROM subtree
+    `).all(id).map((row) => String(asRow<{ id: string }>(row).id));
+    const deletedIds = new Set(subtree);
+    const allBlocks = this.db.prepare('SELECT * FROM blocks').all().map((row) => asRow<BlockRow>(row));
+    const deletedBlocks = new Set(allBlocks.filter((row) => deletedIds.has(row.page_id)).map((row) => row.id));
+    const now = Date.now();
+    for (const row of allBlocks) {
+      if (deletedIds.has(row.page_id)) continue;
+      const data = jsonObject(row.data_json);
+      if (typeof data.syncSourceId !== 'string' || !deletedBlocks.has(data.syncSourceId)) continue;
+      delete data.syncSourceId;
+      data.syncOriginal = true;
+      this.db.prepare('UPDATE blocks SET data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(normalizeBlockData(row.kind, data)), now, row.id);
+      this.touchPage(row.page_id, now);
+    }
+    this.db.prepare(`
+      WITH RECURSIVE subtree(id) AS (
+        SELECT ?1
+        UNION ALL
+        SELECT p.id FROM pages p JOIN subtree s ON p.parent_id = s.id
+      )
+      DELETE FROM database_rows WHERE page_id IN (SELECT id FROM subtree)
+    `).run(id);
+    this.db.prepare(`
+      WITH RECURSIVE subtree(id) AS (
+        SELECT ?1
+        UNION ALL
+        SELECT p.id FROM pages p JOIN subtree s ON p.parent_id = s.id
+      )
+      DELETE FROM databases WHERE page_id IN (SELECT id FROM subtree)
+    `).run(id);
+    this.db.prepare(`
+      WITH RECURSIVE subtree(id) AS (
+        SELECT ?1
+        UNION ALL
+        SELECT p.id FROM pages p JOIN subtree s ON p.parent_id = s.id
+      )
+      DELETE FROM pages WHERE id IN (SELECT id FROM subtree)
+    `).run(id);
+  }
+
+  emptyTrash(): number {
+    const roots = this.listTrashRoots();
+    this.transaction(() => {
+      for (const page of roots) this.deletePageInside(page.id);
+    });
+    return roots.length;
+  }
+
+  listBlocks(pageId: string, includeTrashed = false): BlockRecord[] {
+    this.pageRow(pageId, includeTrashed);
     return this.db.prepare('SELECT * FROM blocks WHERE page_id = ? ORDER BY position, created_at')
       .all(pageId).map((row) => mapBlock(asRow<BlockRow>(row)));
   }
@@ -893,7 +953,7 @@ export class Vault {
   insertBlocks(pageId: string, inputs: NewBlockInput[]): BlockRecord[] {
     if (inputs.length > 200) throw new VaultError('validation', 'Add no more than 200 blocks at once.');
     return this.transaction(() => {
-      this.pageRow(pageId);
+      this.assertPageEditable(pageId);
       return inputs.map((input) => this.insertBlockInside(pageId, input));
     });
   }
@@ -943,8 +1003,9 @@ export class Vault {
     return this.transaction(() => {
       const current = asRow<BlockRow | undefined>(this.db.prepare('SELECT * FROM blocks WHERE id = ?').get(id));
       if (!current) throw new VaultError('not_found', `Block ${id} was not found.`);
-      const pageState = asRow<{ trashed_at: number | null } | undefined>(this.db.prepare('SELECT trashed_at FROM pages WHERE id = ?').get(current.page_id));
+      const pageState = asRow<{ trashed_at: number | null; locked: number } | undefined>(this.db.prepare('SELECT trashed_at, locked FROM pages WHERE id = ?').get(current.page_id));
       if (!pageState || pageState.trashed_at !== null) throw new VaultError('validation', 'This block belongs to a page in Trash.');
+      if (pageState.locked === 1) throw new VaultError('validation', 'This page is locked. Unlock it before editing.');
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== current.revision) {
         throw new VaultError('conflict', 'This block changed in another window. Reload the page before saving.');
       }
@@ -956,17 +1017,64 @@ export class Vault {
       if (patch.data !== undefined && (!patch.data || typeof patch.data !== 'object' || Array.isArray(patch.data))) {
         throw new VaultError('validation', 'Block data must be an object.');
       }
-      const dataJson = JSON.stringify(normalizeBlockData(kind, patch.data ?? jsonObject(current.data_json)));
+      const currentData = jsonObject(current.data_json);
+      const requestedSource = typeof patch.data?.syncSourceId === 'string' && patch.data.syncSourceId
+        ? patch.data.syncSourceId
+        : typeof currentData.syncSourceId === 'string' && currentData.syncSourceId ? currentData.syncSourceId : id;
+      const visited = new Set<string>();
+      let root = current;
+      let sourceId = requestedSource;
+      while (sourceId !== root.id) {
+        if (visited.has(sourceId)) throw new VaultError('validation', 'Synced block references cannot form a cycle.');
+        visited.add(sourceId);
+        const source = asRow<BlockRow | undefined>(this.db.prepare('SELECT * FROM blocks WHERE id = ?').get(sourceId));
+        if (!source) throw new VaultError('not_found', 'The original synced block was not found.');
+        const sourcePage = asRow<{ trashed_at: number | null } | undefined>(this.db.prepare('SELECT trashed_at FROM pages WHERE id = ?').get(source.page_id));
+        if (!sourcePage || sourcePage.trashed_at !== null) throw new VaultError('validation', 'The original synced block belongs to a page in Trash.');
+        root = source;
+        const sourceData = jsonObject(source.data_json);
+        sourceId = typeof sourceData.syncSourceId === 'string' && sourceData.syncSourceId ? sourceData.syncSourceId : source.id;
+      }
+      const rootId = root.id;
+      const rootData: Record<string, unknown> = {
+        ...jsonObject(root.data_json),
+        ...(patch.data ?? {}),
+      };
+      if (kind === 'syncedBlock') {
+        rootData.syncOriginal = true;
+        rootData.syncSourceId = '';
+      } else {
+        delete rootData.syncOriginal;
+        delete rootData.syncSourceId;
+      }
+      delete rootData.columnListId;
+      delete rootData.columnId;
+      delete rootData.indent;
+      const normalizedRootData = normalizeBlockData(kind, rootData);
       const now = Date.now();
-      const sql = patch.expectedRevision === undefined
-        ? 'UPDATE blocks SET content = ?, content_text = ?, content_search = ?, kind = ?, checked = ?, data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?'
-        : 'UPDATE blocks SET content = ?, content_text = ?, content_search = ?, kind = ?, checked = ?, data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?';
-      const params = patch.expectedRevision === undefined
-        ? [content, text, normalizeSearch(text), kind, checked ? 1 : 0, dataJson, now, id]
-        : [content, text, normalizeSearch(text), kind, checked ? 1 : 0, dataJson, now, id, patch.expectedRevision];
-      const changed = this.db.prepare(sql).run(...params).changes;
-      if (changed !== 1) throw new VaultError('conflict', 'This block changed in another window. Reload the page before saving.');
-      this.touchPage(current.page_id, now);
+      const rows = this.db.prepare('SELECT * FROM blocks').all().map((row) => asRow<BlockRow>(row));
+      const affected = rows.filter((row) => row.id === rootId || jsonObject(row.data_json).syncSourceId === rootId || row.id === id);
+      const touchedPages = new Set<string>();
+      for (const row of affected) {
+        const rowPage = asRow<{ trashed_at: number | null; locked: number } | undefined>(this.db.prepare('SELECT trashed_at, locked FROM pages WHERE id = ?').get(row.page_id));
+        if (!rowPage || rowPage.trashed_at !== null) throw new VaultError('validation', 'A synced block belongs to a page in Trash.');
+        if (rowPage.locked === 1) throw new VaultError('validation', 'A synced block belongs to a locked page.');
+        const isRoot = row.id === rootId;
+        const placement = jsonObject(row.data_json);
+        const requestedPlacement = isRoot ? patch.data ?? {} : {};
+        const nextData = normalizeBlockData(kind, {
+          ...normalizedRootData,
+          ...(typeof requestedPlacement.columnListId === 'string' ? { columnListId: requestedPlacement.columnListId } : typeof placement.columnListId === 'string' ? { columnListId: placement.columnListId } : {}),
+          ...(typeof requestedPlacement.columnId === 'string' ? { columnId: requestedPlacement.columnId } : typeof placement.columnId === 'string' ? { columnId: placement.columnId } : {}),
+          ...(Number.isInteger(requestedPlacement.indent) ? { indent: requestedPlacement.indent } : Number.isInteger(placement.indent) ? { indent: placement.indent } : {}),
+          ...(isRoot ? {} : { syncOriginal: false, syncSourceId: rootId }),
+        });
+        this.db.prepare(
+          'UPDATE blocks SET content = ?, content_text = ?, content_search = ?, kind = ?, checked = ?, data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?',
+        ).run(content, text, normalizeSearch(text), kind, checked ? 1 : 0, JSON.stringify(nextData), now, row.id);
+        touchedPages.add(row.page_id);
+      }
+      for (const pageId of touchedPages) this.touchPage(pageId, now);
       return mapBlock(asRow<BlockRow>(this.db.prepare('SELECT * FROM blocks WHERE id = ?').get(id)));
     });
   }
@@ -975,6 +1083,7 @@ export class Vault {
     this.transaction(() => {
       const block = asRow<BlockRow | undefined>(this.db.prepare('SELECT * FROM blocks WHERE id = ?').get(id));
       if (!block) throw new VaultError('not_found', `Block ${id} was not found.`);
+      this.assertPageEditable(block.page_id);
       if (options.expectedRevision !== undefined && options.expectedRevision !== block.revision) {
         throw new VaultError('conflict', 'This block changed in another window. Reload the page before saving.');
       }
@@ -1011,7 +1120,18 @@ export class Vault {
     this.transaction(() => {
       const block = asRow<BlockRow | undefined>(this.db.prepare('SELECT * FROM blocks WHERE id = ?').get(id));
       if (!block) throw new VaultError('not_found', `Block ${id} was not found.`);
+      this.assertPageEditable(block.page_id);
       const now = Date.now();
+      const references = this.db.prepare('SELECT * FROM blocks').all().map((row) => asRow<BlockRow>(row))
+        .filter((row) => row.id !== id && jsonObject(row.data_json).syncSourceId === id);
+      for (const reference of references) {
+        const data = jsonObject(reference.data_json);
+        delete data.syncSourceId;
+        data.syncOriginal = true;
+        this.db.prepare('UPDATE blocks SET data_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(normalizeBlockData(reference.kind, data)), now, reference.id);
+        this.touchPage(reference.page_id, now);
+      }
       this.db.prepare('DELETE FROM blocks WHERE id = ?').run(id);
       const statement = this.db.prepare('UPDATE blocks SET position = ?, updated_at = ? WHERE id = ?');
       this.listBlocks(block.page_id).forEach((item, position) => statement.run(position, now, item.id));
@@ -1023,16 +1143,17 @@ export class Vault {
     this.db.prepare('UPDATE pages SET revision = revision + 1, updated_at = ? WHERE id = ?').run(now, pageId);
   }
 
-  search(query: string, limit = 20, allowedPageIds?: Set<string> | null): SearchResult[] {
+  search(query: string, limit = 20, allowedPageIds?: Set<string> | null, includeTrashed = false): SearchResult[] {
     const normalized = normalizeSearch(query);
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const scopeIds = allowedPageIds ? [...allowedPageIds] : null;
     if (scopeIds && scopeIds.length === 0) return [];
     const scopeSql = scopeIds ? `AND p.id IN (${scopeIds.map(() => '?').join(',')})` : '';
     const scopeParams = scopeIds ?? [];
+    const trashSql = includeTrashed ? 'p.trashed_at IS NOT NULL' : 'p.trashed_at IS NULL';
     if (!normalized) {
       return this.db.prepare(
-        `SELECT * FROM pages WHERE trashed_at IS NULL ${scopeSql} ORDER BY updated_at DESC LIMIT ?`,
+        `SELECT * FROM pages p WHERE ${trashSql} ${scopeSql} ORDER BY updated_at DESC LIMIT ?`,
       ).all(...scopeParams, safeLimit).map((row) => {
         const page = mapPage(asRow<PageRow>(row));
         return { page, snippet: page.title };
@@ -1046,7 +1167,7 @@ export class Vault {
         ORDER BY b.position LIMIT 1
       ) AS snippet
       FROM pages p
-      WHERE p.trashed_at IS NULL ${scopeSql} AND (
+      WHERE ${trashSql} ${scopeSql} AND (
         p.title_search LIKE ? OR EXISTS (
           SELECT 1 FROM blocks b WHERE b.page_id = p.id AND b.content_search LIKE ?
         )
@@ -1057,6 +1178,36 @@ export class Vault {
       const pageRow = asRow<PageRow & { snippet: string | null }>(row);
       return { page: mapPage(pageRow), snippet: pageRow.snippet || pageRow.title };
     });
+  }
+
+  backlinks(pageId: string): BacklinkRecord[] {
+    this.pageRow(pageId);
+    const pages = this.listPages(false);
+    const titleMap = new Map(pages.map((page) => [normalizeSearch(page.title), page]));
+    const results: BacklinkRecord[] = [];
+    const seen = new Set<string>();
+    for (const source of pages) {
+      if (source.id === pageId) continue;
+      for (const block of this.listBlocks(source.id)) {
+        const targets = new Set<string>();
+        for (const match of block.content.matchAll(/data-page-id=["']([^"']+)["']/g)) {
+          try { targets.add(decodeURIComponent(match[1] ?? '')); } catch { targets.add(match[1] ?? ''); }
+        }
+        for (const match of block.content.matchAll(/href=["']#page=([^"']+)["']/g)) {
+          try { targets.add(decodeURIComponent(match[1] ?? '')); } catch { targets.add(match[1] ?? ''); }
+        }
+        for (const match of block.content.matchAll(/\[\[([^\]]+)\]\]/g)) {
+          const target = titleMap.get(normalizeSearch(match[1] ?? ''));
+          if (target) targets.add(target.id);
+        }
+        if (!targets.has(pageId)) continue;
+        const key = `${source.id}:${block.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({ page: source, blockId: block.id, snippet: htmlToPlainText(block.content).slice(0, 240) });
+      }
+    }
+    return results;
   }
 
   listDatabases(): DatabaseRecord[] {
@@ -1342,67 +1493,140 @@ export class Vault {
     if (result.changes !== 1) throw new VaultError('not_found', `Comment ${id} was not found.`);
   }
 
-  private syncDeviceRow(id: string): SyncDeviceRow {
-    const row = this.db.prepare('SELECT * FROM devices WHERE id = ?').get(id);
-    if (!row) throw new VaultError('not_found', `Sync device ${id} was not found.`);
-    return asRow<SyncDeviceRow>(row);
+  getWorkspaceSnapshot(): WorkspaceSnapshot {
+    const pages = this.listPages(true);
+    const blocks = pages.flatMap((page) => this.listBlocks(page.id, true));
+    const databases = this.listDatabases();
+    const databaseRows = databases.flatMap((database) => this.getDatabase(database.id).rows);
+    const comments = this.db.prepare('SELECT * FROM comments ORDER BY created_at').all().map((row) => mapComment(asRow<CommentRow>(row)));
+    return { pages, blocks, databases, databaseRows, comments };
   }
 
-  createSyncDevice(input: { name: string; platform: string }): PairSyncDeviceResult {
-    const name = syncDeviceName(input.name);
-    if (typeof input.platform !== 'string' || !input.platform.trim()) {
-      throw new VaultError('validation', 'A device platform is required.');
+  applyWorkspaceSnapshot(input: WorkspaceSnapshot): void {
+    const snapshot = normalizeWorkspaceSnapshot(input);
+    this.transaction(() => {
+      const pageIds = new Set(snapshot.pages.map((page) => page.id));
+      const databaseIds = new Set(snapshot.databases.map((database) => database.id));
+      const upsertPage = this.db.prepare(`
+        INSERT INTO pages
+        (id, title, title_search, icon, cover, cover_position, parent_id, position, favorite, font_style, small_text, full_width, locked, revision, created_at, updated_at, trashed_at, hidden_in_tree)
+        VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title, title_search = excluded.title_search, icon = excluded.icon,
+          cover = excluded.cover, cover_position = excluded.cover_position, position = excluded.position,
+          favorite = excluded.favorite, font_style = excluded.font_style, small_text = excluded.small_text,
+          full_width = excluded.full_width, locked = excluded.locked, revision = MAX(pages.revision, excluded.revision),
+          created_at = excluded.created_at, updated_at = MAX(pages.updated_at, excluded.updated_at),
+          trashed_at = excluded.trashed_at, hidden_in_tree = excluded.hidden_in_tree
+      `);
+      for (const page of snapshot.pages) {
+        upsertPage.run(
+          page.id, page.title, normalizeSearch(page.title), page.icon, page.cover, page.coverPosition, page.position,
+          page.favorite ? 1 : 0, page.fontStyle, page.smallText ? 1 : 0, page.fullWidth ? 1 : 0, page.locked ? 1 : 0,
+          page.revision, page.createdAt, page.updatedAt, page.trashedAt, page.hiddenInTree ? 1 : 0,
+        );
+      }
+      const updatePageParent = this.db.prepare('UPDATE pages SET parent_id = ? WHERE id = ?');
+      for (const page of snapshot.pages) updatePageParent.run(page.parentId && pageIds.has(page.parentId) ? page.parentId : null, page.id);
+
+      const upsertBlock = this.db.prepare(`
+        INSERT INTO blocks (id, page_id, kind, content, content_text, content_search, checked, data_json, position, revision, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          page_id = excluded.page_id, kind = excluded.kind, content = excluded.content, content_text = excluded.content_text,
+          content_search = excluded.content_search, checked = excluded.checked, data_json = excluded.data_json,
+          position = excluded.position, revision = MAX(blocks.revision, excluded.revision),
+          created_at = excluded.created_at, updated_at = MAX(blocks.updated_at, excluded.updated_at)
+      `);
+      for (const block of snapshot.blocks) {
+        const content = sanitizeContent(block.content);
+        upsertBlock.run(
+          block.id, block.pageId, block.kind, content, htmlToPlainText(content), normalizeSearch(htmlToPlainText(content)),
+          block.checked ? 1 : 0, JSON.stringify(normalizeBlockData(block.kind, block.data, false)), block.position,
+          block.revision, block.createdAt, block.updatedAt,
+        );
+      }
+
+      const upsertDatabase = this.db.prepare(`
+        INSERT INTO databases (id, name, description, icon, page_id, view_type, view_config_json, position, columns_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name, description = excluded.description, icon = excluded.icon, page_id = excluded.page_id,
+          view_type = excluded.view_type, view_config_json = excluded.view_config_json, position = excluded.position,
+          columns_json = excluded.columns_json, created_at = excluded.created_at, updated_at = MAX(databases.updated_at, excluded.updated_at)
+      `);
+      for (const database of snapshot.databases) {
+        upsertDatabase.run(
+          database.id, database.name, database.description, database.icon, database.pageId, database.viewType,
+          JSON.stringify(database.viewConfig), database.position, JSON.stringify(normalizeDatabaseColumns(database.columns, false)),
+          database.createdAt, database.updatedAt,
+        );
+      }
+
+      const upsertRow = this.db.prepare(`
+        INSERT INTO database_rows (id, database_id, page_id, cells_json, cover, icon, position, revision, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          database_id = excluded.database_id, page_id = excluded.page_id, cells_json = excluded.cells_json,
+          cover = excluded.cover, icon = excluded.icon, position = excluded.position,
+          revision = MAX(database_rows.revision, excluded.revision), created_at = excluded.created_at,
+          updated_at = MAX(database_rows.updated_at, excluded.updated_at)
+      `);
+      for (const row of snapshot.databaseRows) {
+        upsertRow.run(row.id, row.databaseId, row.pageId, JSON.stringify(row.cells), row.cover, row.icon, row.position, row.revision, row.createdAt, row.updatedAt);
+      }
+
+      const upsertComment = this.db.prepare(`
+        INSERT INTO comments (id, page_id, parent_id, content, resolved, created_at, updated_at)
+        VALUES (?, ?, NULL, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          page_id = excluded.page_id, content = excluded.content, resolved = excluded.resolved,
+          created_at = excluded.created_at, updated_at = MAX(comments.updated_at, excluded.updated_at)
+      `);
+      for (const comment of snapshot.comments) {
+        upsertComment.run(comment.id, comment.pageId, sanitizeContent(comment.content), comment.resolved ? 1 : 0, comment.createdAt, comment.updatedAt);
+      }
+      const commentIds = new Set(snapshot.comments.map((comment) => comment.id));
+      const updateCommentParent = this.db.prepare('UPDATE comments SET parent_id = ? WHERE id = ?');
+      for (const comment of snapshot.comments) updateCommentParent.run(comment.parentId && commentIds.has(comment.parentId) ? comment.parentId : null, comment.id);
+
+      const deleteMissing = (table: 'comments' | 'database_rows' | 'databases' | 'blocks' | 'pages', ids: Set<string>): void => {
+        const existing = this.db.prepare(`SELECT id FROM ${table}`).all().map((row) => asRow<{ id: string }>(row).id);
+        const statement = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
+        for (const id of existing) if (!ids.has(id)) statement.run(id);
+      };
+      deleteMissing('comments', commentIds);
+      deleteMissing('database_rows', new Set(snapshot.databaseRows.map((row) => row.id)));
+      deleteMissing('databases', databaseIds);
+      deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
+      deleteMissing('pages', pageIds);
+      this.setAppMeta('p2p_last_applied', String(Date.now()));
+    });
+  }
+
+  getSyncState(roomId: string): Uint8Array | null {
+    if (!/^[A-Za-z0-9_-]{22}$/.test(roomId)) throw new VaultError('validation', 'The sync room ID is invalid.');
+    const row = this.db.prepare('SELECT state FROM sync_docs WHERE room_id = ?').get(roomId);
+    return row ? new Uint8Array(asRow<{ state: Uint8Array }>(row).state) : null;
+  }
+
+  setSyncState(roomId: string, state: Uint8Array): void {
+    if (!/^[A-Za-z0-9_-]{22}$/.test(roomId)) throw new VaultError('validation', 'The sync room ID is invalid.');
+    if (!(state instanceof Uint8Array) || state.byteLength === 0 || state.byteLength > 64 * 1024 * 1024) {
+      throw new VaultError('validation', 'The sync document state is invalid.');
     }
-    const platform = input.platform.trim().slice(0, 50);
-    const token = randomBytes(32).toString('base64url');
-    const now = Date.now();
-    const id = randomUUID();
-    return this.transaction(() => {
-      this.db.prepare(`
-        INSERT INTO devices
-        (id, name, platform, token_hash, mode, page_ids_json, created_at, last_seen_at, revoked_at)
-        VALUES (?, ?, ?, ?, 'full', '[]', ?, ?, NULL)
-      `).run(id, name, platform, syncTokenHash(token), now, now);
-      return { device: mapSyncDevice(this.syncDeviceRow(id)), token };
-    });
+    this.db.prepare(`
+      INSERT INTO sync_docs (room_id, state, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(room_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at
+    `).run(roomId, Buffer.from(state), Date.now());
   }
 
-  listSyncDevices(): SyncDevice[] {
-    return this.db.prepare('SELECT * FROM devices ORDER BY created_at DESC, rowid DESC')
-      .all().map((row) => mapSyncDevice(asRow<SyncDeviceRow>(row)));
+  isP2PInitialized(): boolean {
+    return this.getAppMeta('p2p_initialized') === '1';
   }
 
-  updateSyncDevice(id: string, patch: { name?: string; mode?: SyncMode; pageIds?: string[] }): SyncDevice {
-    return this.transaction(() => {
-      const current = this.syncDeviceRow(id);
-      if (current.revoked_at !== null) throw new VaultError('validation', 'A revoked device cannot be updated.');
-      const name = patch.name === undefined ? current.name : syncDeviceName(patch.name);
-      const mode = patch.mode ?? current.mode;
-      if (mode !== 'full' && mode !== 'selected') throw new VaultError('validation', 'Unsupported sync mode.');
-      const currentPageIds = mapSyncDevice(current).pageIds;
-      const pageIds = mode === 'full' ? [] : patch.pageIds === undefined ? currentPageIds : syncPageIds(patch.pageIds);
-      this.db.prepare('UPDATE devices SET name = ?, mode = ?, page_ids_json = ? WHERE id = ?')
-        .run(name, mode, JSON.stringify(pageIds), id);
-      return mapSyncDevice(this.syncDeviceRow(id));
-    });
-  }
-
-  revokeSyncDevice(id: string): void {
-    const current = this.syncDeviceRow(id);
-    if (current.revoked_at !== null) return;
-    this.db.prepare('UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(Date.now(), id);
-  }
-
-  findByToken(token: string): SyncDevice | null {
-    if (typeof token !== 'string' || !token) return null;
-    const row = this.db.prepare('SELECT * FROM devices WHERE token_hash = ? AND revoked_at IS NULL')
-      .get(syncTokenHash(token));
-    return row ? mapSyncDevice(asRow<SyncDeviceRow>(row)) : null;
-  }
-
-  touchSyncDevice(id: string, lastSeenAt = Date.now()): void {
-    this.db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL')
-      .run(lastSeenAt, id);
+  markP2PInitialized(): void {
+    this.setAppMeta('p2p_initialized', '1');
   }
 
   getAppMeta(key: string): string | null {

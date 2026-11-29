@@ -26,6 +26,11 @@ playwright-report/
 *.sqlite-wal
 agent-config.local.json
 
+# Android signing secrets
+*.jks
+*.keystore
+keystore.properties
+
 # Environment and secrets
 .env
 .env.*

@@ -9,11 +9,13 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import type {
-  BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord, WhiteboardData,
+  BlockKind, BlockMoveOptions, BlockRecord, BacklinkRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord, WhiteboardData,
 } from '../../shared/types.js';
 import { coverUrl, PAGE_ICON_OPTIONS, PageIcon } from './PageIcon';
 import { DatabaseView } from './DatabaseView';
-import { AudioBlock, EquationBlock, EmbedBlock, ImageBlock, TableBlock, TocBlock } from './BlockExtras';
+import { AudioBlock, BookmarkBlock, EquationBlock, EmbedBlock, FileBlock, ImageBlock, TableBlock, TocBlock, VideoBlock } from './BlockExtras';
+import { inlineMathHtml } from '../../shared/math.js';
+import { BLOCK_CLIPBOARD_MIME, htmlToBlockInputs, parseBlockClipboard, plainTextToBlockInputs, serializeBlockClipboard } from '../clipboard';
 import { PageComments } from './PageComments';
 import { WhiteboardView } from './WhiteboardView';
 
@@ -45,6 +47,7 @@ const BLOCK_LABELS: Record<BlockKind, string> = {
   video: 'Video',
   bookmark: 'Bookmark',
   file: 'File',
+  syncedBlock: 'Synced block',
   columnList: 'Columns',
 };
 
@@ -76,13 +79,14 @@ const BLOCK_ICONS: Record<BlockKind, React.ReactNode> = {
   video: <Video size={15} />,
   bookmark: <Bookmark size={15} />,
   file: <FileText size={15} />,
+  syncedBlock: <Link size={15} />,
   columnList: <Columns3 size={15} />,
 };
 
 const BLOCK_GROUPS: Array<{ label: string; kinds: BlockKind[] }> = [
   { label: 'Basic blocks', kinds: ['paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'bulleted', 'numbered', 'checklist', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'callout', 'quote', 'table', 'divider'] },
   { label: 'Media', kinds: ['image', 'audio', 'video', 'code', 'file', 'bookmark', 'embed'] },
-  { label: 'Advanced', kinds: ['toc', 'equation', 'whiteboard'] },
+  { label: 'Advanced', kinds: ['toc', 'equation', 'syncedBlock', 'whiteboard'] },
 ];
 
 const BLOCK_DESCRIPTIONS: Partial<Record<BlockKind, string>> = {
@@ -112,14 +116,15 @@ const BLOCK_DESCRIPTIONS: Partial<Record<BlockKind, string>> = {
   embed: 'Embed external content',
   toc: 'Navigate page headings',
   equation: 'Write a mathematical expression',
+  syncedBlock: 'Reuse content across pages',
   whiteboard: 'Draw and arrange ideas',
 };
 
 const BLOCK_SHORTCUTS: Partial<Record<BlockKind, string>> = {
   heading1: '#', heading2: '##', heading3: '###', heading4: '####',
-  bulleted: '-', numbered: '1.', checklist: '[]', toggle: '>',
+  bulleted: '-', numbered: '1.', checklist: '[]',
   toggleHeading1: '# >', toggleHeading2: '## >', toggleHeading3: '### >', toggleHeading4: '#### >',
-  quote: '"', divider: '---', code: '```',
+  quote: '>', divider: '---', code: '```',
 };
 
 type SlashItem = { kind: BlockKind; columnCount?: number } | { page: PageRecord } | { createPage: true } | { database: DatabaseViewType };
@@ -214,6 +219,7 @@ interface PendingSave {
   expectedRevision?: number;
   attempts?: number;
   revisionAdjusted?: boolean;
+  historyRecorded?: boolean;
 }
 
 interface ColumnSpec {
@@ -246,6 +252,7 @@ interface EditorProps {
   onCreateChildPage: () => Promise<PageRecord | null>;
   onCreateDatabase: (viewType?: DatabaseViewType) => Promise<void>;
   onSaveBlock: (id: string, content: string, kind?: BlockKind, checked?: boolean, expectedRevision?: number, data?: Record<string, unknown>) => Promise<number>;
+  onRecordEdit: (id: string, before: BlockRecord, after: BlockRecord) => void;
   onMoveBlock: (id: string, afterId: string | null, options?: BlockMoveOptions) => Promise<void>;
   onDeleteBlock: (id: string) => Promise<void>;
   onDuplicateBlock: (id: string) => Promise<void>;
@@ -262,6 +269,71 @@ function plainText(html: string): string {
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function htmlFragment(html: string): DocumentFragment {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content;
+}
+
+function insertHtmlAtRange(range: Range, html: string): void {
+  range.deleteContents();
+  const fragment = htmlFragment(html);
+  const last = fragment.lastChild;
+  range.insertNode(fragment);
+  if (last) {
+    const caret = document.createRange();
+    caret.setStartAfter(last);
+    caret.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(caret);
+  }
+}
+
+function convertInlineMathAtCaret(editor: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return false;
+  const node = selection.anchorNode;
+  if (!(node instanceof Text) || node.parentElement?.closest('code,pre,.inline-equation')) return false;
+  const before = node.textContent?.slice(0, selection.anchorOffset) ?? '';
+  const match = /\$\$([^$\n]+)\$\$$/.exec(before);
+  if (!match) return false;
+  const start = selection.anchorOffset - match[0].length;
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, selection.anchorOffset);
+  insertHtmlAtRange(range, inlineMathHtml(match[1] ?? ''));
+  return true;
+}
+
+function wrapSelectionInMath(editor: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false;
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return false;
+  const expression = selection.toString().trim();
+  if (!expression) return false;
+  insertHtmlAtRange(range, inlineMathHtml(expression));
+  return true;
+}
+
+function mentionTriggerAtCaret(editor: HTMLElement): { range: Range; query: string; kind: '@' | '[[' } | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+  const node = selection.anchorNode;
+  if (!(node instanceof Text) || node.parentElement?.closest('code,pre,.inline-equation')) return null;
+  const before = node.textContent?.slice(0, selection.anchorOffset) ?? '';
+  const bracket = /\[\[([^\[\]\n]*)$/.exec(before);
+  const at = /(?:^|\s)@([^\s@]*)$/.exec(before);
+  const match = bracket ?? at;
+  if (!match) return null;
+  const start = selection.anchorOffset - match[0].length + (bracket ? 0 : 1);
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, selection.anchorOffset);
+  return { range, query: (match[1] ?? '').trim(), kind: bracket ? '[[' : '@' };
 }
 
 function textBoundary(editor: HTMLElement, end: boolean): { node: Node; offset: number } {
@@ -407,9 +479,84 @@ function BlockMenu({
   return style ? createPortal(menu, document.body) : menu;
 }
 
+function MentionMenu({ pages, query, selectedIndex, onSelect, onCreatePage, style }: {
+  pages: PageRecord[];
+  query: string;
+  selectedIndex: number;
+  onSelect: (page: PageRecord) => void;
+  onCreatePage: () => Promise<void>;
+  style?: React.CSSProperties;
+}): React.ReactElement {
+  const normalized = query.toLowerCase();
+  const matches = pages.filter((page) => !page.hiddenInTree && !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(normalized)).slice(0, 8);
+  const menu = (
+    <div className="block-menu mention-menu is-slash" style={style} role="listbox" aria-label="Mention a page">
+      <div className="block-menu-title">{normalized ? 'Pages' : 'Mention a page'}</div>
+      <button type="button" role="option" aria-selected={selectedIndex === 0} className={selectedIndex === 0 ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onClick={() => void onCreatePage()}>
+        <span className="block-menu-icon"><Plus size={14} /></span><span className="block-menu-label">Add new sub-page<small>Create and link a page</small></span>
+      </button>
+      {matches.map((page, index) => (
+        <button type="button" role="option" aria-selected={selectedIndex === index + 1} className={selectedIndex === index + 1 ? 'is-selected' : ''} key={page.id} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelect(page)}>
+          <span className="block-menu-icon"><PageIcon name={page.icon} size={15} /></span>
+          <span className="block-menu-label" dir="auto">{page.title || 'Untitled'}{page.parentId && <small>Linked page</small>}</span>
+        </button>
+      ))}
+      {matches.length === 0 && <p className="block-menu-empty">No matching pages</p>}
+    </div>
+  );
+  return createPortal(menu, document.body);
+}
+
+function Backlinks({ pageId, revision, onOpenPage, onError }: {
+  pageId: string;
+  revision: number;
+  onOpenPage: (id: string) => void;
+  onError: (message: string) => void;
+}): React.ReactElement | null {
+  const [links, setLinks] = useState<BacklinkRecord[]>([]);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void api.backlinks(pageId).then((rows) => { if (!cancelled) setLinks(rows); })
+      .catch((error) => { if (!cancelled) onError(error instanceof Error ? error.message : String(error)); });
+    return () => { cancelled = true; };
+  }, [pageId, revision, onError]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent): void => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+  if (links.length === 0) return null;
+  return (
+    <div className="backlinks-wrap" ref={ref}>
+      <button type="button" className="backlinks-button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{links.length} backlink{links.length === 1 ? '' : 's'}</button>
+      {open && (
+        <div className="backlinks-popover" role="dialog" aria-label="Backlinks">
+          <strong>Linked to this page</strong>
+          {links.map((link) => (
+            <button type="button" key={`${link.page.id}:${link.blockId}`} onClick={() => { setOpen(false); onOpenPage(link.page.id); }}>
+              <PageIcon name={link.page.icon} size={16} />
+              <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{link.snippet}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BlockEditor({
   block, detail, depth, index, total, menuFor, setMenuFor, focusBlockId, onFocused, pages, locked, onFocusTitle,
-  columnListId, columnId, onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onCreatePage, onCreateDatabase, onComment, onError,
+  columnListId, columnId, onDirtyChange, onSaveBlock, onRecordEdit, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onCreatePage, onCreateDatabase, onComment, onError,
 }: {
   block: BlockRecord;
   detail: PageDetail;
@@ -427,6 +574,7 @@ function BlockEditor({
   columnId?: string;
   onDirtyChange: (blockId: string, dirty: boolean) => void;
   onSaveBlock: (id: string, content: string, kind?: BlockKind, checked?: boolean, expectedRevision?: number, data?: Record<string, unknown>) => Promise<number>;
+  onRecordEdit: (id: string, before: BlockRecord, after: BlockRecord) => void;
   onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => Promise<string | null>;
   onMoveBlock: (id: string, afterId: string | null, options?: BlockMoveOptions) => Promise<void>;
   onDeleteBlock: (id: string) => Promise<void>;
@@ -451,6 +599,9 @@ function BlockEditor({
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashPosition, setSlashPosition] = useState<React.CSSProperties | undefined>();
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionPosition, setMentionPosition] = useState<React.CSSProperties | undefined>();
   const [colorMenu, setColorMenu] = useState(false);
   const [columnMoveOpen, setColumnMoveOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -514,6 +665,18 @@ function BlockEditor({
   }, [block.content, block.revision]);
 
   useEffect(() => {
+    const applyHistory = (): void => {
+      window.requestAnimationFrame(() => {
+        const editor = editorRef.current;
+        if (!editor || pendingRef.current || conflictedRef.current) return;
+        if (editor.innerHTML !== latestRef.current.content) editor.innerHTML = latestRef.current.content;
+      });
+    };
+    document.addEventListener('al-dafter:history-applied', applyHistory);
+    return () => document.removeEventListener('al-dafter:history-applied', applyHistory);
+  }, []);
+
+  useEffect(() => {
     if (focusBlockId === block.id) {
       editorRef.current?.focus();
       onFocused();
@@ -527,10 +690,12 @@ function BlockEditor({
     const reconcile = inFlight ? { content: inFlight.content, kind: inFlight.kind ?? block.kind, checked: Boolean(inFlight.checked), data: inFlight.data ?? block.data } : undefined;
     const result = api.blocks.flush([{ ...pending, reconcile }]);
     if (result.ok) {
+      const before = latestRef.current;
       generationRef.current += 1;
       pendingRef.current = null;
       const savedRevision = result.revisions?.[pending.id];
       revisionRef.current = savedRevision ? Math.max(revisionRef.current, savedRevision) : revisionRef.current + 1;
+      recordCommittedEdit(pending, before, revisionRef.current);
       latestRef.current = { ...latestRef.current, content: pending.content, data: pending.data ?? latestRef.current.data, revision: revisionRef.current };
       if (mountedRef.current) onDirtyChange(block.id, false);
     }
@@ -559,15 +724,32 @@ function BlockEditor({
     if (mountedRef.current) onDirtyChange(block.id, dirty);
   };
 
+  const recordCommittedEdit = (pending: PendingSave, before: BlockRecord, revision: number): void => {
+    if (pending.historyRecorded) return;
+    pending.historyRecorded = true;
+    onRecordEdit(pending.id, before, {
+      ...before,
+      kind: pending.kind ?? before.kind,
+      content: pending.content,
+      checked: Boolean(pending.checked),
+      data: pending.data ?? before.data,
+      revision,
+      updatedAt: Date.now(),
+    });
+  };
+
   const persistImmediately = (pending: PendingSave): void => {
     if (conflictedRef.current || !window.alDafter || new URLSearchParams(window.location.search).has('async-save-test')) return;
     const inFlight = inFlightRef.current?.id === pending.id ? inFlightRef.current : undefined;
     const reconcile = inFlight ? { content: inFlight.content, kind: inFlight.kind ?? block.kind, checked: Boolean(inFlight.checked), data: inFlight.data ?? block.data } : undefined;
     const result = api.blocks.flush([{ ...pending, reconcile }]);
     if (result.ok) {
+      const before = latestRef.current;
       pending.revisionAdjusted = true;
       const savedRevision = result.revisions?.[pending.id];
       revisionRef.current = savedRevision ? Math.max(revisionRef.current, savedRevision) : revisionRef.current + 1;
+      recordCommittedEdit(pending, before, revisionRef.current);
+      latestRef.current = { ...latestRef.current, content: pending.content, data: pending.data ?? latestRef.current.data, revision: revisionRef.current };
     }
   };
 
@@ -631,6 +813,24 @@ function BlockEditor({
   const scheduleSave = (): void => {
     const editor = editorRef.current;
     if (!editor) return;
+    convertInlineMathAtCaret(editor);
+    const trigger = mentionTriggerAtCaret(editor);
+    if (trigger) {
+      setMentionQuery(trigger.query);
+      setMentionIndex(0);
+      const caretRect = trigger.range.getBoundingClientRect();
+      const editorRect = editor.getBoundingClientRect();
+      const anchorX = caretRect.left >= 0 && caretRect.right <= window.innerWidth ? caretRect.left : editorRect.left + 24;
+      const anchorY = caretRect.top >= 0 && caretRect.bottom <= window.innerHeight ? caretRect.bottom : editorRect.bottom;
+      const menuHeight = Math.min(280, window.innerHeight - 24);
+      setMentionPosition({
+        left: Math.min(Math.max(12, anchorX), Math.max(12, window.innerWidth - 336)),
+        top: window.innerHeight - anchorY - 12 >= menuHeight ? anchorY + 6 : Math.max(12, anchorY - menuHeight - 6),
+      });
+    } else if (mentionQuery !== null) {
+      setMentionQuery(null);
+      setMentionPosition(undefined);
+    }
     const text = editor.textContent ?? '';
     const trimmed = text.trimStart();
     if (/^\/[^\s]*$/.test(trimmed)) {
@@ -702,6 +902,8 @@ function BlockEditor({
     if (isSlash && editorRef.current) editorRef.current.innerHTML = '';
     setSlashQuery(null);
     setSlashPosition(undefined);
+    setMentionQuery(null);
+    setMentionPosition(undefined);
     setMenuFor(null);
     if (kind === 'columnList') {
       const count = Math.max(2, Math.min(5, columnCount));
@@ -718,13 +920,13 @@ function BlockEditor({
       }
       return;
     }
-    await savePatch(kind, undefined, isSlash ? '' : undefined, kind === 'whiteboard' ? { ...block.data, ...(Array.isArray(block.data.elements) ? {} : { elements: [] }) } : undefined);
+    await savePatch(kind, undefined, isSlash ? '' : undefined, kind === 'whiteboard' ? { ...block.data, ...(Array.isArray(block.data.elements) ? {} : { elements: [] }) } : kind === 'syncedBlock' ? { ...block.data, syncOriginal: true, syncSourceId: '' } : kind === 'quote' ? { ...block.data, size: block.data.size === 'large' ? 'large' : 'default' } : undefined);
   };
 
   const choosePage = (page: PageRecord): void => {
     const editor = editorRef.current;
     if (!editor || slashQuery === null) return;
-    editor.innerHTML = `<a href="#page=${page.id}">${escapeHtml(page.title || 'Untitled')}</a>`;
+    editor.innerHTML = `<a href="#page=${page.id}" data-page-id="${page.id}" class="notion-page-mention-token">${page.icon ? `${escapeHtml(page.icon)} ` : ''}${escapeHtml(page.title || 'Untitled')}</a>`;
     const range = document.createRange();
     range.selectNodeContents(editor);
     range.collapse(false);
@@ -733,19 +935,36 @@ function BlockEditor({
     selection?.addRange(range);
     setSlashQuery(null);
     setSlashPosition(undefined);
+    setMentionQuery(null);
+    setMentionPosition(undefined);
     setMenuFor(null);
+    savePatch(undefined, undefined, editor.innerHTML);
+  };
+
+  const chooseMention = (page: PageRecord): void => {
+    const editor = editorRef.current;
+    const trigger = editor ? mentionTriggerAtCaret(editor) : null;
+    if (!editor || !trigger) return;
+    insertHtmlAtRange(trigger.range, `<a href="#page=${page.id}" data-page-id="${page.id}" class="notion-page-mention-token">${page.icon ? `${escapeHtml(page.icon)} ` : ''}${escapeHtml(page.title || 'Untitled')}</a>&nbsp;`);
+    setMentionQuery(null);
+    setMentionPosition(undefined);
     savePatch(undefined, undefined, editor.innerHTML);
   };
 
   const chooseCreatedPage = async (): Promise<void> => {
     const page = await onCreatePage();
-    if (page) choosePage(page);
+    if (page) {
+      if (mentionQuery !== null) chooseMention(page);
+      else choosePage(page);
+    }
   };
 
   const chooseDatabase = (type: DatabaseViewType): void => {
     if (editorRef.current) editorRef.current.innerHTML = '';
     setSlashQuery(null);
     setSlashPosition(undefined);
+    setMentionQuery(null);
+    setMentionPosition(undefined);
     setMenuFor(null);
     savePatch(undefined, undefined, '');
     void onCreateDatabase(type);
@@ -817,11 +1036,77 @@ function BlockEditor({
     setDropIndicator(null);
   };
 
+  const insertClipboardBlocks = async (inputs: Array<NewBlockInput & { afterId?: string | null }>): Promise<void> => {
+    let afterId: string | null = block.id;
+    for (const input of inputs) {
+      const target = input.afterId !== undefined ? input.afterId : afterId;
+      const id = await onInsert(target, input.kind, input.data);
+      if (!id) continue;
+      if (input.content || input.checked) await onSaveBlock(id, input.content ?? '', input.kind, input.checked, undefined, input.data);
+      afterId = id;
+    }
+  };
+
+  const onPaste = (event: React.ClipboardEvent<HTMLDivElement>): void => {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const custom = parseBlockClipboard(clipboard.getData(BLOCK_CLIPBOARD_MIME));
+    if (custom) {
+      event.preventDefault();
+      void insertClipboardBlocks(custom);
+      return;
+    }
+    const image = Array.from(clipboard.items).find((item) => item.type.startsWith('image/'))?.getAsFile();
+    if (image) {
+      event.preventDefault();
+      if (image.size > 3 * 1024 * 1024) { onError('Pasted images must be 3 MB or smaller.'); return; }
+      const reader = new FileReader();
+      reader.onerror = () => onError('Could not read the pasted image.');
+      reader.onload = () => void insertClipboardBlocks([{ kind: 'image', data: { url: String(reader.result ?? '') } }]);
+      reader.readAsDataURL(image);
+      return;
+    }
+    const html = clipboard.getData('text/html');
+    const text = clipboard.getData('text/plain');
+    const inputs = html ? htmlToBlockInputs(html) : plainTextToBlockInputs(text);
+    const structural = inputs.length > 1 || inputs.some((input) => input.kind !== 'paragraph');
+    if (structural && inputs.length > 0) {
+      event.preventDefault();
+      void insertClipboardBlocks(inputs);
+    }
+  };
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       event.preventDefault();
       void moveBy(event.key === 'ArrowUp' ? -1 : 1);
       return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'e') {
+      event.preventDefault();
+      if (editorRef.current && wrapSelectionInMath(editorRef.current)) scheduleSave();
+      return;
+    }
+    if (mentionQuery !== null) {
+      const matches = pages.filter((page) => !page.hiddenInTree && !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8);
+      const count = matches.length + 1;
+      if (event.key === 'Escape') {
+        event.preventDefault(); setMentionQuery(null); setMentionPosition(undefined); return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setMentionIndex((current) => count === 0 ? 0 : (current + (event.key === 'ArrowDown' ? 1 : -1) + count) % count);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (mentionIndex === 0) void chooseCreatedPage();
+        else {
+          const page = matches[mentionIndex - 1];
+          if (page) chooseMention(page);
+        }
+        return;
+      }
     }
     const query = (slashQuery ?? '').toLowerCase();
     const items = slashItems(query, pages, true);
@@ -873,12 +1158,12 @@ function BlockEditor({
     if (event.key === ' ' && !event.ctrlKey && !event.metaKey && block.kind !== 'code') {
       const value = editorRef.current?.textContent ?? '';
       const heading = /^(#{1,4})\s*(>)?$/.exec(value);
-      const shortcut = heading ? [`${heading[1]}${heading[2] ?? ''}`] : (/^[-*]$/.test(value) ? ['-'] : null) ?? (/^\d+[.)]$/.test(value) ? ['1.'] : null) ?? (/^\[(?: |x|X)\]$/.test(value) ? ['[]'] : null) ?? (/^>$/.test(value) ? ['>'] : null) ?? (/^---$/.test(value) ? ['---'] : null) ?? (/^```$/.test(value) ? ['```'] : null);
+      const shortcut = heading ? [`${heading[1]}${heading[2] ?? ''}`] : (/^[-*]$/.test(value) ? ['-'] : null) ?? (/^\d+[.)]$/.test(value) ? ['1.'] : null) ?? (/^\[(?: |x|X)\]$/.test(value) ? ['[]'] : null) ?? (/^>$/.test(value) ? ['>'] : null) ?? (/^"$/.test(value) ? ['"'] : null) ?? (/^---$/.test(value) ? ['---'] : null) ?? (/^```$/.test(value) ? ['```'] : null);
       if (shortcut) {
         event.preventDefault();
         const token = shortcut[0] ?? '';
         const headingMatch = /^(#{1,4})(>)?$/.exec(token);
-        const kind: BlockKind = headingMatch ? `${headingMatch[2] ? 'toggleHeading' : 'heading'}${headingMatch[1]?.length ?? 1}` as BlockKind : token === '-' ? 'bulleted' : token === '1.' ? 'numbered' : token === '[]' ? 'checklist' : token === '>' ? 'quote' : token === '---' ? 'divider' : 'code';
+        const kind: BlockKind = headingMatch ? `${headingMatch[2] ? 'toggleHeading' : 'heading'}${headingMatch[1]?.length ?? 1}` as BlockKind : token === '-' ? 'bulleted' : token === '1.' ? 'numbered' : token === '[]' ? 'checklist' : token === '>' || token === '"' ? 'quote' : token === '---' ? 'divider' : 'code';
         if (editorRef.current) editorRef.current.innerHTML = '';
         chooseKind(kind);
         return;
@@ -954,11 +1239,6 @@ function BlockEditor({
     window.requestAnimationFrame(() => editorRef.current?.focus());
   };
 
-  const mediaUrl = useMemo(() => {
-    const document = new DOMParser().parseFromString(block.content, 'text/html');
-    return document.querySelector('a')?.getAttribute('href') ?? '';
-  }, [block.content]);
-
   const columnMoveTargets = detail.blocks
     .filter((item) => item.kind === 'columnList')
     .flatMap((list) => columnSpecs(list).map((column, index) => ({ listId: list.id, columnId: column.id, label: `Column ${index + 1}` })));
@@ -978,10 +1258,28 @@ function BlockEditor({
     setColumnMoveOpen(false);
   };
 
+  const copySyncedReference = async (): Promise<void> => {
+    document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    const source = await api.blocks.get(block.id);
+    const data = { ...source.data, syncOriginal: false, syncSourceId: source.data.syncSourceId || source.id };
+    const id = await onInsert(source.id, source.kind, data);
+    if (id) await onSaveBlock(id, source.content, source.kind, source.checked, undefined, data);
+    setMenuFor(null);
+  };
+
   const blockActionFooter = (
     <>
       <div className="menu-separator" />
       <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => setColorMenu((open) => !open)}><Palette size={15} />Color<ChevronDown size={12} /></button>
+      {block.kind === 'quote' && (
+        <>
+          <div className="menu-separator" />
+          <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void saveData({ ...block.data, size: 'default' })}><Quote size={15} />Quote size: Default{block.data.size !== 'large' && <Check size={13} />}</button>
+          <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void saveData({ ...block.data, size: 'large' })}><Quote size={15} />Quote size: Large{block.data.size === 'large' && <Check size={13} />}</button>
+        </>
+      )}
+      {block.kind === 'syncedBlock' && <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void copySyncedReference()}><Copy size={15} />Copy reference</button>}
       <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void onDuplicateBlock(block.id); }}><Copy size={15} />Duplicate</button>
       <button type="button" role="menuitem" disabled={columnMoveTargets.length === 0} onMouseDown={(event) => event.preventDefault()} onClick={() => setColumnMoveOpen((open) => !open)}><Columns3 size={15} />Move to column<ChevronDown size={12} /></button>
       {columnMoveOpen && (
@@ -1156,7 +1454,7 @@ function BlockEditor({
                       pages={pages} index={childIndex} total={children.length} menuFor={menuFor} setMenuFor={setMenuFor}
                       focusBlockId={focusBlockId} onFocused={onFocused} locked={locked} onFocusTitle={onFocusTitle}
                       columnListId={block.id} columnId={column.id}
-                      onDirtyChange={onDirtyChange} onSaveBlock={onSaveBlock} onInsert={onInsert} onMoveBlock={onMoveBlock}
+                      onDirtyChange={onDirtyChange} onSaveBlock={onSaveBlock} onRecordEdit={onRecordEdit} onInsert={onInsert} onMoveBlock={onMoveBlock}
                       onDeleteBlock={onDeleteBlock} onDuplicateBlock={onDuplicateBlock} onCreatePage={onCreatePage}
                       onCreateDatabase={onCreateDatabase} onComment={onComment} onError={onError}
                     />
@@ -1245,24 +1543,29 @@ function BlockEditor({
             ? <EquationBlock data={block.data} onChange={saveData} />
             : block.kind === 'toc'
               ? <TocBlock detail={detail} />
-              : null;
-  const isMedia = ['video', 'bookmark', 'file'].includes(block.kind);
+              : block.kind === 'bookmark'
+                ? <BookmarkBlock data={block.data} onChange={saveData} onError={onError} />
+                : block.kind === 'video'
+                  ? <VideoBlock data={block.data} onChange={saveData} onError={onError} />
+                  : block.kind === 'file'
+                    ? <FileBlock data={block.data} onChange={saveData} onError={onError} />
+                    : null;
   const editor = (
     <div
       ref={editorRef}
       className={`block-editor ${block.kind === 'code' ? 'code-editor' : ''}`}
       contentEditable suppressContentEditableWarning
-      dir={block.kind === 'code' || (isMedia && /^https?:/.test(mediaUrl)) ? 'ltr' : 'auto'}
+      dir={block.kind === 'code' ? 'ltr' : 'auto'}
       role="textbox" aria-label={BLOCK_LABELS[block.kind]}
-      data-placeholder={block.kind === 'checklist' ? 'To-do' : block.kind === 'code' ? 'Write code…' : block.kind === 'video' ? 'Paste a video title and link' : block.kind === 'bookmark' ? 'Paste a bookmark title and link' : block.kind === 'file' ? 'Add a file title and link' : 'Press / to insert blocks'}
-      onInput={scheduleSave} onBlur={() => void save()} onKeyDown={onKeyDown}
+      data-placeholder={block.kind === 'checklist' ? 'To-do' : block.kind === 'code' ? 'Write code…' : 'Press / to insert blocks'}
+      onInput={scheduleSave} onBlur={() => void save()} onKeyDown={onKeyDown} onPaste={onPaste}
     />
   );
 
   return (
     <div
       ref={blockRef}
-      className={`page-block block-${block.kind} block-color-${String(block.data.color ?? 'default')} ${block.kind === 'checklist' && block.checked ? 'is-checked' : ''} ${dropIndicator ? `is-drop-${dropIndicator}` : ''}`}
+      className={`page-block block-${block.kind} block-color-${String(block.data.color ?? 'default')} ${block.kind === 'quote' && block.data.size === 'large' ? 'quote-large' : ''} ${block.kind === 'checklist' && block.checked ? 'is-checked' : ''} ${dropIndicator ? `is-drop-${dropIndicator}` : ''}`}
       data-block-id={block.id}
       style={{ paddingInlineStart: depth * 24 }}
       draggable={false}
@@ -1277,6 +1580,7 @@ function BlockEditor({
         <button type="button" tabIndex={-1} className="block-add" title="Click to add below. Alt-click to add a block above" aria-label="Click to add below. Alt-click to add a block above" onClick={(event) => void addRelative(event)}><BlockPlusIcon /></button>
       </div>
 
+      {block.kind === 'syncedBlock' && <div className="synced-block-status">{typeof block.data.syncSourceId === 'string' && block.data.syncSourceId ? 'Synced content' : 'Editing original'}</div>}
       {block.kind === 'callout' && <button type="button" className="callout-icon" aria-label="Change callout icon" title="Change callout icon" onClick={() => {
         const icons = ['💡', '📚', '⚠️', '✅', '📌'];
         const current = String(block.data.icon ?? '💡');
@@ -1289,16 +1593,7 @@ function BlockEditor({
           {block.checked && <Check size={13} />}
         </button>
       )}
-      {isMedia ? (
-        <div className={`media-card media-${block.kind}`}>
-          {block.kind === 'video' ? (
-            <div className="video-thumbnail"><img src="covers/testing-video.jpg" alt="" /><span><Play size={18} fill="currentColor" /></span></div>
-          ) : (
-            <span className="media-icon">{block.kind === 'bookmark' ? <Bookmark size={21} /> : <FileText size={22} />}</span>
-          )}
-          {editor}
-        </div>
-      ) : block.kind === 'code' ? (
+      {block.kind === 'code' ? (
         <div className={`code-block ${block.data.wrap ? 'is-wrapped' : ''}`}>
           <div className="code-block-toolbar">
             <select aria-label="Code language" value={String(block.data.language ?? 'Plain text')} onChange={(event) => saveData({ ...block.data, language: event.target.value })}>
@@ -1311,6 +1606,9 @@ function BlockEditor({
         </div>
       ) : specialContent ?? editor}
 
+      {mentionQuery !== null && (
+        <MentionMenu pages={pages} query={mentionQuery} selectedIndex={mentionIndex} onSelect={chooseMention} onCreatePage={chooseCreatedPage} style={mentionPosition} />
+      )}
       {menuFor === block.id && (
         <BlockMenu block={block} query={slashQuery ?? ''} selectedIndex={slashIndex} onKind={chooseKind} pages={pages} onPage={choosePage} onCreatePage={chooseCreatedPage} onCreateDatabase={chooseDatabase} style={slashQuery !== null ? slashPosition : undefined} footer={slashQuery === null ? blockActionFooter : undefined} />
       )}
@@ -1328,7 +1626,7 @@ function databaseDescription(database: DatabaseRecord): string {
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
-  onSaveBlock, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onError, onDatabaseChanged,
+  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onError, onDatabaseChanged,
 }: EditorProps): React.ReactElement {
   const [title, setTitle] = useState(detail.page.title);
   const [icon, setIcon] = useState(detail.page.icon);
@@ -1460,6 +1758,43 @@ export function Editor({
     const left = Math.min(Math.max(12, rect.right + 12), Math.max(12, window.innerWidth - 236));
     const top = Math.min(Math.max(12, rect.bottom + 8), Math.max(12, window.innerHeight - 199));
     setSelectionTools({ left, top, element: editable, blockIds, range: range.cloneRange() });
+  };
+
+  const currentSelectedBlockIds = (): string[] => {
+    if (selectionTools) return selectionTools.blockIds;
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return [];
+    const range = selection.getRangeAt(0);
+    return Array.from(blocksRef.current?.querySelectorAll<HTMLElement>('.block-editor[contenteditable="true"]') ?? [])
+      .filter((editor) => {
+        try { return range.intersectsNode(editor); } catch { return false; }
+      })
+      .map((editor) => editor.closest<HTMLElement>('[data-block-id]')?.getAttribute('data-block-id'))
+      .filter((id): id is string => Boolean(id));
+  };
+
+  const copySelectedBlocks = (event: React.ClipboardEvent<HTMLDivElement>, cut = false): void => {
+    const selected = currentSelectedBlockIds();
+    if (selected.length < 2) return;
+    event.preventDefault();
+    const selectedSet = new Set(selected);
+    const ids = detail.blocks.filter((block) => selectedSet.has(block.id) || (block.kind === 'columnList' && selectedSet.has(String(block.data.columnListId ?? '')))).map((block) => block.id);
+    const inputs = ids.map((id) => {
+      const block = detail.blocks.find((item) => item.id === id)!;
+      const content = blocksRef.current?.querySelector<HTMLElement>(`[data-block-id="${id}"] .block-editor[contenteditable="true"]`)?.innerHTML ?? block.content;
+      return { kind: block.kind, content, checked: block.checked, data: block.data };
+    });
+    event.clipboardData.setData(BLOCK_CLIPBOARD_MIME, serializeBlockClipboard(inputs));
+    event.clipboardData.setData('text/html', `<div>${inputs.map((input) => `<div>${input.content}</div>`).join('')}</div>`);
+    event.clipboardData.setData('text/plain', inputs.map((input) => plainText(input.content)).join('\n'));
+    if (cut) {
+      setSelectionTools(null);
+      void (async () => {
+        document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+        await new Promise((resolve) => window.setTimeout(resolve, 0));
+        for (const id of ids) await onDeleteBlock(id);
+      })();
+    }
   };
 
   const format = (command: string, value?: string): void => {
@@ -1770,6 +2105,7 @@ export function Editor({
           <div className="page-header-actions">
             {!detail.page.locked && !icon && <button type="button" className="add-icon-button" onClick={() => setIconMenu(true)}><span aria-hidden="true">☺</span>Add icon</button>}
             {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={() => setCoverMenu((open) => !open)}><Image size={15} />Add cover</button>}
+            <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />
             {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} />Add comment</button>}
           </div>
           {!detail.page.cover && coverPicker}
@@ -1820,6 +2156,7 @@ export function Editor({
         {(!database || renderedBlocks.length > 0) && (
           <div
             className="page-blocks" ref={blocksRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
+            onCopy={(event) => copySelectedBlocks(event)} onCut={(event) => copySelectedBlocks(event, true)}
             onClick={(event) => {
               const anchor = (event.target as HTMLElement).closest('a');
               const href = anchor?.getAttribute('href') ?? '';
@@ -1844,7 +2181,7 @@ export function Editor({
                 key={block.id} block={block} detail={detail} depth={depth} pages={pages} index={index} total={renderedBlocks.length}
                 menuFor={menuFor} setMenuFor={setMenuFor} focusBlockId={focusBlockId} onFocused={onFocused}
                 locked={detail.page.locked} onFocusTitle={() => titleRef.current?.focus()}
-                onDirtyChange={markDirty} onSaveBlock={onSaveBlock} onInsert={onInsert}
+                onDirtyChange={markDirty} onSaveBlock={onSaveBlock} onRecordEdit={onRecordEdit} onInsert={onInsert}
                 onMoveBlock={onMoveBlock} onDeleteBlock={onDeleteBlock} onDuplicateBlock={onDuplicateBlock}
                 onCreatePage={onCreateChildPage} onCreateDatabase={onCreateDatabase} onComment={focusComments} onError={onError}
               />

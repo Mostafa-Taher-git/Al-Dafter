@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, X } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api } from './api';
 import type {
-  AppSettings, BlockKind, BlockMoveOptions, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, SidebarGroup, VaultStatus,
+  AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus,
 } from '../shared/types.js';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { Editor } from './components/Editor';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
+import { OperationHistory, type HistoryOperation } from './history';
+import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
 import { HomeView, PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
 import './styles.css';
 
@@ -52,6 +55,7 @@ export default function App(): React.ReactElement {
   const [peekWidth, setPeekWidth] = useState(50);
   const peekResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 'home', kind: 'home' }]);
+  const closedTabsRef = useRef<WorkspaceTab[]>([]);
   const [navigationHistory, setNavigationHistory] = useState<NavigationHistory>({ entries: [], index: -1 });
   const navigationHistoryRef = useRef<NavigationHistory>({ entries: [], index: -1 });
   const historyNavigationRef = useRef<number | null>(null);
@@ -60,7 +64,7 @@ export default function App(): React.ReactElement {
   const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
   settingsRef.current = settings;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar'>('general');
+  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'import' | 'sync' | 'updates'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -74,6 +78,9 @@ export default function App(): React.ReactElement {
   const [focusTitleId, setFocusTitleId] = useState<string | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [updateReady, setUpdateReady] = useState<string | null>(null);
+  const [p2pStatus, setP2pStatus] = useState<P2PSyncStatus>({ state: 'offline', peers: 0, lastSyncedAt: null, message: null });
+  const p2pEngineRef = useRef<P2PSyncEngine | null>(null);
   const changeVersionRef = useRef(-1);
   const workspaceRefreshRef = useRef(false);
   const pageRequestRef = useRef(0);
@@ -84,9 +91,28 @@ export default function App(): React.ReactElement {
   const saveDepthRef = useRef(0);
   const detailRef = useRef<PageDetail | null>(null);
   detailRef.current = detail;
+  const operationHistoryRef = useRef(new OperationHistory());
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const historyApplyingRef = useRef(false);
 
   const showError = useCallback((message: string): void => setToast({ kind: 'error', text: message }), []);
   const showNotice = useCallback((message: string): void => setToast({ kind: 'notice', text: message }), []);
+  useEffect(() => {
+    const apply = (status: Awaited<ReturnType<typeof api.updates.status>>): void => {
+      if (status.downloaded && status.version) setUpdateReady(status.version);
+    };
+    const unsubscribe = api.updates.onStatus(apply);
+    void api.updates.status().then(apply).catch(() => undefined);
+    return unsubscribe;
+  }, []);
+  useEffect(() => {
+    const ready = (event: Event): void => {
+      const version = (event as CustomEvent<{ version?: string }>).detail?.version;
+      if (version) showNotice(`AL-Dafter ${version} is ready and will load when you leave the app.`);
+    };
+    window.addEventListener('al-dafter:ota-ready', ready);
+    return () => window.removeEventListener('al-dafter:ota-ready', ready);
+  }, [showNotice]);
   const changeEditorDirty = useCallback((dirty: boolean): void => {
     editorDirtyRef.current = dirty;
   }, []);
@@ -126,6 +152,104 @@ export default function App(): React.ReactElement {
     setDatabases(await api.databases.list());
   }, []);
 
+  const bumpOperationHistory = useCallback((): void => setHistoryVersion((value) => value + 1), []);
+
+  const recordOperation = useCallback((operation: Omit<HistoryOperation, 'time'>): void => {
+    if (historyApplyingRef.current) return;
+    operationHistoryRef.current.record({ ...operation, time: Date.now() });
+    bumpOperationHistory();
+  }, [bumpOperationHistory]);
+
+  const refreshActiveDetail = useCallback(async (pageId: string): Promise<void> => {
+    if (activePageIdRef.current !== pageId) return;
+    try {
+      const fresh = await api.pages.get(pageId);
+      if (activePageIdRef.current === pageId) setDetail(fresh);
+    } catch {
+      // The page may have been closed or trashed by another operation.
+    }
+  }, []);
+
+  const restoreBlockSnapshot = useCallback(async (id: string, snapshot: Pick<BlockRecord, 'kind' | 'content' | 'checked' | 'data'>): Promise<void> => {
+    const latest = await api.blocks.get(id);
+    await api.blocks.update(id, {
+      kind: snapshot.kind,
+      content: snapshot.content,
+      checked: snapshot.checked,
+      data: snapshot.data,
+      expectedRevision: latest.revision,
+    });
+  }, []);
+
+  const recordBlockEdit = useCallback((id: string, before: BlockRecord, after: BlockRecord): void => {
+    const pageId = before.pageId;
+    recordOperation({
+      key: `edit:${id}`,
+      undo: async () => {
+        await restoreBlockSnapshot(id, before);
+        await refreshActiveDetail(pageId);
+      },
+      redo: async () => {
+        await restoreBlockSnapshot(id, after);
+        await refreshActiveDetail(pageId);
+      },
+    });
+  }, [recordOperation, refreshActiveDetail, restoreBlockSnapshot]);
+
+  const undoOperation = useCallback(async (): Promise<void> => {
+    if (historyApplyingRef.current) return;
+    historyApplyingRef.current = true;
+    try {
+      const changed = await operationHistoryRef.current.undo();
+      if (changed) {
+        await refreshPages(false);
+        const pageId = activePageIdRef.current;
+        if (pageId) await refreshActiveDetail(pageId);
+        window.requestAnimationFrame(() => document.dispatchEvent(new Event('al-dafter:history-applied')));
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    } finally {
+      historyApplyingRef.current = false;
+      bumpOperationHistory();
+    }
+  }, [bumpOperationHistory, refreshActiveDetail, refreshPages, showError]);
+
+  const redoOperation = useCallback(async (): Promise<void> => {
+    if (historyApplyingRef.current) return;
+    historyApplyingRef.current = true;
+    try {
+      const changed = await operationHistoryRef.current.redo();
+      if (changed) {
+        await refreshPages(false);
+        const pageId = activePageIdRef.current;
+        if (pageId) await refreshActiveDetail(pageId);
+        window.requestAnimationFrame(() => document.dispatchEvent(new Event('al-dafter:history-applied')));
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    } finally {
+      historyApplyingRef.current = false;
+      bumpOperationHistory();
+    }
+  }, [bumpOperationHistory, refreshActiveDetail, refreshPages, showError]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target?.closest('[contenteditable="true"]') && target?.closest('input, textarea, select')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey && operationHistoryRef.current.canUndo) {
+        event.preventDefault(); void undoOperation();
+      } else if ((key === 'y' || (key === 'z' && event.shiftKey)) && operationHistoryRef.current.canRedo) {
+        event.preventDefault(); void redoOperation();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [redoOperation, undoOperation]);
+
   const refreshSettings = useCallback(async (): Promise<boolean> => {
     if (settingsSaveDepthRef.current > 0) return false;
     const next = await api.settings.get<AppSettings>('app-settings', DEFAULT_SETTINGS);
@@ -139,6 +263,39 @@ export default function App(): React.ReactElement {
   const refreshWorkspaceData = useCallback(async (): Promise<void> => {
     await Promise.all([refreshPages(), refreshDatabases(), refreshSettings()]);
   }, [refreshDatabases, refreshPages, refreshSettings]);
+
+  useEffect(() => {
+    const engine = new P2PSyncEngine(createApiP2PStore(api));
+    p2pEngineRef.current = engine;
+    const unsubscribe = engine.subscribe(setP2pStatus);
+    const credentials = settings.p2pRoomId && settings.p2pEncryptionKey
+      ? { roomId: settings.p2pRoomId, encryptionKey: settings.p2pEncryptionKey }
+      : null;
+    void engine.configure(credentials).catch((error) => showError(error instanceof Error ? error.message : String(error)));
+    return () => {
+      unsubscribe();
+      engine.dispose();
+      if (p2pEngineRef.current === engine) p2pEngineRef.current = null;
+    };
+  }, [settings.p2pRoomId, settings.p2pEncryptionKey, showError]);
+
+  useEffect(() => {
+    const refresh = (): void => { void refreshWorkspaceData(); };
+    window.addEventListener('al-dafter:p2p-synced', refresh);
+    return () => window.removeEventListener('al-dafter:p2p-synced', refresh);
+  }, [refreshWorkspaceData]);
+
+  const forceP2PSync = useCallback(async (): Promise<void> => {
+    if (!p2pEngineRef.current) return;
+    try {
+      await p2pEngineRef.current.forceSync();
+      showNotice('Full workspace state offered to connected peers.');
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  }, [showError, showNotice]);
+
+  const reconnectP2P = useCallback((): void => p2pEngineRef.current?.reconnect(), []);
 
   const closeMobileSidebar = useCallback((): void => setMobileSidebarOpen(false), []);
 
@@ -161,7 +318,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
 
-  const openSettings = useCallback((section: 'general' | 'sidebar' = 'general'): void => {
+  const openSettings = useCallback((section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' = 'general'): void => {
     setSettingsSection(section);
     setSettingsOpen(true);
     closeMobileSidebar();
@@ -314,6 +471,7 @@ export default function App(): React.ReactElement {
     const index = tabs.findIndex((item) => `${item.kind}:${item.id}` === key);
     if (index < 0) return;
     const closing = tabs[index]!;
+    closedTabsRef.current = [...closedTabsRef.current.filter((tab) => `${tab.kind}:${tab.id}` !== key), closing].slice(-20);
     const remaining = tabs.filter((_, tabIndex) => tabIndex !== index);
     const isActive = viewMatchesTab(view, closing);
     setTabs(remaining);
@@ -439,13 +597,31 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
       if (settingsOpen) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'k' || event.key.toLowerCase() === 'p')) {
         event.preventDefault();
         setSearchOpen(true);
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') {
+      if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'n' || event.key.toLowerCase() === 't') && !event.shiftKey) {
         event.preventDefault();
         void createPage('Untitled', null);
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        const tab = closedTabsRef.current.pop();
+        if (tab) {
+          addTab(tab.kind, tab.id);
+          openWorkspaceTab(tab);
+        }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === '[') {
+        event.preventDefault(); void goHistory(-1);
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === ']') {
+        event.preventDefault(); void goHistory(1);
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        void updateSettings({ theme: settingsRef.current.theme === 'dark' ? 'light' : 'dark' });
       }
       if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
         event.preventDefault();
@@ -494,10 +670,10 @@ export default function App(): React.ReactElement {
     return () => window.clearInterval(timer);
   }, [openPage, refreshDatabases, refreshPages, refreshSettings]);
 
-  const createPage = async (title = 'Untitled', parentId: string | null = null, groupId?: string): Promise<void> => {
+  const createPage = async (title = 'Untitled', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[]): Promise<void> => {
     try {
       const created = await api.pages.create({ title, icon: '', parentId });
-      const blocks = await api.blocks.insert(created.page.id, [{ kind: 'paragraph', content: '' }]);
+      const blocks = await api.blocks.insert(created.page.id, starterBlocks?.length ? starterBlocks : [{ kind: 'paragraph', content: '' }]);
       const nextDetail = { ...created, blocks };
       addTab('page', created.page.id);
       recordHistory('page', created.page.id);
@@ -669,6 +845,28 @@ export default function App(): React.ReactElement {
     }
   };
 
+  const deletePage = async (id: string): Promise<void> => {
+    try {
+      await api.pages.delete(id);
+      await refreshPages();
+      showNotice('Page permanently deleted.');
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const emptyTrash = async (): Promise<number> => {
+    try {
+      const count = await api.pages.emptyTrash();
+      await refreshPages();
+      showNotice(`${count} page${count === 1 ? '' : 's'} permanently deleted.`);
+      return count;
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+      return 0;
+    }
+  };
+
   const insertBlock = async (afterId: string | null, kind: BlockKind = 'paragraph', data?: Record<string, unknown>): Promise<string | null> => {
     if (!detail) return null;
     const pageId = detail.page.id;
@@ -680,6 +878,19 @@ export default function App(): React.ReactElement {
         setFocusBlockId(block?.id ?? null);
       }
       await refreshPages(false);
+      if (block) {
+        const inserted = block;
+        recordOperation({
+          undo: async () => {
+            await api.blocks.delete(inserted.id);
+            await refreshActiveDetail(pageId);
+          },
+          redo: async () => {
+            await api.blocks.insert(pageId, [{ kind, content: '', data, afterId }]);
+            await refreshActiveDetail(pageId);
+          },
+        });
+      }
       return block?.id ?? null;
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -698,6 +909,17 @@ export default function App(): React.ReactElement {
         setFocusBlockId(inserted[0]?.id ?? null);
       }
       await refreshPages(false);
+      const insertedIds = inserted.map((block) => block.id);
+      recordOperation({
+        undo: async () => {
+          for (const id of insertedIds) await api.blocks.delete(id);
+          await refreshActiveDetail(pageId);
+        },
+        redo: async () => {
+          await api.blocks.insert(pageId, blocks);
+          await refreshActiveDetail(pageId);
+        },
+      });
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -749,7 +971,19 @@ export default function App(): React.ReactElement {
     const pageId = detail.page.id;
     beginSave();
     try {
+      const before = await api.blocks.get(id);
       const updated = await api.blocks.update(id, { content, kind, checked, data, expectedRevision });
+      recordOperation({
+        key: `edit:${id}`,
+        undo: async () => {
+          await restoreBlockSnapshot(id, before);
+          await refreshActiveDetail(pageId);
+        },
+        redo: async () => {
+          await restoreBlockSnapshot(id, updated);
+          await refreshActiveDetail(pageId);
+        },
+      });
       try {
         const fresh = await api.pages.get(pageId);
         if (activePageIdRef.current === pageId) setDetail(fresh);
@@ -785,6 +1019,18 @@ export default function App(): React.ReactElement {
       await api.blocks.move(id, afterId, moveOptions);
       const fresh = await api.pages.get(pageId);
       if (activePageIdRef.current === pageId) setDetail(fresh);
+      recordOperation({
+        undo: async () => {
+          const latest = await api.blocks.get(id);
+          await api.blocks.move(id, afterId, { ...options, expectedRevision: latest.revision });
+          await refreshActiveDetail(pageId);
+        },
+        redo: async () => {
+          const latest = await api.blocks.get(id);
+          await api.blocks.move(id, moveOptions?.beforeId ? null : afterId, { ...moveOptions, expectedRevision: latest.revision });
+          await refreshActiveDetail(pageId);
+        },
+      });
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -794,9 +1040,30 @@ export default function App(): React.ReactElement {
     if (!detail) return;
     const pageId = detail.page.id;
     try {
+      const before = await api.blocks.get(id);
+      const index = detail.blocks.findIndex((block) => block.id === id);
+      const previousId = index > 0 ? detail.blocks[index - 1]?.id ?? null : null;
       await api.blocks.delete(id);
       const fresh = await api.pages.get(pageId);
       if (activePageIdRef.current === pageId) setDetail(fresh);
+      let restoredId: string | null = null;
+      recordOperation({
+        undo: async () => {
+          const [restored] = await api.blocks.insert(pageId, [{
+            kind: before.kind,
+            content: before.content,
+            checked: before.checked,
+            data: before.data,
+            afterId: previousId,
+          }]);
+          restoredId = restored?.id ?? null;
+          await refreshActiveDetail(pageId);
+        },
+        redo: async () => {
+          if (restoredId) await api.blocks.delete(restoredId);
+          await refreshActiveDetail(pageId);
+        },
+      });
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -823,6 +1090,25 @@ export default function App(): React.ReactElement {
         setFocusBlockId(duplicate?.id ?? null);
       }
       await refreshPages(false);
+      if (duplicate) {
+        const duplicated = duplicate;
+        recordOperation({
+          undo: async () => {
+            await api.blocks.delete(duplicated.id);
+            await refreshActiveDetail(pageId);
+          },
+          redo: async () => {
+            await api.blocks.insert(pageId, [{
+              kind: source.kind,
+              content: source.content,
+              checked: source.checked,
+              data: source.data,
+              afterId: source.id,
+            }]);
+            await refreshActiveDetail(pageId);
+          },
+        });
+      }
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -1010,7 +1296,7 @@ export default function App(): React.ReactElement {
           onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
           onTitleSave={saveTitle} onCoverSave={saveCover}
           onInsert={insertBlock} onInsertBlocks={insertBlocks} onCreateChildPage={createChildPage} onCreateDatabase={createPageDatabase}
-          onSaveBlock={saveBlock} onMoveBlock={moveBlock} onDeleteBlock={deleteBlock} onDuplicateBlock={duplicateBlock}
+          onSaveBlock={saveBlock} onRecordEdit={recordBlockEdit} onMoveBlock={moveBlock} onDeleteBlock={deleteBlock} onDuplicateBlock={duplicateBlock}
           commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
           onOpenPage={(id) => void openPage(id)} onError={showError}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
@@ -1029,6 +1315,7 @@ export default function App(): React.ReactElement {
         <PageListView
           kind={view.kind} pages={view.kind === 'favorites' ? favoritePages : trashedPages}
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
+          onDelete={deletePage} onEmptyTrash={emptyTrash}
           onClose={() => { if (pages[0]) void openPage(pages[0].id); else setView({ kind: 'home' }); }}
         />
       );
@@ -1087,7 +1374,7 @@ export default function App(): React.ReactElement {
             onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
             onTitleSave={saveTitle} onCoverSave={saveCover}
             onInsert={insertBlock} onInsertBlocks={insertBlocks} onCreateChildPage={createChildPage} onCreateDatabase={createPageDatabase}
-            onSaveBlock={saveBlock} onMoveBlock={moveBlock} onDeleteBlock={deleteBlock} onDuplicateBlock={duplicateBlock}
+            onSaveBlock={saveBlock} onRecordEdit={recordBlockEdit} onMoveBlock={moveBlock} onDeleteBlock={deleteBlock} onDuplicateBlock={duplicateBlock}
             commentsRequest={null} onCommentCountChange={setCommentCount}
             onOpenPage={(id) => void openPage(id)} onError={showError}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
@@ -1128,17 +1415,17 @@ export default function App(): React.ReactElement {
         currentPageId={view?.kind === 'page' ? view.id : null}
         currentDatabaseId={view?.kind === 'database' ? view.id : null}
         special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen}
-        profileName={settings.profileName} workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups}
+        workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => void updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenPage={(id) => void openPage(id)}
-        onOpenDatabase={openDatabase} onOpenSpecial={(kind) => { if (kind === 'settings') openSettings(); else openSpecial(kind); }}
-        onCustomizeSidebar={() => openSettings('sidebar')} onAddGroup={addSidebarGroup}
+        onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
+        onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
+        onAddGroup={addSidebarGroup}
         onNewPage={(parentId, groupId) => void createPage('Untitled', parentId ?? null, groupId)}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
         onDuplicatePage={duplicatePage} onMovePage={movePage} onRenamePage={renamePage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
-        onHelp={() => setShareOpen(true)}
       />
       {mobileSidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close sidebar" onClick={closeMobileSidebar} />}
 
@@ -1148,7 +1435,9 @@ export default function App(): React.ReactElement {
           viewKind={view?.kind ?? 'home'} saving={saving} editedAt={detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0}
           favorite={detail?.page.favorite ?? false} commentCount={commentCount} wordCount={currentWordCount}
           canGoBack={navigationHistory.index > 0} canGoForward={navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1}
+          canUndo={historyVersion >= 0 && operationHistoryRef.current.canUndo} canRedo={historyVersion >= 0 && operationHistoryRef.current.canRedo}
           onBack={() => void goHistory(-1)} onForward={() => void goHistory(1)}
+          onUndo={() => void undoOperation()} onRedo={() => void redoOperation()}
           onToggleSidebar={toggleSidebar} onOpenPage={(id) => void openPage(id)} onShare={() => setShareOpen(true)} onCopyLink={() => void copyPageLink()}
           onCopyContents={() => void copyPageContents()} onFavorite={() => void toggleFavorite()}
           onDuplicate={() => void duplicateCurrentPage()} onMove={moveCurrentPage}
@@ -1173,6 +1462,7 @@ export default function App(): React.ReactElement {
           onSidebarTabsChange={updateSidebarTabs} onSidebarGroupsChange={updateSidebarGroups}
           onDataChanged={refreshWorkspaceData} onClose={closeSettings}
           onError={showError} onNotice={showNotice}
+          p2pStatus={p2pStatus} onP2PReconnect={reconnectP2P} onP2PForceSync={forceP2PSync}
         />
       )}
       {searchOpen && <SearchDialog profileName={settings.profileName} onClose={() => setSearchOpen(false)} onOpenPage={(id) => void openPage(id)} />}
@@ -1180,6 +1470,17 @@ export default function App(): React.ReactElement {
         <ShareDialog
           detail={detail} onClose={() => setShareOpen(false)} onError={showError} onNotice={showNotice}
         />
+      )}
+      {updateReady && (
+        <div className="update-ready-banner" role="status">
+          <Download size={17} />
+          <div><strong>AL-Dafter {updateReady} is ready</strong><span>The update will install when you restart.</span></div>
+          <button type="button" className="secondary-button" onClick={() => {
+            if (!window.confirm('Restart AL-Dafter and install the downloaded update?')) return;
+            void api.updates.install();
+          }}>Restart now</button>
+          <button type="button" className="icon-button small" aria-label="Dismiss update ready" onClick={() => setUpdateReady(null)}><X size={15} /></button>
+        </div>
       )}
       {toast && (toast.kind === 'error' || settings.notificationsEnabled) && (
         <div className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>

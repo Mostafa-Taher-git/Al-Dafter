@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ALDafterApi } from '../shared/api.js';
+import type { UpdateStatus } from '../shared/types.js';
 
 const api: ALDafterApi = {
   status: () => ipcRenderer.invoke('vault:status'),
@@ -10,12 +11,15 @@ const api: ALDafterApi = {
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   pages: {
     list: (includeTrashed = false) => ipcRenderer.invoke('pages:list', includeTrashed),
-    get: (id) => ipcRenderer.invoke('pages:get', id),
+    get: (id, includeTrashed = false) => ipcRenderer.invoke('pages:get', { id, includeTrashed }),
     create: (input) => ipcRenderer.invoke('pages:create', input),
+    import: (input) => ipcRenderer.invoke('pages:import', input),
     update: (id, patch) => ipcRenderer.invoke('pages:update', { id, patch }),
     move: (id, parentId) => ipcRenderer.invoke('pages:move', { id, parentId }),
     trash: (id) => ipcRenderer.invoke('pages:trash', id),
     restore: (id) => ipcRenderer.invoke('pages:restore', id),
+    delete: (id) => ipcRenderer.invoke('pages:delete', id),
+    emptyTrash: () => ipcRenderer.invoke('pages:empty-trash'),
   },
   blocks: {
     get: (id) => ipcRenderer.invoke('blocks:get', id),
@@ -25,7 +29,9 @@ const api: ALDafterApi = {
     move: (id, afterId, options) => ipcRenderer.invoke('blocks:move', { id, afterId, options }),
     delete: (id) => ipcRenderer.invoke('blocks:delete', id),
   },
-  search: (query, limit) => ipcRenderer.invoke('search:query', { query, limit }),
+  search: (query, limit, includeTrashed = false) => ipcRenderer.invoke('search:query', { query, limit, includeTrashed }),
+  backlinks: (pageId) => ipcRenderer.invoke('backlinks:list', pageId),
+  printPdf: (html, fileName) => ipcRenderer.invoke('export:print-pdf', { html, fileName }),
   databases: {
     list: () => ipcRenderer.invoke('databases:list'),
     get: (id) => ipcRenderer.invoke('databases:get', id),
@@ -56,17 +62,20 @@ const api: ALDafterApi = {
     check: () => ipcRenderer.invoke('updates:check'),
     download: () => ipcRenderer.invoke('updates:download'),
     install: () => ipcRenderer.invoke('updates:install'),
+    onStatus: (listener) => {
+      const handler = (_event: unknown, status: UpdateStatus) => listener(status);
+      ipcRenderer.on('updates:status', handler);
+      return () => ipcRenderer.removeListener('updates:status', handler);
+    },
   },
-  sync: {
-    status: () => ipcRenderer.invoke('mobile:status'),
-    setEnabled: (enabled) => ipcRenderer.invoke('mobile:set-enabled', enabled),
-    regeneratePairing: () => ipcRenderer.invoke('mobile:regenerate-pairing'),
-    listDevices: () => ipcRenderer.invoke('mobile:devices:list'),
-    updateDevice: (id, patch) => ipcRenderer.invoke('mobile:devices:update', { id, patch }),
-    revokeDevice: (id) => ipcRenderer.invoke('mobile:devices:revoke', id),
+  p2p: {
+    loadState: (roomId) => ipcRenderer.invoke('p2p:load-state', roomId),
+    saveState: (roomId, state) => ipcRenderer.invoke('p2p:save-state', { roomId, state }),
+    snapshot: () => ipcRenderer.invoke('p2p:snapshot'),
+    apply: (snapshot) => ipcRenderer.invoke('p2p:apply', snapshot),
+    isInitialized: () => ipcRenderer.invoke('p2p:is-initialized'),
+    markInitialized: () => ipcRenderer.invoke('p2p:mark-initialized'),
   },
-  mobileStatus: () => ipcRenderer.invoke('mobile:status'),
-  setMobileEnabled: (enabled) => ipcRenderer.invoke('mobile:set-enabled', enabled),
 };
 
 contextBridge.exposeInMainWorld('alDafter', api);

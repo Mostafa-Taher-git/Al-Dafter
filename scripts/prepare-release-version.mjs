@@ -5,14 +5,17 @@ const packagePath = new URL('../package.json', import.meta.url);
 const manifest = JSON.parse(readFileSync(packagePath, 'utf8'));
 const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(manifest.version);
 if (!match) throw new Error(`Release version must be stable semver, received ${manifest.version}.`);
-const runNumber = Number(process.env.GITHUB_RUN_NUMBER ?? 0);
-const patch = Math.max(Number(match[3]) + 1, Number.isFinite(runNumber) ? runNumber : 0);
-const version = `${match[1]}.${match[2]}.${patch}`;
-manifest.version = version;
+const version = manifest.version;
 writeFileSync(packagePath, `${JSON.stringify(manifest, null, 2)}\n`);
 const serviceWorkerPath = new URL('../src/renderer/public/sw.js', import.meta.url);
 const serviceWorker = readFileSync(serviceWorkerPath, 'utf8').replace(/const CACHE = '[^']+';/, `const CACHE = 'al-dafter-shell-${version}';`);
 writeFileSync(serviceWorkerPath, serviceWorker);
+const androidGradlePath = new URL('../android/app/build.gradle', import.meta.url);
+const versionCode = Number(match[1]) * 1_000_000 + Number(match[2]) * 1_000 + Number(match[3]);
+const androidGradle = readFileSync(androidGradlePath, 'utf8')
+  .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
+  .replace(/versionName\s+"[^"]+"/, `versionName "${version}"`);
+writeFileSync(androidGradlePath, androidGradle);
 if (process.platform === 'win32') {
   execFileSync('cmd.exe', ['/d', '/s', '/c', `npm version ${version} --no-git-tag-version --allow-same-version --ignore-scripts`], { stdio: 'inherit' });
 } else {

@@ -5,15 +5,30 @@ import sanitizeHtml from 'sanitize-html';
 const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del', 'a',
   'ul', 'ol', 'li', 'pre', 'code', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'hr',
-  'mark', 'sub', 'sup', 'kbd', 'details', 'summary',
+  'mark', 'sub', 'sup', 'kbd', 'details', 'summary', 'span',
+  'math', 'semantics', 'mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace',
+  'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mtable', 'mtr', 'mtd',
+  'mover', 'munder', 'munderover', 'menclose', 'mstyle', 'mpadded', 'mphantom',
+  'maction', 'annotation', 'annotation-xml',
 ];
+
+const SAFE_STYLE_VALUE = [/^[a-zA-Z0-9#().,%+\-\s]*$/];
+const SAFE_STYLES = Object.fromEntries([
+  'color', 'background-color', 'border-color', 'height', 'width', 'min-width', 'max-width',
+  'margin', 'margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'padding',
+  'padding-left', 'padding-right', 'padding-top', 'padding-bottom', 'border', 'border-width',
+  'border-style', 'vertical-align', 'font-size', 'line-height', 'text-align', 'white-space',
+  'display', 'position', 'top', 'left', 'right', 'bottom', 'transform',
+].map((property) => [property, SAFE_STYLE_VALUE]));
 
 export function sanitizeContent(html: string): string {
   return sanitizeHtml(html, {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
-      a: ['href', 'title', 'target', 'rel'],
+      '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'encoding', 'xmlns'],
+      a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id'],
     },
+    allowedStyles: { '*': SAFE_STYLES },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowProtocolRelative: false,
     transformTags: {

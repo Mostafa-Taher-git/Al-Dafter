@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { _electron as electron, chromium, expect, test } from '@playwright/test';
+import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { Vault } from '../../src/shared/data/vault.js';
 
@@ -18,6 +18,11 @@ async function launch(
   const page = await app.firstWindow();
   await page.waitForSelector('.app-shell');
   return { app, page };
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await page.locator('.workspace-button').click();
+  await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
 }
 
 function silentWavDataUrl(): string {
@@ -174,15 +179,15 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     await expect(page.locator('.database-view')).toBeVisible();
     await expect(page.getByRole('tab', { name: /Standalone tabs/ })).toHaveAttribute('aria-selected', 'true');
 
-    await page.locator('.profile-button').click();
-    await expect(page.getByRole('menu', { name: 'Workspace menu' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toBeFocused();
+    await page.locator('.workspace-button').click();
+    await expect(page.getByRole('menu', { name: 'Notebook menu' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Notebook settings', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('menuitem', { name: 'Customize sidebar', exact: true })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu', { name: 'Workspace menu' })).toHaveCount(0);
+    await expect(page.getByRole('menu', { name: 'Notebook menu' })).toHaveCount(0);
     await expect(page.locator('.sidebar')).toBeVisible();
-    await page.locator('.profile-button').click();
+    await page.locator('.workspace-button').click();
     await page.getByRole('menuitem', { name: 'Customize sidebar', exact: true }).click();
     await expect(page.locator('.settings-content-header h2')).toHaveText('Sidebar');
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
@@ -191,6 +196,142 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     await expect(page.locator('.sidebar')).toBeHidden();
     await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toBeVisible();
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('matches Notion footer geometry, truncation, themes, and offline popovers', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1151, height: 793 });
+    await page.evaluate(async () => {
+      await window.alDafter.settings.merge('app-settings', {
+        theme: 'light', sidebarWidth: 270,
+        workspaceName: 'A very long offline notebook name that must truncate cleanly',
+      }, { theme: 'light', sidebarWidth: 270 });
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+
+    const footer = page.locator('.sidebar-footer');
+    const workspaceButton = page.locator('.workspace-button');
+    const helpButton = page.getByRole('button', { name: 'Help and shortcuts', exact: true });
+    const quickButton = page.getByRole('button', { name: 'Quick actions', exact: true });
+    await expect(footer).toHaveCSS('height', '44px');
+    await expect(footer).toHaveCSS('padding', '0px 8px');
+    await expect(footer).toHaveCSS('column-gap', '2px');
+    await expect(footer).toHaveCSS('border-top-width', '1px');
+    await expect(footer).toHaveCSS('border-top-color', 'rgb(240, 239, 237)');
+    await expect(page.locator('.workspace-button-title')).toHaveCSS('color', 'rgb(95, 94, 89)');
+    await expect(helpButton).toHaveCSS('color', 'rgb(125, 122, 117)');
+    await expect(helpButton).toHaveCSS('width', '28px');
+    await expect(quickButton).toHaveCSS('width', '28px');
+
+    const narrow = await page.evaluate(() => {
+      const title = document.querySelector<HTMLElement>('.workspace-button-title')!;
+      const workspace = document.querySelector<HTMLElement>('.workspace-button')!.getBoundingClientRect();
+      const help = document.querySelector<HTMLElement>('[aria-label="Help and shortcuts"]')!.getBoundingClientRect();
+      const quick = document.querySelector<HTMLElement>('[aria-label="Quick actions"]')!.getBoundingClientRect();
+      const style = getComputedStyle(title);
+      return {
+        titleWidth: title.clientWidth, titleScrollWidth: title.scrollWidth,
+        whiteSpace: style.whiteSpace, textOverflow: style.textOverflow,
+        workspaceRight: workspace.right, helpLeft: help.left, helpRight: help.right, quickLeft: quick.left,
+      };
+    });
+    expect(narrow.titleScrollWidth).toBeGreaterThan(narrow.titleWidth);
+    expect(narrow.whiteSpace).toBe('nowrap');
+    expect(narrow.textOverflow).toBe('ellipsis');
+    expect(narrow.workspaceRight).toBeLessThanOrEqual(narrow.helpLeft);
+    expect(narrow.helpRight).toBeLessThanOrEqual(narrow.quickLeft);
+
+    await workspaceButton.click();
+    const notebookMenu = page.getByRole('menu', { name: 'Notebook menu' });
+    await expect(notebookMenu).toBeVisible();
+    await expect(notebookMenu.getByRole('menuitem', { name: 'Notebook settings', exact: true })).toBeFocused();
+    await expect(notebookMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
+    const notebookBox = await notebookMenu.boundingBox();
+    const workspaceBox = await workspaceButton.boundingBox();
+    expect(notebookBox?.width).toBe(284);
+    expect((notebookBox?.y ?? 0) + (notebookBox?.height ?? 0)).toBeLessThanOrEqual(workspaceBox?.y ?? 0);
+    await page.keyboard.press('Escape');
+    await expect(workspaceButton).toBeFocused();
+
+    await helpButton.click();
+    const helpMenu = page.getByRole('menu', { name: 'Help and shortcuts' });
+    await expect(helpMenu).toBeVisible();
+    await expect(helpMenu.getByText('Help & shortcuts', { exact: true })).toBeVisible();
+    await expect(helpMenu.locator('.sidebar-update-status')).toContainText('AL-Dafter');
+    await expect(helpMenu.getByRole('menuitem', { name: 'Check for updates', exact: true })).toBeVisible();
+    await expect(helpMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
+    const helpMenuBox = await helpMenu.boundingBox();
+    const helpBox = await helpButton.boundingBox();
+    expect(helpMenuBox?.width).toBe(260);
+    expect((helpMenuBox?.y ?? 0) + (helpMenuBox?.height ?? 0)).toBeLessThanOrEqual(helpBox?.y ?? 0);
+    await page.keyboard.press('Escape');
+
+    await quickButton.click();
+    const quickMenu = page.getByRole('menu', { name: 'Quick actions' });
+    await expect(quickMenu).toBeVisible();
+    for (const label of ['Templates', 'Import', 'Export', 'Trash']) {
+      await expect(quickMenu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
+    }
+    await expect(quickMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
+    const quickMenuBox = await quickMenu.boundingBox();
+    const quickBox = await quickButton.boundingBox();
+    expect(quickMenuBox?.width).toBe(240);
+    expect((quickMenuBox?.y ?? 0) + (quickMenuBox?.height ?? 0)).toBeLessThanOrEqual(quickBox?.y ?? 0);
+
+    await quickMenu.getByRole('menuitem', { name: 'Templates', exact: true }).click();
+    await expect(quickMenu.getByText('Create from template', { exact: true })).toBeVisible();
+    await quickMenu.getByRole('menuitem', { name: /Meeting notes/ }).click();
+    await expect(page.locator('.editor-title')).toHaveValue('Meeting notes');
+    await expect(page.locator('.page-block.block-heading2').filter({ hasText: 'Agenda' })).toBeVisible();
+
+    await quickButton.click();
+    await page.getByRole('menuitem', { name: 'Import', exact: true }).click();
+    await expect(page.locator('.settings-content-header h2')).toHaveText('Import');
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+
+    await quickButton.click();
+    await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Local export and help' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close export dialog', exact: true }).click();
+
+    await quickButton.click();
+    await page.getByRole('menuitem', { name: 'Trash', exact: true }).click();
+    await expect(page.locator('.trash-view')).toBeVisible();
+
+    await page.evaluate(async () => {
+      await window.alDafter.settings.merge('app-settings', {
+        theme: 'dark', sidebarWidth: 430, workspaceName: 'AL-Dafter Notebook',
+      }, { theme: 'dark', sidebarWidth: 430 });
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await expect(page.locator('.sidebar')).toHaveCSS('width', '430px');
+    await expect(footer).toHaveCSS('height', '44px');
+    await expect(footer).toHaveCSS('border-top-color', 'rgb(44, 44, 43)');
+    await expect(page.locator('.workspace-button-title')).toHaveCSS('color', 'rgb(188, 186, 182)');
+    await expect(helpButton).toHaveCSS('color', 'rgb(173, 169, 163)');
+    expect(await page.locator('.workspace-button-title').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await quickButton.click();
+    const mobileMenuBox = await quickMenu.boundingBox();
+    expect(mobileMenuBox?.x).toBeGreaterThanOrEqual(0);
+    expect((mobileMenuBox?.x ?? 0) + (mobileMenuBox?.width ?? 0)).toBeLessThanOrEqual(390);
+    await expect(quickButton).toHaveCSS('width', '44px');
+    await expect(footer).toHaveCSS('height', '44px');
   } finally {
     await app?.close();
     rmSync(dataDir, { recursive: true, force: true });
@@ -455,7 +596,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openSettings(page);
     const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64');
     await page.getByLabel('Upload workspace image').setInputFiles({ name: 'workspace.png', mimeType: 'image/png', buffer: image });
     await expect(page.locator('.workspace-icon-preview img')).toHaveAttribute('src', /^data:image\/png;base64,/);
@@ -471,7 +612,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Research pages' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Work pages' })).toBeVisible();
-    await expect(page.locator('.profile-workspace-image')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await expect(page.locator('.workspace-button-icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
     await expect(page.getByRole('button', { name: 'Comments', exact: true })).toHaveCount(1);
   } finally {
     await app?.close();
@@ -1552,7 +1693,7 @@ test('retries settings polling after a local save overlaps an external commit', 
     const launched = await launch(dataDir, { AL_DAFTER_TEST_SETTINGS_MERGE_DELAY_MS: '1500' });
     app = launched.app;
     const page = launched.page;
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openSettings(page);
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await page.clock.install();
     await page.evaluate(() => history.replaceState(null, '', '?settings-race-test'));
@@ -1581,7 +1722,7 @@ test('keeps emoji input after a failed settings save and confirms the retry', as
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?settings-failure-test'));
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openSettings(page);
     await page.getByRole('button', { name: 'Emoji', exact: true }).click();
     await page.locator('#custom-emoji-name').fill('ship');
     await page.locator('#custom-emoji-value').fill('AD');
@@ -1599,43 +1740,45 @@ test('keeps emoji input after a failed settings save and confirms the retry', as
   }
 });
 
-test('opens Notion-style settings and enables paired device sync', async () => {
+test('opens Notion-style settings and pairs an encrypted sync room', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  const secondDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-p2p-'));
   let app: ElectronApplication | undefined;
+  let secondApp: ElectronApplication | undefined;
   try {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openSettings(page);
     await page.waitForSelector('.settings-modal');
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await expect(page.locator('#workspace-name')).toHaveValue('Mostafa Taher');
     await page.screenshot({ path: '.impeccable/review/settings-general.png', fullPage: true });
     await page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
-    await page.getByRole('switch', { name: 'Enable local sync' }).click();
-    await expect(page.getByAltText('QR code to pair a device')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Peer-to-peer sync', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Create private room', exact: true }).click();
+    await expect(page.getByAltText('AL-Dafter private sync pairing QR code')).toBeVisible();
+    const pairingCode = (await page.locator('.pairing-details code').last().textContent()) ?? '';
+    expect(pairingCode).toMatch(/^ADP2P1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
     await page.screenshot({ path: '.impeccable/review/settings-sync.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: '.impeccable/review/settings-sync-mobile.png', fullPage: true });
-    const sync = await page.evaluate(() => window.alDafter.sync.status());
-    expect(sync.enabled).toBe(true);
-    const browser = await chromium.launch({
-      headless: true,
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
-    });
-    const context = await browser.newContext({
-      ignoreHTTPSErrors: true,
-      viewport: { width: 390, height: 844 },
-      deviceScaleFactor: 1,
-      isMobile: true,
-      hasTouch: true,
-    });
-    const mobilePage = await context.newPage();
-    await mobilePage.goto(sync.url);
-    await mobilePage.waitForSelector('.editor-page');
-    await mobilePage.screenshot({ path: '.impeccable/review/mobile-web.png', fullPage: true });
-    await expect.poll(() => page.evaluate(() => window.alDafter.sync.listDevices().then((devices) => devices.length)))
-      .toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(async () => {
+      const settings = await window.alDafter.settings.get<{ p2pRoomId?: string; p2pEncryptionKey?: string }>('app-settings', {});
+      return Boolean(settings.p2pRoomId && settings.p2pEncryptionKey);
+    })).toBe(true);
+
+    const second = await launch(secondDir);
+    secondApp = second.app;
+    await openSettings(second.page);
+    await second.page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
+    await second.page.locator('#p2p-pairing-code').fill(pairingCode);
+    await second.page.getByRole('button', { name: 'Pair securely', exact: true }).click();
+    await expect(second.page.getByAltText('AL-Dafter private sync pairing QR code')).toBeVisible();
+    await expect(second.page.locator('.pairing-details')).toContainText(pairingCode.slice(0, pairingCode.indexOf('.', 8)));
+    await secondApp.close();
+    secondApp = undefined;
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'General', exact: true }).click();
     const phoneSettings = Vault.open(dataDir);
@@ -1651,12 +1794,63 @@ test('opens Notion-style settings and enables paired device sync', async () => {
     otherSettings.close();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.locator('#workspace-name')).toHaveValue('Desktop workspace');
-    await browser.close();
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await expect(page.locator('.settings-modal')).toHaveCount(0);
   } finally {
+    await secondApp?.close();
     await app?.close();
     rmSync(dataDir, { recursive: true, force: true });
+    rmSync(secondDir, { recursive: true, force: true });
+  }
+});
+
+test('syncs pages between two Electron peers over encrypted WebRTC', async () => {
+  test.setTimeout(90_000);
+  const firstDir = mkdtempSync(join(tmpdir(), 'al-dafter-p2p-first-'));
+  const secondDir = mkdtempSync(join(tmpdir(), 'al-dafter-p2p-second-'));
+  let firstApp: ElectronApplication | undefined;
+  let secondApp: ElectronApplication | undefined;
+  try {
+    const first = await launch(firstDir);
+    firstApp = first.app;
+    await first.page.evaluate(async () => {
+      const page = await window.alDafter.pages.create({ title: 'P2P source page', icon: 'file-text' });
+      await window.alDafter.blocks.insert(page.page.id, [{ kind: 'paragraph', content: '<p>Encrypted peer content</p>' }]);
+    });
+    await openSettings(first.page);
+    await first.page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
+    await first.page.getByRole('button', { name: 'Create private room', exact: true }).click();
+    const pairingCode = (await first.page.locator('.pairing-details code').last().textContent()) ?? '';
+    await first.page.getByRole('button', { name: 'Close settings', exact: true }).click();
+
+    const second = await launch(secondDir);
+    secondApp = second.app;
+    await openSettings(second.page);
+    await second.page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
+    await second.page.locator('#p2p-pairing-code').fill(pairingCode);
+    await second.page.getByRole('button', { name: 'Pair securely', exact: true }).click();
+    await second.page.getByRole('button', { name: 'Close settings', exact: true }).click();
+
+    await expect(second.page.locator('.page-tree-row').filter({ hasText: 'P2P source page' })).toBeVisible({ timeout: 45_000 });
+    await expect.poll(() => second.page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const page = pages.find((item) => item.title === 'P2P source page');
+      if (!page) return '';
+      const detail = await window.alDafter.pages.get(page.id);
+      return detail.blocks[0]?.content ?? '';
+    }), { timeout: 45_000 }).toContain('Encrypted peer content');
+
+    await second.page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const page = pages.find((item) => item.title === 'P2P source page');
+      if (page) await window.alDafter.pages.update(page.id, { title: 'P2P edited page', expectedRevision: page.revision });
+    });
+    await expect(first.page.locator('.page-tree-row').filter({ hasText: 'P2P edited page' })).toBeVisible({ timeout: 45_000 });
+  } finally {
+    await secondApp?.close();
+    await firstApp?.close();
+    rmSync(firstDir, { recursive: true, force: true });
+    rmSync(secondDir, { recursive: true, force: true });
   }
 });
 
@@ -1754,6 +1948,139 @@ test('persists property filters independently for each database view', async () 
       const views = detail?.database.viewConfig.views as Array<{ filters?: unknown[] }> | undefined;
       return views?.[0]?.filters?.length ?? 0;
     })).toBe(1);
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline and grid keys', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const databaseId = await page.evaluate(async () => {
+      const database = await window.alDafter.databases.create({
+        name: 'Phase 2 advanced DB', pageId: null, viewType: 'table',
+        columns: [
+          { id: 'title', name: 'Name', type: 'text', width: 220 },
+          { id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Done'] },
+          { id: 'score', name: 'Score', type: 'number', width: 120 },
+          { id: 'date', name: 'Date', type: 'date', width: 180 },
+        ],
+      });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Alpha', status: 'Todo', score: 2, date: '2026-11-01,2026-11-03' });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Beta', status: 'Done', score: 8, date: '2026-11-04' });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Gamma', status: 'Done', score: null, date: '' });
+      return database.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.database-row').filter({ hasText: 'Phase 2 advanced DB' }).click();
+    await expect(page.locator('.data-table')).toBeVisible();
+
+    await page.getByLabel('Aggregate Score', { exact: true }).selectOption('sum');
+    await expect(page.locator('.aggregation-value')).toHaveText('10');
+
+    const firstCell = page.locator('.data-table tbody tr[data-row-id] td').first();
+    await firstCell.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.data-table tbody tr[data-row-id] td').nth(1)).toBeFocused();
+
+    await page.getByRole('button', { name: 'Sort rows', exact: true }).click();
+    await page.getByRole('button', { name: 'Add sort', exact: true }).click();
+    await page.getByLabel('Sort property', { exact: true }).selectOption('score');
+    await page.getByRole('button', { name: 'Ascending', exact: true }).click();
+    await expect(page.locator('.data-table tbody tr[data-row-id] .title-cell input').first()).toHaveValue('Beta');
+
+    await page.getByRole('button', { name: 'Group rows', exact: true }).click();
+    await page.getByLabel('Group property', { exact: true }).selectOption('status');
+    await expect(page.locator('.table-group-row')).toHaveCount(2);
+
+    await page.getByRole('button', { name: 'Filter rows', exact: true }).click();
+    const root = page.locator('.filter-group.depth-0');
+    await root.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await root.getByLabel('Filter property', { exact: true }).selectOption('status');
+    await root.getByLabel('Filter value', { exact: true }).selectOption('Done');
+    await root.getByRole('button', { name: 'Add group', exact: true }).click();
+    const nested = page.locator('.filter-group.depth-1');
+    await nested.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await nested.getByLabel('Filter property', { exact: true }).selectOption('score');
+    await nested.getByLabel('Filter operator', { exact: true }).selectOption('greaterThan');
+    await nested.getByLabel('Filter value', { exact: true }).fill('5');
+    await nested.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await nested.getByLabel('Filter property', { exact: true }).last().selectOption('title');
+    await nested.getByLabel('Filter value', { exact: true }).last().fill('Gamma');
+    await expect(page.locator('.data-table tbody tr[data-row-id]')).toHaveCount(2);
+
+    await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+    await page.getByRole('button', { name: 'Add view', exact: true }).click();
+    await page.getByRole('button', { name: 'Timeline view', exact: true }).click();
+    await expect(page.locator('.timeline-view')).toBeVisible();
+    await expect(page.locator('.timeline-bar')).toHaveCount(2);
+    await expect(page.getByLabel('Timeline start date', { exact: true })).toHaveValue('date');
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 saves, reuses, and deletes database row templates', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const databaseId = await page.evaluate(async () => {
+      const database = await window.alDafter.databases.create({
+        name: 'Template DB', pageId: null, viewType: 'table',
+        columns: [
+          { id: 'title', name: 'Name', type: 'text', width: 220 },
+          { id: 'status', name: 'Status', type: 'select', options: ['Todo', 'Done'] },
+          { id: 'score', name: 'Score', type: 'number', width: 120 },
+        ],
+      });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Template row', status: 'Done', score: 7 });
+      return database.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.database-row').filter({ hasText: 'Template DB' }).click();
+    await expect(page.locator('.data-table')).toBeVisible();
+
+    await page.getByRole('button', { name: 'More database actions', exact: true }).click();
+    await page.getByRole('button', { name: 'Save first row as template', exact: true }).click();
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const views = detail.database.viewConfig.views as Array<{ config?: { template?: { name?: string } } }> | undefined;
+      return views?.find((view) => view.config?.template)?.config?.template?.name ?? '';
+    }, databaseId)).toBe('Template row');
+
+    await page.getByRole('button', { name: 'More database actions', exact: true }).click();
+    await page.getByRole('button', { name: 'New from “Template row”', exact: true }).click();
+    await expect(page.locator('.data-table tbody tr[data-row-id]')).toHaveCount(2);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      return detail.rows[1]?.cells;
+    }, databaseId)).toEqual({ title: 'Template row', status: 'Done', score: 7 });
+
+    await page.getByRole('button', { name: 'More database actions', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete row template', exact: true }).click();
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const views = detail.database.viewConfig.views as Array<{ config?: { template?: unknown } }> | undefined;
+      return views?.some((view) => view.config?.template) ?? false;
+    }, databaseId)).toBe(false);
+
+    await page.getByRole('button', { name: 'New', exact: true }).click();
+    await expect(page.locator('.data-table tbody tr[data-row-id]')).toHaveCount(3);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      return { status: detail.rows[2]?.cells.status ?? '', score: detail.rows[2]?.cells.score ?? null };
+    }, databaseId)).toEqual({ status: 'Todo', score: null });
   } finally {
     await app?.close();
     rmSync(dataDir, { recursive: true, force: true });
@@ -2047,6 +2374,230 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
     await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
     await page.screenshot({ path: 'test-results/resize-regression.png', fullPage: true });
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 renders inline math, KaTeX equations, bookmarks, and large quotes', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.keyboard.press('Control+n');
+    const first = page.locator('.block-editor').first();
+    await first.click();
+    await first.pressSequentially('Inline $$x^2$$');
+    await expect(page.locator('.inline-equation .katex')).toHaveCount(1);
+    await first.press('Enter');
+    const equation = page.locator('.block-editor').nth(1);
+    await equation.fill('/equation');
+    await equation.press('Enter');
+    const expression = page.getByRole('textbox', { name: 'Equation expression', exact: true });
+    await expect(expression).toBeVisible();
+    await expression.fill('\\frac{a}{b}');
+    await expect(page.locator('.equation-preview .katex')).toBeVisible();
+    await expression.fill('\\invalid{');
+    await expect(page.locator('.equation-error')).toContainText('Undefined control sequence');
+    await expression.press('Tab');
+    await page.waitForTimeout(700);
+
+    await page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      let current: Awaited<ReturnType<typeof window.alDafter.pages.list>>[number] | undefined;
+      for (const candidate of pages) {
+        const candidateDetail = await window.alDafter.pages.get(candidate.id);
+        if (candidateDetail.blocks.some((block) => block.content.includes('inline-equation'))) {
+          current = candidate;
+          break;
+        }
+      }
+      if (!current) throw new Error('Phase 2 page missing');
+      const detail = await window.alDafter.pages.get(current.id);
+      const afterId = detail.blocks.at(-1)?.id ?? null;
+      await window.alDafter.blocks.insert(current.id, [
+        { kind: 'bookmark', afterId, data: { url: 'https://www.notion.com/help', title: 'Notion Help', description: 'Documentation' } },
+      ]);
+    });
+    await page.locator('.page-tree-row').filter({ hasText: 'Untitled' }).locator('.tree-page-link').click();
+    await expect(page.getByRole('textbox', { name: 'Bookmark title', exact: true })).toHaveValue('Notion Help');
+    await expect(page.locator('.bookmark-card')).toContainText('https://www.notion.com/help');
+    await page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      let current: Awaited<ReturnType<typeof window.alDafter.pages.list>>[number] | undefined;
+      for (const candidate of pages) {
+        const candidateDetail = await window.alDafter.pages.get(candidate.id);
+        if (candidateDetail.blocks.some((block) => block.content.includes('inline-equation'))) {
+          current = candidate;
+          break;
+        }
+      }
+      if (!current) throw new Error('Phase 2 page missing');
+      const detail = await window.alDafter.pages.get(current.id);
+      await window.alDafter.blocks.insert(current.id, [{ kind: 'quote', content: '<p>Large quotation</p>', data: { size: 'large' }, afterId: detail.blocks.at(-1)?.id ?? null }]);
+    });
+    await page.locator('.page-tree-row').filter({ hasText: 'Untitled' }).locator('.tree-page-link').click();
+    await expect(page.locator('.quote-large')).toContainText('Large quotation');
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 inserts canonical page mentions and supports undo and redo', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.keyboard.press('Control+n');
+    const first = page.locator('.block-editor').first();
+    await first.click();
+    await first.pressSequentially('@Ideas');
+    await expect(page.getByRole('listbox', { name: 'Mention a page' })).toBeVisible();
+    await page.getByRole('option', { name: /Ideas/ }).click();
+    await expect(page.locator('.notion-page-mention-token')).toContainText('Ideas');
+    await expect(page.locator('.notion-page-mention-token')).toHaveAttribute('data-page-id', /./);
+    await page.waitForTimeout(700);
+    await first.fill('Undo target');
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Control+z');
+    await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
+    await expect.poll(() => page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      for (const candidate of pages) {
+        const detail = await window.alDafter.pages.get(candidate.id);
+        if (detail.blocks.some((block) => block.content.includes('notion-page-mention-token'))) {
+          return detail.blocks.map((block) => block.content).join('');
+        }
+      }
+      return '';
+    })).not.toContain('Undo target');
+    await expect(first).not.toContainText('Undo target');
+    await page.keyboard.press('Control+Shift+z');
+    await expect(first).toContainText('Undo target');
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 shows canonical backlinks and a searchable read-only Trash preview', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const ids = await page.evaluate(async () => {
+      const target = await window.alDafter.pages.create({ title: 'Lifecycle target', icon: '🎯' });
+      const source = await window.alDafter.pages.create({ title: 'Lifecycle source', icon: '🔗' });
+      await window.alDafter.blocks.insert(source.page.id, [{ kind: 'paragraph', content: `<p><a href=\"#page=${target.page.id}\" data-page-id=\"${target.page.id}\">Lifecycle target</a></p>` }]);
+      await window.alDafter.blocks.insert(target.page.id, [{ kind: 'paragraph', content: '<p>Trashed preview content</p>' }]);
+      return { target: target.page.id, source: source.page.id };
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'Lifecycle target' }).locator('.tree-page-link').click();
+    await expect(page.getByRole('button', { name: '1 backlink', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '1 backlink', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Backlinks' })).toContainText('Lifecycle source');
+    await page.keyboard.press('Escape');
+    await page.evaluate(async (id) => { await window.alDafter.pages.trash(id); }, ids.target);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.getByRole('button', { name: 'Quick actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Trash', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Search pages in Trash' }).fill('Lifecycle target');
+    await expect(page.locator('.trash-row')).toContainText('Lifecycle target');
+    await expect(page.locator('.trash-preview')).toContainText('Trashed preview content');
+    await expect(page.locator('.trash-preview')).toContainText('This page is in Trash');
+    await page.locator('.trash-row').getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.locator('.trash-row')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 imports formatted pages atomically and exposes HTML and PDF export', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.evaluate(async () => {
+      await window.alDafter.pages.import({
+        title: 'Imported formatted page',
+        icon: '📝',
+        blocks: [
+          { kind: 'heading2', content: '<p>Imported heading</p>' },
+          { kind: 'paragraph', content: '<p><strong>Bold</strong> and <em>italic</em></p>' },
+          { kind: 'equation', data: { expression: 'x^2' } },
+        ],
+      });
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'Imported formatted page' }).locator('.tree-page-link').click();
+    await expect(page.locator('.block-heading2')).toContainText('Imported heading');
+    await expect(page.locator('.block-paragraph strong')).toHaveText('Bold');
+    await expect(page.locator('.equation-preview .katex')).toBeVisible();
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(page.getByRole('button', { name: /HTML/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /PDF/ })).toBeVisible();
+    await page.evaluate(() => {
+      const exports: string[] = [];
+      Object.defineProperty(window, '__phase2Exports', { value: exports });
+      const createObjectURL = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob: Blob): string => {
+        void blob.text().then((text) => exports.push(text));
+        return createObjectURL(blob);
+      };
+    });
+    await page.getByRole('button', { name: /HTML/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __phase2Exports: string[] }).__phase2Exports.length)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as unknown as { __phase2Exports: string[] }).__phase2Exports.at(-1))).toContain('<!doctype html>');
+    await page.getByRole('button', { name: /Markdown/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __phase2Exports: string[] }).__phase2Exports.length)).toBeGreaterThan(1);
+    expect(await page.evaluate(() => (window as unknown as { __phase2Exports: string[] }).__phase2Exports.at(-1))).toContain('# Imported formatted page');
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 imports Markdown formatting lists and equations through Settings', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByLabel('Choose files to import').setInputFiles({
+      name: 'phase2-import.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('# Imported title\n\n**Bold** and *italic*\n\n- First\n- Second\n\n- [x] Done\n\n$$\nx^2\n$$'),
+    });
+    await expect.poll(() => page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      return pages.some((item) => item.title === 'phase2-import');
+    })).toBe(true);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'phase2-import' }).locator('.tree-page-link').click();
+    await expect(page.locator('.block-heading1')).toContainText('Imported title');
+    await expect(page.locator('.block-paragraph strong')).toHaveText('Bold');
+    await expect(page.locator('.block-bulleted')).toHaveCount(2);
+    await expect(page.locator('.block-checklist')).toHaveCount(1);
+    await expect(page.locator('.equation-preview .katex')).toBeVisible();
   } finally {
     await app?.close();
     rmSync(dataDir, { recursive: true, force: true });

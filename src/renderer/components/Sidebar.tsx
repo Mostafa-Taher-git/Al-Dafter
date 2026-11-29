@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen, ChevronDown, ChevronRight, FilePlus2, FolderPlus, Grid2X2, Home as HomeIcon,
-  MoreHorizontal, Network, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SlidersHorizontal,
-  Star, Trash2, X,
+  ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
+  FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
+  MoreHorizontal, Network, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Settings,
+  SlidersHorizontal, Star, Trash2, X, type LucideIcon,
 } from 'lucide-react';
 import logo from '../assets/al-dafter-logo.png';
-import type { DatabaseRecord, PageRecord, SidebarGroup } from '../../shared/types.js';
+import { api } from '../api';
+import type { DatabaseRecord, NewBlockInput, PageRecord, P2PSyncStatus, SidebarGroup, UpdateStatus } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
+import { SyncStatusPill } from './SyncStatusPill.js';
 
 interface Props {
   pages: PageRecord[];
@@ -18,9 +21,9 @@ interface Props {
   special: 'home' | 'favorites' | 'trash' | 'graph' | 'settings' | null;
   collapsed: boolean;
   mobileOpen: boolean;
-  profileName: string;
   workspaceName: string;
   workspaceIcon: string;
+  p2pStatus: P2PSyncStatus;
   groups: SidebarGroup[];
   sidebarWidth: number;
   onSidebarWidthChange: (width: number) => void;
@@ -30,8 +33,10 @@ interface Props {
   onOpenGraph: () => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
-  onOpenSpecial: (view: 'favorites' | 'trash' | 'graph' | 'settings') => void;
-  onCustomizeSidebar: () => void;
+  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates') => void;
+  onOpenTrash: () => void;
+  onExport: () => void;
+  onUseTemplate: (template: SidebarTemplate) => Promise<void>;
   onAddGroup: () => void;
   onNewPage: (parentId?: string | null, groupId?: string) => void;
   onSearch: () => void;
@@ -42,7 +47,6 @@ interface Props {
   onToggleFavorite: (id: string) => Promise<void>;
   onCopyPageLink: (id: string) => Promise<void>;
   onError: (message: string) => void;
-  onHelp: () => void;
 }
 
 function PageTree({
@@ -111,19 +115,275 @@ function PageTree({
   );
 }
 
+export interface SidebarTemplate {
+  id: 'blank' | 'meeting' | 'reading' | 'weekly';
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  blocks: NewBlockInput[];
+}
+
+export const SIDEBAR_TEMPLATES: SidebarTemplate[] = [
+  {
+    id: 'blank', title: 'Blank page', description: 'Start with a clean page', icon: FilePlus2,
+    blocks: [{ kind: 'paragraph', content: '' }],
+  },
+  {
+    id: 'meeting', title: 'Meeting notes', description: 'Agenda, decisions, and next steps', icon: FileText,
+    blocks: [
+      { kind: 'paragraph', content: '<p><strong>Date:</strong> </p>' },
+      { kind: 'heading2', content: '<h2>Agenda</h2>' },
+      { kind: 'checklist', content: '<p>Add an agenda item</p>' },
+      { kind: 'heading2', content: '<h2>Notes</h2>' },
+      { kind: 'paragraph', content: '' },
+      { kind: 'heading2', content: '<h2>Next steps</h2>' },
+      { kind: 'checklist', content: '<p>Add a next step</p>' },
+    ],
+  },
+  {
+    id: 'reading', title: 'Reading list', description: 'Track books and articles', icon: BookOpen,
+    blocks: [
+      { kind: 'heading2', content: '<h2>Currently reading</h2>' },
+      { kind: 'checklist', content: '<p>Add a title</p>' },
+      { kind: 'heading2', content: '<h2>Want to read</h2>' },
+      { kind: 'checklist', content: '<p>Add a title</p>' },
+      { kind: 'heading2', content: '<h2>Finished</h2>' },
+      { kind: 'paragraph', content: '' },
+    ],
+  },
+  {
+    id: 'weekly', title: 'Weekly plan', description: 'Priorities, tasks, and reflection', icon: CalendarDays,
+    blocks: [
+      { kind: 'heading2', content: '<h2>Priorities</h2>' },
+      { kind: 'checklist', content: '<p>Add a priority</p>' },
+      { kind: 'heading2', content: '<h2>Tasks</h2>' },
+      { kind: 'checklist', content: '<p>Add a task</p>' },
+      { kind: 'heading2', content: '<h2>Notes</h2>' },
+      { kind: 'paragraph', content: '' },
+    ],
+  },
+];
+
+function FooterWorkspaceIcon({ icon, name }: { icon: string; name: string }): React.ReactElement {
+  if (icon.startsWith('data:image/')) return <img className="workspace-button-icon" src={icon} alt="" />;
+  if (icon === 'logo') return <img className="workspace-button-icon" src={logo} alt="" />;
+  return <span className="workspace-button-icon workspace-icon-fallback" aria-hidden="true">{icon || name.trim().charAt(0).toUpperCase() || 'A'}</span>;
+}
+
+function SidebarFooter({
+  workspaceName, workspaceIcon, p2pStatus, trashActive, onOpenSettings, onOpenTrash, onExport, onUseTemplate, onError,
+}: {
+  workspaceName: string;
+  workspaceIcon: string;
+  p2pStatus: P2PSyncStatus;
+  trashActive: boolean;
+  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates') => void;
+  onOpenTrash: () => void;
+  onExport: () => void;
+  onUseTemplate: (template: SidebarTemplate) => Promise<void>;
+  onError: (message: string) => void;
+}): React.ReactElement {
+  const [activeMenu, setActiveMenu] = useState<'workspace' | 'help' | 'quick' | null>(null);
+  const [quickPanel, setQuickPanel] = useState<'root' | 'templates'>('root');
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const footerRef = useRef<HTMLElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const workspaceButtonRef = useRef<HTMLButtonElement>(null);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
+  const quickButtonRef = useRef<HTMLButtonElement>(null);
+  const notebookName = workspaceName.trim() || 'AL-Dafter';
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.updates.status().then((status) => { if (!cancelled) setUpdateStatus(status); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!activeMenu) return;
+    const trigger = activeMenu === 'workspace' ? workspaceButtonRef.current : activeMenu === 'help' ? helpButtonRef.current : quickButtonRef.current;
+    const frame = window.requestAnimationFrame(() => popoverRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus());
+    const closeOnOutsidePointer = (event: PointerEvent): void => {
+      if (!footerRef.current?.contains(event.target as Node)) setActiveMenu(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActiveMenu(null);
+      trigger?.focus();
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [activeMenu, quickPanel]);
+
+  const toggleMenu = (menu: 'workspace' | 'help' | 'quick'): void => {
+    setActiveMenu((current) => current === menu ? null : menu);
+    if (menu === 'quick') setQuickPanel('root');
+  };
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const buttons = Array.from(popoverRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+    if (buttons.length === 0) return;
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    let next = current;
+    if (event.key === 'ArrowDown') next = (current + 1) % buttons.length;
+    else if (event.key === 'ArrowUp') next = (current - 1 + buttons.length) % buttons.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = buttons.length - 1;
+    else return;
+    event.preventDefault();
+    buttons[next]?.focus();
+  };
+
+  const checkUpdates = async (): Promise<void> => {
+    if (checkingUpdates) return;
+    setCheckingUpdates(true);
+    try {
+      setUpdateStatus(await api.updates.check());
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  const updateSummary = checkingUpdates
+    ? 'Checking for updates…'
+    : updateStatus?.downloaded
+      ? `Version ${updateStatus.version ?? ''} is ready to install`
+      : updateStatus?.available
+        ? `Version ${updateStatus.version ?? ''} is available`
+        : updateStatus?.error
+          ? 'Update check unavailable'
+          : updateStatus?.supported
+            ? 'No update available'
+            : 'Updates are managed by the desktop app';
+
+  return (
+    <footer ref={footerRef} className="sidebar-footer" aria-label="Notebook footer" data-popover-open={activeMenu !== null}>
+      <button
+        ref={workspaceButtonRef}
+        type="button"
+        className="workspace-button"
+        aria-label={notebookName}
+        title={notebookName}
+        aria-haspopup="menu"
+        aria-expanded={activeMenu === 'workspace'}
+        aria-controls={activeMenu === 'workspace' ? 'sidebar-notebook-menu' : undefined}
+        onClick={() => toggleMenu('workspace')}
+      >
+        <FooterWorkspaceIcon icon={workspaceIcon} name={notebookName} />
+        <span className="workspace-button-title" dir="auto">{notebookName}</span>
+        <span className={`sidebar-sync-dot sync-${p2pStatus.state}`} title={p2pStatus.message ?? (p2pStatus.state === 'synced' ? `${p2pStatus.peers} peers online` : p2pStatus.state)} aria-hidden="true" />
+        <ChevronDown className="workspace-button-chevron" size={14} aria-hidden="true" />
+      </button>
+      <button
+        ref={helpButtonRef}
+        type="button"
+        className="sidebar-footer-icon"
+        aria-label="Help and shortcuts"
+        title="Help and shortcuts"
+        aria-haspopup="menu"
+        aria-expanded={activeMenu === 'help'}
+        aria-controls={activeMenu === 'help' ? 'sidebar-help-menu' : undefined}
+        onClick={() => toggleMenu('help')}
+      ><CircleHelp size={20} /></button>
+      <button
+        ref={quickButtonRef}
+        type="button"
+        className="sidebar-footer-icon"
+        aria-label="Quick actions"
+        title="Quick actions"
+        aria-haspopup="menu"
+        aria-expanded={activeMenu === 'quick'}
+        aria-controls={activeMenu === 'quick' ? 'sidebar-quick-menu' : undefined}
+        onClick={() => toggleMenu('quick')}
+      ><Grid2X2 size={20} /></button>
+
+      {activeMenu === 'workspace' && (
+        <div ref={popoverRef} id="sidebar-notebook-menu" className="sidebar-popover workspace-popover" role="menu" aria-label="Notebook menu" onKeyDown={handleMenuKeyDown}>
+          <div className="sidebar-popover-notebook">
+            <FooterWorkspaceIcon icon={workspaceIcon} name={notebookName} />
+            <div><strong dir="auto">{notebookName}</strong><span>Private local notebook</span><SyncStatusPill status={p2pStatus} /></div>
+          </div>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('general'); }}><Settings size={16} />Notebook settings</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sidebar'); }}><SlidersHorizontal size={16} />Customize sidebar</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sync'); }}><Network size={16} />Sync &amp; devices</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Download size={16} />Updates</button>
+          <div className="sidebar-popover-note">Stored on this device · No account required</div>
+        </div>
+      )}
+
+      {activeMenu === 'help' && (
+        <div ref={popoverRef} id="sidebar-help-menu" className="sidebar-popover help-popover" role="menu" aria-label="Help and shortcuts" onKeyDown={handleMenuKeyDown}>
+          <div className="sidebar-popover-title"><Keyboard size={15} />Help &amp; shortcuts</div>
+          <div className="sidebar-shortcut-list">
+            <div><span>Search</span><span><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+            <div><span>New page</span><span><kbd>Ctrl</kbd><kbd>N</kbd></span></div>
+            <div><span>Toggle sidebar</span><span><kbd>Ctrl</kbd><kbd>\</kbd></span></div>
+            <div><span>Block commands</span><kbd>/</kbd></div>
+          </div>
+          <div className="sidebar-menu-separator" />
+          <div className="sidebar-update-status" role="status" aria-live="polite">
+            {updateStatus?.downloaded ? <Check size={15} /> : <RefreshCw size={15} className={checkingUpdates ? 'is-spinning' : ''} />}
+            <div><strong>AL-Dafter {updateStatus?.currentVersion || 'local build'}</strong><span>{updateSummary}</span></div>
+          </div>
+          <button type="button" role="menuitem" disabled={checkingUpdates} onClick={() => void checkUpdates()}><RefreshCw size={16} />{checkingUpdates ? 'Checking…' : 'Check for updates'}</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Settings size={16} />Update settings</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export &amp; backup</button>
+        </div>
+      )}
+
+      {activeMenu === 'quick' && (
+        <div ref={popoverRef} id="sidebar-quick-menu" className="sidebar-popover quick-popover" role="menu" aria-label="Quick actions" onKeyDown={handleMenuKeyDown}>
+          {quickPanel === 'root' ? (
+            <>
+              <div className="sidebar-popover-title">Quick actions</div>
+              <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="true" onClick={() => setQuickPanel('templates')}><FileText size={16} />Templates<ChevronRight size={14} /></button>
+              <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('import'); }}><FolderInput size={16} />Import</button>
+              <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export</button>
+              <button type="button" role="menuitem" className={`sidebar-quick-trash ${trashActive ? 'is-active' : ''}`} onClick={() => { setActiveMenu(null); onOpenTrash(); }}><Trash2 size={16} />Trash</button>
+              <div className="sidebar-popover-note">Everything stays on this device</div>
+            </>
+          ) : (
+            <>
+              <div className="sidebar-popover-subheading">
+                <button type="button" role="menuitem" aria-label="Back to quick actions" onClick={() => setQuickPanel('root')}><ArrowLeft size={16} /></button>
+                <span>Create from template</span>
+              </div>
+              {SIDEBAR_TEMPLATES.map((template) => {
+                const Icon = template.icon;
+                return (
+                  <button key={template.id} type="button" role="menuitem" className="sidebar-template-item" onClick={() => { setActiveMenu(null); void onUseTemplate(template).catch(() => undefined); }}>
+                    <Icon size={17} /><span><strong>{template.title}</strong><small>{template.description}</small></span>
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
+    </footer>
+  );
+}
+
 export function Sidebar({
-  pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, profileName,
-  workspaceName, workspaceIcon, groups, sidebarWidth, onSidebarWidthChange,
-  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenPage, onOpenDatabase, onOpenSpecial,
-  onCustomizeSidebar, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
-  onRenamePage, onToggleFavorite, onCopyPageLink, onError, onHelp,
+  pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen,
+  workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
+  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenPage, onOpenDatabase, onOpenSettings,
+  onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
+  onRenamePage, onToggleFavorite, onCopyPageLink, onError,
 }: Props): React.ReactElement {
   const visiblePages = useMemo(() => pages.filter((page) => !page.hiddenInTree), [pages]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(visiblePages.map((page) => page.id)));
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
-  const profileButtonRef = useRef<HTMLButtonElement>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
   const [width, setWidth] = useState(() => Math.max(270, Math.min(600, sidebarWidth)));
   const [resizing, setResizing] = useState(false);
@@ -140,7 +400,6 @@ export function Sidebar({
   const sidebarGroups = groups.length > 0 ? groups : [{ id: 'private', name: 'Private', pageIds: topLevelPages.map((page) => page.id) }];
   const groupedPageIds = new Set(sidebarGroups.flatMap((group) => group.pageIds));
   const otherPages = topLevelPages.filter((page) => !groupedPageIds.has(page.id));
-  const workspaceImage = workspaceIcon.startsWith('data:image/');
   const sidebarHidden = isMobile && !mobileOpen;
 
   useEffect(() => {
@@ -208,25 +467,6 @@ export function Sidebar({
       if (previous?.isConnected) previous.focus();
     };
   }, [isMobile, mobileOpen, onMobileClose]);
-
-  useEffect(() => {
-    if (!profileMenuOpen) return;
-    const frame = window.requestAnimationFrame(() => profileMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus());
-    const close = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (!profileMenuRef.current?.contains(target) && !profileButtonRef.current?.contains(target)) setProfileMenuOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') { setProfileMenuOpen(false); profileButtonRef.current?.focus(); }
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [profileMenuOpen]);
 
   useEffect(() => {
     const added = visiblePages.filter((page) => !knownPageIds.current.has(page.id));
@@ -370,56 +610,17 @@ export function Sidebar({
         )}
       </div>
 
-      <footer className="sidebar-footer">
-        <button type="button" className="customize-sidebar" onClick={onCustomizeSidebar}><SlidersHorizontal size={15} /><span>Customize sidebar</span></button>
-        <div className="footer-utility-row">
-          <button type="button" className={special === 'trash' ? 'is-active' : ''} onClick={() => onOpenSpecial('trash')} title="Trash">
-            <Trash2 size={16} /><span>Trash</span>
-          </button>
-          <button type="button" className={special === 'settings' ? 'is-active' : ''} onClick={() => onOpenSpecial('settings')} title="Settings" aria-label="Settings">
-            <Settings size={16} />
-          </button>
-        </div>
-        <button ref={profileButtonRef} type="button" className="profile-button" aria-haspopup="menu" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}>
-          {workspaceImage
-            ? <img className="profile-workspace-image" src={workspaceIcon} alt="" />
-            : workspaceIcon === 'logo'
-              ? <img className="profile-workspace-image" src={logo} alt="" />
-              : <span className="profile-avatar">{profileName.trim().charAt(0).toUpperCase() || 'M'}</span>}
-          <span className="profile-name" dir="auto">{profileName}</span>
-          <ChevronDown size={13} />
-        </button>
-        {profileMenuOpen && (
-          <div ref={profileMenuRef} className="workspace-menu" role="menu" aria-label="Workspace menu" onKeyDown={(event) => {
-            const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
-            const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-            if (event.key === 'Escape') {
-              event.preventDefault(); event.stopPropagation(); setProfileMenuOpen(false); profileButtonRef.current?.focus(); return;
-            }
-            let next = current;
-            if (event.key === 'ArrowDown') next = (current + 1) % buttons.length;
-            else if (event.key === 'ArrowUp') next = (current - 1 + buttons.length) % buttons.length;
-            else if (event.key === 'Home') next = 0;
-            else if (event.key === 'End') next = buttons.length - 1;
-            else return;
-            event.preventDefault();
-            buttons[next]?.focus();
-          }}>
-            <div className="workspace-menu-header">
-              {workspaceImage ? <img src={workspaceIcon} alt="" /> : workspaceIcon === 'logo' ? <img src={logo} alt="" /> : <span>{workspaceIcon}</span>}
-              <div><strong dir="auto">{workspaceName || 'AL-Dafter'}</strong><span>Private local workspace</span></div>
-            </div>
-            <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); onOpenSpecial('settings'); }}><Settings size={15} />Settings</button>
-            <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); onCustomizeSidebar(); }}><SlidersHorizontal size={15} />Customize sidebar</button>
-            <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); onHelp(); }}><BookOpen size={15} />Help & local export</button>
-            <div className="workspace-menu-footer">No account or sign-in required</div>
-          </div>
-        )}
-        <div className="profile-actions">
-          <button type="button" onClick={onOpenGraph} title="Graph view" aria-label="Graph view"><Network size={15} /></button>
-          <button type="button" onClick={() => onOpenSpecial('settings')} title="Workspace settings" aria-label="Workspace settings"><Grid2X2 size={15} /></button>
-        </div>
-      </footer>
+      <SidebarFooter
+        workspaceName={workspaceName}
+        workspaceIcon={workspaceIcon}
+        p2pStatus={p2pStatus}
+        trashActive={special === 'trash'}
+        onOpenSettings={onOpenSettings}
+        onOpenTrash={onOpenTrash}
+        onExport={onExport}
+        onUseTemplate={onUseTemplate}
+        onError={onError}
+      />
       </div>
     </aside>
     {!isMobile && !isCollapsed && (

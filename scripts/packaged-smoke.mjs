@@ -1,8 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { request } from 'node:https';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Agent } from 'node:https';
 import { Client } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { _electron as electron } from '@playwright/test';
@@ -12,35 +10,13 @@ const mcpEntry = join(dirname(executable), 'resources', 'app.asar', 'out', 'mcp'
 const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-packaged-'));
 const env = { ...getDefaultEnvironment(), AL_DAFTER_DATA_DIR: dataDir, ELECTRON_RUN_AS_NODE: '1', PATH: '' };
 
-function secureRequest(url, token, method = 'GET', payload) {
-  return new Promise((resolve, reject) => {
-    const req = request(url, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      agent: new Agent({ rejectUnauthorized: false }),
-    }, (response) => {
-      const chunks = [];
-      response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        resolve({ status: response.statusCode, body });
-      });
-    });
-    req.on('error', reject);
-    req.end(payload ? JSON.stringify(payload) : undefined);
-  });
-}
-
 const client = new Client({ name: 'al-dafter-packaged-test', version: '1.0.0' });
 const transport = new StdioClientTransport({ command: executable, args: [mcpEntry], env, stderr: 'pipe' });
 let app;
 try {
   await client.connect(transport);
   const { tools } = await client.listTools();
-  if (tools.length !== 23) throw new Error(`Expected 23 tools, received ${tools.length}.`);
+  if (tools.length !== 24) throw new Error(`Expected 24 tools, received ${tools.length}.`);
   const result = await client.callTool({ name: 'al_dafter_status', arguments: {} });
   if (result.isError) throw new Error('Packaged MCP status call failed.');
   console.log(`Packaged MCP: ${tools.length} tools, status ok`);
@@ -62,20 +38,15 @@ try {
   if (!update.supported || !update.currentVersion) throw new Error('Packaged updater is not configured.');
   console.log(`Packaged updater: enabled for ${update.currentVersion}`);
 
-  const mobile = await page.evaluate(() => window.alDafter.setMobileEnabled(true));
-  const mobileUrl = new URL(mobile.url);
-  mobileUrl.hash = '';
-  const pairingToken = new URLSearchParams(mobile.url.split('#')[1]).get('pair');
-  const paired = await secureRequest(new URL('/api/devices/pair', mobileUrl), null, 'POST', {
-    pairingToken,
-    name: 'Packaged smoke device',
-    platform: 'Windows',
-  });
-  if (paired.status !== 200 || !paired.body.token) throw new Error('Packaged device pairing failed.');
-  const response = await secureRequest(new URL('/api/status', mobileUrl), paired.body.token);
-  if (response.status !== 200 || response.body.app !== 'AL-Dafter') throw new Error('Packaged mobile API failed.');
-  console.log('Packaged mobile API: paired status ok');
-  await page.evaluate(() => window.alDafter.setMobileEnabled(false));
+  await page.locator('.workspace-button').click();
+  await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
+  await page.getByRole('button', { name: 'Create private room', exact: true }).click();
+  await page.waitForSelector('img[alt=\"AL-Dafter private sync pairing QR code\"]');
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+  await page.waitForFunction(async () => await window.alDafter.p2p.isInitialized());
+  await page.waitForSelector('.sidebar-sync-dot');
+  console.log('Packaged P2P: encrypted room initialized');
 } finally {
   await app?.close();
   rmSync(dataDir, { recursive: true, force: true });

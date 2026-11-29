@@ -26,6 +26,7 @@ export type BlockKind =
   | 'video'
   | 'bookmark'
   | 'file'
+  | 'syncedBlock'
   | 'columnList';
 
 export type PageFontStyle = 'default' | 'serif' | 'mono';
@@ -114,7 +115,42 @@ export interface PagePatch {
 
 export type CellValue = string | number | boolean | null;
 
-export type DatabaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar';
+export type DatabaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar' | 'timeline';
+
+export type DatabaseFilterOperator =
+  | 'is' | 'isNot' | 'contains' | 'doesNotContain' | 'startsWith' | 'endsWith'
+  | 'isEmpty' | 'isNotEmpty' | 'before' | 'after' | 'onOrBefore' | 'onOrAfter'
+  | 'greaterThan' | 'lessThan' | 'greaterOrEqual' | 'lessOrEqual';
+
+export interface DatabaseFilterRule {
+  id: string;
+  columnId: string;
+  operator: DatabaseFilterOperator;
+  value: string;
+}
+
+export interface DatabaseFilterGroup {
+  id: string;
+  mode: 'and' | 'or';
+  rules: DatabaseFilterRule[];
+  groups: DatabaseFilterGroup[];
+}
+
+export interface DatabaseSort {
+  id: string;
+  columnId: string;
+  direction: 'asc' | 'desc';
+}
+
+export type DatabaseAggregation =
+  | 'countAll' | 'countValues' | 'countUnique' | 'countEmpty' | 'countNotEmpty'
+  | 'percentEmpty' | 'percentNotEmpty' | 'earliest' | 'latest' | 'dateRange'
+  | 'sum' | 'average' | 'median' | 'min' | 'max' | 'range';
+
+export interface DatabaseRowTemplate {
+  name: string;
+  cells: Record<string, CellValue>;
+}
 
 export type DatabaseColumnType =
   | 'text' | 'status' | 'date' | 'number' | 'checkbox'
@@ -177,6 +213,19 @@ export interface SearchResult {
   snippet: string;
 }
 
+export interface BacklinkRecord {
+  page: PageRecord;
+  blockId: string;
+  snippet: string;
+}
+
+export interface PageImportInput {
+  title: string;
+  icon?: string;
+  parentId?: string | null;
+  blocks: NewBlockInput[];
+}
+
 export interface VaultStatus {
   app: 'AL-Dafter';
   schemaVersion: number;
@@ -213,31 +262,30 @@ export interface AppSettings {
   sidebarGroups: SidebarGroup[];
   customEmoji: Array<{ name: string; icon: string; addedAt: number }>;
   notificationsEnabled: boolean;
+  p2pRoomId?: string;
+  p2pEncryptionKey?: string;
 }
 
-export type SyncMode = 'full' | 'selected';
-
-export interface SyncDevice {
-  id: string;
-  name: string;
-  platform: string;
-  mode: SyncMode;
-  pageIds: string[];
-  createdAt: number;
-  lastSeenAt: number;
-  revokedAt: number | null;
+export interface WorkspaceSnapshot {
+  pages: PageRecord[];
+  blocks: BlockRecord[];
+  databases: DatabaseRecord[];
+  databaseRows: DatabaseRowRecord[];
+  comments: PageComment[];
 }
 
-export interface PairSyncDeviceResult {
-  device: SyncDevice;
-  token: string;
+export interface P2PRoomCredentials {
+  roomId: string;
+  encryptionKey: string;
 }
 
-export interface MobileAccessStatus {
-  enabled: boolean;
-  url: string;
-  qrDataUrl: string;
-  pairingExpiresAt: number | null;
+export type P2PSyncState = 'offline' | 'waiting' | 'syncing' | 'synced' | 'error';
+
+export interface P2PSyncStatus {
+  state: P2PSyncState;
+  peers: number;
+  lastSyncedAt: number | null;
+  message: string | null;
 }
 
 export interface BackupResult {
