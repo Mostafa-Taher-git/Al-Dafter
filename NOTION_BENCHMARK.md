@@ -573,6 +573,13 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - Lock is enforced in the renderer; external MCP writes are not yet blocked by lock state.
 - Serif/Mono use fallback font stacks rather than Notion's licensed `Lyon-Text` and `iawriter-mono` fonts.
 
+## Release status — 2026-11-29
+
+- Verified code is pushed to GitHub `main` at `4364e1b`.
+- [AL-Dafter v0.1.1](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.1.1) is published with the Windows installer, blockmap, and `latest.yml`; Windows automatic updates are enabled.
+- The ready Windows/Linux release workflow is preserved at `scripts/github-build-workflow.yml`. It could not be activated at `.github/workflows/build.yml` because the available PAT lacks `workflow` scope.
+- Local Linux AppImage packaging is additionally blocked on this Windows host by missing `mksquashfs`. Linux AppImage/deb assets and CI-driven future releases remain pending workflow activation on a Linux runner.
+
 ## Change log
 
 - 2026-11-28: Created benchmark and recorded initial shell/sidebar/header measurements plus prior live observations.
