@@ -669,12 +669,12 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - Verification passed: pairing-code round trips, AES-GCM wrong-key isolation, two offline peers merging the same block and different database cells, SQLite snapshot materialization/state persistence, IndexedDB restart persistence, and a real two-Electron-peer WebRTC test that created a page on one peer, synced its block content, then synced an edit back to the first peer.
 - References: [Yjs document updates](https://docs.yjs.dev/api/document-updates), [y-webrtc](https://github.com/yjs/y-webrtc), [PeerJS](https://peerjs.com/docs/), [Capacitor Barcode Scanner](https://capacitorjs.com/docs/apis/barcode-scanner), and [Capacitor security guidance](https://capacitorjs.com/docs/guides/security).
 
-## Release status — 2026-11-29
+## Release status — 2026-11-30
 
-- The last published release is [AL-Dafter v0.1.1](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.1.1) at `4364e1b`, with the Windows installer, blockmap, and `latest.yml`; Windows automatic updates are enabled.
-- The v0.2.0 candidate promotes the release workflow to `.github/workflows/build.yml` with Windows NSIS/blockmaps, Linux AppImage/deb, signed Android APK, and SHA-256 verified web OTA bundle jobs.
-- Local verification passed: `55` unit/integration tests, `57` end-to-end tests (`55` Electron plus `2` web OTA), production audit with zero known vulnerabilities, and the packaged Windows smoke test covering `24` MCP tools, GUI startup, updater support, and encrypted P2P room initialization.
-- Local Linux AppImage packaging remains blocked on this Windows host by missing `mksquashfs`; Linux assets are built on the GitHub Ubuntu runner.
+- The latest published release is [AL-Dafter v0.2.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.0) at `ba344b0`. It includes the Windows NSIS installer and blockmap, Linux AppImage/deb, signed Android APK, SHA-256 verified web OTA bundle, update metadata, and `SHA256SUMS`.
+- The unified [Build AL-Dafter run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46319581863) passed every job: prepare, Windows, Linux, Android, web OTA, and release. Windows/Linux E2E and the packaged Windows smoke test passed in CI.
+- Local verification passed: `55` unit/integration tests, `57` end-to-end tests (`55` Electron plus `2` web OTA), production audit with zero known vulnerabilities, Android Capacitor sync, Windows NSIS packaging, and the packaged Windows smoke test covering `24` MCP tools, GUI startup, updater support, and encrypted P2P room initialization.
+- Linux AppImage/deb packaging was verified on the GitHub Ubuntu runner because the Windows host does not provide `mksquashfs`.
 
 ## Change log
 
@@ -686,3 +686,4 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - 2026-11-29: Completed Sprint 5 live exploration, implemented database properties/resizing, List/Calendar, editable peek modes, theme parity, and seamless click-to-type writing; added the final Gap & Defect Matrix and hardened concurrency/mobile/accessibility findings.
 - 2026-11-29: Implemented Phase 2 advanced blocks, clipboard/history, Trash/lock/import/export/backlinks, advanced database query views and row templates; rebuilt the pinned sidebar footer from live light/dark and minimum-width measurements with offline-only popovers and quick actions.
 - 2026-11-29: Added serverless Yjs/WebRTC sync with AES-GCM room encryption, SQLite/IndexedDB persistence, QR/text pairing, live peer status, PeerJS relay fallback, and the unified Windows/Linux/Android/OTA release workflow.
+- 2026-11-30: Hardened P2P room restoration, local/remote mutation merging, atomic IndexedDB persistence, PeerJS relay, OTA rollback, and CI publishing; passed the full matrix and published AL-Dafter v0.2.0 for Windows, Linux, Android, and web OTA.
