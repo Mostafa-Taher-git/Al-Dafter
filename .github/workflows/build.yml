@@ -44,7 +44,7 @@ jobs:
       - run: npm run verify
       - run: npm run test:e2e -- --workers=1
       - run: npm audit --audit-level=high
-      - run: npm run package:win
+      - run: npm run package:win -- --publish never
       - run: node scripts/packaged-smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
@@ -75,7 +75,7 @@ jobs:
       - run: npm run verify
       - run: xvfb-run -a npm run test:e2e -- --workers=1
       - run: npm audit --audit-level=high
-      - run: npm run package:linux
+      - run: npm run package:linux -- --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: AL-Dafter-linux-x64

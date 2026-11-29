@@ -1633,11 +1633,11 @@ test('preserves a dirty database cell across remote refreshes and reports revisi
     remote.updateDatabaseRow(row.id, { ...row.cells, title: 'Remote title', status: 'Done' }, row.revision);
     remote.close();
 
-    await expect.poll(() => taskInputs.evaluateAll((inputs) => inputs.findIndex((input) => (input as HTMLInputElement).value === 'Desktop draft'))).toBeGreaterThanOrEqual(0);
-    const draftIndex = await taskInputs.evaluateAll((inputs) => inputs.findIndex((input) => (input as HTMLInputElement).value === 'Desktop draft'));
-    const draftInput = taskInputs.nth(draftIndex);
-    await expect(draftInput.locator('xpath=ancestor::tr').locator('.database-status')).toHaveValue('Done');
+    const rowLocator = page.locator(`tr[data-row-id="${row.id}"]`);
+    const draftInput = rowLocator.locator('.database-input[aria-label="Task"]');
+    const rowStatus = rowLocator.locator('.database-status');
     await expect(draftInput).toHaveValue('Desktop draft');
+    await expect(rowStatus).toHaveValue('Done');
     await page.locator('.editor-title').click();
     await expect(page.locator('.toast.error')).toContainText('changed in another window');
     const afterConflict = Vault.open(dataDir);
@@ -1655,9 +1655,7 @@ test('preserves a dirty database cell across remote refreshes and reports revisi
     expect(afterMerge.getDatabaseRow(row.id).cells.status).toBe('Done');
     afterMerge.close();
 
-    const updatedTaskIndex = await taskInputs.evaluateAll((inputs) => inputs.findIndex((input) => (input as HTMLInputElement).value === 'Desktop draft'));
-    expect(updatedTaskIndex).toBeGreaterThanOrEqual(0);
-    const status = taskInputs.nth(updatedTaskIndex).locator('xpath=ancestor::tr').locator('.database-status');
+    const status = rowStatus;
     await expect(status).toHaveValue('Done');
     await page.evaluate(() => history.replaceState(null, '', '?row-failure-test'));
     await status.focus();
