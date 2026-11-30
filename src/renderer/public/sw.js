@@ -4,7 +4,7 @@ const ACTIVE_KEY = 'active';
 const PREVIOUS_KEY = 'previous';
 const STAGED_KEY = 'staged';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json?v=1';
+const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json';
 const TRUSTED_RELEASE_HOSTS = new Set(['raw.githubusercontent.com']);
 let updatePromise = null;
 let checkQueued = false;
@@ -204,7 +204,7 @@ async function notifyClients(type, detail = {}) {
 
 async function fetchManifest() {
   const localTestHost = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
-  const response = await fetch(localTestHost ? '/ota/manifest.json' : REMOTE_MANIFEST_URL, {
+  const response = await fetch(localTestHost ? '/ota/manifest.json' : `${REMOTE_MANIFEST_URL}?t=${Date.now()}`, {
     cache: 'no-store',
     credentials: localTestHost ? 'same-origin' : 'omit',
     referrerPolicy: 'no-referrer',
