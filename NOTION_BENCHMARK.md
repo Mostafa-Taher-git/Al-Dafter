@@ -696,14 +696,17 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 
 ## Release status — 2026-11-30
 
-- The latest lightweight release is [AL-Dafter v0.2.5 OTA](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.5) at `de96213`, containing only `web-bundle.zip`, `ota-manifest.json`, and `SHA256SUMS`. The [OTA-only CI run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46330693814) passed while Windows/Linux/Android jobs were skipped.
+- The previous lightweight release was [AL-Dafter v0.2.5 OTA](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.5) at `de96213`, containing only `web-bundle.zip`, `ota-manifest.json`, and `SHA256SUMS`. The [OTA-only CI run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46330693814) passed while Windows/Linux/Android jobs were skipped.
 - Live verification fetched the v0.2.5 manifest through the public GitHub Contents API, downloaded the immutable ZIP from the public `ota` branch, verified its SHA-256, installed it in Chromium, and loaded the AL-Dafter app shell without page errors.
-- The latest full native release remains [AL-Dafter v0.2.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.0) at `ccd1cb6`, with Windows installer/blockmap, Linux AppImage/deb, signed Android APK, web OTA bundle, update metadata, and checksums.
+- The previous full native release was [AL-Dafter v0.2.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.0) at `ccd1cb6`, with Windows installer/blockmap, Linux AppImage/deb, signed Android APK, web OTA bundle, update metadata, and checksums.
 - The unified [Build AL-Dafter run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46319581863) passed every job: prepare, Windows, Linux, Android, web OTA, and release. Windows/Linux E2E and the packaged Windows smoke test passed in CI.
 - Local verification passed: `55` unit/integration tests, `57` end-to-end tests (`55` Electron plus `2` web OTA), production audit with zero known vulnerabilities, Android Capacitor sync, Windows NSIS packaging, and the packaged Windows smoke test covering `24` MCP tools, GUI startup, updater support, and encrypted P2P room initialization.
 - Linux AppImage/deb packaging was verified on the GitHub Ubuntu runner because the Windows host does not provide `mksquashfs`.
 - Local v0.3.0 verification passed: `75` unit/integration tests, `63` end-to-end tests (`60` Electron plus `3` web OTA), typecheck/build, Android Capacitor sync, Windows NSIS packaging, packaged MCP/GUI/updater/P2P smoke, zero known high/critical dependency vulnerabilities, and zero-leak audits for the tracked tree, Windows artifacts, and OTA bundle. Windows packaging now excludes dependency coverage/source-map artifacts.
 - Linux AppImage/deb packaging and the complete v0.3.0 release matrix are verified by GitHub Actions after the final push.
+- [AL-Dafter v0.3.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.3.0) was published at `c2e58fe`; the [full matrix run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46422605991) passed prepare, Windows, Linux, Android, web OTA, and release. Assets include the Windows installer/blockmap, Linux AppImage/deb, signed Android APK, `web-bundle.zip`, `ota-manifest.json`, update metadata, and `SHA256SUMS`.
+- The v0.3.0 public OTA manifest and immutable ZIP were fetched through the GitHub Contents API/raw branch, and the downloaded release bundle matched both the manifest SHA-256 and `SHA256SUMS`.
+- v0.3.1 is a patch release for the final independent-review finding: sidebar width saves now use monotonic tokens, ignore stale prop echoes until the latest save settles, and correctly handle unchanged-width saves.
 
 ## Change log
 
@@ -719,3 +722,4 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - 2026-11-30: Implemented the Gemini-style collapsed sidebar logo/open-icon toggle, staged checksummed ZIP web OTA with pre-activation flush/backup, native pre-install SQLite backups, OTA-only CI releases, and comprehensive agent/developer documentation.
 - 2026-11-30: Published v0.2.5 OTA through the public GitHub Contents API plus immutable `ota` branch ZIP mirror, verified CORS and SHA-256 end to end, and confirmed a live Chromium install from the published bundle.
 - 2026-11-30: Completed the v0.3.0 Desktop/Browser parity overhaul: floating sidebar peek, exact icon/cover geometry, three-tab icon picker, chunked local assets, live Home widgets, Settings repairs, zero-leak repository remediation, and release-artifact security gates.
+- 2026-11-30: Published v0.3.0 for Windows, Linux, Android, and web OTA, then prepared v0.3.1 to harden rapid alternating and unchanged sidebar resize saves identified by final review.

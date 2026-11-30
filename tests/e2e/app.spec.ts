@@ -534,7 +534,15 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await page.locator('.sidebar-resizer').focus();
     for (let index = 0; index < 10; index += 1) await page.locator('.sidebar-resizer').press('ArrowRight');
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(280);
-    const resizerBox = await page.locator('.sidebar-resizer').boundingBox();
+    await page.locator('.sidebar-resizer').press('ArrowLeft');
+    await page.locator('.sidebar-resizer').press('ArrowRight');
+    await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(280);
+    let resizerBox = await page.locator('.sidebar-resizer').boundingBox();
+    await page.mouse.move(resizerBox!.x + 6, 300);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(280);
+    resizerBox = await page.locator('.sidebar-resizer').boundingBox();
     await page.mouse.move(resizerBox!.x + 6, 300);
     await page.mouse.down();
     await page.mouse.move(resizerBox!.x + 156, 300, { steps: 8 });

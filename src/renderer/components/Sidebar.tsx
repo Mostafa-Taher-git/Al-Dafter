@@ -395,7 +395,8 @@ export function Sidebar({
   const [movePageId, setMovePageId] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const widthRef = useRef(width);
-  const pendingWidthRef = useRef<number | null>(null);
+  const widthSaveSequenceRef = useRef(0);
+  const pendingWidthSaveRef = useRef<{ token: number } | null>(null);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
   const knownPageIds = useRef(new Set(visiblePages.map((page) => page.id)));
@@ -414,27 +415,22 @@ export function Sidebar({
   }, []);
 
   const commitWidth = (next: number): void => {
-    pendingWidthRef.current = next;
-    void onSidebarWidthChange(next).then((saved) => {
-      if (saved || pendingWidthRef.current !== next) return;
-      pendingWidthRef.current = null;
+    const token = ++widthSaveSequenceRef.current;
+    pendingWidthSaveRef.current = { token };
+    const settle = (saved: boolean): void => {
+      const pending = pendingWidthSaveRef.current;
+      if (!pending || pending.token !== token) return;
+      pendingWidthSaveRef.current = null;
+      if (saved) return;
       const persisted = Math.max(270, Math.min(600, sidebarWidthRef.current));
       widthRef.current = persisted;
       setWidth(persisted);
-    }).catch(() => {
-      if (pendingWidthRef.current !== next) return;
-      pendingWidthRef.current = null;
-      const persisted = Math.max(270, Math.min(600, sidebarWidthRef.current));
-      widthRef.current = persisted;
-      setWidth(persisted);
-    });
+    };
+    void onSidebarWidthChange(next).then((saved) => settle(saved)).catch(() => settle(false));
   };
 
   useEffect(() => {
-    if (pendingWidthRef.current !== null) {
-      if (sidebarWidth === pendingWidthRef.current) pendingWidthRef.current = null;
-      return;
-    }
+    if (pendingWidthSaveRef.current) return;
     const next = Math.max(270, Math.min(600, sidebarWidth));
     widthRef.current = next;
     setWidth(next);
