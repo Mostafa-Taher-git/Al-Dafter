@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
 import selfsigned from 'selfsigned';
+import { createZip } from '../../scripts/package-ota.mjs';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -49,6 +50,28 @@ async function writeBundle(root: string, version: string): Promise<void> {
   writeFileSync(join(root, 'ota', 'manifest.json'), JSON.stringify(manifest));
 }
 
+async function writeRemoteBundle(root: string, version: string, baseUrl: string): Promise<void> {
+  writeFileSync(join(root, 'index.html'), `<!doctype html><html><body><h1 id="version">${version}</h1><script src="/app.js"></script></body></html>`);
+  writeFileSync(join(root, 'app.js'), `document.body.dataset.version = ${JSON.stringify(version)}; if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');`);
+  const paths = ['/index.html', '/app.js', '/sw.js'];
+  const assets = paths.map((path) => {
+    const data = readFileSync(join(root, path.slice(1)));
+    return { path, sha256: createHash('sha256').update(data).digest('hex'), size: data.length };
+  });
+  const bundle = createZip(paths.map((path) => ({ path, data: readFileSync(join(root, path.slice(1))) })));
+  writeFileSync(join(root, 'web-bundle.zip'), bundle);
+  const manifest = {
+    schema: 2,
+    version,
+    createdAt: new Date().toISOString(),
+    entry: '/index.html',
+    bundle: { url: `${baseUrl}web-bundle.zip`, sha256: createHash('sha256').update(bundle).digest('hex'), size: bundle.length },
+    assets,
+  };
+  mkdirSync(join(root, 'ota'), { recursive: true });
+  writeFileSync(join(root, 'ota', 'manifest.json'), JSON.stringify(manifest));
+}
+
 test('web OTA verifies SHA-256 before activation and rolls back to the previous bundle', async () => {
   test.setTimeout(45_000);
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-ota-e2e-'));
@@ -74,6 +97,17 @@ test('web OTA verifies SHA-256 before activation and rolls back to the previous 
         resolve();
       });
       void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'AL_DAFTER_OTA_CHECK' }));
+    }));
+    await page.reload();
+    await expect(page.locator('#version')).toHaveText('v1');
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('OTA apply message timed out.')), 10_000);
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type !== 'AL_DAFTER_OTA_APPLIED') return;
+        window.clearTimeout(timer);
+        resolve();
+      });
+      void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'AL_DAFTER_OTA_APPLY' }));
     }));
     await page.reload();
     await expect(page.locator('#version')).toHaveText('v2');
@@ -113,6 +147,58 @@ test('web OTA verifies SHA-256 before activation and rolls back to the previous 
     }));
     await page.reload();
     await expect(page.locator('#version')).toHaveText('v1');
+  } finally {
+    await browser?.close();
+    await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+    rmSync(dataDir, { recursive: true, force: true });
+    rmSync(rendererRoot, { recursive: true, force: true });
+  }
+});
+
+test('web OTA installs a checksummed GitHub-style ZIP bundle only after apply', async () => {
+  test.setTimeout(45_000);
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-ota-zip-'));
+  const rendererRoot = mkdtempSync(join(tmpdir(), 'al-dafter-ota-zip-shell-'));
+  const { server, url } = await startStaticServer(rendererRoot);
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    copyFileSync(join(process.cwd(), 'src', 'renderer', 'public', 'sw.js'), join(rendererRoot, 'sw.js'));
+    await writeBundle(rendererRoot, 'v1');
+    browser = await chromium.launch({ headless: true, args: ['--ignore-certificate-errors'] });
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'allow' });
+    const page = await context.newPage();
+    await page.goto(url);
+    await expect(page.locator('#version')).toHaveText('v1');
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+    await writeRemoteBundle(rendererRoot, 'v2', url);
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('ZIP OTA ready message timed out.')), 15_000);
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type === 'AL_DAFTER_OTA_ERROR') {
+          window.clearTimeout(timer);
+          reject(new Error(String(event.data.message ?? 'ZIP OTA failed.')));
+          return;
+        }
+        if (event.data?.type !== 'AL_DAFTER_OTA_READY') return;
+        window.clearTimeout(timer);
+        resolve();
+      });
+      void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'AL_DAFTER_OTA_CHECK' }));
+    }));
+    await page.reload();
+    await expect(page.locator('#version')).toHaveText('v1');
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('ZIP OTA apply message timed out.')), 10_000);
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type !== 'AL_DAFTER_OTA_APPLIED') return;
+        window.clearTimeout(timer);
+        resolve();
+      });
+      void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'AL_DAFTER_OTA_APPLY' }));
+    }));
+    await page.reload();
+    await expect(page.locator('#version')).toHaveText('v2');
   } finally {
     await browser?.close();
     await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));

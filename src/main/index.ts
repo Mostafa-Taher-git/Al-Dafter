@@ -43,7 +43,7 @@ if (!hasLock) {
     vault = Vault.open(dataDir);
     if (app.isPackaged) {
       const { UpdateManager } = await import('./update-manager.js');
-      updateManager = new UpdateManager();
+      updateManager = new UpdateManager(() => requireVault().backup());
     }
     registerIpc();
     createWindow();

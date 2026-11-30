@@ -2,11 +2,30 @@ const CONTROL_CACHE = 'al-dafter-ota-control-v1';
 const CACHE_PREFIX = 'al-dafter-ota-v1-';
 const ACTIVE_KEY = 'active';
 const PREVIOUS_KEY = 'previous';
+const STAGED_KEY = 'staged';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const REMOTE_MANIFEST_URL = 'https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest/download/ota-manifest.json';
+const TRUSTED_RELEASE_HOSTS = new Set(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
 let updatePromise = null;
+let checkQueued = false;
+
+function validPath(path) {
+  return typeof path === 'string' && path.startsWith('/') && !path.includes('..') && !path.includes('\\') && !path.includes('\0');
+}
+
+function validHttpsUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return false;
+    if (TRUSTED_RELEASE_HOSTS.has(url.hostname)) return true;
+    return (self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1') && url.hostname === self.location.hostname;
+  } catch {
+    return false;
+  }
+}
 
 function validManifest(manifest) {
-  if (!manifest || manifest.schema !== 1 || typeof manifest.version !== 'string' || !manifest.version) return false;
+  if (!manifest || (manifest.schema !== 1 && manifest.schema !== 2) || typeof manifest.version !== 'string' || !manifest.version) return false;
   if (!validPath(manifest.entry) || !Array.isArray(manifest.assets) || manifest.assets.length === 0) return false;
   const paths = new Set();
   for (const asset of manifest.assets) {
@@ -15,11 +34,11 @@ function validManifest(manifest) {
     if (!Number.isSafeInteger(asset.size) || asset.size < 0) return false;
     paths.add(asset.path);
   }
-  return paths.has(manifest.entry);
-}
-
-function validPath(path) {
-  return typeof path === 'string' && path.startsWith('/') && !path.includes('..') && !path.includes('\\') && !path.includes('\0');
+  if (!paths.has(manifest.entry)) return false;
+  if (manifest.schema === 1) return true;
+  if (!manifest.bundle || !validHttpsUrl(manifest.bundle.url)) return false;
+  if (typeof manifest.bundle.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.bundle.sha256)) return false;
+  return Number.isSafeInteger(manifest.bundle.size) && manifest.bundle.size > 0;
 }
 
 async function readControl(key) {
@@ -38,6 +57,11 @@ async function writeControl(key, value) {
   await cache.put(key, new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }));
 }
 
+async function deleteControl(key) {
+  const cache = await caches.open(CONTROL_CACHE);
+  await cache.delete(key);
+}
+
 async function activeState() {
   return readControl(ACTIVE_KEY);
 }
@@ -47,36 +71,130 @@ async function sha256(buffer) {
   return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
-async function installVersion(manifest) {
+async function inflateRaw(data) {
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function unpackBundle(buffer) {
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  if (buffer.byteLength < 22) throw new Error('The OTA bundle is not a valid ZIP archive.');
+  let endOffset = -1;
+  for (let offset = buffer.byteLength - 22; offset >= Math.max(0, buffer.byteLength - 65_557); offset -= 1) {
+    if (view.getUint32(offset, true) === 0x06054b50) { endOffset = offset; break; }
+  }
+  if (endOffset < 0) throw new Error('The OTA bundle ZIP directory is missing.');
+  const count = view.getUint16(endOffset + 10, true);
+  let offset = view.getUint32(endOffset + 16, true);
+  const files = new Map();
+  const decoder = new TextDecoder();
+  for (let index = 0; index < count; index += 1) {
+    if (offset + 46 > buffer.byteLength || view.getUint32(offset, true) !== 0x02014b50) throw new Error('The OTA bundle ZIP directory is invalid.');
+    const method = view.getUint16(offset + 10, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const uncompressedSize = view.getUint32(offset + 24, true);
+    const nameLength = view.getUint16(offset + 28, true);
+    const extraLength = view.getUint16(offset + 30, true);
+    const commentLength = view.getUint16(offset + 32, true);
+    const localOffset = view.getUint32(offset + 42, true);
+    const nameStart = offset + 46;
+    const name = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
+    const path = `/${name.replace(/^\/+/, '')}`;
+    if (!validPath(path) || name.endsWith('/')) {
+      offset = nameStart + nameLength + extraLength + commentLength;
+      continue;
+    }
+    if (localOffset + 30 > buffer.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('The OTA bundle contains an invalid ZIP entry.');
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    if (dataStart + compressedSize > buffer.byteLength) throw new Error('The OTA bundle contains a truncated ZIP entry.');
+    const compressed = bytes.subarray(dataStart, dataStart + compressedSize);
+    let data;
+    if (method === 0) data = new Uint8Array(compressed);
+    else if (method === 8) data = await inflateRaw(compressed);
+    else throw new Error(`The OTA bundle uses unsupported ZIP compression method ${method}.`);
+    if (data.byteLength !== uncompressedSize) throw new Error(`The OTA bundle entry size is invalid: ${path}`);
+    if (files.has(path)) throw new Error(`The OTA bundle contains a duplicate entry: ${path}`);
+    files.set(path, data);
+    offset = nameStart + nameLength + extraLength + commentLength;
+  }
+  return files;
+}
+
+async function cacheRemoteBundle(cache, manifest) {
+  const response = await fetch(manifest.bundle.url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!response.ok) throw new Error('The OTA bundle could not be downloaded.');
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength !== manifest.bundle.size || await sha256(buffer) !== manifest.bundle.sha256) {
+    throw new Error('The OTA bundle checksum does not match.');
+  }
+  const files = await unpackBundle(buffer);
+  if (files.size !== manifest.assets.length) throw new Error('The OTA bundle contents do not match the manifest.');
+  for (const asset of manifest.assets) {
+    const data = files.get(asset.path);
+    if (!data) throw new Error(`The OTA bundle is missing: ${asset.path}`);
+    if (data.byteLength !== asset.size || await sha256(data) !== asset.sha256) {
+      throw new Error(`OTA checksum mismatch: ${asset.path}`);
+    }
+    const extension = asset.path.slice(asset.path.lastIndexOf('.'));
+    const contentTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
+    await cache.put(asset.path, new Response(data, { status: 200, headers: { 'Content-Type': contentTypes[extension] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' } }));
+  }
+}
+
+async function cacheLocalAssets(cache, manifest) {
+  for (const asset of manifest.assets) {
+    const response = await fetch(asset.path, { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`OTA asset failed: ${asset.path}`);
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength !== asset.size || await sha256(buffer) !== asset.sha256) {
+      throw new Error(`OTA checksum mismatch: ${asset.path}`);
+    }
+    await cache.put(asset.path, new Response(buffer, {
+      status: 200,
+      headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'application/octet-stream', 'Cache-Control': 'no-cache' },
+    }));
+  }
+}
+
+async function stageVersion(manifest) {
   if (!validManifest(manifest)) throw new Error('The OTA manifest is invalid.');
   const current = await activeState();
-  if (current?.version === manifest.version) return current;
+  if (current?.version === manifest.version) {
+    await deleteControl(STAGED_KEY);
+    return current;
+  }
   const safeVersion = manifest.version.replace(/[^a-zA-Z0-9._-]/g, '-');
   const cacheName = `${CACHE_PREFIX}${safeVersion}-${crypto.randomUUID()}`;
   const cache = await caches.open(cacheName);
   try {
-    for (const asset of manifest.assets) {
-      const response = await fetch(asset.path, { cache: 'no-store', credentials: 'same-origin' });
-      if (!response.ok) throw new Error(`OTA asset failed: ${asset.path}`);
-      const buffer = await response.arrayBuffer();
-      if (buffer.byteLength !== asset.size || await sha256(buffer) !== asset.sha256) {
-        throw new Error(`OTA checksum mismatch: ${asset.path}`);
-      }
-      await cache.put(asset.path, new Response(buffer, {
-        status: 200,
-        headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'application/octet-stream', 'Cache-Control': 'no-cache' },
-      }));
-    }
+    if (manifest.schema === 2) await cacheRemoteBundle(cache, manifest);
+    else await cacheLocalAssets(cache, manifest);
     await cache.put('/ota/manifest.json', new Response(JSON.stringify(manifest), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }));
-    const next = { version: manifest.version, cacheName, manifest };
-    const control = await caches.open(CONTROL_CACHE);
-    if (current) await control.put(PREVIOUS_KEY, new Response(JSON.stringify(current), { headers: { 'Content-Type': 'application/json' } }));
-    await control.put(ACTIVE_KEY, new Response(JSON.stringify(next), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }));
-    return next;
+    const staged = { version: manifest.version, cacheName, manifest };
+    await writeControl(STAGED_KEY, staged);
+    return staged;
   } catch (error) {
     await caches.delete(cacheName);
+    await deleteControl(STAGED_KEY);
     throw error;
   }
+}
+
+async function applyStagedVersion() {
+  const staged = await readControl(STAGED_KEY);
+  if (!staged) throw new Error('No verified OTA bundle is ready to apply.');
+  const stagedCache = await caches.open(staged.cacheName);
+  if (!await stagedCache.match(staged.manifest.entry)) throw new Error('The staged OTA bundle is no longer available.');
+  const current = await activeState();
+  if (current) await writeControl(PREVIOUS_KEY, current);
+  await writeControl(ACTIVE_KEY, staged);
+  await deleteControl(STAGED_KEY);
+  await cleanupCaches();
+  await notifyClients('AL_DAFTER_OTA_APPLIED', { version: staged.version });
+  return staged;
 }
 
 async function notifyClients(type, detail = {}) {
@@ -85,7 +203,12 @@ async function notifyClients(type, detail = {}) {
 }
 
 async function fetchManifest() {
-  const response = await fetch('/ota/manifest.json', { cache: 'no-store', credentials: 'same-origin' });
+  const localTestHost = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
+  const response = await fetch(localTestHost ? '/ota/manifest.json' : REMOTE_MANIFEST_URL, {
+    cache: 'no-store',
+    credentials: localTestHost ? 'same-origin' : 'omit',
+    referrerPolicy: 'no-referrer',
+  });
   if (!response.ok) throw new Error('The OTA manifest is not available.');
   const manifest = await response.json();
   if (!validManifest(manifest)) throw new Error('The OTA manifest is invalid.');
@@ -93,19 +216,29 @@ async function fetchManifest() {
 }
 
 async function checkForUpdate() {
-  if (updatePromise) return updatePromise;
+  if (updatePromise) {
+    checkQueued = true;
+    return updatePromise;
+  }
   updatePromise = (async () => {
     const manifest = await fetchManifest();
     const current = await activeState();
-    if (current?.version === manifest.version) return { updated: false, version: current.version };
-    const installed = await installVersion(manifest);
-    await notifyClients('AL_DAFTER_OTA_READY', { version: installed.version });
-    return { updated: true, version: installed.version };
+    if (current?.version === manifest.version) {
+      await deleteControl(STAGED_KEY);
+      return { updated: false, version: current.version };
+    }
+    const staged = await stageVersion(manifest);
+    await notifyClients('AL_DAFTER_OTA_READY', { version: staged.version });
+    return { updated: true, version: staged.version };
   })().catch((error) => {
     void notifyClients('AL_DAFTER_OTA_ERROR', { message: error instanceof Error ? error.message : String(error) });
     throw error;
   }).finally(() => {
     updatePromise = null;
+    if (checkQueued) {
+      checkQueued = false;
+      void checkForUpdate().catch(() => undefined);
+    }
   });
   return updatePromise;
 }
@@ -114,7 +247,8 @@ async function initialize() {
   const current = await activeState();
   if (current) return current;
   const manifest = await fetchManifest();
-  return installVersion(manifest);
+  await stageVersion(manifest);
+  return applyStagedVersion();
 }
 
 async function rollback() {
@@ -132,7 +266,8 @@ async function rollback() {
 async function cleanupCaches() {
   const current = await activeState();
   const previous = await readControl(PREVIOUS_KEY);
-  const keep = new Set([CONTROL_CACHE, current?.cacheName, previous?.cacheName].filter(Boolean));
+  const staged = await readControl(STAGED_KEY);
+  const keep = new Set([CONTROL_CACHE, current?.cacheName, previous?.cacheName, staged?.cacheName].filter(Boolean));
   const keys = await caches.keys();
   await Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && !keep.has(key)).map((key) => caches.delete(key)));
 }
@@ -184,6 +319,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'AL_DAFTER_OTA_CHECK') void checkForUpdate().catch(() => undefined);
+  if (event.data?.type === 'AL_DAFTER_OTA_APPLY') void applyStagedVersion().catch(() => undefined);
   if (event.data?.type === 'AL_DAFTER_OTA_ROLLBACK') void rollback().catch(() => undefined);
 });
 

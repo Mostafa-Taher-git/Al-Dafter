@@ -1,0 +1,131 @@
+# AGENTS.md
+
+## Project identity
+
+AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for Windows, Linux, Android, and HTTPS/PWA browsers. One person owns the workspace. The product deliberately has no accounts, authentication, cloud workspace, or AI features.
+
+Core philosophy:
+
+- Local data is authoritative and stays on the user's device.
+- Sync is optional, direct, and end-to-end encrypted peer-to-peer.
+- The interface should feel like Notion while preserving the exclusions below.
+- Other AI agents may control the app through the local MCP server; that does not make AI an in-app feature.
+- Ship only after typecheck, tests, build, security audit, and relevant E2E/package checks pass.
+
+## Non-negotiable rules
+
+- **NO AI features.** Never add AI chat, AI prompts, AI buttons, summarizers, agents, or model calls inside the app.
+- **NO authentication or accounts.** Never add Sign In, Sign Up, Log Out, account switching, members, permissions, billing, or cloud user identity.
+- **NO custom storage backend.** Do not add a self-hosted sync server, database API, or cloud workspace. Data remains local and syncs directly through Yjs/WebRTC.
+- **NO secrets in Git.** Never commit or print GitHub tokens, Android keystores/passwords, pairing secrets, `.env` values, or user vault data.
+- **NO silent data loss.** Do not replace the SQLite/IndexedDB abstraction with installation-directory storage. Do not apply an update before the pre-update backup succeeds.
+- **NO unsigned assumptions at boundaries.** Validate manifests, paths, URLs, IPC payloads, and remote update metadata before use.
+- **DO preserve existing linking.** Inline `@` mentions, `[[` links, backlinks, synced blocks, and database relations must keep working through the CRDT layer.
+- **DO ask before destructive or external actions** unless the user has already authorized the specific release/push/publish operation.
+
+## Tech stack and runtime matrix
+
+| Area | Version / technology | Role |
+| --- | --- | --- |
+| Runtime | Node.js `>=22.12.0`; CI uses Node 24 | Builds, tests, MCP, release scripts |
+| Desktop shell | Electron `45.5.0` | Sandboxed renderer, context isolation, narrow preload IPC |
+| UI | React `19.3.1`, TypeScript `5.9.3` | Renderer and shared contracts |
+| Build | Vite `8.3.8`, electron-vite `6.0.0` | Main/preload/renderer bundles |
+| Desktop storage | `node:sqlite`, WAL, schema v7 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state |
+| Web/mobile storage | IndexedDB plus localStorage recovery copy | Atomic multi-store persistence in browsers and Capacitor |
+| Mobile | Capacitor `8.6.3`; Android min SDK 26, compile/target SDK 36 | Native Android wrapper and barcode scanner |
+| CRDT | Yjs `13.6.33` | Shared maps, text, arrays, incremental updates |
+| P2P transport | y-webrtc `10.3.0`, PeerJS `1.5.5` fallback | Public STUN/signaling discovery and direct WebRTC data channels |
+| P2P crypto | AES-256-GCM; PBKDF2-SHA256, 100,000 iterations | Encrypted update envelopes derived from pairing secret + room ID |
+| Native updates | electron-updater `6.8.11` | GitHub HTTPS release metadata and differential installer download |
+| Packaging | electron-builder `26.18.0` | Windows NSIS/blockmap and Linux AppImage/deb |
+| OTA | Service worker, Cache Storage, SHA-256 | Staged HTTPS web-bundle ZIP update and rollback |
+| MCP | `@modelcontextprotocol/server` / client `2.4.0` | Local agent control surface |
+| Tests | Vitest `5.1.2`, Playwright `1.65.1` | Unit/integration and Electron/browser E2E |
+
+## Exact development and verification commands
+
+Run from the repository root.
+
+```bash
+npm ci
+npm run dev
+npm run typecheck
+npm test
+npm run verify
+npm run build
+npm run build:mobile
+npm run package:win -- --publish never
+npm run package:linux -- --publish never
+npm run package:ota
+npm audit --audit-level=high
+```
+
+E2E:
+
+```bash
+npx playwright install chromium
+npm run test:e2e -- --workers=1
+```
+
+If Chromium is installed in the project's custom Windows location:
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH="D:/playwright-browsers" npm run test:e2e -- --workers=1
+```
+
+Packaged Windows smoke:
+
+```bash
+npm run package:win -- --publish never
+node scripts/packaged-smoke.mjs
+```
+
+There is no separate lint script. Do not claim lint passed.
+
+## Critical invariants and gotchas
+
+### Storage and updates
+
+- Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.
+- `AL_DAFTER_DATA_DIR` is an absolute-path test/development override. Production defaults are `%APPDATA%/AL-Dafter`, `~/.local/share/AL-Dafter`, or macOS Application Support.
+- Never write user data under `out/`, `release/`, `resources/app.asar`, or an OTA cache.
+- `Vault.backup()` uses `VACUUM INTO` under `userData/backups/` with a timestamp and random suffix.
+- Browser/mobile `localApi.backup()` flushes IndexedDB and writes a timestamped snapshot to the `backups` store, retaining the 10 newest backups.
+- `UpdateManager.install()` awaits that backup before `quitAndInstall`. `autoInstallOnAppQuit` is disabled so installation cannot bypass the backup.
+- OTA updates are staged, checksum-verified, and activated only after the client flushes edits and requests apply. A failed backup or checksum blocks activation.
+
+### CRDT and P2P
+
+- `WorkspaceSnapshot` is the storage boundary; `src/shared/crdt.ts` maps it to/from Yjs.
+- Block metadata and row cells use nested Yjs maps so concurrent keys merge instead of overwriting the whole object.
+- Block HTML is stored in `Y.Text`. Concurrent plain-text edits merge; concurrent rich-text formatting of the same serialized HTML block can still duplicate visible content. Do not hide this limitation.
+- QR/text pairing codes contain `roomId` and `encryptionKey`. Never log them, send them to analytics, or include them in snapshots/releases.
+- Local mutations that finish during remote decryption are rebased from a pre-remote Yjs baseline before materialization. Do not replace this with a plain snapshot overwrite.
+- Room initialization is per room. Switching rooms must drain in-flight envelope processing and restore the target room state.
+
+### OTA and CI
+
+- Update traffic is HTTPS GET-only. No analytics, telemetry, request bodies, device IDs, or machine binding are added.
+- Remote OTA schema 2 downloads `web-bundle.zip` from GitHub Releases, verifies the manifest's SHA-256 and size, unpacks it, then verifies every contained asset again.
+- Release hosts are allowlisted: `github.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`. Localhost is allowed only for local E2E servers.
+- No Ed25519 keys, `PATCH_SIGNING_KEY`, or custom update-signing secrets are used. Android APK signing is separate and only for native releases.
+- `.github/workflows/build.yml` builds all native platforms by default. A commit message containing `[ota-only]` skips Windows/Linux/Android and publishes only the web OTA artifacts.
+- GitHub Secrets required for native releases: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The GitHub token needs `workflow` scope to update Actions.
+- The release tag guard prevents overwriting an already published version.
+
+### Testing
+
+- E2E failure hooks such as `AL_DAFTER_TEST_FAIL_ROW_UPDATE_ONCE` are test-only and must never become production behavior.
+- Use stable selectors (`data-row-id`, roles, labels). Do not weaken assertions to make timing-dependent tests pass.
+- Electron profiles may remain locked briefly on Windows; test cleanup must not hide assertion failures.
+- Run the complete suite after changes to shared API, storage, sync, updater, or app-shell code.
+
+## Definition of done
+
+- Requested behavior is implemented without violating the exclusions.
+- Typecheck and all tests pass.
+- Build and relevant package/OTA smoke checks pass.
+- `npm audit --audit-level=high` reports no unmitigated high/critical issues.
+- No secrets, user data, scratch screenshots, or generated release artifacts are staged.
+- Documentation and `NOTION_BENCHMARK.md` reflect the verified result and any remaining limitation.

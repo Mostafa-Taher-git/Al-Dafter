@@ -10,7 +10,7 @@ import type {
 
 const DB_NAME = 'al-dafter-local-v1';
 const BACKUP_KEY = 'al-dafter-local-backup-v1';
-type StoreName = 'pages' | 'blocks' | 'databases' | 'databaseRows' | 'comments' | 'settings' | 'meta' | 'syncDocs';
+type StoreName = 'pages' | 'blocks' | 'databases' | 'databaseRows' | 'comments' | 'settings' | 'meta' | 'syncDocs' | 'backups';
 
 interface LocalState {
   snapshot: WorkspaceSnapshot;
@@ -52,7 +52,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 async function openDatabase(): Promise<IDBDatabase> {
   if (database) return database;
   const opened = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of ['pages', 'blocks', 'databases', 'databaseRows', 'comments'] as StoreName[]) {
@@ -61,6 +61,7 @@ async function openDatabase(): Promise<IDBDatabase> {
       for (const name of ['settings', 'meta', 'syncDocs'] as StoreName[]) {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'key' });
       }
+      if (!db.objectStoreNames.contains('backups')) db.createObjectStore('backups', { keyPath: 'id' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Could not open local storage.'));
@@ -257,7 +258,21 @@ export const localApi: ALDafterApi = {
     const digest = await crypto.subtle.digest('SHA-256', bytes);
     return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('');
   },
-  backup: async (): Promise<BackupResult> => ({ path: 'AL-Dafter IndexedDB workspace', createdAt: now() }),
+  backup: async (): Promise<BackupResult> => {
+    await initializeLocalApi();
+    await mutationQueue;
+    await persist();
+    const db = await openDatabase();
+    const createdAt = now();
+    const id = `al-dafter-${new Date(createdAt).toISOString().replaceAll(':', '-')}-${crypto.randomUUID()}`;
+    const transaction = db.transaction('backups', 'readwrite');
+    const store = transaction.objectStore('backups');
+    store.put({ id, createdAt, state: clone(state) });
+    const existing = await requestResult(store.getAll() as IDBRequest<Array<{ id: string; createdAt: number }>>);
+    for (const backup of existing.sort((first, second) => second.createdAt - first.createdAt).slice(10)) store.delete(backup.id);
+    await transactionDone(transaction);
+    return { path: `AL-Dafter IndexedDB backup ${id}`, createdAt };
+  },
   showBackup: async () => undefined,
   openExternal: async (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
   pages: {

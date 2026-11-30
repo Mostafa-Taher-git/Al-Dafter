@@ -669,6 +669,18 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - Verification passed: pairing-code round trips, AES-GCM wrong-key isolation, two offline peers merging the same block and different database cells, SQLite snapshot materialization/state persistence, IndexedDB restart persistence, and a real two-Electron-peer WebRTC test that created a page on one peer, synced its block content, then synced an edit back to the first peer.
 - References: [Yjs document updates](https://docs.yjs.dev/api/document-updates), [y-webrtc](https://github.com/yjs/y-webrtc), [PeerJS](https://peerjs.com/docs/), [Capacitor Barcode Scanner](https://capacitorjs.com/docs/apis/barcode-scanner), and [Capacitor security guidance](https://capacitorjs.com/docs/guides/security).
 
+## Gemini-style sidebar toggle and update guardrails — 2026-11-30
+
+- Removed the AL-Dafter logo from the page header next to the page icon/title. The expanded sidebar header now shows only the collapse icon and existing sidebar actions.
+- When collapsed, the far-left top-bar trigger shows the AL-Dafter logo at rest and swaps to the open-sidebar icon on hover or keyboard focus with the tooltip `Open sidebar • Ctrl+\`. Touch devices show the open-sidebar icon directly. The trigger is `32 × 32px` on desktop and `44 × 44px` on mobile.
+- Added E2E assertions for the resting logo, hover swap, removal of the header logo, expanded collapse-only header, light/dark themes, and mobile backdrop behavior.
+- Added staged remote web OTA schema 2: HTTPS GitHub manifest → checksummed `web-bundle.zip` → per-asset SHA-256 verification → staged cache → timestamped IndexedDB backup/edit flush → explicit apply. The previous bundle remains available for rollback.
+- Native installation now requires a successful timestamped SQLite backup immediately before `quitAndInstall`; automatic install-on-quit is disabled so it cannot bypass the backup.
+- Update traffic remains read-only HTTPS GET with no analytics, telemetry, request bodies, device identifiers, signing keys, or machine binding.
+- Added `AGENTS.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPER_GUIDE.md`, and a rewritten root `README.md` with exact commands, architecture diagrams, file maps, and release recipes.
+- Native Electron/Capacitor v0.2.0 binaries do not contain the new web-OTA client. The lightweight bundle updates HTTPS/PWA clients; already-installed native v0.2.0 apps require a native installer for native code changes.
+- v0.2.1 candidate verification passed: `59` unit/integration tests, `58` end-to-end tests (`55` Electron plus `3` web OTA), zero known high/critical dependency vulnerabilities, Android Capacitor sync, Windows NSIS packaging, packaged MCP/GUI/updater/P2P smoke, and a `4,653,609`-byte compressed OTA bundle with `123` verified assets.
+
 ## Release status — 2026-11-30
 
 - The latest published release is [AL-Dafter v0.2.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.0) at `ba344b0`. It includes the Windows NSIS installer and blockmap, Linux AppImage/deb, signed Android APK, SHA-256 verified web OTA bundle, update metadata, and `SHA256SUMS`.
@@ -687,3 +699,4 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - 2026-11-29: Implemented Phase 2 advanced blocks, clipboard/history, Trash/lock/import/export/backlinks, advanced database query views and row templates; rebuilt the pinned sidebar footer from live light/dark and minimum-width measurements with offline-only popovers and quick actions.
 - 2026-11-29: Added serverless Yjs/WebRTC sync with AES-GCM room encryption, SQLite/IndexedDB persistence, QR/text pairing, live peer status, PeerJS relay fallback, and the unified Windows/Linux/Android/OTA release workflow.
 - 2026-11-30: Hardened P2P room restoration, local/remote mutation merging, atomic IndexedDB persistence, PeerJS relay, OTA rollback, and CI publishing; passed the full matrix and published AL-Dafter v0.2.0 for Windows, Linux, Android, and web OTA.
+- 2026-11-30: Implemented the Gemini-style collapsed sidebar logo/open-icon toggle, staged checksummed ZIP web OTA with pre-activation flush/backup, native pre-install SQLite backups, OTA-only CI releases, and comprehensive agent/developer documentation.

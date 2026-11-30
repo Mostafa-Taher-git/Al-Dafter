@@ -389,6 +389,7 @@ export class P2PSyncEngine {
 
   async forceSync(): Promise<void> {
     if (!this.credentials) return;
+    await this.processingEnvelopes;
     await this.pollLocal();
     this.setStatus({ state: 'syncing', message: null });
     await this.publishSnapshot();

@@ -18,6 +18,27 @@ beforeEach(() => {
 });
 
 describe('Android IndexedDB storage adapter', () => {
+  it('creates a timestamped IndexedDB backup before an update', async () => {
+    const { prepareLocalApi } = await import('../src/renderer/local-api.js');
+    const api = await prepareLocalApi();
+    await api.pages.create({ title: 'Backup page', icon: '' });
+    const backup = await api.backup();
+    expect(backup.createdAt).toBeGreaterThan(0);
+    expect(backup.path).toContain('IndexedDB backup');
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = indexedDB.open('al-dafter-local-v1', 2);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const transaction = db.transaction('backups', 'readonly');
+        const countRequest = transaction.objectStore('backups').count();
+        countRequest.onsuccess = () => { db.close(); resolve(countRequest.result); };
+        countRequest.onerror = () => { db.close(); reject(countRequest.error); };
+      };
+    });
+    expect(count).toBe(1);
+  });
+
   it('persists pages, blocks, and CRDT state across a fresh runtime startup', async () => {
     const { prepareLocalApi } = await import('../src/renderer/local-api.js');
     const api = await prepareLocalApi();

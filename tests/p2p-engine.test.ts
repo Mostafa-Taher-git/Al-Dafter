@@ -196,6 +196,7 @@ describe('P2P sync engine', () => {
 
       const firstEdit = workspace('<p>Hello A</p>');
       await firstStore.apply(firstEdit);
+      window.dispatchEvent(new Event('al-dafter:local-mutation'));
       await first.forceSync();
       for (const provider of mock.providers) provider.broadcastState();
       await vi.waitFor(() => expect(secondStore.state.blocks[0]?.content).toContain('A'), { timeout: 5000 });
@@ -203,6 +204,7 @@ describe('P2P sync engine', () => {
       const secondEdit = structuredClone(secondStore.state);
       secondEdit.blocks[0]!.content = secondEdit.blocks[0]!.content.replace('</p>', ' B</p>');
       await secondStore.apply(secondEdit);
+      window.dispatchEvent(new Event('al-dafter:local-mutation'));
       await second.forceSync();
       for (const provider of mock.providers) provider.broadcastState();
       await vi.waitFor(() => {

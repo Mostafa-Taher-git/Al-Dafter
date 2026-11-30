@@ -1,6 +1,6 @@
 {
   "name": "al-dafter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "AL-Dafter",
@@ -15,6 +15,7 @@
     "icons": "node scripts/generate-icons.mjs",
     "build": "npm run typecheck && electron-vite build && npm run build:ota && npm run build:mcp",
     "build:ota": "node scripts/build-ota.mjs",
+    "package:ota": "node scripts/package-ota.mjs",
     "build:mobile": "npm run icons && npm run build && npx cap sync android",
     "android:studio": "npx cap open android",
     "build:mcp": "tsc -p tsconfig.mcp.json",

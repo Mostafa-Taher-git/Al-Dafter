@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
-  MoreHorizontal, Network, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Settings,
+  MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings,
   SlidersHorizontal, Star, Trash2, X, type LucideIcon,
 } from 'lucide-react';
 import logo from '../assets/al-dafter-logo.png';
@@ -387,7 +387,6 @@ export function Sidebar({
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
   const [width, setWidth] = useState(() => Math.max(270, Math.min(600, sidebarWidth)));
   const [resizing, setResizing] = useState(false);
-  const [peekOpen, setPeekOpen] = useState(false);
   const [pageMenu, setPageMenu] = useState<{ pageId: string; left: number; top: number } | null>(null);
   const [movePageId, setMovePageId] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -411,10 +410,6 @@ export function Sidebar({
   useEffect(() => {
     setWidth(Math.max(270, Math.min(600, sidebarWidth)));
   }, [sidebarWidth]);
-
-  useEffect(() => {
-    if (collapsed && !mobileOpen) setPeekOpen(false);
-  }, [collapsed, mobileOpen]);
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault();
@@ -514,13 +509,13 @@ export function Sidebar({
     <>
     <aside
       ref={sidebarRef}
-      className={`sidebar ${mobileOpen ? 'is-mobile-open' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${peekOpen ? 'is-peeking' : ''} ${resizing ? 'is-resizing' : ''}`}
+      className={`sidebar ${mobileOpen ? 'is-mobile-open' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${resizing ? 'is-resizing' : ''}`}
       style={!isMobile ? { width, flexBasis: width } : undefined}
       aria-label="Workspace navigation"
-      inert={sidebarHidden || (isCollapsed && !peekOpen)}
-      aria-hidden={sidebarHidden || (isCollapsed && !peekOpen) || undefined}
+      inert={sidebarHidden || isCollapsed}
+      aria-hidden={sidebarHidden || isCollapsed || undefined}
     >
-      <div className="sidebar-content" onMouseEnter={() => { if (isCollapsed) setPeekOpen(true); }} onMouseLeave={() => { if (isCollapsed) setPeekOpen(false); }}>
+      <div className="sidebar-content">
       <header className="sidebar-header">
         <button type="button" className="sidebar-header-button" onClick={onToggle} aria-label="Hide sidebar" title="Hide sidebar">
           <PanelLeftClose size={17} />
@@ -637,19 +632,6 @@ export function Sidebar({
         onPointerDown={startResize}
         onKeyDown={resizeWithKeyboard}
       />
-    )}
-    {!isMobile && isCollapsed && (
-      <button
-        type="button"
-        className="sidebar-peek"
-        aria-label="Lock sidebar open"
-        title="Lock sidebar open (Ctrl+\\)"
-        onPointerMove={() => setPeekOpen(true)}
-        onMouseLeave={() => setPeekOpen(false)}
-        onFocus={() => setPeekOpen(true)}
-        onBlur={() => setPeekOpen(false)}
-        onClick={onToggle}
-      ><PanelLeftOpen size={18} /></button>
     )}
     {menuPage && pageMenu && (
       <SidebarPageMenu

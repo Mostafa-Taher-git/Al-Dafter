@@ -23,7 +23,10 @@ if (process.platform === 'win32') {
 }
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
 let publish = 'true';
+let otaOnly = 'false';
 if (process.env.GITHUB_ACTIONS === 'true') {
+  const commitMessage = execFileSync('git', ['log', '-1', '--pretty=%B'], { encoding: 'utf8' });
+  otaOnly = /\[ota-only\]/i.test(commitMessage) ? 'true' : 'false';
   try {
     execFileSync('git', ['ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/v${version}`], { stdio: 'ignore' });
     publish = 'false';
@@ -32,4 +35,5 @@ if (process.env.GITHUB_ACTIONS === 'true') {
   }
 }
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `publish=${publish}\n`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `ota_only=${otaOnly}\n`);
 console.log(`Prepared release version ${version}`);

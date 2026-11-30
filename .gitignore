@@ -2,6 +2,7 @@ node_modules/
 out/
 dist/
 release/
+release-artifacts/
 release-tabs/
 release-workspace/
 release-updates/

@@ -21,7 +21,7 @@ export class UpdateManager {
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private initialized = false;
 
-  constructor() {
+  constructor(private readonly backupBeforeInstall: () => string | Promise<string>) {
     this.status.supported = app.isPackaged && (process.platform === 'win32' || process.platform === 'linux');
   }
 
@@ -29,7 +29,7 @@ export class UpdateManager {
     if (!this.status.supported || this.initialized) return;
     this.initialized = true;
     autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.autoRunAppAfterInstall = true;
     autoUpdater.allowDowngrade = false;
     autoUpdater.on('checking-for-update', () => {
@@ -112,8 +112,18 @@ export class UpdateManager {
     return this.getStatus();
   }
 
-  install(): void {
-    if (this.status.downloaded) autoUpdater.quitAndInstall(false, true);
+  async install(): Promise<void> {
+    if (!this.status.downloaded) return;
+    this.status.error = null;
+    this.emit();
+    try {
+      await this.backupBeforeInstall();
+      autoUpdater.quitAndInstall(false, true);
+    } catch (error) {
+      this.status.error = error instanceof Error ? error.message : String(error);
+      this.emit();
+      throw error;
+    }
   }
 
   dispose(): void {

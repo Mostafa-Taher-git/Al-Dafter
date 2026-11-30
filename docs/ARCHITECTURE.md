@@ -1,0 +1,226 @@
+# AL-Dafter Architecture
+
+## 1. System overview
+
+AL-Dafter is a local-first workspace with three runtime surfaces sharing one renderer and one domain model:
+
+| Surface | Shell | Persistent storage | Update path |
+| --- | --- | --- | --- |
+| Windows / Linux | Electron 45.5.0 | SQLite in OS `userData` | electron-updater over GitHub HTTPS |
+| Android | Capacitor 8.6.3 | IndexedDB in the app sandbox | Native APK release |
+| HTTPS / PWA | Browser | IndexedDB plus localStorage recovery copy | SHA-256 verified web OTA ZIP |
+
+The renderer never talks to a custom backend. Electron uses a narrow preload API; browser and Capacitor runtimes use an IndexedDB implementation of the same `ALDafterApi` contract.
+
+```mermaid
+flowchart LR
+  UI[React renderer] --> API[ALDafterApi]
+  API -->|Electron IPC| MAIN[Main process]
+  MAIN --> SQLITE[(SQLite userData)]
+  API -->|Browser / Capacitor| LOCAL[local-api.ts]
+  LOCAL --> IDB[(IndexedDB)]
+  LOCAL --> RECOVERY[(localStorage recovery copy)]
+  MAIN --> SYNC[P2PSyncEngine]
+  LOCAL --> SYNC
+  SYNC --> CRDT[(Y.Doc)]
+  SYNC --> CRYPTO[AES-256-GCM envelopes]
+  CRYPTO --> WEBRTC[y-webrtc / PeerJS]
+  WEBRTC <--> PEERS[Paired devices]
+  MAIN --> UPDATER[electron-updater]
+  UI --> SW[Service worker OTA client]
+  SW --> CACHE[(versioned Cache Storage)]
+```
+
+## 2. Editor and state flow
+
+The editor writes through `ALDafterApi`. The P2P engine observes successful local mutations, polls the current workspace snapshot, converts the diff into Yjs updates, encrypts those updates, and persists the merged result back through the same storage boundary.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant E as Editor.tsx
+  participant A as api.ts
+  participant S as Vault / local-api
+  participant Y as P2PSyncEngine + Y.Doc
+  participant P as Paired peer
+  U->>E: Type / format / move blocks
+  E->>A: blocks.flush / blocks.update / pages.update
+  A->>S: Transactional local mutation
+  A-->>Y: al-dafter:local-mutation
+  Y->>S: snapshot()
+  S-->>Y: WorkspaceSnapshot
+  Y->>Y: applySnapshotToDoc diff
+  Y->>Y: encrypt incremental Yjs update
+  Y->>P: WebRTC encrypted envelope
+  P-->>Y: Encrypted remote envelope
+  Y->>Y: Decrypt + CRDT merge
+  Y->>S: apply merged snapshot + save CRDT state
+  S-->>UI: changeVersion / p2p-synced refresh
+```
+
+Important details:
+
+- `Editor.tsx` debounces edits, flushes on blur/page hide/app shutdown, and preserves optimistic revisions.
+- `src/shared/data/vault.ts` wraps SQLite writes in transactions and uses optimistic revision checks.
+- `src/renderer/local-api.ts` replaces all IndexedDB stores in one atomic transaction.
+- `src/renderer/api.ts` wraps successful mutations with `al-dafter:local-mutation`; P2P methods are excluded to prevent feedback loops.
+- `src/shared/crdt.ts` uses common-prefix/suffix edits for `Y.Text`, nested maps for block metadata and row cells, and ordered arrays for database columns.
+
+## 3. Serverless P2P sync flow
+
+Pairing is local and one-time. The QR/text code contains `ADP2P1.<roomId>.<encryptionKey>`. The room ID selects the sync namespace; the encryption key derives the AES-256-GCM envelope key with PBKDF2-SHA256 at 100,000 iterations.
+
+```mermaid
+sequenceDiagram
+  participant A as Device A
+  participant QR as QR / pairing code
+  participant B as Device B
+  participant SIG as Public signaling
+  participant RTC as WebRTC data channel
+  A->>A: Generate 16-byte room ID + 32-byte key
+  A->>QR: ADP2P1.roomId.encryptionKey
+  B->>QR: Scan / paste code
+  B->>B: Derive room key
+  A->>SIG: Join password-protected room
+  B->>SIG: Join password-protected room
+  SIG-->>A: Peer candidates
+  SIG-->>B: Peer candidates
+  A->>RTC: ICE / DTLS connection
+  B->>RTC: ICE / DTLS connection
+  A->>RTC: AES-GCM encrypted Yjs update
+  RTC->>B: AES-GCM encrypted Yjs update
+  B->>B: Decrypt, merge, materialize
+```
+
+Transport behavior:
+
+- Primary: y-webrtc with public STUN and public signaling relays.
+- Fallback: PeerJS public cloud starts after two seconds without y-webrtc peers.
+- PeerJS uses a room-derived host ID. The host relays client updates to other clients; clients do not echo received updates back, preventing relay loops.
+- Only encrypted envelopes enter the wire Yjs document. Signaling services never receive workspace content.
+- A decryption failure leaves the sync status in an error state until reconnect or reconfiguration.
+- Local mutations that complete during remote decryption are rebased from a pre-remote Yjs baseline before the merged snapshot is materialized.
+
+## 4. Dual-layer update flow
+
+Native installers and web renderer bundles are separate update layers. Neither layer uses custom signing keys.
+
+### Native desktop updates
+
+```mermaid
+flowchart LR
+  APP[Packaged Electron app] -->|HTTPS GET latest.yml| GH[GitHub Releases]
+  GH -->|version + SHA-512 + size| APP
+  APP -->|HTTPS GET installer / blockmap| GH
+  APP --> VERIFY[electron-updater verifies metadata]
+  VERIFY --> BACKUP[Vault.backup in userData/backups]
+  BACKUP --> INSTALL[quitAndInstall]
+```
+
+- `electron-builder.yml` pins the GitHub provider and `protocol: https`.
+- `src/main/update-manager.ts` disables `autoInstallOnAppQuit`; explicit install awaits the SQLite backup.
+- Windows uses NSIS plus `.blockmap`; Linux publishes AppImage/deb and `latest-linux.yml`.
+- Existing native v0.2.0 installations do not contain the new web-OTA client. Native shell/renderer changes still require a native installer for those installations.
+
+### Lightweight web OTA
+
+```mermaid
+flowchart TD
+  CLIENT[HTTPS / PWA client] -->|HTTPS GET ota-manifest.json| GH[GitHub latest release]
+  GH --> MANIFEST[Schema 2 manifest]
+  MANIFEST -->|HTTPS GET web-bundle.zip| GH
+  GH --> ZIP[ZIP bundle]
+  ZIP --> HASH[Verify bundle SHA-256 + size]
+  HASH --> UNPACK[Unpack stored/deflate entries]
+  UNPACK --> ASSETS[Verify every asset SHA-256 + size]
+  ASSETS --> STAGE[Stage versioned cache]
+  STAGE --> READY[AL_DAFTER_OTA_READY]
+  READY --> FLUSH[Flush edits + backup]
+  FLUSH --> APPLY[AL_DAFTER_OTA_APPLY]
+  APPLY --> ACTIVE[Activate cache + keep previous]
+  ACTIVE --> RELOAD[Reload when document hidden]
+```
+
+- Schema 1 remains supported for same-origin development and local tests.
+- Schema 2 points at `https://github.com/Mostafa-Taher-git/Al-Dafter/releases/download/<version>/web-bundle.zip`.
+- Remote requests use `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`.
+- A staged bundle is not served until the apply message arrives.
+- The previous cache is retained for one rollback. Repeated rollback cannot delete the active cache.
+- Capacitor native apps skip service-worker OTA. Android changes ship in the APK.
+
+## 5. Storage model
+
+### Electron SQLite
+
+`Vault.open(dataDir)` opens `al-dafter-notion.sqlite` with foreign keys and WAL. Schema v7 adds:
+
+```sql
+CREATE TABLE IF NOT EXISTS sync_docs (
+  room_id TEXT PRIMARY KEY,
+  state BLOB NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+```
+
+Core tables: `pages`, `blocks`, `databases`, `database_rows`, `comments`, `settings`, `app_meta`, `sync_docs`.
+
+Per-room initialization uses `p2p_initialized_<roomId>` in `app_meta`, preventing a newly paired room from inheriting another room's initialization state.
+
+### Browser / Capacitor IndexedDB
+
+Database: `al-dafter-local-v1`.
+
+Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, `meta`, `syncDocs`, `backups`.
+
+`persist()` clears and repopulates every workspace store in one read/write transaction. `backup()` first flushes that transaction, then writes a timestamped full snapshot to the `backups` store and retains the 10 newest entries. A synchronous localStorage copy provides recovery if IndexedDB is unavailable or an older backup has a newer change version.
+
+## 6. Codebase map
+
+| If you want to change… | Open… | Key symbols / notes |
+| --- | --- | --- |
+| App shell, tabs, navigation, sidebar state | `src/renderer/App.tsx` | `App`, `toggleSidebar`, `updateSettings`, `Topbar` props |
+| Sidebar tree, footer, popovers | `src/renderer/components/Sidebar.tsx` | `Sidebar`, `PageTree`, `SidebarFooter` |
+| Top bar, breadcrumbs, collapsed logo toggle | `src/renderer/components/Topbar.tsx` | `Topbar`, `WorkspaceTabs`, `showSidebarToggle` |
+| Global styling / themes / responsive rules | `src/renderer/styles.css` | CSS variables, `.sidebar-*`, `.topbar-*`, media queries |
+| Page cover, icon, title, block canvas | `src/renderer/components/Editor.tsx` | `Editor`, block renderer, `flush`, `onKeyDown`, `onPaste` |
+| Slash commands and block registry | `src/renderer/components/Editor.tsx`, `src/shared/types.ts`, `src/shared/content.ts` | `BLOCK_KINDS`, `BLOCK_LABELS`, content sanitization |
+| Clipboard and undo/redo | `src/renderer/clipboard.ts`, `src/renderer/history.ts` | Serialization, `OperationHistory` |
+| Databases and views | `src/renderer/components/DatabaseView.tsx`, `src/shared/database-query.ts` | `DatabaseView`, `DatabaseCell`, filters/sorts/grouping/aggregations |
+| Settings and sync pairing UI | `src/renderer/components/SettingsView.tsx`, `src/renderer/components/P2PSyncPanel.tsx` | `P2PSyncPanel`, QR/text/camera pairing |
+| Shared API contract | `src/shared/api.ts` | `ALDafterApi` |
+| Renderer API selection/mutation events | `src/renderer/api.ts` | `prepareRuntimeApi`, `wrapMutations` |
+| Browser/mobile persistence | `src/renderer/local-api.ts` | `localApi`, `persist`, `initializeLocalApi` |
+| Electron IPC bridge | `src/preload/index.ts` | Narrow `window.alDafter` API |
+| Electron main process | `src/main/index.ts` | `createWindow`, `registerIpc`, userData setup |
+| SQLite paths | `src/shared/data/paths.ts` | `getDataDir`, `getDatabasePath`, `getBackupDir` |
+| SQLite implementation | `src/shared/data/vault.ts` | `Vault`, transactions, `backup`, `applyWorkspaceSnapshot` |
+| Initial demo workspace | `src/shared/data/seed.ts` | Seed pages/databases |
+| Yjs mapping | `src/shared/crdt.ts` | `applySnapshotToDoc`, `snapshotFromDoc` |
+| Pairing code format | `src/shared/p2p.ts` | `generateP2PRoom`, `credentialsToPairingCode` |
+| P2P encryption | `src/shared/p2p-crypto.ts` | `deriveP2PRoomKey`, `encryptP2PUpdate`, `decryptP2PUpdate` |
+| Sync orchestration | `src/renderer/p2p-sync.ts` | `P2PSyncEngine`, room lifecycle, queued local merge |
+| PeerJS fallback | `src/renderer/peerjs-transport.ts` | `PeerJsRoomTransport`, host relay |
+| MCP agent surface | `src/mcp/server.ts`, `bin/al-dafter-mcp.js` | Local stdio MCP server |
+| Native updater | `src/main/update-manager.ts` | `UpdateManager`, pre-install backup |
+| Web OTA client | `src/renderer/ota.ts`, `src/renderer/pwa.ts` | `registerOtaClient`, apply handshake |
+| Web OTA worker | `src/renderer/public/sw.js` | Manifest validation, ZIP verification, staging/apply/rollback |
+| OTA manifest builder | `scripts/build-ota.mjs` | `buildManifest`, `verifyManifest` |
+| OTA ZIP packager | `scripts/package-ota.mjs` | `createZip`, `packageOta`, `verifyRemoteManifest` |
+| Release version/tag guard | `scripts/prepare-release-version.mjs` | Version sync, `publish`, `ota_only` |
+| CI/CD | `.github/workflows/build.yml` | Native matrix, OTA-only mode, release jobs |
+| Packaged smoke | `scripts/packaged-smoke.mjs` | MCP, GUI, updater, P2P initialization |
+
+## 7. Security boundaries
+
+- Renderer → main: validated IPC payloads, context isolation, sandbox, no Node integration.
+- Local storage → sync: snapshots normalized before entering Yjs.
+- Pairing secret → wire: AES-256-GCM authenticated encryption; wrong-key rooms cannot decrypt updates.
+- GitHub → updater: HTTPS release metadata, checksum/size validation, no custom signing keys.
+- GitHub → web OTA: HTTPS allowlisted hosts, ZIP and per-asset SHA-256 validation, staged activation.
+- Update → user data: SQLite backup must succeed before native install; web edits flush before OTA apply.
+
+## 8. Known limitations
+
+- Serialized block HTML is modeled as `Y.Text`. Concurrent plain-text edits merge, but simultaneous rich-text formatting changes to the same HTML block can duplicate visible content.
+- Web OTA applies to HTTPS/PWA clients. Electron v0.2.0 and Capacitor v0.2.0 do not contain a renderer-hot-update client, so already-installed native builds require a native update for native code changes.
+- Public signaling/STUN availability is outside the repository's control. PeerJS is a fallback, not a guarantee of connectivity through restrictive NATs.

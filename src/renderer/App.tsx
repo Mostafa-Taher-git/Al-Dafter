@@ -1436,6 +1436,7 @@ export default function App(): React.ReactElement {
           favorite={detail?.page.favorite ?? false} commentCount={commentCount} wordCount={currentWordCount}
           canGoBack={navigationHistory.index > 0} canGoForward={navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1}
           canUndo={historyVersion >= 0 && operationHistoryRef.current.canUndo} canRedo={historyVersion >= 0 && operationHistoryRef.current.canRedo}
+          sidebarCollapsed={sidebarCollapsed} mobileSidebarOpen={mobileSidebarOpen}
           onBack={() => void goHistory(-1)} onForward={() => void goHistory(1)}
           onUndo={() => void undoOperation()} onRedo={() => void redoOperation()}
           onToggleSidebar={toggleSidebar} onOpenPage={(id) => void openPage(id)} onShare={() => setShareOpen(true)} onCopyLink={() => void copyPageLink()}

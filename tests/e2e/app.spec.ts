@@ -211,7 +211,7 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
 
     await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toBeHidden();
-    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toBeVisible();
   } finally {
     await app?.close();
@@ -341,7 +341,7 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     expect(await page.locator('.workspace-button-title').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toBeVisible();
     await quickButton.click();
     const mobileMenuBox = await quickMenu.boundingBox();
@@ -380,10 +380,28 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await page.keyboard.press('Control+\\');
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
     await expect.poll(() => page.locator('.main-pane').evaluate((el) => el.getBoundingClientRect().x)).toBe(0);
-    await page.getByRole('button', { name: 'Lock sidebar open', exact: true }).hover();
-    await expect.poll(() => page.locator('.sidebar-content').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
-    await page.getByRole('button', { name: 'Lock sidebar open', exact: true }).click();
+    const sidebarToggle = page.getByRole('button', { name: 'Open sidebar', exact: true });
+    await expect(sidebarToggle).toBeVisible();
+    await expect(sidebarToggle).toHaveCSS('width', '32px');
+    await expect(sidebarToggle).toHaveCSS('height', '32px');
+    await expect(page.locator('.topbar-brand')).toHaveCount(0);
+    await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '1');
+    await sidebarToggle.hover();
+    await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '0');
+    await expect(sidebarToggle.locator('svg')).toHaveCSS('opacity', '1');
+    await sidebarToggle.click();
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(430);
+    await expect(sidebarToggle).toHaveCount(0);
+    await expect(page.locator('.sidebar-header img')).toHaveCount(0);
+
+    await page.keyboard.press('Control+Shift+L');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+    await expect(sidebarToggle).toBeVisible();
+    await sidebarToggle.hover();
+    await expect(sidebarToggle.locator('svg')).toHaveCSS('opacity', '1');
+    await sidebarToggle.click();
+    await expect(page.locator('.sidebar')).toBeVisible();
 
     await page.locator('.page-tree-row').filter({ hasText: 'Ideas' }).locator('.tree-page-link').click();
     await page.getByRole('button', { name: 'Add to Favorites', exact: true }).click();
@@ -2369,7 +2387,7 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     }
 
     await page.setViewportSize({ width: 500, height: 720 });
-    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await expect(page.locator('.sidebar-backdrop')).toBeVisible();
     await page.setViewportSize({ width: 1067, height: 720 });
     await expect(page.locator('.sidebar-backdrop')).toHaveCount(0);
@@ -2382,14 +2400,14 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     await expect(page.locator('.sidebar')).toBeHidden();
     await page.setViewportSize({ width: 500, height: 720 });
     await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
-    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
     await expect(page.locator('.sidebar.is-mobile-open')).not.toHaveAttribute('inert', '');
     await expect(page.locator('.sidebar-backdrop')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.sidebar-backdrop')).toHaveCount(0);
     await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
-    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await page.screenshot({ path: 'test-results/resize-regression.png', fullPage: true });
   } finally {
     await app?.close();

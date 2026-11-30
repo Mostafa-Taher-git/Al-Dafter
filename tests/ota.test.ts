@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildManifest, verifyManifest } from '../scripts/build-ota.mjs';
+import { createZip, verifyRemoteManifest } from '../scripts/package-ota.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -31,5 +32,27 @@ describe('OTA web bundle manifest', () => {
     expect(verifyManifest({ ...manifest, assets: [...manifest.assets, { path: '../secret', sha256: 'a'.repeat(64), size: 1 }] })).toBe(false);
     expect(verifyManifest({ ...manifest, assets: [{ path: '/index.html', sha256: 'bad', size: 1 }] })).toBe(false);
     expect(verifyManifest({ ...manifest, entry: '/missing.html' })).toBe(false);
+  });
+
+  it('builds a remote ZIP manifest and rejects non-HTTPS or malformed bundle metadata', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'al-dafter-ota-remote-'));
+    dirs.push(root);
+    writeFileSync(join(root, 'index.html'), '<html>AL-Dafter</html>');
+    const packagePath = join(root, 'package.json');
+    writeFileSync(packagePath, JSON.stringify({ version: '0.2.1' }));
+    const manifest = await buildManifest(root, packagePath);
+    const bundle = createZip([{ path: '/index.html', data: readFileSync(join(root, 'index.html')) }]);
+    const remote = {
+      schema: 2,
+      version: manifest.version,
+      createdAt: manifest.createdAt,
+      entry: manifest.entry,
+      bundle: { url: 'https://github.com/example/app/releases/download/v0.2.1/web-bundle.zip', sha256: createHash('sha256').update(bundle).digest('hex'), size: bundle.length },
+      assets: manifest.assets,
+    };
+    expect(verifyRemoteManifest(remote)).toBe(true);
+    expect(verifyRemoteManifest({ ...remote, bundle: { ...remote.bundle, url: 'http://github.com/web-bundle.zip' } })).toBe(false);
+    expect(verifyRemoteManifest({ ...remote, bundle: { ...remote.bundle, sha256: 'bad' } })).toBe(false);
+    expect(verifyRemoteManifest({ ...remote, assets: [] })).toBe(false);
   });
 });

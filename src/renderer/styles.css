@@ -196,11 +196,8 @@ img { max-width: 100%; }
 .sidebar.is-resizing .sidebar-content { transition: none; }
 .sidebar.is-collapsed { flex-basis: 0 !important; width: 0 !important; }
 .sidebar.is-collapsed .sidebar-content { position: absolute; z-index: 202; top: 0; left: 0; width: 270px; opacity: 0; box-shadow: rgb(44 44 43) -1px 0 0 inset; transform: translateX(-250px); }
-.sidebar.is-collapsed.is-peeking .sidebar-content { opacity: 1; transform: translateX(0); }
 .sidebar-resizer { position: absolute; z-index: 203; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; }
 .sidebar-resizer:hover, .sidebar-resizer:focus-visible { background: rgb(35 131 226 / 12%); outline: 0; }
-.sidebar-peek { position: absolute; z-index: 204; top: 0; left: 0; display: grid; place-items: center; width: 26px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.sidebar-peek:hover { color: var(--text); }
 .sidebar-page-menu { position: fixed; z-index: 210; width: 240px; padding: 4px; border-radius: 10px; background: #252525; box-shadow: rgb(56 56 54) 0 0 0 1px, rgb(25 25 25 / 20%) 0 14px 28px -6px, rgb(25 25 25 / 12%) 0 2px 4px -1px; }
 .sidebar-page-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-size: 14px; line-height: 24px; }
 .sidebar-page-menu button:hover, .sidebar-page-menu button:focus-visible { background: var(--hover); outline: 0; }
@@ -351,9 +348,19 @@ img { max-width: 100%; }
 .topbar-left { flex: 1; gap: 5px; min-width: 0; overflow: hidden; }
 .topbar-actions { flex: 0 0 auto; }
 .topbar-history { width: 26px; height: 26px; }
-.topbar-brand { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: transparent; }
-.topbar-brand img { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; }
-.topbar-brand:hover { background: var(--hover); }
+.topbar-sidebar-toggle { position: relative; display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
+.topbar-sidebar-toggle > img, .topbar-sidebar-toggle > svg { grid-area: 1 / 1; transition: opacity .14s ease, transform .14s ease; }
+.topbar-sidebar-toggle > img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+.topbar-sidebar-toggle > svg { opacity: 0; transform: scale(.82); }
+.topbar-sidebar-toggle:hover, .topbar-sidebar-toggle:focus-visible { background: var(--hover); color: var(--text); }
+@media (hover: hover) {
+  .topbar-sidebar-toggle:hover > img, .topbar-sidebar-toggle:focus-visible > img { opacity: 0; transform: scale(.82); }
+  .topbar-sidebar-toggle:hover > svg, .topbar-sidebar-toggle:focus-visible > svg { opacity: 1; transform: scale(1); }
+}
+@media (hover: none) {
+  .topbar-sidebar-toggle > img { opacity: 0; }
+  .topbar-sidebar-toggle > svg { opacity: 1; transform: scale(1); }
+}
 .breadcrumbs { gap: 6px; min-width: 0; overflow: hidden; color: var(--text); font-size: 14px; line-height: 16.8px; }
 .workspace-tabs { z-index: 19; display: flex; align-items: center; flex: 0 0 38px; gap: 5px; width: 100%; max-width: 100%; min-width: 0; height: 38px; padding: 3px 8px; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--bg); }
 .workspace-tab-list { display: flex; flex: 1; gap: 3px; min-width: 0; height: 32px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -1562,8 +1569,7 @@ img { max-width: 100%; }
   .sidebar-backdrop { position: fixed; z-index: 120; inset: 0; display: block; padding: 0; border: 0; background: rgb(0 0 0 / 45%); }
   .main-pane { flex: 1 1 100%; width: 100%; }
   .topbar { flex-basis: calc(44px + env(safe-area-inset-top)); gap: 4px; height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 6px 0 9px; }
-  .topbar-brand { flex-basis: 44px; width: 44px; height: 44px; }
-  .topbar-brand img { width: 28px; height: 28px; }
+  .topbar-sidebar-toggle { flex-basis: 44px; width: 44px; height: 44px; }
   .workspace-tabs { flex-basis: 40px; height: 40px; padding-right: 5px; padding-left: 5px; }
   .workspace-tab-list { height: 34px; }
   .workspace-tab { flex-basis: 170px; min-width: 104px; height: 34px; }
