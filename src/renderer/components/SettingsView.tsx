@@ -55,7 +55,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'sidebar', label: 'Sidebar', description: 'Choose the tabs and navigation shown in your workspace.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation presets collapse preview' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools claude codex cursor gemini devin figma config' },
-  { id: 'emoji', label: 'Emoji', description: 'Add custom emoji for your pages and workspace.', group: 'Connections', icon: Smile, keywords: 'emoji custom symbols icons table add remove' },
+  // NOTE: no invented `Emoji` Connections tab (Bug D). Custom emoji remains in the icon picker.
   { id: 'sync', label: 'Sync & devices', description: 'Pair devices directly with encrypted peer-to-peer sync.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code webrtc p2p encrypted room peers offline' },
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
 ];

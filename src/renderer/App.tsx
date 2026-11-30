@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, X } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
@@ -1473,6 +1474,7 @@ export default function App(): React.ReactElement {
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${peek ? `has-${peek.mode}-peek` : ''}`}
       style={{ '--peek-width': `${peekWidth}%` } as React.CSSProperties}
+      data-modal-open={settingsOpen || shareOpen ? 'true' : 'false'}
       data-sidebar-home={settings.sidebarTabs.includes('home')}
       data-sidebar-graph={settings.sidebarTabs.includes('graph')}
       data-sidebar-favorites={settings.sidebarTabs.includes('favorites')}
@@ -1516,7 +1518,7 @@ export default function App(): React.ReactElement {
           onDuplicate={() => void duplicateCurrentPage()} onMove={moveCurrentPage}
           onAppearanceChange={updatePageAppearance} onToggleLock={togglePageLock}
           onOpenGraph={() => openSpecial('graph')} onComments={focusPageComments} onError={showError}
-          onTrash={() => void trashCurrentPage()}
+          onTrash={() => void trashCurrentPage()} onImport={() => openSettings('import')}
         />
         <WorkspaceTabs items={tabItems} onSelect={selectTab} onClose={closeTab} onNew={() => void createPage('Untitled', null)} />
         <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
@@ -1555,11 +1557,12 @@ export default function App(): React.ReactElement {
           <button type="button" className="icon-button small" aria-label="Dismiss update ready" onClick={() => setUpdateReady(null)}><X size={15} /></button>
         </div>
       )}
-      {toast && (toast.kind === 'error' || settings.notificationsEnabled) && (
+      {toast && (toast.kind === 'error' || settings.notificationsEnabled) && createPortal(
         <div className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
           <span>{toast.text}</span>
           <button type="button" className="icon-button small" onClick={() => setToast(null)} aria-label="Dismiss notification">×</button>
-        </div>
+        </div>,
+        document.body,
       )}
       <span className="schema-note" title={`Schema ${status?.schemaVersion ?? 1}`} />
     </div>

@@ -4,6 +4,7 @@ import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { coverUrl, PageIcon } from './PageIcon';
+import { renderGreeting } from '../greeting.js';
 
 type HomeSettingsUpdate = Partial<HomeSettings> | ((current: HomeSettings) => Partial<HomeSettings>);
 
@@ -215,7 +216,7 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
     <section className="home-view home-view-live">
       <header className="home-header home-header-editable">
         <span className="home-greeting-icon">👋</span>
-        <input value={greeting} onChange={(event) => setGreeting(event.target.value)} onBlur={() => { if (greeting.trim() && greeting !== home.greeting) void saveHome({ greeting: greeting.trim() }); }} aria-label="Home greeting" dir="auto" />
+        <input value={renderGreeting(greeting, profileName)} onChange={(event) => setGreeting(event.target.value)} onBlur={() => { if (greeting.trim() && greeting !== home.greeting) void saveHome({ greeting: greeting.trim() }); }} aria-label="Home greeting" dir="auto" />
         <p>Pick up where you left off, capture a thought, or plan what’s next.</p>
       </header>
       <div className="home-quick-actions">

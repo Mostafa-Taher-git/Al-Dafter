@@ -63,7 +63,7 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
   onClose: () => void;
   onError: (message: string) => void;
 }): React.ReactElement {
-  const [tab, setTab] = useState<'emoji' | 'icons' | 'upload'>('emoji');
+  const [tab, setTab] = useState<'emoji' | 'icons' | 'custom'>('emoji');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('recent');
   const [skinTone, setSkinTone] = useState('');
@@ -133,14 +133,14 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
   return (
     <div ref={rootRef} className="icon-picker" role="dialog" aria-label="Choose page icon">
       <div className="icon-picker-tabs" role="tablist" aria-label="Icon source">
-        {(['emoji', 'icons', 'upload'] as const).map((item) => (
+        {(['emoji', 'icons', 'custom'] as const).map((item) => (
           <button key={item} type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'is-active' : ''} onClick={() => { setTab(item); setQuery(''); }}>
-            {item === 'emoji' ? 'Emoji' : item === 'icons' ? 'Icons' : 'Upload'}
+            {item === 'emoji' ? 'Emojis' : item === 'icons' ? 'Icons' : 'Custom'}
           </button>
         ))}
         <button type="button" className="icon-picker-remove" onClick={onRemove}>Remove</button>
       </div>
-      {tab !== 'upload' && (
+      {tab !== 'custom' && (
         <label className="icon-picker-search">
           <Search size={15} />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter…" aria-label="Filter icons" autoFocus />
@@ -180,7 +180,7 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
           </div>
         </>
       )}
-      {tab === 'upload' && (
+      {tab === 'custom' && (
         <div className="icon-picker-upload">
           <button type="button" className="icon-upload-dropzone" onClick={() => inputRef.current?.click()} disabled={uploading}>
             {pending ? <PageIcon name={pending} size={64} /> : <Upload size={26} />}

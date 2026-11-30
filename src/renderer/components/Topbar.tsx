@@ -44,6 +44,7 @@ interface Props {
   onOpenGraph: () => void;
   onComments: () => void;
   onTrash: () => void;
+  onImport: () => void;
   onError: (message: string) => void;
 }
 
@@ -123,7 +124,7 @@ export function Topbar({
   title, page, pages, viewKind, saving, editedAt, favorite, commentCount, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, onBack, onForward, onUndo, onRedo,
   onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
-  onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onError,
+  onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -279,8 +280,9 @@ export function Topbar({
             </button>
             {moreOpen && (
               <div ref={menuRef} className="topbar-popover more-popover" role="menu" aria-label="Page actions">
-                <button type="button" role="menuitem" onClick={copy}><Copy size={15} />Copy local link</button>
+                <button type="button" role="menuitem" onClick={copy}><Copy size={15} />Copy link</button>
                 <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} />Copy page contents</button>
+                <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} />Undo</button>
                 <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} />Duplicate</button>
                 <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} />Move to</button>
                 <button
@@ -296,7 +298,8 @@ export function Topbar({
                   }}
                 ><Palette size={15} />Appearance & layout</button>
                 <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} />Lock page<span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} />Export & help</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} />Import</button>
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} />Export</button>
                 <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} />{favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
                 <div className="menu-separator" />
                 <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} />Move to Trash</button>

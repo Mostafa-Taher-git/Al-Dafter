@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ALargeSmall, ArrowLeftRight, Check, Type } from 'lucide-react';
+import { ALargeSmall, ArrowLeftRight, Check, Lock, Type } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
 
 interface Props {
@@ -79,6 +79,9 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
       </button>
       <button type="button" className="appearance-row" role="switch" aria-checked={page.fullWidth} onClick={() => change({ fullWidth: !page.fullWidth })}>
         <ArrowLeftRight size={17} /><span>Full width</span><span className={`appearance-switch ${page.fullWidth ? 'is-on' : ''}`}><span /></span>
+      </button>
+      <button type="button" className="appearance-row" role="switch" aria-checked={page.locked} onClick={() => change({ locked: !page.locked })}>
+        <Lock size={17} /><span>Lock page</span><span className={`appearance-switch ${page.locked ? 'is-on' : ''}`}><span /></span>
       </button>
     </div>,
     document.body,

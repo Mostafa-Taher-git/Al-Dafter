@@ -343,7 +343,8 @@ describe('Vault', () => {
     expect(synchronized.cells.title).toBe('Renamed from page');
     expect(synchronized.icon).toBe('⭐');
     expect(synchronized.cover).toBe('/covers/ideas.jpg');
-    expect(() => reopened.trashPage(rowPage.id)).toThrow(/database rows/);
+    // Bug B regression: pages backing database rows can be trashed (cascade), no throw.
+    reopened.trashPage(rowPage.id);
     reopened.deleteDatabaseRow(synchronized.id);
     expect(reopened.getDatabase(database.id).rows).toHaveLength(0);
     expect(() => reopened.getPage(rowPage.id)).toThrow(/not found/);
@@ -359,7 +360,6 @@ describe('Vault', () => {
       columns: [{ id: 'name', name: 'Name', type: 'text' }],
     });
     const row = vault.addDatabaseRow(database.id, { name: 'Original' });
-    expect(() => vault.trashPage(page.page.id)).toThrow(/database rows/);
     vault.updatePage(row.pageId!, { title: 'Renamed' });
     expect(vault.getDatabase(database.id).rows[0]?.cells.name).toBe('Renamed');
     const nested = vault.addDatabaseRow(database.id, { name: 'Nested' });
@@ -401,6 +401,25 @@ describe('Vault', () => {
     const unlocked = vault.updatePage(page.page.id, { locked: false });
     expect(unlocked.locked).toBe(false);
     expect(vault.updateBlock(block!.id, { content: '<p>After</p>' }).content).toContain('After');
+  });
+
+  it('trashes pages containing inline databases and subpages with cascade (Bug B)', () => {
+    const vault = openVault();
+    const root = vault.createPage({ title: 'Starter page' });
+    vault.createPage({ title: 'Subpage', parentId: root.page.id });
+    const dbPage = vault.createPage({ title: 'Inline DB', parentId: root.page.id });
+    const database = vault.createDatabase({ name: 'All tasks', pageId: dbPage.page.id });
+    vault.addDatabaseRow(database.id, { title: 'Task 1' });
+    // Must NOT throw 'Delete or move database rows before trashing this page tree.'
+    expect(() => vault.trashPage(root.page.id)).not.toThrow();
+    expect(vault.listTrashRoots().some((page) => page.id === root.page.id)).toBe(true);
+    expect(vault.listDatabases().some((entry) => entry.id === database.id)).toBe(true); // nothing hard-deleted
+    expect(vault.integrityCheck()).toBe('ok');
+    // Restore brings the whole subtree back.
+    vault.restorePage(root.page.id);
+    expect(vault.listTrashRoots().some((page) => page.id === root.page.id)).toBe(false);
+    expect(vault.getPage(dbPage.page.id).page.trashedAt).toBeNull();
+    expect(vault.integrityCheck()).toBe('ok');
   });
 
   it('lists Trash roots, searches Trash, and permanently deletes whole subtrees', () => {

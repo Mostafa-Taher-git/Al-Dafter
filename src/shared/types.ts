@@ -27,7 +27,8 @@ export type BlockKind =
   | 'bookmark'
   | 'file'
   | 'syncedBlock'
-  | 'columnList';
+  | 'columnList'
+  | 'page';
 
 export type PageFontStyle = 'default' | 'serif' | 'mono';
 

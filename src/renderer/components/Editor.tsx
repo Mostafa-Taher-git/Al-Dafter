@@ -51,6 +51,7 @@ const BLOCK_LABELS: Record<BlockKind, string> = {
   file: 'File',
   syncedBlock: 'Synced block',
   columnList: 'Columns',
+  page: 'Page',
 };
 
 const BLOCK_ICONS: Record<BlockKind, React.ReactNode> = {
@@ -83,6 +84,7 @@ const BLOCK_ICONS: Record<BlockKind, React.ReactNode> = {
   file: <FileText size={15} />,
   syncedBlock: <Link size={15} />,
   columnList: <Columns3 size={15} />,
+  page: <FileText size={15} />,
 };
 
 const BLOCK_GROUPS: Array<{ label: string; kinds: BlockKind[] }> = [
@@ -955,10 +957,16 @@ function BlockEditor({
 
   const chooseCreatedPage = async (): Promise<void> => {
     const page = await onCreatePage();
-    if (page) {
-      if (mentionQuery !== null) chooseMention(page);
-      else choosePage(page);
-    }
+    if (!page) return;
+    if (mentionQuery !== null) { chooseMention(page); return; }
+    // Section 0.5: a subpage is a normal inline `page` block (drag-reorderable like any block).
+    if (editorRef.current) editorRef.current.innerHTML = '';
+    setSlashQuery(null);
+    setSlashPosition(undefined);
+    setMentionQuery(null);
+    setMentionPosition(undefined);
+    setMenuFor(null);
+    void onInsert(null, 'page', { pageId: page.id });
   };
 
   const chooseDatabase = (type: DatabaseViewType): void => {
@@ -1550,7 +1558,9 @@ function BlockEditor({
                   ? <VideoBlock data={block.data} onChange={saveData} onError={onError} />
                   : block.kind === 'file'
                     ? <FileBlock data={block.data} onChange={saveData} onError={onError} />
-                    : null;
+                    : block.kind === 'page'
+                      ? <InlinePageBlock pageId={typeof block.data.pageId === 'string' ? block.data.pageId : ''} pages={pages} />
+                      : null;
   const editor = (
     <div
       ref={editorRef}
@@ -1615,6 +1625,42 @@ function BlockEditor({
       )}
       {colorMenu && <div className="topbar-popover block-color-menu">{BLOCK_COLORS.map((color) => <button type="button" key={color} className={`block-color-swatch block-color-${color}`} aria-label={`${color} block color`} onClick={() => { saveData({ ...block.data, color }); setColorMenu(false); setMenuFor(null); }}><span />{color}</button>)}</div>}
     </div>
+  );
+}
+
+/** Inline subpage block: `[Page Icon] Underlined Page Title` + hover Page Preview card. */
+function InlinePageBlock({ pageId, pages }: { pageId: string; pages: PageRecord[] }): React.ReactElement {
+  const [hover, setHover] = useState(false);
+  const [preview, setPreview] = useState<{ title: string; icon: string; snippet: string } | null>(null);
+  const target = pages.find((page) => page.id === pageId);
+  const title = target?.title || 'Untitled';
+  const icon = target?.icon || '📄';
+
+  useEffect(() => {
+    if (!hover || !pageId) return;
+    let cancelled = false;
+    void api.pages.get(pageId).then((detail) => {
+      if (cancelled) return;
+      const snippet = detail.blocks.map((block) => plainText(block.content)).filter(Boolean).join(' ').slice(0, 220);
+      setPreview({ title: detail.page.title || 'Untitled', icon: detail.page.icon || '📄', snippet });
+    }).catch(() => { if (!cancelled) setPreview({ title, icon, snippet: '' }); });
+    return () => { cancelled = true; };
+  }, [hover, pageId, title, icon]);
+
+  if (!pageId) return <span className="inline-page-block is-empty">Untitled</span>;
+  return (
+    <span className="inline-page-block-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <a className="inline-page-block" href={`#page=${encodeURIComponent(pageId)}`} data-page-id={pageId}>
+        <span className="inline-page-icon"><PageIcon name={icon} size={18} /></span>
+        <span className="inline-page-title" dir="auto">{title}</span>
+      </a>
+      {hover && (
+        <span className="page-preview-card" role="tooltip">
+          <span className="page-preview-head"><span className="page-preview-icon"><PageIcon name={(preview?.icon ?? icon)} size={22} /></span><strong dir="auto">{preview?.title ?? title}</strong></span>
+          <span className="page-preview-snippet" dir="auto">{preview?.snippet || 'No preview available.'}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -1930,7 +1976,7 @@ export function Editor({
   };
 
   const isBlank = !database && !detail.page.locked && !detail.page.cover && !hasLocalContent
-    && detail.blocks.every((block) => !plainText(block.content) && !['whiteboard', 'table', 'image', 'audio', 'embed', 'equation', 'columnList'].includes(block.kind))
+    && detail.blocks.every((block) => !plainText(block.content) && !['whiteboard', 'table', 'image', 'audio', 'embed', 'equation', 'columnList', 'page'].includes(block.kind))
     && !detail.children.length;
   const sourceBlocks = database
     ? detail.blocks.filter((block, index) => !(index < 2 && (block.kind === 'paragraph' || (index === 0 && block.kind === 'heading2'))))
@@ -2222,18 +2268,7 @@ export function Editor({
           </div>
         )}
 
-        {detail.children.length > 0 && (
-          <section className="subpages">
-            <h2>Subpages</h2>
-            <div className="subpage-list">
-              {detail.children.map((child) => (
-                <button type="button" key={child.id} onClick={() => onOpenPage(child.id)}>
-                  <PageIcon name={child.icon} size={18} /><span dir="auto">{child.title || 'Untitled'}</span><ChevronDown size={14} className="subpage-arrow" />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+        {/* Section 0.5: no fake `Subpages` box. Subpages are inline `page` blocks in the body. */}
 
         {isBlank && (
           <div className="get-started">
@@ -2305,3 +2340,4 @@ export function Editor({
     </article>
   );
 }
+

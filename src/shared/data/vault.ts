@@ -35,7 +35,7 @@ export const SCHEMA_VERSION = 8;
 const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
-  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList',
+  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList', 'page',
 ]);
 const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']);
 const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
@@ -296,6 +296,7 @@ function normalizeBlockData(kind: BlockKind, value: unknown, strict = true): Rec
   if (typeof source.language === 'string') result.language = source.language.slice(0, 40);
   if (typeof source.wrap === 'boolean') result.wrap = source.wrap;
   if (kind === 'callout' && typeof source.icon === 'string') result.icon = source.icon.slice(0, 20);
+  if (kind === 'page' && typeof source.pageId === 'string' && source.pageId) result.pageId = source.pageId.slice(0, 200);
   if (kind === 'image' && (source.align === 'left' || source.align === 'center' || source.align === 'right')) result.align = source.align;
   if (kind === 'image' && typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(25, Math.min(100, source.width));
   if (source.elements !== undefined || kind === 'whiteboard') {
@@ -867,16 +868,11 @@ export class Vault {
   trashPage(id: string): void {
     this.pageRow(id);
     const now = Date.now();
+    // Cascade: trash the whole subtree, including hidden database row pages and
+    // any pages containing inline databases or subpages. Databases attached to
+    // trashed pages and their rows become inaccessible until restored; nothing
+    // is hard-deleted here, and permanent deletion uses `deletePage`.
     this.transaction(() => {
-      const linked = this.db.prepare(`
-        WITH RECURSIVE subtree(id) AS (
-          SELECT ?1
-          UNION ALL
-          SELECT p.id FROM pages p JOIN subtree s ON p.parent_id = s.id
-        )
-        SELECT 1 FROM database_rows WHERE page_id IN (SELECT id FROM subtree) LIMIT 1
-      `).get(id);
-      if (linked) throw new VaultError('validation', 'Delete or move database rows before trashing this page tree.');
       this.db.prepare(`
         WITH RECURSIVE subtree(id) AS (
           SELECT ?1

@@ -38,7 +38,7 @@ const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1',
   'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table', 'image', 'audio', 'embed',
   'toc', 'equation', 'whiteboard', 'bulleted', 'numbered', 'checklist', 'quote', 'callout',
-  'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList',
+  'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList', 'page',
 ]);
 
 function inlineHtml(element: Element): string {

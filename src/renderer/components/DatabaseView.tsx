@@ -63,7 +63,7 @@ const PROPERTY_TYPE_LABELS: Record<DatabaseColumn['type'], string> = {
 const READ_ONLY_PROPERTY_TYPES = new Set<DatabaseColumn['type']>(['rollup', 'formula', 'button', 'id', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']);
 
 function columnWidth(column: DatabaseColumn): number {
-  return column.width ?? (column.type === 'checkbox' ? 80 : column.type === 'date' ? 160 : column.type === 'status' || column.type === 'select' ? 200 : column.id === 'title' ? 280 : 200);
+  return Math.max(120, column.width ?? (column.type === 'checkbox' ? 120 : column.type === 'date' ? 160 : column.type === 'status' || column.type === 'select' ? 200 : column.id === 'title' ? 280 : 200));
 }
 
 function readOnlyCellValue(column: DatabaseColumn, row: DatabaseRowRecord): string {
@@ -96,8 +96,132 @@ function statusClass(value: CellValue): string {
   return `status-${String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 }
 
+/** Bug E: `Nov 30, 2026` formatting; blank when unset (never `mm/dd/yyyy`). */
+export function formatCellDate(value: CellValue): string {
+  if (value === null || value === undefined || value === '') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/** Notion-style option picker: clean pill badge (no native `<select>` arrows) + popover + option creation. */
+function StatusSelect({
+  column, draft, disabled, statusSaveFailed, compact, onFocus, onBlur, onChoose, onAddOption,
+}: {
+  column: DatabaseColumn; draft: string; disabled: boolean; statusSaveFailed: boolean; compact: boolean;
+  onFocus: () => void; onBlur: () => void; onChoose: (value: string) => void; onAddOption?: (value: string) => Promise<void> | void;
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [newOption, setNewOption] = useState('');
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const options = column.options ?? [];
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent): void => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  const addOption = async (): Promise<void> => {
+    const value = newOption.trim();
+    if (!value) return;
+    if (!options.includes(value)) await onAddOption?.(value);
+    onChoose(value);
+    setNewOption('');
+    setOpen(false);
+  };
+
+  return (
+    <span ref={rootRef} className="status-select-wrap">
+      <button
+        type="button"
+        className={`database-status status-select-trigger ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
+        aria-label={column.name}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
+        aria-invalid={statusSaveFailed}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onClick={() => setOpen((value) => !value)}
+      ><span className="status-pill-label">{draft || '—'}</span><ChevronDown size={12} aria-hidden="true" /></button>
+      {open && (
+        <span className="status-select-popover" role="listbox" aria-label={`${column.name} options`}>
+          <button type="button" role="option" aria-selected={draft === ''} className="status-select-option" onClick={() => { onChoose(''); setOpen(false); }}>—</button>
+          {options.map((option) => (
+            <button type="button" role="option" key={option} aria-selected={draft === option} className="status-select-option" onClick={() => { onChoose(option); setOpen(false); }}>
+              <span className={`status-pill ${statusClass(option)}`}>{option}</span>{draft === option && <Check size={13} />}
+            </button>
+          ))}
+          <span className="status-select-create">
+            <input
+              value={newOption}
+              onChange={(event) => setNewOption(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addOption(); } }}
+              placeholder="Type a new option…"
+              aria-label="Create new option"
+            />
+            {newOption.trim() && <button type="button" onClick={addOption} aria-label="Add option"><Plus size={13} /></button>}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Clean date cell + Notion calendar popover; blank when unset. */
+function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string) => void }): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState<Date>(() => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
+    return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  });
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const current = formatCellDate(value);
+  const selectedMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
+  const selectedKey = selectedMatch ? `${selectedMatch[1]}-${selectedMatch[2]}-${selectedMatch[3]}` : '';
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent): void => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  return (
+    <span ref={rootRef} className="date-cell-wrap">
+      <button type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}
+      </button>
+      {open && (
+        <span className="date-cell-popover" role="dialog" aria-label="Pick a date">
+          <span className="date-cell-popover-header">
+            <button type="button" aria-label="Previous month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(90deg)' }} /></button>
+            <strong>{month.toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}</strong>
+            <button type="button" aria-label="Next month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
+          </span>
+          <span className="date-cell-grid" role="grid">
+            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => <span key={day} className="date-cell-weekday">{day}</span>)}
+            {calendarDays(month, true).map((day) => {
+              const key = dateKey(day);
+              return <button type="button" key={key} className={`date-cell-day ${day.getMonth() !== month.getMonth() ? 'is-outside' : ''} ${key === selectedKey ? 'is-selected' : ''} ${key === dateKey(new Date()) ? 'is-today' : ''}`} onClick={() => { onSave(key); setOpen(false); }}>{day.getDate()}</button>;
+            })}
+          </span>
+          <span className="date-cell-popover-footer">
+            <button type="button" onClick={() => { onSave(dateKey(new Date())); setOpen(false); }}>Today</button>
+            <button type="button" onClick={() => { onSave(''); setOpen(false); }}>Clear</button>
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function DatabaseCell({
-  column, value, revision, onSave, compact = false, readOnlyValue,
+  column, value, revision, onSave, compact = false, readOnlyValue, onAddOption,
 }: {
   column: DatabaseColumn;
   value: CellValue;
@@ -105,6 +229,7 @@ function DatabaseCell({
   onSave: (value: CellValue, expectedRevision: number) => Promise<boolean>;
   compact?: boolean;
   readOnlyValue?: string;
+  onAddOption?: (columnId: string, value: string) => Promise<void> | void;
 }): React.ReactElement {
   const [draft, setDraft] = useState(String(value ?? ''));
   const draftRef = useRef(draft);
@@ -169,10 +294,12 @@ function DatabaseCell({
   }
   if (column.type === 'status' || column.type === 'select') {
     return (
-      <select
-        className={`database-status ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
-        value={draft}
+      <StatusSelect
+        column={column}
+        draft={draft}
         disabled={statusSaving}
+        statusSaveFailed={statusSaveFailed}
+        compact={compact}
         onFocus={() => {
           statusFocusedRef.current = true;
           if (statusSaveFailedRef.current) statusRetriedRef.current = false;
@@ -184,23 +311,20 @@ function DatabaseCell({
             void saveStatus(draftRef.current, latestRevisionRef.current, true);
           }
         }}
-        onChange={(event) => {
+        onChoose={(next) => {
           if (!dirtyRef.current) baseRevisionRef.current = revision;
           dirtyRef.current = true;
           statusRetriedRef.current = false;
-          const next = event.target.value;
           draftRef.current = next;
           setDraft(next);
           void saveStatus(next, baseRevisionRef.current);
         }}
-        aria-label={column.name}
-        aria-invalid={statusSaveFailed}
-        title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
-      >
-        <option value="">—</option>
-        {(column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-      </select>
+        onAddOption={onAddOption ? (value) => onAddOption(column.id, value) : undefined}
+      />
     );
+  }
+  if (column.type === 'date') {
+    return <DateCell value={value} onSave={(next) => { if (!dirtyRef.current) baseRevisionRef.current = revision; dirtyRef.current = true; draftRef.current = next; setDraft(next); void onSave(next, baseRevisionRef.current); }} />;
   }
   if (READ_ONLY_PROPERTY_TYPES.has(column.type)) {
     return <span className={`database-readonly ${compact ? 'is-compact' : ''}`} title={readOnlyValue}>{readOnlyValue ?? '—'}</span>;
@@ -208,7 +332,7 @@ function DatabaseCell({
   return (
     <input
       className={`database-input ${compact ? 'is-compact' : ''}`}
-      type={column.type === 'date' ? 'date' : column.type === 'number' ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
+      type={column.type === 'number' ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
       value={draft}
       onChange={(event) => {
         if (!dirtyRef.current) baseRevisionRef.current = revision;
@@ -1256,7 +1380,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           onKeyDown={(event) => handleGridKeyDown(event, row, columnIndex)}
                         >
                           {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={16} />}
-                          <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
+                          <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} onAddOption={(columnId, value) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), value] } : item)).then(() => undefined)} />
                         </td>
                       ))}
                       <td>{renderRowActions(row)}</td>

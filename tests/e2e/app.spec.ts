@@ -271,10 +271,12 @@ test('opens every Settings section and keeps mobile navigation accessible', asyn
     const page = launched.page;
     await openSettings(page);
     await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
-    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'AL-Dafter MCP', 'Emoji', 'Sync & devices', 'Updates']) {
+    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
       await page.getByRole('button', { name: section, exact: true }).click();
       await expect(page.locator('.settings-content-header h2')).toHaveText(section);
     }
+    // Bug D: no invented `Emoji` Connections tab.
+    await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     const navigation = page.getByRole('complementary', { name: 'Settings navigation' });
     await expect(navigation).toHaveAttribute('inert', '');
@@ -640,7 +642,7 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
 
     await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add icon', exact: true }).click();
-    await page.getByRole('tab', { name: 'Upload', exact: true }).click();
+    await page.getByRole('tab', { name: 'Custom', exact: true }).click();
     await page.getByLabel('Upload custom icon').setInputFiles({
       name: 'custom-icon.png',
       mimeType: 'image/png',
@@ -1442,7 +1444,7 @@ test('formats, duplicates, transforms, and deletes a multi-block selection', asy
   }
 });
 
-test('creates and links a child page from the slash command menu', async () => {
+test('creates an inline subpage block from the slash command menu (Section 0.5)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -1455,8 +1457,12 @@ test('creates and links a child page from the slash command menu', async () => {
     const menu = page.locator('.block-menu.is-slash');
     await expect(menu.getByRole('menuitem', { name: 'Page', exact: true })).toBeVisible();
     await block.press('Enter');
-    await expect(block.locator('a')).toHaveAttribute('href', /^#page=/);
-    await expect(block).toContainText('Untitled');
+    // Normal inline `page` block, drag-reorderable, not a fake Subpages box.
+    const pageBlock = page.locator('.block-page').first();
+    await expect(pageBlock).toBeVisible();
+    await expect(pageBlock.locator('a.inline-page-block')).toHaveAttribute('href', /^#page=/);
+    await expect(pageBlock).toContainText('Untitled');
+    await expect(page.locator('.subpages')).toHaveCount(0);
     await expect.poll(() => page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);
       const parent = pages.find((item) => !item.hiddenInTree);
@@ -1497,7 +1503,7 @@ test('duplicates and moves pages and opens comments from the top bar', async () 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
     const actions = page.getByRole('menu', { name: 'Page actions' });
-    await expect(actions.getByRole('menuitem', { name: 'Copy local link', exact: true })).toBeFocused();
+    await expect(actions.getByRole('menuitem', { name: 'Copy link', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(actions.getByRole('menuitem', { name: 'Copy page contents', exact: true })).toBeFocused();
     await actions.getByRole('menuitem', { name: 'Copy page contents', exact: true }).click();
@@ -1858,7 +1864,7 @@ test('preserves a dirty database cell across remote refreshes and reports revisi
     const draftInput = rowLocator.locator('.database-input[aria-label="Task"]');
     const rowStatus = rowLocator.locator('.database-status');
     await expect(draftInput).toHaveValue('Desktop draft');
-    await expect(rowStatus).toHaveValue('Done');
+    await expect(rowStatus).toContainText('Done');
     await page.locator('.editor-title').click();
     await expect(page.locator('.toast.error')).toContainText('changed in another window');
     const afterConflict = Vault.open(dataDir);
@@ -1877,11 +1883,12 @@ test('preserves a dirty database cell across remote refreshes and reports revisi
     afterMerge.close();
 
     const status = rowStatus;
-    await expect(status).toHaveValue('Done');
+    await expect(status).toContainText('Done');
     await page.evaluate(() => history.replaceState(null, '', '?row-failure-test'));
     await status.focus();
     await expect(status).toBeFocused();
-    await status.selectOption('Ideas');
+    await status.click();
+    await page.getByRole('option', { name: 'Ideas' }).click();
     await expect(page.locator('.toast.error')).toContainText('Temporary database row save failure');
     await page.locator('.editor-title').click();
     await expect.poll(async () => {
@@ -1952,7 +1959,7 @@ test('retries settings polling after a local save overlaps an external commit', 
   }
 });
 
-test('keeps emoji input after a failed settings save and confirms the retry', async () => {
+test('removed invented Emoji Connections tab in Settings (Bug D)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -1961,17 +1968,10 @@ test('keeps emoji input after a failed settings save and confirms the retry', as
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?settings-failure-test'));
     await openSettings(page);
-    await page.getByRole('button', { name: 'Emoji', exact: true }).click();
-    await page.locator('#custom-emoji-name').fill('ship');
-    await page.locator('#custom-emoji-value').fill('AD');
-    await page.getByRole('button', { name: 'Add emoji', exact: true }).click();
-    await expect(page.locator('.toast.error')).toContainText('Temporary settings save failure');
-    await expect(page.locator('#custom-emoji-name')).toHaveValue('ship');
-    await expect(page.locator('#custom-emoji-value')).toHaveValue('AD');
-    await page.getByRole('button', { name: 'Add emoji', exact: true }).click();
-    await expect(page.locator('#custom-emoji-name')).toHaveValue('');
-    await expect(page.locator('#custom-emoji-value')).toHaveValue('');
-    await expect(page.locator('.emoji-table')).toContainText('ship');
+    // No invented `Emoji` tab in CONNECTIONS; Connections holds only real integrations.
+    await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Sync & devices', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'AL-Dafter MCP', exact: true })).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -2347,8 +2347,9 @@ test('edits database property types and resizes columns with theme-aware styles'
     await editor.getByRole('button', { name: 'Add option', exact: true }).click();
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.locator('.data-table th').getByRole('button', { name: 'Priority', exact: true })).toBeVisible();
-    const priorityCell = page.locator('.data-table tbody tr').first().locator('select[aria-label="Priority"]');
-    await priorityCell.selectOption('High');
+    const priorityCell = page.locator('.data-table tbody tr').first().locator('.database-status[aria-label="Priority"]');
+    await priorityCell.click();
+    await page.getByRole('option', { name: 'High', exact: true }).click();
     await expect.poll(() => page.evaluate(async (id) => {
       const detail = await window.alDafter.databases.get(id);
       const priority = detail.database.columns.find((column) => column.name === 'Priority');
