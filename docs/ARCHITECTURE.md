@@ -142,7 +142,7 @@ flowchart TD
 ```
 
 - Schema 1 remains supported for same-origin development and local tests.
-- Schema 2 points at `https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v<version>/web-bundle.zip`. The same CI-generated files are published as GitHub Release assets; the `ota` branch mirror exists because GitHub's release-asset host does not provide browser CORS headers.
+- Schema 2 fetches the current manifest from the public GitHub Contents API, then downloads `https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v<version>/web-bundle.zip`. The same CI-generated files are published as GitHub Release assets; the API/mirror path exists because release-asset downloads lack browser CORS headers and raw branch URLs are CDN-cached.
 - Remote requests use `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`.
 - A staged bundle is not served until the apply message arrives.
 - The previous cache is retained for one rollback. Repeated rollback cannot delete the active cache.

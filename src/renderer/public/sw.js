@@ -4,7 +4,7 @@ const ACTIVE_KEY = 'active';
 const PREVIOUS_KEY = 'previous';
 const STAGED_KEY = 'staged';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json';
+const REMOTE_MANIFEST_URL = 'https://api.github.com/repos/Mostafa-Taher-git/Al-Dafter/contents/ota-manifest.json?ref=ota';
 const TRUSTED_RELEASE_HOSTS = new Set(['raw.githubusercontent.com']);
 let updatePromise = null;
 let checkQueued = false;
@@ -204,13 +204,20 @@ async function notifyClients(type, detail = {}) {
 
 async function fetchManifest() {
   const localTestHost = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
-  const response = await fetch(localTestHost ? '/ota/manifest.json' : `${REMOTE_MANIFEST_URL}?t=${Date.now()}`, {
+  const response = await fetch(localTestHost ? '/ota/manifest.json' : `${REMOTE_MANIFEST_URL}&t=${Date.now()}`, {
     cache: 'no-store',
     credentials: localTestHost ? 'same-origin' : 'omit',
     referrerPolicy: 'no-referrer',
   });
   if (!response.ok) throw new Error('The OTA manifest is not available.');
-  const manifest = await response.json();
+  const payload = await response.json();
+  let manifest = payload;
+  if (!localTestHost) {
+    if (payload?.encoding !== 'base64' || typeof payload.content !== 'string') throw new Error('The OTA manifest response is invalid.');
+    const binary = atob(payload.content.replace(/\s/g, ''));
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    manifest = JSON.parse(new TextDecoder().decode(bytes));
+  }
   if (!validManifest(manifest)) throw new Error('The OTA manifest is invalid.');
   return manifest;
 }

@@ -203,10 +203,10 @@ Use this path for renderer-only changes that do not require Electron or Android 
 The remote service worker fetches:
 
 ```text
-https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json?t=<timestamp>
+https://api.github.com/repos/Mostafa-Taher-git/Al-Dafter/contents/ota-manifest.json?ref=ota&t=<timestamp>
 ```
 
-It then downloads the versioned `web-bundle.zip` from the public `ota` branch mirror, verifies SHA-256 and size, verifies every unpacked asset, stages the cache, flushes local edits, creates a timestamped IndexedDB backup, and waits for the apply message before activation. The identical files are attached to the GitHub Release for manual download; the `ota` branch mirror is required because GitHub release-asset downloads do not send browser CORS headers.
+It then downloads the versioned `web-bundle.zip` from the public `ota` branch mirror, verifies SHA-256 and size, verifies every unpacked asset, stages the cache, flushes local edits, creates a timestamped IndexedDB backup, and waits for the apply message before activation. The identical files are attached to the GitHub Release for manual download. The Contents API provides a fresh CORS-enabled manifest, and the raw branch provides immutable versioned ZIP URLs.
 
 Important: existing Electron v0.2.0 and Capacitor v0.2.0 binaries do not contain this web-OTA client. Already-installed native apps require a native installer for native code changes. The OTA-only path is for HTTPS/PWA clients and future clients that include the new OTA worker.
 
