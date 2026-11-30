@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,6 +15,7 @@ import type {
   DatabaseRecord,
   DatabaseRowRecord,
   DatabaseViewType,
+  HomeSettings,
   NewBlockInput,
   PageComment,
   PageDetail,
@@ -23,6 +24,7 @@ import type {
   PageRecord,
   SearchResult,
   VaultStatus,
+  WorkspaceAsset,
   WorkspaceSnapshot,
 } from '../types.js';
 import { normalizeWorkspaceSnapshot } from '../crdt.js';
@@ -40,6 +42,25 @@ const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
   'text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email',
   'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy',
 ]);
+
+function completeAssetBytes(asset: WorkspaceAsset): Buffer | null {
+  if (!Array.isArray(asset.chunks) || asset.chunks.length > 1024 || asset.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
+  if (asset.size === 0) return asset.chunks.every((chunk) => chunk === '') ? Buffer.alloc(0) : null;
+  if (asset.chunks.some((chunk) => !chunk)) return null;
+  const parts = asset.chunks.map((chunk) => Buffer.from(chunk, 'base64'));
+  const size = parts.reduce((total, part) => total + part.byteLength, 0);
+  return size === asset.size ? Buffer.concat(parts) : null;
+}
+
+function assertAssetHash(asset: WorkspaceAsset): void {
+  const bytes = completeAssetBytes(asset);
+  if (!bytes) {
+    const size = asset.chunks.reduce((total, chunk) => total + (chunk ? Buffer.from(chunk, 'base64').byteLength : 0), 0);
+    if (size > asset.size || (!asset.chunks.some((chunk) => !chunk) && size !== asset.size)) throw new VaultError('validation', 'The asset chunks are invalid.');
+    return;
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== asset.id) throw new VaultError('validation', 'The asset checksum does not match its content.');
+}
 
 export interface DatabaseRowAppearance {
   cover?: string | null;
@@ -1518,11 +1539,13 @@ export class Vault {
       const asset = asRow<AssetRow>(row);
       return { id: asset.id, mime: asset.mime, size: asset.size, chunks: JSON.parse(asset.chunks_json) as string[] };
     });
-    return { pages, blocks, databases, databaseRows, comments, assets };
+    const settings = this.getSetting<{ home?: HomeSettings }>('app-settings', {});
+    return { pages, blocks, databases, databaseRows, comments, assets, ...(settings.home ? { home: settings.home } : {}) };
   }
 
   applyWorkspaceSnapshot(input: WorkspaceSnapshot): void {
     const snapshot = normalizeWorkspaceSnapshot(input);
+    for (const asset of snapshot.assets ?? []) assertAssetHash(asset);
     this.transaction(() => {
       const pageIds = new Set(snapshot.pages.map((page) => page.id));
       const databaseIds = new Set(snapshot.databases.map((database) => database.id));
@@ -1630,6 +1653,10 @@ export class Vault {
       deleteMissing('databases', databaseIds);
       deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
       deleteMissing('pages', pageIds);
+      if (snapshot.home) {
+        const current = this.getSetting<Record<string, unknown>>('app-settings', {});
+        this.setSetting('app-settings', { ...current, home: snapshot.home });
+      }
       this.setAppMeta('p2p_last_applied', String(Date.now()));
     });
   }
@@ -1638,8 +1665,8 @@ export class Vault {
     if (!/^[a-f0-9]{64}$/.test(input.id)) throw new VaultError('validation', 'The asset ID is invalid.');
     if (!/^[a-z0-9][a-z0-9.+-]+\/[a-z0-9][a-z0-9.+-]*$/i.test(input.mime)) throw new VaultError('validation', 'The asset MIME type is invalid.');
     if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > 16 * 1024 * 1024) throw new VaultError('validation', 'Assets must be 16 MB or smaller.');
-    if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1024) throw new VaultError('validation', 'The asset chunk index is invalid.');
-    if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk)) throw new VaultError('validation', 'The asset chunk is invalid.');
+    if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1023) throw new VaultError('validation', 'The asset chunk index is invalid.');
+    if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk) || (!input.chunk && input.size !== 0)) throw new VaultError('validation', 'The asset chunk is invalid.');
     this.transaction(() => {
       const existing = this.db.prepare('SELECT * FROM assets WHERE id = ?').get(input.id) as AssetRow | undefined;
       const chunks = existing ? JSON.parse(existing.chunks_json) as string[] : [];
@@ -1662,8 +1689,9 @@ export class Vault {
   resolveAsset(id: string): string {
     const asset = this.getAsset(id);
     if (!asset) throw new VaultError('not_found', 'The asset is not available on this device yet.');
-    const size = asset.chunks.reduce((total, chunk) => total + Buffer.from(chunk, 'base64').length, 0);
-    if (size !== asset.size || asset.chunks.some((chunk) => !chunk)) throw new VaultError('not_found', 'The asset is still transferring.');
+    assertAssetHash(asset);
+    if (asset.size === 0) return `data:${asset.mime};base64,`;
+    if (asset.chunks.some((chunk) => !chunk)) throw new VaultError('not_found', 'The asset is still transferring.');
     return `data:${asset.mime};base64,${asset.chunks.join('')}`;
   }
 

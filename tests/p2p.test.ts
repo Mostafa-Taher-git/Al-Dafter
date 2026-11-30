@@ -5,14 +5,14 @@ import { credentialsToPairingCode, generateP2PRoom, pairingCodeToCredentials } f
 import { decryptP2PUpdate, deriveP2PRoomKey, encryptP2PUpdate } from '../src/shared/p2p-crypto.js';
 import type { WorkspaceSnapshot } from '../src/shared/types.js';
 
-function workspace(): WorkspaceSnapshot {
+function workspace(content = '<p>Hello</p>'): WorkspaceSnapshot {
   return {
     pages: [{
       id: 'page-1', title: 'Shared page', icon: '', cover: null, coverPosition: null, parentId: null, position: 0,
       favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, revision: 1,
       createdAt: 1, updatedAt: 1, trashedAt: null, hiddenInTree: false,
     }],
-    blocks: [{ id: 'block-1', pageId: 'page-1', kind: 'paragraph', content: '<p>Hello</p>', checked: false, data: {}, position: 0, revision: 1, createdAt: 1, updatedAt: 1 }],
+    blocks: [{ id: 'block-1', pageId: 'page-1', kind: 'paragraph', content, checked: false, data: {}, position: 0, revision: 1, createdAt: 1, updatedAt: 1 }],
     databases: [{ id: 'db-1', name: 'Tasks', description: '', icon: '', pageId: 'page-1', viewType: 'table', viewConfig: {}, position: 0, columns: [{ id: 'title', name: 'Title', type: 'text' }], createdAt: 1, updatedAt: 1 }],
     databaseRows: [{ id: 'row-1', databaseId: 'db-1', pageId: null, cells: { title: 'Task', a: 0, b: 0 }, cover: null, icon: null, position: 0, revision: 1, createdAt: 1, updatedAt: 1 }],
     comments: [],
@@ -95,6 +95,62 @@ describe('serverless P2P sync', () => {
     expect(snapshotFromDoc(second)).toEqual(snapshotFromDoc(first));
     first.destroy();
     second.destroy();
+  });
+
+  it('merges Home customization fields without overwriting concurrent notes', () => {
+    const first = new Y.Doc();
+    const second = new Y.Doc();
+    const base = workspace();
+    base.home = {
+      greeting: 'Welcome back, {name}',
+      quickNote: '',
+      widgets: [
+        { id: 'recent', type: 'recent', enabled: true },
+        { id: 'tasks', type: 'tasks', enabled: true },
+      ],
+    };
+    applySnapshotToDoc(first, base);
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    const firstSnapshot = structuredClone(base);
+    firstSnapshot.home!.quickNote = 'Remember the offline merge';
+    applySnapshotToDoc(first, firstSnapshot);
+    const secondSnapshot = structuredClone(base);
+    secondSnapshot.home!.widgets = [
+      { id: 'tasks', type: 'tasks', enabled: true },
+      { id: 'recent', type: 'recent', enabled: false },
+    ];
+    applySnapshotToDoc(second, secondSnapshot);
+    Y.applyUpdate(first, Y.encodeStateAsUpdate(second));
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    expect(snapshotFromDoc(first).home).toEqual({ ...secondSnapshot.home!, quickNote: 'Remember the offline merge' });
+    expect(snapshotFromDoc(second).home).toEqual(snapshotFromDoc(first).home);
+    first.destroy();
+    second.destroy();
+  });
+
+  it('sanitizes HTML before it enters the shared document', () => {
+    const doc = new Y.Doc();
+    const snapshot = workspace('<p>Safe</p><script>alert(1)</script><img src="https://example.com/beacon.png">');
+    applySnapshotToDoc(doc, snapshot);
+    const content = snapshotFromDoc(doc).blocks[0]!.content;
+    expect(content).toContain('Safe');
+    expect(content).not.toContain('<script');
+    expect(content).not.toContain('<img');
+    doc.destroy();
+  });
+
+  it('rejects hostile asset chunk indexes without allocating a sparse array', () => {
+    const doc = new Y.Doc();
+    const id = 'a'.repeat(64);
+    const asset = new Y.Map<unknown>();
+    asset.set('mime', 'application/octet-stream');
+    asset.set('size', 1);
+    const chunks = new Y.Map<unknown>();
+    chunks.set('1000000000', 'YQ==');
+    asset.set('chunks', chunks);
+    doc.getMap('assets').set(id, asset);
+    expect(snapshotFromDoc(doc).assets).toEqual([]);
+    doc.destroy();
   });
 
   it('materializes deletions and rejects malformed snapshot records', () => {

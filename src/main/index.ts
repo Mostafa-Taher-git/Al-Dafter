@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -92,6 +92,36 @@ function createWindow(): void {
 function requireVault(): Vault {
   if (!vault) throw new Error('The local vault is not ready.');
   return vault;
+}
+
+function requestRendererFlush(sender: WebContents): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: string): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ipcMain.removeListener('updates:flush-ack', onAck);
+      if (error) reject(new Error(error));
+      else resolve();
+    };
+    const onAck = (event: Electron.IpcMainEvent, payload: unknown): void => {
+      if (event.sender !== sender) return;
+      const message = payload && typeof payload === 'object' && 'error' in payload ? (payload as { error?: unknown }).error : undefined;
+      finish(typeof message === 'string' && message ? message.slice(0, 500) : undefined);
+    };
+    const timer = setTimeout(() => finish('The editor did not finish saving before the update could be installed.'), 20_000);
+    ipcMain.on('updates:flush-ack', onAck);
+    if (sender.isDestroyed()) {
+      finish('The editor closed before the update could be installed.');
+      return;
+    }
+    try {
+      sender.send('updates:flush-request');
+    } catch (error) {
+      finish(error instanceof Error ? error.message : String(error));
+    }
+  });
 }
 
 function agentConfig(): AgentAccessConfig {
@@ -296,7 +326,7 @@ function registerIpc(): void {
   ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
-  ipcMain.handle('updates:install', () => updateManager?.install());
+  ipcMain.handle('updates:install', (event) => updateManager?.install(() => requestRendererFlush(event.sender)));
 }
 
 app.on('window-all-closed', () => {

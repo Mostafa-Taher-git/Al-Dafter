@@ -149,8 +149,8 @@ Relevant E2E tests are in `tests/e2e/app.spec.ts` under shell geometry, footer g
 1. Read the file with `uploadAsset()` from `src/renderer/assets.tsx`. It validates MIME/size, optionally downscales images, hashes the bytes with SHA-256, and uploads 24 KiB chunks through `api.assets.putChunk`.
 2. Store the returned `asset:<sha256>` reference in the page icon/cover or block `data.url` / `data.fileData` field. Do not store a new multi-megabyte data URL in the page record.
 3. Render references with `AssetImage`, `useAssetUrl`, or `PageIcon`. These resolve the assembled local asset and retry when P2P chunks arrive.
-4. SQLite persists chunks in schema v8 `assets`; IndexedDB v3 uses the `assets` store; Yjs merges chunks through a per-asset map keyed by chunk index.
-5. Test upload, reload, and two-peer transfer. Run `npm run security:audit` to ensure no user media enters the repository or release artifacts.
+4. SQLite persists chunks in schema v8 `assets`; IndexedDB v3 uses the `assets` store; Yjs merges chunks through a per-asset map keyed by chunk index. Chunk indexes are capped at 1,023, zero-byte assets are explicit, and assembled bytes must match the SHA-256 ID before resolution.
+5. Test upload, reload, checksum rejection, zero-byte files, and two-peer transfer. Run `npm run security:audit` to ensure no user media enters the repository or release artifacts.
 
 ## 6. Recipe: adjust WebRTC STUN/TURN or P2P settings
 

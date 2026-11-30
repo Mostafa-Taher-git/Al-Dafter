@@ -234,17 +234,18 @@ test('keeps Home live editable and customizable without account or AI UI', async
     await greeting.press('Tab');
     const note = page.getByRole('textbox', { name: 'Home quick notes' });
     await note.fill('A persistent scratchpad thought.');
+    await page.getByRole('button', { name: 'Customize', exact: false }).click();
+    const recentToggle = page.getByRole('checkbox', { name: 'Recently visited' });
+    await recentToggle.click();
     await page.waitForTimeout(700);
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Home greeting' })).toHaveValue('Hello from Home');
     await expect(page.getByRole('textbox', { name: 'Home quick notes' })).toHaveValue('A persistent scratchpad thought.');
+    await expect(page.locator('[data-home-widget="recent"]')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Customize', exact: false }).click();
-    const recentToggle = page.getByRole('checkbox', { name: 'Recently visited' });
-    await recentToggle.click();
-    await expect(page.locator('[data-home-widget="recent"]')).toHaveCount(0);
     await recentToggle.click();
     await expect(page.locator('[data-home-widget="recent"]')).toBeVisible();
     await page.getByRole('button', { name: 'Move My tasks up' }).click();

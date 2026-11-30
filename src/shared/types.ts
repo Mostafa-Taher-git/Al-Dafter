@@ -295,6 +295,7 @@ export interface WorkspaceSnapshot {
   databaseRows: DatabaseRowRecord[];
   comments: PageComment[];
   assets?: WorkspaceAsset[];
+  home?: HomeSettings;
 }
 
 export interface P2PRoomCredentials {

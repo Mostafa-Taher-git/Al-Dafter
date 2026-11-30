@@ -65,6 +65,9 @@ Important details:
 - `src/renderer/local-api.ts` replaces all IndexedDB stores in one atomic transaction.
 - `src/renderer/api.ts` wraps successful mutations with `al-dafter:local-mutation`; P2P methods are excluded to prevent feedback loops.
 - `src/shared/crdt.ts` uses common-prefix/suffix edits for `Y.Text`, nested maps for block metadata and row cells, and ordered arrays for database columns.
+- Local polling is serialized ahead of remote envelope application. A snapshot read that began before a remote update cannot resume afterward and delete newly received entities.
+- Home greeting, quick notes, and widget order/visibility travel in the workspace snapshot as a dedicated Yjs map. Other application settings remain local.
+- Block and comment HTML is sanitized during snapshot normalization and at the browser storage boundary before it can reach `dangerouslySetInnerHTML`.
 
 ## 3. Serverless P2P sync flow
 
@@ -113,12 +116,13 @@ flowchart LR
   GH -->|version + SHA-512 + size| APP
   APP -->|HTTPS GET installer / blockmap| GH
   APP --> VERIFY[electron-updater verifies metadata]
-  VERIFY --> BACKUP[Vault.backup in userData/backups]
+  VERIFY --> FLUSH[Renderer flush + mutation acknowledgment]
+  FLUSH --> BACKUP[Vault.backup in userData/backups]
   BACKUP --> INSTALL[quitAndInstall]
 ```
 
 - `electron-builder.yml` pins the GitHub provider and `protocol: https`.
-- `src/main/update-manager.ts` disables `autoInstallOnAppQuit`; explicit install awaits the SQLite backup.
+- `src/main/update-manager.ts` disables `autoInstallOnAppQuit`; explicit install first asks the renderer to flush editors and queued mutations, waits for acknowledgment, and only then awaits the SQLite backup. Concurrent install requests share one locked operation.
 - Windows uses NSIS plus `.blockmap`; Linux publishes AppImage/deb and `latest-linux.yml`.
 - Existing native v0.2.0 installations do not contain the new web-OTA client. Native shell/renderer changes still require a native installer for those installations.
 
@@ -172,6 +176,8 @@ CREATE TABLE IF NOT EXISTS assets (
 
 Core tables: `pages`, `blocks`, `databases`, `database_rows`, `comments`, `settings`, `app_meta`, `sync_docs`, `assets`.
 
+Asset IDs are SHA-256 content hashes. SQLite and IndexedDB verify the assembled bytes before returning an asset, reject chunk indexes above 1,023, and support explicit zero-byte assets. Partial chunk sets may persist while a transfer is in progress.
+
 Per-room initialization uses `p2p_initialized_<roomId>` in `app_meta`, preventing a newly paired room from inheriting another room's initialization state.
 
 ### Browser / Capacitor IndexedDB
@@ -199,7 +205,7 @@ Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, 
 | Three-tab icon picker | `src/renderer/components/IconPicker.tsx` | Emoji, vector icons/colors, custom upload/link |
 | Chunked upload pipeline | `src/renderer/assets.tsx` | `uploadAsset`, `useAssetUrl`, `AssetImage` |
 | Asset API/storage | `src/shared/api.ts`, `src/shared/data/vault.ts`, `src/renderer/local-api.ts`, `src/shared/crdt.ts` | `assets.putChunk/get/resolve/delete`, `asset:<sha256>` references |
-| Zero-leak release guard | `scripts/security-audit.mjs` | Tracked-file, history, and archive scanning |
+| Zero-leak release guard | `scripts/security-audit.mjs` | Tracked-file, full-history, large-file chunk, ZIP/APK, and artifact scanning; unsupported methods fail closed |
 | Shared API contract | `src/shared/api.ts` | `ALDafterApi` |
 | Renderer API selection/mutation events | `src/renderer/api.ts` | `prepareRuntimeApi`, `wrapMutations` |
 | Browser/mobile persistence | `src/renderer/local-api.ts` | `localApi`, `persist`, `initializeLocalApi` |
@@ -214,7 +220,7 @@ Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, 
 | Sync orchestration | `src/renderer/p2p-sync.ts` | `P2PSyncEngine`, room lifecycle, queued local merge |
 | PeerJS fallback | `src/renderer/peerjs-transport.ts` | `PeerJsRoomTransport`, host relay |
 | MCP agent surface | `src/mcp/server.ts`, `bin/al-dafter-mcp.js` | Local stdio MCP server |
-| Native updater | `src/main/update-manager.ts` | `UpdateManager`, pre-install backup |
+| Native updater | `src/main/update-manager.ts`, `src/main/index.ts` | `UpdateManager`, renderer flush acknowledgment, install lock, pre-install backup |
 | Web OTA client | `src/renderer/ota.ts`, `src/renderer/pwa.ts` | `registerOtaClient`, apply handshake |
 | Web OTA worker | `src/renderer/public/sw.js` | Manifest validation, ZIP verification, staging/apply/rollback |
 | OTA manifest builder | `scripts/build-ota.mjs` | `buildManifest`, `verifyManifest` |
@@ -226,7 +232,8 @@ Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, 
 ## 7. Security boundaries
 
 - Renderer → main: validated IPC payloads, context isolation, sandbox, no Node integration.
-- Local storage → sync: snapshots normalized before entering Yjs.
+- Local storage → sync: snapshots normalized and HTML-sanitized before entering Yjs.
+- Asset reference → bytes: SHA-256 verified after chunk assembly; hostile chunk indexes and oversized maps are rejected before allocation.
 - Pairing secret → wire: AES-256-GCM authenticated encryption; wrong-key rooms cannot decrypt updates.
 - GitHub → updater: HTTPS release metadata, checksum/size validation, no custom signing keys.
 - GitHub → web OTA: HTTPS allowlisted hosts, ZIP and per-asset SHA-256 validation, staged activation.

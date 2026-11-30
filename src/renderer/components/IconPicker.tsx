@@ -123,7 +123,7 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
 
   const applyLink = (): void => {
     const next = link.trim();
-    if (!/^https?:\/\//i.test(next) && !next.startsWith('data:image/')) {
+    if (!/^https?:\/\//i.test(next)) {
       onError('Enter a valid http or https image URL.');
       return;
     }

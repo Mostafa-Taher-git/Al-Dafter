@@ -677,6 +677,20 @@ describe('Vault', () => {
     expect(target.resolveAsset(id)).toBe(`data:image/webp;base64,${bytes.toString('base64')}`);
   });
 
+  it('supports zero-byte assets and rejects content that does not match its hash', () => {
+    const vault = openVault();
+    const empty = Buffer.alloc(0);
+    const emptyId = createHash('sha256').update(empty).digest('hex');
+    vault.putAssetChunk({ id: emptyId, mime: 'text/plain', size: 0, index: 0, chunk: '' });
+    expect(vault.resolveAsset(emptyId)).toBe('data:text/plain;base64,');
+
+    const wrongId = 'b'.repeat(64);
+    vault.putAssetChunk({ id: wrongId, mime: 'text/plain', size: 1, index: 0, chunk: Buffer.from('x').toString('base64') });
+    expect(() => vault.resolveAsset(wrongId)).toThrow(/checksum/);
+    const snapshot = vault.getWorkspaceSnapshot();
+    expect(() => vault.applyWorkspaceSnapshot(snapshot)).toThrow(/checksum/);
+  });
+
   it('persists database rows, settings, and a restorable backup', () => {
     const vault = openVault();
     const database = vault.listDatabases()[0]!;

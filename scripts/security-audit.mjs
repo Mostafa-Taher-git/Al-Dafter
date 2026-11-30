@@ -1,24 +1,33 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readdirSync, readSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 
 const root = process.cwd();
 const args = new Set(process.argv.slice(2));
-const forbiddenPath = /(^|\/)(userData|backups|\.al-dafter|storage|cache|\.cache|private-media|uploads)(\/|$)|\.(?:sqlite3?-[^/]+|sqlite3?|db-[^/]+|db|jks|keystore|p12|pfx|pem|key|env|har|log|apk|aab|exe|appimage|deb|zip|7z|rar)$|(^|\/)(google-services\.json|agent-config\.local\.json)$|(^|\/)\.env(?:\.|$)/i;
+const MAX_INLINE_SCAN = 64 * 1024 * 1024;
+const SCAN_CHUNK_SIZE = 8 * 1024 * 1024;
+const SCAN_OVERLAP = 4096;
+const forbiddenSensitivePath = /(^|\/)(userData|backups|\.al-dafter|storage|cache|\.cache|private-media|uploads)(\/|$)|\.(?:sqlite3?-[^/]+|sqlite3?|db-[^/]+|db|jks|keystore|p12|pfx|pem|key|env|har|log)$|(^|\/)(google-services\.json|agent-config\.local\.json)$|(^|\/)\.env(?:\.|$)/i;
+const forbiddenArtifactPath = /\.(?:apk|aab|exe|appimage|deb|zip|7z|rar)$/i;
+const forbiddenPath = new RegExp(`${forbiddenSensitivePath.source}|${forbiddenArtifactPath.source}`, 'i');
 const forbiddenContent = [
   ['GitHub token', /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/],
   ['private key', /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/],
   ['P2P pairing payload', /ADP2P1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}/],
-  ['Android secret assignment', /ANDROID_KEYSTORE_BASE64\s*[:=]\s*[A-Za-z0-9+/]{80,}={0,2}/],
-  ['local user path', /[A-Z]:\\Users\\[^\\\s"']+/i],
+  ['Android secret assignment', /(?:ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)\s*[:=]\s*["']?[A-Za-z0-9+/_.-]{6,}/],
+  ['local user path', /(?:[A-Z]:\\Users\\[^\\\s"']+|(?<![A-Za-z0-9:])\/(?:Users|home)\/(?!(?:user|docker|runner|chromium-browser|pkgroot)(?:[^A-Za-z0-9._-]|$))[A-Za-z0-9._-]+)/i],
 ];
 const textExtensions = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.yml', '.yaml', '.md', '.txt', '.html', '.css', '.xml', '.gradle', '.properties', '.gitignore', '']);
 const binaryExtensions = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.pdf']);
 const findings = [];
+const findingKeys = new Set();
 
 function report(path, reason) {
-  findings.push(`${path}: ${reason}`);
+  const key = `${path}: ${reason}`;
+  if (findingKeys.has(key)) return;
+  findingKeys.add(key);
+  findings.push(key);
 }
 
 function scanBuffer(path, buffer) {
@@ -29,11 +38,38 @@ function scanBuffer(path, buffer) {
   }
 }
 
-function scanFile(path) {
+function scanLargeFile(path, display) {
+  const descriptor = openSync(path, 'r');
+  try {
+    const first = Buffer.alloc(16);
+    const firstBytes = readSync(descriptor, first, 0, first.length, 0);
+    scanBuffer(display, first.subarray(0, firstBytes));
+    const chunk = Buffer.alloc(SCAN_CHUNK_SIZE);
+    let position = 0;
+    let overlap = Buffer.alloc(0);
+    while (position < statSync(path).size) {
+      const bytesRead = readSync(descriptor, chunk, 0, chunk.length, position);
+      if (bytesRead <= 0) break;
+      const combined = overlap.length ? Buffer.concat([overlap, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+      scanBuffer(display, combined);
+      overlap = combined.subarray(Math.max(0, combined.length - SCAN_OVERLAP));
+      position += bytesRead;
+    }
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function scanFile(path, repositoryFile = false) {
   const display = relative(root, path).replaceAll('\\', '/');
-  if (forbiddenPath.test(display)) report(display, 'forbidden filename or directory');
+  const pathPattern = repositoryFile ? forbiddenPath : forbiddenSensitivePath;
+  if (pathPattern.test(display)) report(display, 'forbidden filename or directory');
   const stat = statSync(path);
-  if (!stat.isFile() || stat.size > 64 * 1024 * 1024) return;
+  if (!stat.isFile()) return;
+  if (stat.size > MAX_INLINE_SCAN) {
+    scanLargeFile(path, display);
+    return;
+  }
   const buffer = readFileSync(path);
   scanBuffer(display, buffer);
   const extension = extname(path).toLowerCase();
@@ -66,8 +102,10 @@ function zipEntries(buffer) {
     const localNameLength = view.getUint16(localOffset + 26, true);
     const localExtraLength = view.getUint16(localOffset + 28, true);
     const start = localOffset + 30 + localNameLength + localExtraLength;
+    if (start > buffer.length || compressedSize > buffer.length - start) throw new Error('Invalid ZIP entry bounds.');
     const compressed = buffer.subarray(start, start + compressedSize);
-    const data = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : Buffer.alloc(0);
+    if (method !== 0 && method !== 8) throw new Error(`Unsupported ZIP compression method ${method}.`);
+    const data = method === 0 ? compressed : inflateRawSync(compressed);
     entries.push({ name, data });
     offset += 46 + nameLength + extraLength + commentLength;
   }
@@ -76,6 +114,10 @@ function zipEntries(buffer) {
 
 function scanArchive(path) {
   const display = relative(root, path).replaceAll('\\', '/');
+  if (statSync(path).size > MAX_INLINE_SCAN && !['.zip', '.apk', '.aab'].includes(extname(path).toLowerCase())) {
+    scanLargeFile(path, display);
+    return;
+  }
   const buffer = readFileSync(path);
   if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
     scanBuffer(display, buffer);
@@ -83,26 +125,27 @@ function scanArchive(path) {
   }
   for (const entry of zipEntries(buffer)) {
     const entryPath = `${display}!${entry.name}`;
-    if (forbiddenPath.test(entry.name) || /(^|\/)(\.env(?:\.|$)|google-services\.json|agent-config\.local\.json)$/i.test(entry.name)) report(entryPath, 'forbidden archived filename');
+    if (forbiddenSensitivePath.test(entry.name) || /(^|\/)(\.env(?:\.|$)|google-services\.json|agent-config\.local\.json)$/i.test(entry.name)) report(entryPath, 'forbidden archived filename');
     scanBuffer(entryPath, entry.data);
   }
 }
 
 function walk(path) {
-  const stat = statSync(path);
-  if (stat.isDirectory()) {
-    for (const entry of readdirSync(path)) walk(join(path, entry));
-  } else {
-    if (/\.(?:zip|apk|aab|asar)$/i.test(path)) scanArchive(path);
-    else if (/\.(?:exe|appimage|deb)$/i.test(path)) {
-      const display = relative(root, path).replaceAll('\\', '/');
-      if (statSync(path).size <= 64 * 1024 * 1024) scanBuffer(display, readFileSync(path));
-    } else scanFile(path);
+  try {
+    const stat = statSync(path);
+    if (stat.isDirectory()) {
+      for (const entry of readdirSync(path)) walk(join(path, entry));
+    } else {
+      if (/\.(?:zip|apk|aab|asar)$/i.test(path)) scanArchive(path);
+      else scanFile(path);
+    }
+  } catch (error) {
+    report(relative(root, path).replaceAll('\\', '/'), `audit failed closed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).split('\u0000').filter(Boolean);
-for (const file of tracked) scanFile(join(root, file));
+for (const file of tracked) scanFile(join(root, file), true);
 
 if (args.has('--history')) {
   const objects = execFileSync('git', ['rev-list', '--objects', '--all'], { encoding: 'utf8' }).split('\n');
@@ -125,7 +168,10 @@ if (args.has('--history')) {
       report(`history:${row.path}`, 'forbidden historical path');
       continue;
     }
-    if (size > 64 * 1024 * 1024) continue;
+    if (size > MAX_INLINE_SCAN) {
+      report(`history:${row.path}`, 'historical blob exceeds the inline scan limit');
+      continue;
+    }
     const buffer = execFileSync('git', ['cat-file', 'blob', row.oid], { maxBuffer: 64 * 1024 * 1024 });
     scanBuffer(`history:${row.path}`, buffer);
   }

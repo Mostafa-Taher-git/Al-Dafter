@@ -67,6 +67,12 @@ const api: ALDafterApi = {
       ipcRenderer.on('updates:status', handler);
       return () => ipcRenderer.removeListener('updates:status', handler);
     },
+    onFlushRequest: (listener) => {
+      const handler = (): void => listener();
+      ipcRenderer.on('updates:flush-request', handler);
+      return () => ipcRenderer.removeListener('updates:flush-request', handler);
+    },
+    ackFlushRequest: (error) => ipcRenderer.send('updates:flush-ack', { error }),
   },
   assets: {
     putChunk: (input) => ipcRenderer.invoke('assets:put-chunk', input),

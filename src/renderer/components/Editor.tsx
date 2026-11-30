@@ -1749,6 +1749,16 @@ export function Editor({
   };
   titleCommitRef.current = commitTitle;
 
+  useEffect(() => {
+    const flushTitle = (): void => { void titleCommitRef.current(); };
+    document.addEventListener('al-dafter:flush-blocks', flushTitle);
+    window.addEventListener('pagehide', flushTitle);
+    return () => {
+      document.removeEventListener('al-dafter:flush-blocks', flushTitle);
+      window.removeEventListener('pagehide', flushTitle);
+    };
+  }, []);
+
   useEffect(() => () => { void titleCommitRef.current(); }, []);
 
   const captureSelection = (): void => {

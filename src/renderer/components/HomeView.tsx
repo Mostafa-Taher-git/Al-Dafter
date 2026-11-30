@@ -3,7 +3,9 @@ import { ArrowDown, ArrowUp, CheckSquare2, FilePlus2, Search, SlidersHorizontal,
 import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
 import { AssetImage } from '../assets';
-import { PageIcon } from './PageIcon';
+import { coverUrl, PageIcon } from './PageIcon';
+
+type HomeSettingsUpdate = Partial<HomeSettings> | ((current: HomeSettings) => Partial<HomeSettings>);
 
 const DEFAULT_HOME: HomeSettings = {
   greeting: 'Welcome back, {name}',
@@ -45,12 +47,11 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
   onOpenDatabase: (id: string) => void;
   onNewPage: () => void;
   onSearch: () => void;
-  onSettings: (patch: Partial<AppSettings>) => Promise<boolean>;
+  onSettings: (patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)) => Promise<boolean>;
   onError: (message: string) => void;
 }): React.ReactElement {
   const home = settings.home ?? DEFAULT_HOME;
-  const homeRef = useRef(home);
-  homeRef.current = home;
+  const persistedNote = home.quickNote;
   const [greeting, setGreeting] = useState(home.greeting);
   const [note, setNote] = useState(home.quickNote);
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -62,14 +63,23 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
   useEffect(() => setGreeting(home.greeting), [home.greeting]);
 
   useEffect(() => {
-    if (note === home.quickNote) return;
+    if (note === persistedNote) return;
     const timer = window.setTimeout(() => {
-      const next = { ...homeRef.current, quickNote: note };
-      homeRef.current = next;
-      void onSettings({ home: next }).catch((error) => onError(error instanceof Error ? error.message : String(error)));
+      void onSettings((current) => ({ home: { ...(current.home ?? DEFAULT_HOME), quickNote: note } }))
+        .catch((error) => onError(error instanceof Error ? error.message : String(error)));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [home, note, onError, onSettings]);
+  }, [note, persistedNote, onError, onSettings]);
+
+  useEffect(() => {
+    const flushNote = (): void => {
+      if (note === persistedNote) return;
+      void onSettings((current) => ({ home: { ...(current.home ?? DEFAULT_HOME), quickNote: note } }))
+        .catch((error) => onError(error instanceof Error ? error.message : String(error)));
+    };
+    document.addEventListener('al-dafter:flush-blocks', flushNote);
+    return () => document.removeEventListener('al-dafter:flush-blocks', flushNote);
+  }, [note, persistedNote, onError, onSettings]);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,30 +118,30 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
   const recent = useMemo(() => pages.filter((page) => !page.trashedAt && !page.hiddenInTree).sort((first, second) => second.updatedAt - first.updatedAt).slice(0, 8), [pages]);
   const favorites = useMemo(() => pages.filter((page) => page.favorite && !page.trashedAt).slice(0, 8), [pages]);
 
-  const saveHome = async (patch: Partial<HomeSettings>): Promise<void> => {
-    const previous = homeRef.current;
-    const next = { ...previous, ...patch };
-    homeRef.current = next;
+  const saveHome = async (update: HomeSettingsUpdate): Promise<void> => {
     try {
-      const saved = await onSettings({ home: next });
-      if (!saved) homeRef.current = previous;
+      await onSettings((current) => {
+        const home = current.home ?? DEFAULT_HOME;
+        return { home: { ...home, ...(typeof update === 'function' ? update(home) : update) } };
+      });
     } catch (error) {
-      homeRef.current = previous;
       onError(error instanceof Error ? error.message : String(error));
     }
   };
 
   const toggleWidget = (id: string): void => {
-    void saveHome({ widgets: home.widgets.map((widget) => widget.id === id ? { ...widget, enabled: !widget.enabled } : widget) });
+    void saveHome((current) => ({ widgets: current.widgets.map((widget) => widget.id === id ? { ...widget, enabled: !widget.enabled } : widget) }));
   };
 
   const moveWidget = (id: string, direction: -1 | 1): void => {
-    const widgets = [...home.widgets];
-    const index = widgets.findIndex((widget) => widget.id === id);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= widgets.length) return;
-    [widgets[index], widgets[target]] = [widgets[target]!, widgets[index]!];
-    void saveHome({ widgets });
+    void saveHome((current) => {
+      const widgets = [...current.widgets];
+      const index = widgets.findIndex((widget) => widget.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= widgets.length) return {};
+      [widgets[index], widgets[target]] = [widgets[target]!, widgets[index]!];
+      return { widgets };
+    });
   };
 
   const toggleTask = async (task: HomeTask): Promise<void> => {
@@ -152,7 +162,7 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
 
   const renderPageCard = (page: PageRecord): React.ReactElement => (
     <button type="button" className="recent-page-card" key={page.id} onClick={() => onOpenPage(page.id)}>
-      {page.cover ? <div className="recent-page-cover"><AssetImage reference={page.cover} alt="" /></div> : <div className="recent-page-icon"><PageIcon name={page.icon} size={28} /></div>}
+      {page.cover ? <div className="recent-page-cover"><AssetImage reference={coverUrl(page.cover)} alt="" style={{ objectPosition: page.coverPosition ?? 'center' }} /></div> : <div className="recent-page-icon"><PageIcon name={page.icon} size={28} /></div>}
       <div><strong dir="auto">{page.title || 'Untitled'}</strong><span>{new Date(page.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>
     </button>
   );

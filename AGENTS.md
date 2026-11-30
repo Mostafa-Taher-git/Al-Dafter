@@ -93,14 +93,17 @@ There is no separate lint script. Do not claim lint passed.
 - Never write user data under `out/`, `release/`, `resources/app.asar`, or an OTA cache.
 - `Vault.backup()` uses `VACUUM INTO` under `userData/backups/` with a timestamp and random suffix.
 - Browser/mobile `localApi.backup()` flushes IndexedDB and writes a timestamped snapshot to the `backups` store, retaining the 10 newest backups.
-- `UpdateManager.install()` awaits that backup before `quitAndInstall`. `autoInstallOnAppQuit` is disabled so installation cannot bypass the backup.
+- `UpdateManager.install()` locks concurrent installs, asks the renderer to flush editors and queued mutations, waits for acknowledgment, and only then awaits the SQLite backup before `quitAndInstall`. `autoInstallOnAppQuit` is disabled so installation cannot bypass the backup.
 - OTA updates are staged, checksum-verified, and activated only after the client flushes edits and requests apply. A failed backup or checksum blocks activation.
 - New uploads use the chunked asset API (`assets.putChunk/get/resolve/delete`) and `asset:<sha256>` references. Never embed new multi-megabyte data URLs in page/block records or localStorage backups.
-- SQLite stores asset chunks in schema v8 `assets`; IndexedDB uses the v3 `assets` store. Yjs stores chunks in a per-asset map keyed by chunk index so concurrent uploads merge.
+- SQLite stores asset chunks in schema v8 `assets`; IndexedDB uses the v3 `assets` store. Yjs stores chunks in a per-asset map keyed by chunk index so concurrent uploads merge. Assembled bytes must match the SHA-256 ID before resolution; zero-byte assets are supported explicitly.
 
 ### CRDT and P2P
 
 - `WorkspaceSnapshot` is the storage boundary; `src/shared/crdt.ts` maps it to/from Yjs.
+- Home greeting, quick notes, and widget customization are part of the snapshot and sync through Yjs; other app settings stay local.
+- Block and comment HTML is sanitized during snapshot normalization and browser/mobile writes before rendering.
+- Local polling is serialized ahead of remote envelope application so an older in-flight snapshot cannot delete newly received remote entities.
 - Block metadata and row cells use nested Yjs maps so concurrent keys merge instead of overwriting the whole object.
 - Block HTML is stored in `Y.Text`. Concurrent plain-text edits merge; concurrent rich-text formatting of the same serialized HTML block can still duplicate visible content. Do not hide this limitation.
 - QR/text pairing codes contain `roomId` and `encryptionKey`. Never log them, send them to analytics, or include them in snapshots/releases.
@@ -114,7 +117,7 @@ There is no separate lint script. Do not claim lint passed.
 - The manifest endpoint is fixed to `api.github.com`; bundle hosts are allowlisted to `raw.githubusercontent.com`. Localhost is allowed only for local E2E servers.
 - No Ed25519 keys, `PATCH_SIGNING_KEY`, or custom update-signing secrets are used. Android APK signing is separate and only for native releases.
 - `.github/workflows/build.yml` builds all native platforms by default. A commit message containing `[ota-only]` skips Windows/Linux/Android and publishes only the web OTA artifacts.
-- Every release runs `scripts/security-audit.mjs` against tracked files and built artifacts. It rejects database files, userData/backups, secrets, private keys, pairing payloads, local user paths, and forbidden archive entries.
+- Every release runs `scripts/security-audit.mjs` against tracked files and built artifacts. It rejects database files, userData/backups, secrets, private keys, pairing payloads, local user paths, and forbidden archive entries. Large files are scanned in overlapping chunks, and unsupported ZIP methods or unreadable artifacts fail closed.
 - GitHub Secrets required for native releases: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The GitHub token needs `workflow` scope to update Actions.
 - The release tag guard prevents overwriting an already published version.
 

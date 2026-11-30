@@ -8,7 +8,19 @@ const MUTATING_METHODS = new Set([
   'databaseRows.add', 'databaseRows.update', 'databaseRows.delete',
   'comments.add', 'comments.update', 'comments.resolve', 'comments.delete',
   'settings.set', 'settings.merge',
+  'assets.putChunk', 'assets.delete',
+  'p2p.saveState', 'p2p.apply', 'p2p.markInitialized',
 ]);
+
+const pendingMutations = new Set<Promise<unknown>>();
+
+export async function waitForPendingMutations(): Promise<void> {
+  while (pendingMutations.size > 0) {
+    const results = await Promise.allSettled(Array.from(pendingMutations));
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  }
+}
 
 function wrapMutations(base: ALDafterApi): ALDafterApi {
   const wrap = (target: object, path: string[]): object => Object.fromEntries(Object.entries(target).map(([property, value]) => {
@@ -19,7 +31,11 @@ function wrapMutations(base: ALDafterApi): ALDafterApi {
         const result = Reflect.apply(value, target, args);
         const notify = (): void => { window.dispatchEvent(new Event('al-dafter:local-mutation')); };
         if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
-          return Promise.resolve(result).then((resolved) => { notify(); return resolved; });
+          const tracked = Promise.resolve(result).then((resolved) => { notify(); return resolved; }).finally(() => {
+            pendingMutations.delete(tracked);
+          });
+          pendingMutations.add(tracked);
+          return tracked;
         }
         notify();
         return result;

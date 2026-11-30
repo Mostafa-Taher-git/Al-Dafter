@@ -1,10 +1,15 @@
 import * as Y from 'yjs';
+import { sanitizeContent } from './content.js';
 import type {
-  BlockRecord, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, PageComment, PageRecord,
+  BlockRecord, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
   WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
 
 type YMap = Y.Map<unknown>;
+
+const ASSET_CHUNK_LIMIT = 1024;
+const ASSET_SIZE_LIMIT = 16 * 1024 * 1024;
+const HOME_WIDGET_TYPES = new Set<HomeWidgetConfig['type']>(['recent', 'tasks', 'quickNote', 'favorites']);
 
 const BLOCK_KINDS = new Set([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
@@ -32,6 +37,18 @@ function boolean(value: unknown, fallback = false): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+function normalizeHomeSettings(value: unknown): HomeSettings | undefined {
+  if (!record(value) || typeof value.greeting !== 'string' || typeof value.quickNote !== 'string' || !Array.isArray(value.widgets)) return undefined;
+  const ids = new Set<string>();
+  const widgets = value.widgets.flatMap((item): HomeWidgetConfig[] => {
+    if (!record(item) || typeof item.id !== 'string' || !item.id || ids.has(item.id)) return [];
+    if (typeof item.type !== 'string' || !HOME_WIDGET_TYPES.has(item.type as HomeWidgetConfig['type']) || typeof item.enabled !== 'boolean') return [];
+    ids.add(item.id);
+    return [{ id: item.id.slice(0, 120), type: item.type as HomeWidgetConfig['type'], enabled: item.enabled }];
+  }).slice(0, 32);
+  return { greeting: value.greeting.slice(0, 300), quickNote: value.quickNote.slice(0, 100_000), widgets };
+}
+
 export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
   const source = record(value) ? value : {};
   const pages = Array.isArray(source.pages) ? source.pages.flatMap((item) => {
@@ -51,7 +68,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
     if (!record(item) || typeof item.id !== 'string' || !item.id || typeof item.pageId !== 'string' || !pageIds.has(item.pageId)) return [];
     if (typeof item.kind !== 'string' || !BLOCK_KINDS.has(item.kind)) return [];
     return [{
-      id: item.id, pageId: item.pageId, kind: item.kind as BlockRecord['kind'], content: text(item.content), checked: boolean(item.checked),
+      id: item.id, pageId: item.pageId, kind: item.kind as BlockRecord['kind'], content: sanitizeContent(text(item.content)), checked: boolean(item.checked),
       data: record(item.data) ? item.data : {}, position: number(item.position), revision: number(item.revision, 1),
       createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
     } satisfies BlockRecord];
@@ -84,21 +101,27 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
     if (!record(item) || typeof item.id !== 'string' || !item.id || typeof item.pageId !== 'string' || !pageIds.has(item.pageId)) return [];
     return [{
       id: item.id, pageId: item.pageId, parentId: typeof item.parentId === 'string' ? item.parentId : null,
-      content: text(item.content), resolved: boolean(item.resolved), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+      content: sanitizeContent(text(item.content)), resolved: boolean(item.resolved), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
     } satisfies PageComment];
   }).slice(0, 1_000_000) : [];
   const assets = Array.isArray(source.assets) ? source.assets.flatMap((item) => {
     if (!record(item) || typeof item.id !== 'string' || !/^[a-f0-9]{64}$/.test(item.id)) return [];
-    if (typeof item.mime !== 'string' || !Number.isSafeInteger(item.size) || Number(item.size) < 0) return [];
-    if (!Array.isArray(item.chunks) || item.chunks.length === 0 || item.chunks.some((chunk) => typeof chunk !== 'string')) return [];
+    if (typeof item.mime !== 'string' || !Number.isSafeInteger(item.size) || Number(item.size) < 0 || Number(item.size) > ASSET_SIZE_LIMIT) return [];
+    if (!Array.isArray(item.chunks) || item.chunks.length > ASSET_CHUNK_LIMIT) return [];
+    if (item.size === 0) {
+      if (item.chunks.some((chunk) => chunk !== '')) return [];
+      return [{ id: item.id, mime: item.mime.slice(0, 120), size: 0, chunks: item.chunks.length ? [''] : [] } satisfies WorkspaceAsset];
+    }
+    if (item.chunks.length === 0 || item.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return [];
     return [{
       id: item.id,
       mime: item.mime.slice(0, 120),
       size: Number(item.size),
-      chunks: (item.chunks as string[]).slice(0, 1024),
+      chunks: (item.chunks as string[]).slice(0, ASSET_CHUNK_LIMIT),
     } satisfies WorkspaceAsset];
   }).slice(0, 100_000) : [];
-  return { pages, blocks, databases, databaseRows, comments, assets };
+  const home = normalizeHomeSettings(source.home);
+  return { pages, blocks, databases, databaseRows, comments, assets, ...(home ? { home } : {}) };
 }
 
 function equal(first: unknown, second: unknown): boolean {
@@ -228,6 +251,21 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
         if (!chunks.has(String(index)) || chunks.get(String(index)) !== chunk) chunks.set(String(index), chunk);
       }
     }
+
+    if (snapshot.home) {
+      const home = doc.getMap<unknown>('home') as unknown as YMap;
+      updateText(ensureText(home, 'greeting'), snapshot.home.greeting);
+      updateText(ensureText(home, 'quickNote'), snapshot.home.quickNote);
+      const widgets = ensureMap(home, 'widgets');
+      removeMissing(widgets, new Set(snapshot.home.widgets.map((widget) => widget.id)));
+      for (const widget of snapshot.home.widgets) setFields(ensureMap(widgets, widget.id), widget as unknown as Record<string, unknown>);
+      let order = home.get('widgetOrder');
+      if (!(order instanceof Y.Array)) {
+        order = new Y.Array<string>();
+        home.set('widgetOrder', order);
+      }
+      updateStringArray(order as Y.Array<string>, snapshot.home.widgets.map((widget) => widget.id));
+    }
   }, 'local-snapshot');
 }
 
@@ -298,16 +336,42 @@ function commentFromMap(id: string, value: YMap): PageComment {
   };
 }
 
+function homeFromMap(value: YMap): HomeSettings | undefined {
+  const greeting = value.get('greeting');
+  const quickNote = value.get('quickNote');
+  const widgets = value.get('widgets');
+  const order = value.get('widgetOrder');
+  if (!(greeting instanceof Y.Text) || !(quickNote instanceof Y.Text) || !(widgets instanceof Y.Map)) return undefined;
+  const ids = order instanceof Y.Array
+    ? order.toArray().filter((item): item is string => typeof item === 'string')
+    : Array.from((widgets as YMap).keys());
+  const result: HomeWidgetConfig[] = [];
+  for (const id of ids) {
+    const widget = (widgets as YMap).get(id);
+    if (!(widget instanceof Y.Map)) continue;
+    const type = widget.get('type');
+    const enabled = widget.get('enabled');
+    if (typeof type !== 'string' || !HOME_WIDGET_TYPES.has(type as HomeWidgetConfig['type']) || typeof enabled !== 'boolean') continue;
+    result.push({ id, type: type as HomeWidgetConfig['type'], enabled });
+  }
+  return normalizeHomeSettings({ greeting: greeting.toString(), quickNote: quickNote.toString(), widgets: result });
+}
+
 function assetFromMap(id: string, value: YMap): WorkspaceAsset | null {
   const mime = value.get('mime');
   const size = value.get('size');
   const chunks = value.get('chunks');
-  if (typeof mime !== 'string' || typeof size !== 'number' || !(chunks instanceof Y.Map)) return null;
-  const entries = Array.from((chunks as YMap).entries()).map(([key, chunk]) => [Number(key), chunk] as const);
-  if (entries.some(([index, chunk]) => !Number.isSafeInteger(index) || index < 0 || typeof chunk !== 'string')) return null;
-  entries.sort((first, second) => first[0] - second[0]);
+  if (typeof mime !== 'string' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > ASSET_SIZE_LIMIT || !(chunks instanceof Y.Map)) return null;
+  const rawEntries = Array.from((chunks as YMap).entries());
+  if (rawEntries.length > ASSET_CHUNK_LIMIT) return null;
+  const entries = rawEntries.map(([key, chunk]) => [key, chunk] as const);
+  if (entries.some(([key, chunk]) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) > ASSET_CHUNK_LIMIT - 1 || typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
+  const normalizedIndexes = new Set(entries.map(([key]) => Number(key)));
+  if (normalizedIndexes.size !== entries.length) return null;
+  if (size === 0) return entries.length === 0 ? { id, mime, size, chunks: [] } : null;
   const values: string[] = [];
-  for (const [index, chunk] of entries) {
+  for (const [key, chunk] of entries.sort((first, second) => Number(first[0]) - Number(second[0]))) {
+    const index = Number(key);
     while (values.length < index) values.push('');
     values[index] = chunk as string;
   }
@@ -334,5 +398,7 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
     const asset = assetFromMap(id, value as YMap);
     if (asset) snapshot.assets!.push(asset);
   }
+  const home = homeFromMap(doc.getMap<unknown>('home') as unknown as YMap);
+  if (home) snapshot.home = home;
   return normalizeWorkspaceSnapshot(snapshot);
 }

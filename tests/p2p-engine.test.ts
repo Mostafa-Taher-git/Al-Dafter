@@ -178,6 +178,55 @@ describe('P2P sync engine', () => {
     }
   });
 
+  it('does not let an older in-flight local poll delete newly received remote pages', async () => {
+    const room = generateP2PRoom();
+    const baseline = new Y.Doc();
+    applySnapshotToDoc(baseline, workspace());
+    const persisted = Y.encodeStateAsUpdate(baseline);
+    const baselineVector = Y.encodeStateVector(baseline);
+    baseline.destroy();
+    const store = new MemoryStore(workspace(), persisted);
+    const engine = new P2PSyncEngine(store);
+    let releaseSnapshot!: () => void;
+    let snapshotStarted!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseSnapshot = resolve; });
+    const started = new Promise<void>((resolve) => { snapshotStarted = resolve; });
+    const originalSnapshot = store.snapshot.bind(store);
+    let delayed = false;
+    try {
+      await engine.configure(room);
+      store.snapshot = async () => {
+        if (!delayed) {
+          delayed = true;
+          snapshotStarted();
+          await gate;
+        }
+        return originalSnapshot();
+      };
+      window.dispatchEvent(new Event('al-dafter:local-mutation'));
+      await started;
+
+      const remote = new Y.Doc();
+      Y.applyUpdate(remote, persisted);
+      const remoteSnapshot = workspace();
+      remoteSnapshot.pages.push({
+        ...remoteSnapshot.pages[0]!, id: 'page-2', title: 'Remote page', parentId: null,
+      });
+      applySnapshotToDoc(remote, remoteSnapshot);
+      const key = await p2pCrypto.deriveP2PRoomKey(room.encryptionKey, room.roomId);
+      const envelope = await p2pCrypto.encryptP2PUpdate(Y.encodeStateAsUpdate(remote, baselineVector), key);
+      remote.destroy();
+      mock.providers[0]!.doc.getArray('envelopes').push([envelope]);
+      releaseSnapshot();
+      await vi.waitFor(() => {
+        expect(store.state.pages.some((page) => page.id === 'page-2')).toBe(true);
+      }, { timeout: 5000 });
+    } finally {
+      releaseSnapshot();
+      engine.dispose();
+    }
+  });
+
   it('merges two offline peers through encrypted envelopes and isolates a wrong-key room', async () => {
     const room = generateP2PRoom();
     const baseline = new Y.Doc();

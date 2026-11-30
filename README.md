@@ -6,7 +6,7 @@ AL-Dafter is a private, local-first Notion-style workspace for one person. It ru
 
 ## Features
 
-- Live Home dashboard with editable greeting, quick notes, recent pages, tasks, favorites, and reorderable widgets.
+- Live Home dashboard with editable greeting, quick notes, recent pages, tasks, favorites, and reorderable widgets; Home customization syncs through the same encrypted P2P channel.
 - Notion-style sidebar, tabs, page headers, covers, icons, and seamless click-to-type editing.
 - Three-tab icon picker with emoji, tinted vector icons, and custom image upload/link.
 - Advanced blocks: headings and toggles, equations, math, tables, columns, synced blocks, media, bookmarks, files, quotes, and whiteboards.
@@ -67,7 +67,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 - Workspace data stays in the OS user-data directory or browser/app storage, never in the installation directory.
 - Peer-to-peer sync is direct and end-to-end encrypted. There is no custom sync backend or account service.
 - Update checks use HTTPS GET requests to GitHub Releases. AL-Dafter adds no analytics, telemetry, request bodies, or device identifiers.
-- Native updates verify release metadata and create a timestamped SQLite backup immediately before installation.
+- Native updates verify release metadata, flush renderer edits and queued mutations, and create a timestamped SQLite backup immediately before installation.
 - Web OTA downloads `web-bundle.zip`, verifies the manifest SHA-256 and every unpacked asset, creates a timestamped IndexedDB backup, flushes edits, and only then activates the update.
 - No Ed25519 keys, `PATCH_SIGNING_KEY`, custom update-signing secrets, or machine/device binding are used.
 - CI runs a zero-leak audit over tracked files and release archives for databases, userData, backups, pairing payloads, tokens, private keys, and local user paths.

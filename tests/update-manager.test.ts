@@ -54,6 +54,32 @@ describe('native update guardrails', () => {
     manager.dispose();
   });
 
+  it('flushes the renderer before backup and serializes concurrent install requests', async () => {
+    const order: string[] = [];
+    let releaseFlush!: () => void;
+    const flushGate = new Promise<void>((resolve) => { releaseFlush = resolve; });
+    const prepare = vi.fn(async () => {
+      order.push('flush');
+      await flushGate;
+      order.push('flushed');
+    });
+    const manager = new UpdateManager(() => {
+      order.push('backup');
+      return 'C:/mock/AL-Dafter/backups/test.sqlite';
+    });
+    mock.quitAndInstall.mockImplementation(() => { order.push('install'); });
+    manager.initialize();
+    emit('update-downloaded');
+    const first = manager.install(prepare);
+    const second = manager.install(prepare);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['flush']);
+    releaseFlush();
+    await Promise.all([first, second]);
+    expect(order).toEqual(['flush', 'flushed', 'backup', 'install']);
+    manager.dispose();
+  });
+
   it('blocks installation when the pre-update backup fails', async () => {
     const manager = new UpdateManager(() => { throw new Error('Backup failed'); });
     manager.initialize();

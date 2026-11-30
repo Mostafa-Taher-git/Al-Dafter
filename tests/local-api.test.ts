@@ -57,6 +57,47 @@ describe('Android IndexedDB storage adapter', () => {
     expect((await reopened.p2p.snapshot()).assets).toHaveLength(1);
   });
 
+  it('sanitizes renderer flushes and remote snapshots before storing HTML', async () => {
+    const { prepareLocalApi } = await import('../src/renderer/local-api.js');
+    const api = await prepareLocalApi();
+    const page = await api.pages.create({ title: 'Sanitization page', icon: '' });
+    const [block] = await api.blocks.insert(page.page.id, [{ kind: 'paragraph', content: '<p>Initial</p>' }]);
+    const flushResult = api.blocks.flush([{ id: block!.id, content: '<p>Flushed</p><script>alert(1)</script><img src="https://example.com/beacon.png">' }]);
+    expect(flushResult.ok).toBe(true);
+    expect((await api.pages.get(page.page.id)).blocks[0]!.content).toBe('<p>Flushed</p>');
+
+    const snapshot = await api.p2p.snapshot();
+    snapshot.blocks[0]!.content = '<p>Remote</p><iframe src="https://example.com"></iframe>';
+    await api.p2p.apply(snapshot);
+    expect((await api.pages.get(page.page.id)).blocks[0]!.content).toBe('<p>Remote</p>');
+  });
+
+  it('syncs Home settings and verifies asset hashes including zero-byte assets', async () => {
+    const { prepareLocalApi } = await import('../src/renderer/local-api.js');
+    const api = await prepareLocalApi();
+    const home = {
+      greeting: 'Welcome back, {name}',
+      quickNote: 'Offline note',
+      widgets: [{ id: 'recent', type: 'recent' as const, enabled: true }],
+    };
+    const snapshot = await api.p2p.snapshot();
+    snapshot.home = home;
+    await api.p2p.apply(snapshot);
+    expect(await api.settings.get('app-settings', {})).toMatchObject({ home });
+    expect((await api.p2p.snapshot()).home).toEqual(home);
+
+    const emptyId = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array())))
+      .map((value) => value.toString(16).padStart(2, '0')).join('');
+    await api.assets.putChunk({ id: emptyId, mime: 'text/plain', size: 0, index: 0, chunk: '' });
+    await expect(api.assets.resolve(emptyId)).resolves.toBe('data:text/plain;base64,');
+
+    const wrongId = 'b'.repeat(64);
+    await api.assets.putChunk({ id: wrongId, mime: 'text/plain', size: 1, index: 0, chunk: btoa('x') });
+    await expect(api.assets.resolve(wrongId)).rejects.toThrow(/checksum/);
+    const invalidSnapshot = await api.p2p.snapshot();
+    await expect(api.p2p.apply(invalidSnapshot)).rejects.toThrow(/checksum/);
+  });
+
   it('persists pages, blocks, and CRDT state across a fresh runtime startup', async () => {
     const { prepareLocalApi } = await import('../src/renderer/local-api.js');
     const api = await prepareLocalApi();

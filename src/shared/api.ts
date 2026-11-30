@@ -85,6 +85,8 @@ export interface ALDafterApi {
     download(): Promise<UpdateStatus>;
     install(): Promise<void>;
     onStatus(listener: (status: UpdateStatus) => void): () => void;
+    onFlushRequest(listener: () => void): () => void;
+    ackFlushRequest(error?: string): void;
   };
   assets: {
     putChunk(input: { id: string; mime: string; size: number; index: number; chunk: string }): Promise<void>;

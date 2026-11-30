@@ -10,6 +10,9 @@ files:
   - bin/**/*
   - assets/**/*
   - agent-config.example.json
+  - '!**/coverage/**'
+  - '!**/*.map'
+  - '!**/*.tsbuildinfo'
 extraMetadata:
   main: out/main/index.js
 publish:

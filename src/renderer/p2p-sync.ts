@@ -4,7 +4,7 @@ import { PeerJsRoomTransport } from './peerjs-transport.js';
 import { applySnapshotToDoc, snapshotFromDoc } from '../shared/crdt.js';
 import { deriveP2PRoomKey, decryptP2PUpdate, encryptP2PUpdate, type EncryptedUpdate } from '../shared/p2p-crypto.js';
 import { p2pRoomName } from '../shared/p2p.js';
-import type { P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
+import type { AppSettings, P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
 import type { ALDafterApi } from '../shared/api.js';
 
 export interface P2PSyncStore {
@@ -46,7 +46,13 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
       return value ? base64ToBytes(value) : null;
     },
     saveState: async (roomId, state) => api.p2p.saveState(roomId, bytesToBase64(state)),
-    snapshot: () => api.p2p.snapshot(),
+    snapshot: async () => {
+      const [snapshot, settings] = await Promise.all([
+        api.p2p.snapshot(),
+        api.settings.get<Partial<AppSettings>>('app-settings', {}),
+      ]);
+      return settings.home ? { ...snapshot, home: settings.home } : snapshot;
+    },
     apply: (snapshot) => api.p2p.apply(snapshot),
     isInitialized: (roomId) => api.p2p.isInitialized(roomId),
     markInitialized: (roomId) => api.p2p.markInitialized(roomId),
@@ -74,6 +80,7 @@ export class P2PSyncEngine {
   private localSyncQueued = false;
   private localMutationVersion = 0;
   private processingEnvelopes = Promise.resolve();
+  private localPollQueue = Promise.resolve();
   private disposed = false;
   private decryptionError = false;
 
@@ -124,6 +131,7 @@ export class P2PSyncEngine {
     this.envelopes = null;
     this.seen.clear();
     this.processingEnvelopes = Promise.resolve();
+    this.localPollQueue = Promise.resolve();
     this.localSyncQueued = false;
     this.credentials = credentials;
     this.decryptionError = false;
@@ -178,6 +186,8 @@ export class P2PSyncEngine {
     this.processingEnvelopes = this.processingEnvelopes.then(async () => {
       const credentials = this.credentials;
       if (this.disposed || !credentials) return;
+      await this.localPollQueue;
+      if (this.disposed || this.credentials !== credentials) return;
       this.applyingRemote = true;
       const mutationVersion = this.localMutationVersion;
       let decryptionFailed = false;
@@ -363,22 +373,32 @@ export class P2PSyncEngine {
   }
 
   private async pollLocalInternal(): Promise<void> {
-    if (!this.credentials) return;
+    const credentials = this.credentials;
+    if (!credentials) return;
     const snapshot = await this.store.snapshot();
+    if (this.disposed || this.credentials !== credentials) return;
     applySnapshotToDoc(this.doc, snapshot);
   }
 
-  private async pollLocal(): Promise<void> {
-    if (!this.credentials) return;
+  private pollLocal(): Promise<void> {
+    if (!this.credentials) return Promise.resolve();
     if (this.applyingRemote) {
       this.localSyncQueued = true;
-      return;
+      return Promise.resolve();
     }
-    try {
+    const credentials = this.credentials;
+    const run = this.localPollQueue.then(async () => {
+      if (this.disposed || this.credentials !== credentials) return;
+      if (this.applyingRemote) {
+        this.localSyncQueued = true;
+        return;
+      }
       await this.pollLocalInternal();
-    } catch (error) {
-      this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
-    }
+    }).catch((error: unknown) => {
+      if (!this.disposed && this.credentials === credentials) this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
+    });
+    this.localPollQueue = run;
+    return run;
   }
 
   private readonly handleLocalMutation = (): void => {

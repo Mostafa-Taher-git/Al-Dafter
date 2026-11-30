@@ -27,4 +27,26 @@ describe('zero-leak audit', () => {
     expect(result.stderr).toContain('GitHub token');
     expect(result.stderr).not.toContain(token);
   });
+
+  it('rejects Android secret assignments and non-Windows user paths without printing them', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'al-dafter-security-'));
+    dirs.push(dir);
+    spawnSync('git', ['init', '--quiet'], { cwd: dir });
+    writeFileSync(join(dir, 'safe.txt'), 'public documentation\n');
+    spawnSync('git', ['add', 'safe.txt'], { cwd: dir });
+    expect(runAudit(dir).status).toBe(0);
+    const password = ['super', 'secret'].join('-');
+    writeFileSync(join(dir, 'secret.txt'), `ANDROID_KEYSTORE_PASSWORD=${password}\n`);
+    spawnSync('git', ['add', 'secret.txt'], { cwd: dir });
+    const result = runAudit(dir);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Android secret assignment');
+    expect(result.stderr).not.toContain(password);
+    const userPath = ['/home', 'alice', 'private', 'notes.txt'].join('/');
+    writeFileSync(join(dir, 'secret.txt'), `path=${userPath}\n`);
+    const pathResult = runAudit(dir);
+    expect(pathResult.status).toBe(1);
+    expect(pathResult.stderr).toContain('local user path');
+    expect(pathResult.stderr).not.toContain(userPath);
+  });
 });

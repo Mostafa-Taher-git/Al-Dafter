@@ -5,7 +5,7 @@ import type { ALDafterApi } from '../shared/api.js';
 import type {
   AgentAccessConfig, BackupResult, BacklinkRecord, BlockMoveOptions, BlockRecord,
   CellValue, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, DatabaseViewType,
-  NewBlockInput, PageComment, PageDetail, PageImportInput, PagePatch, PageRecord,
+  HomeSettings, NewBlockInput, PageComment, PageDetail, PageImportInput, PagePatch, PageRecord,
   SearchResult, UpdateStatus, VaultStatus, WorkspaceAsset, WorkspaceSnapshot,
 } from '../shared/types.js';
 
@@ -34,6 +34,44 @@ function clone<T>(value: T): T {
 function now(): number { return Date.now(); }
 
 function id(): string { return crypto.randomUUID(); }
+
+function decodedChunk(chunk: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(chunk);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function completeAssetBytes(asset: WorkspaceAsset): Uint8Array<ArrayBuffer> | null {
+  if (asset.size === 0) return asset.chunks.length <= 1 && asset.chunks.every((chunk) => chunk === '') ? new Uint8Array() : null;
+  if (asset.chunks.some((chunk) => !chunk)) return null;
+  const parts = asset.chunks.map(decodedChunk);
+  const size = parts.reduce((total, part) => total + part.byteLength, 0);
+  if (size !== asset.size) return null;
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  return bytes;
+}
+
+async function assertAssetHash(asset: WorkspaceAsset): Promise<void> {
+  const bytes = completeAssetBytes(asset);
+  if (!bytes) {
+    const size = asset.chunks.reduce((total, chunk) => total + (chunk ? decodedChunk(chunk).byteLength : 0), 0);
+    if (size > asset.size || (!asset.chunks.some((chunk) => !chunk) && size !== asset.size)) throw new Error('The asset chunks are invalid.');
+    return;
+  }
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hash = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('');
+  if (hash !== asset.id) throw new Error('The asset checksum does not match its content.');
+}
+
+function settingsWithHome(settings: Record<string, unknown>, home: HomeSettings | undefined): Record<string, unknown> {
+  const current = settings['app-settings'];
+  const base = current && typeof current === 'object' && !Array.isArray(current) ? current as Record<string, unknown> : {};
+  return { ...settings, 'app-settings': { ...base, ...(home ? { home } : {}) } };
+}
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -83,7 +121,11 @@ function settingsRows(): Array<{ key: string; value: unknown }> {
 }
 
 function metaRows(): Array<{ key: string; value: unknown }> {
-  return Object.entries(state.meta).map(([key, value]) => ({ key, value }));
+  const rows: Array<{ key: string; value: unknown }> = Object.entries(state.meta)
+    .filter(([key]) => key !== 'workspaceHome')
+    .map(([key, value]) => ({ key, value }));
+  if (state.snapshot.home) rows.push({ key: 'workspaceHome', value: state.snapshot.home });
+  return rows;
 }
 
 function syncRows(): Array<{ key: string; value: string }> {
@@ -151,6 +193,12 @@ export async function initializeLocalApi(): Promise<void> {
     }
     state = backup && Number(backup.changeVersion ?? 0) > persisted.changeVersion ? backup : persisted;
     state.snapshot = normalizeWorkspaceSnapshot(state.snapshot);
+    const appSettings = state.settings['app-settings'];
+    const settingsHome = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
+      ? (appSettings as Record<string, unknown>).home
+      : undefined;
+    const storedHome = normalizeWorkspaceSnapshot({ ...emptyWorkspaceSnapshot(), home: settingsHome ?? state.meta.workspaceHome }).home;
+    if (storedHome) state.snapshot.home = storedHome;
     if (persisted.snapshot.assets?.length) state.snapshot.assets = persisted.snapshot.assets;
     else state.snapshot.assets = state.snapshot.assets ?? [];
     if (state.changeVersion > persisted.changeVersion) await persist();
@@ -163,7 +211,7 @@ function mutate<T>(operation: (draft: LocalState) => T): Promise<T> {
   const run = mutationQueue.then(async () => {
     await initializeLocalApi();
     const draft = clone(state);
-    const result = operation(draft);
+    const result = await operation(draft);
     draft.snapshot = normalizeWorkspaceSnapshot(draft.snapshot);
     state = draft;
     schedulePersist();
@@ -348,6 +396,7 @@ export const localApi: ALDafterApi = {
         if (!block) continue;
         assertEditable(state, block.pageId);
         Object.assign(block, item, { expectedRevision: undefined, reconcile: undefined, revision: block.revision + 1, updatedAt: now() });
+        block.content = sanitizeContent(block.content);
         delete (block as BlockRecord & { expectedRevision?: number }).expectedRevision;
         delete (block as BlockRecord & { reconcile?: unknown }).reconcile;
         revisions[block.id] = block.revision;
@@ -362,6 +411,7 @@ export const localApi: ALDafterApi = {
       assertEditable(draft, block.pageId);
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== block.revision) throw new Error('This block changed in another window. Reload it before saving.');
       Object.assign(block, patch, { expectedRevision: undefined, revision: block.revision + 1, updatedAt: now() });
+      block.content = sanitizeContent(block.content);
       delete (block as BlockRecord & { expectedRevision?: number }).expectedRevision;
       return clone(block);
     }),
@@ -479,11 +529,22 @@ export const localApi: ALDafterApi = {
   },
   settings: {
     get: async <T,>(key: string, fallback: T): Promise<T> => { await initializeLocalApi(); return (key in state.settings ? state.settings[key] : fallback) as T; },
-    set: async <T,>(key: string, value: T): Promise<void> => { await mutate((draft) => { draft.settings[key] = value; }); },
+    set: async <T,>(key: string, value: T): Promise<void> => { await mutate((draft) => {
+      draft.settings[key] = value;
+      if (key === 'app-settings' && value && typeof value === 'object' && !Array.isArray(value)) {
+        const home = normalizeWorkspaceSnapshot({ ...emptyWorkspaceSnapshot(), home: (value as Record<string, unknown>).home }).home;
+        if (home) draft.snapshot.home = home;
+      }
+    }); },
     merge: async <T,>(key: string, patch: Partial<T>, fallback: T): Promise<T> => mutate((draft) => {
       const current = (key in draft.settings ? draft.settings[key] : fallback) ?? {};
       const merged = { ...(typeof current === 'object' && !Array.isArray(current) ? current as Record<string, unknown> : {}), ...patch } as T;
       draft.settings[key] = merged;
+      if (key === 'app-settings') {
+        const home = normalizeWorkspaceSnapshot({ ...emptyWorkspaceSnapshot(), home: (merged as Record<string, unknown>).home }).home;
+        if (home) draft.snapshot.home = home;
+        else delete draft.snapshot.home;
+      }
       return clone(merged);
     }),
   },
@@ -494,13 +555,16 @@ export const localApi: ALDafterApi = {
     download: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: packageJson.version, checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
     install: async () => undefined,
     onStatus: () => () => undefined,
+    onFlushRequest: () => () => undefined,
+    ackFlushRequest: () => undefined,
   },
   assets: {
     putChunk: async (input) => mutate((draft) => {
       if (!/^[a-f0-9]{64}$/.test(input.id)) throw new Error('The asset ID is invalid.');
+      if (!/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i.test(input.mime)) throw new Error('The asset MIME type is invalid.');
       if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > 16 * 1024 * 1024) throw new Error('Assets must be 16 MB or smaller.');
-      if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1024) throw new Error('The asset chunk index is invalid.');
-      if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk)) throw new Error('The asset chunk is invalid.');
+      if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1023) throw new Error('The asset chunk index is invalid.');
+      if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk) || (!input.chunk && input.size !== 0)) throw new Error('The asset chunk is invalid.');
       const assets = draft.snapshot.assets ?? [];
       let asset = assets.find((item) => item.id === input.id);
       if (asset && (asset.mime !== input.mime || asset.size !== input.size)) throw new Error('The asset metadata does not match the existing upload.');
@@ -517,8 +581,9 @@ export const localApi: ALDafterApi = {
       await initializeLocalApi();
       const asset = state.snapshot.assets?.find((item) => item.id === id);
       if (!asset) throw new Error('The asset is not available on this device yet.');
-      const size = asset.chunks.reduce((total, chunk) => total + atob(chunk).length, 0);
-      if (size !== asset.size || asset.chunks.some((chunk) => !chunk)) throw new Error('The asset is still transferring.');
+      await assertAssetHash(asset);
+      if (asset.size === 0) return `data:${asset.mime};base64,`;
+      if (asset.chunks.some((chunk) => !chunk)) throw new Error('The asset is still transferring.');
       return `data:${asset.mime};base64,${asset.chunks.join('')}`;
     },
     delete: async (id) => mutate((draft) => { draft.snapshot.assets = (draft.snapshot.assets ?? []).filter((asset) => asset.id !== id); }),
@@ -527,7 +592,12 @@ export const localApi: ALDafterApi = {
     loadState: async (roomId) => { await initializeLocalApi(); return state.syncDocs[roomId] ?? null; },
     saveState: async (roomId, value) => { await mutate((draft) => { draft.syncDocs[roomId] = value; }); },
     snapshot: async () => { await initializeLocalApi(); return clone(state.snapshot); },
-    apply: async (snapshot) => { await mutate((draft) => { draft.snapshot = normalizeWorkspaceSnapshot(snapshot); }); },
+    apply: async (snapshot) => { await mutate(async (draft) => {
+      const normalized = normalizeWorkspaceSnapshot(snapshot);
+      for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
+      draft.snapshot = normalized;
+      if (normalized.home) draft.settings = settingsWithHome(draft.settings, normalized.home);
+    }); },
     isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },
     markInitialized: async (roomId) => { await mutate((draft) => { draft.meta[`p2pInitialized:${roomId}`] = true; }); },
   },

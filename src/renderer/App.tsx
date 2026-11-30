@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
-import { api } from './api';
+import { api, waitForPendingMutations } from './api';
 import type {
   AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus,
 } from '../shared/types.js';
@@ -598,9 +598,23 @@ export default function App(): React.ReactElement {
     }
   }, [showError]);
 
-  const updateSettings = useCallback((patch: Partial<AppSettings>): Promise<boolean> => updateSettingsValue(() => patch), [updateSettingsValue]);
+  const updateSettings = useCallback((patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)): Promise<boolean> => updateSettingsValue((current) => typeof patch === 'function' ? patch(current) : patch), [updateSettingsValue]);
   const updateSidebarTabs = useCallback((updater: (tabs: string[]) => string[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarTabs: updater(current.sidebarTabs) })), [updateSettingsValue]);
   const updateSidebarGroups = useCallback((updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarGroups: updater(current.sidebarGroups) })), [updateSettingsValue]);
+
+  useEffect(() => api.updates.onFlushRequest(() => {
+    void (async () => {
+      try {
+        document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+        await Promise.all([pageMutationRef.current, settingsMutationRef.current]);
+        await waitForPendingMutations();
+        if (editorDirtyRef.current) throw new Error('The editor still has unsaved changes. Save them before installing the update.');
+        api.updates.ackFlushRequest();
+      } catch (error) {
+        api.updates.ackFlushRequest(error instanceof Error ? error.message : String(error));
+      }
+    })();
+  }), []);
 
   const clearSidebarPeekTimers = useCallback((): void => {
     if (sidebarPeekOpenTimerRef.current) clearTimeout(sidebarPeekOpenTimerRef.current);

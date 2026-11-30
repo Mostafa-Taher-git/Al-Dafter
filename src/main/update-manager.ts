@@ -20,6 +20,7 @@ export class UpdateManager {
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private initialized = false;
+  private installPromise: Promise<void> | null = null;
 
   constructor(private readonly backupBeforeInstall: () => string | Promise<string>) {
     this.status.supported = app.isPackaged && (process.platform === 'win32' || process.platform === 'linux');
@@ -112,17 +113,27 @@ export class UpdateManager {
     return this.getStatus();
   }
 
-  async install(): Promise<void> {
+  async install(prepare?: () => Promise<void>): Promise<void> {
     if (!this.status.downloaded) return;
-    this.status.error = null;
-    this.emit();
-    try {
-      await this.backupBeforeInstall();
-      autoUpdater.quitAndInstall(false, true);
-    } catch (error) {
-      this.status.error = error instanceof Error ? error.message : String(error);
+    if (this.installPromise) return this.installPromise;
+    const run = (async () => {
+      this.status.error = null;
       this.emit();
-      throw error;
+      try {
+        await prepare?.();
+        await this.backupBeforeInstall();
+        autoUpdater.quitAndInstall(false, true);
+      } catch (error) {
+        this.status.error = error instanceof Error ? error.message : String(error);
+        this.emit();
+        throw error;
+      }
+    })();
+    this.installPromise = run;
+    try {
+      await run;
+    } finally {
+      if (this.installPromise === run) this.installPromise = null;
     }
   }
 

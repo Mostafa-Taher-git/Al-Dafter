@@ -395,7 +395,6 @@ export function Sidebar({
   const [movePageId, setMovePageId] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const widthRef = useRef(width);
-  widthRef.current = width;
   const knownPageIds = useRef(new Set(visiblePages.map((page) => page.id)));
   const favorites = useMemo(() => visiblePages.filter((page) => page.favorite), [visiblePages]);
   const standaloneDatabases = useMemo(() => databases.filter((database) => !database.pageId), [databases]);
@@ -412,7 +411,9 @@ export function Sidebar({
   }, []);
 
   useEffect(() => {
-    setWidth(Math.max(270, Math.min(600, sidebarWidth)));
+    const next = Math.max(270, Math.min(600, sidebarWidth));
+    widthRef.current = next;
+    setWidth(next);
   }, [sidebarWidth]);
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -623,7 +624,7 @@ export function Sidebar({
       />
       </div>
     </aside>
-    {!isMobile && isCollapsed && <div className="sidebar-peek-edge" aria-hidden="true" onMouseEnter={onPeekOpen} onMouseLeave={onPeekClose} />}
+    {!isMobile && isCollapsed && !peekOpen && <div className="sidebar-peek-edge" aria-hidden="true" onMouseEnter={onPeekOpen} onMouseLeave={onPeekClose} />}
     {!isMobile && !isCollapsed && (
       <div
         className="sidebar-resizer"

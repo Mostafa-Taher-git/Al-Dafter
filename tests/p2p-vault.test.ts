@@ -44,4 +44,21 @@ describe('P2P SQLite bridge', () => {
     expect(target.isP2PInitialized('abcdefghijklmnopqrstuv')).toBe(true);
     expect(target.status().schemaVersion).toBe(8);
   });
+
+  it('materializes Home customization into local settings through the workspace snapshot', () => {
+    const source = open();
+    const home = {
+      greeting: 'Welcome back, {name}',
+      quickNote: 'Synced note',
+      widgets: [
+        { id: 'recent', type: 'recent' as const, enabled: true },
+        { id: 'tasks', type: 'tasks' as const, enabled: false },
+      ],
+    };
+    source.mergeSetting('app-settings', { theme: 'dark', home }, { theme: 'light' });
+    const target = open();
+    target.applyWorkspaceSnapshot(source.getWorkspaceSnapshot());
+    expect(target.getSetting('app-settings', {})).toMatchObject({ home });
+    expect(target.getWorkspaceSnapshot().home).toEqual(home);
+  });
 });
