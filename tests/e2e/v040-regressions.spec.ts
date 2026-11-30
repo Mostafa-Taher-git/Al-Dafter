@@ -176,6 +176,71 @@ test('Bug B: every page incl. starter + inline database trashable with cascade; 
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
 
+test('cover uses an absolute renderer URL and is actually painted', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(async () => {
+      const p = await window.alDafter.pages.create({ title: 'Cover QA', icon: '🎨' });
+      await window.alDafter.pages.update(p.page.id, { cover: '/covers/graphic-design.jpg' });
+    });
+    await page.reload();
+    await page.waitForTimeout(400);
+    await page.locator('button[title="Cover QA"]').first().click();
+    await page.waitForTimeout(600);
+    const bg = await page.locator('.page-cover-image').evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(bg).toContain('out/renderer/covers/graphic-design.jpg');
+    expect(bg).not.toMatch(/file:\/\/\/[A-Z]:\/covers\//i);
+  } finally { await app?.close(); removeTestDir(dataDir); }
+});
+
+test('database date/status popovers are portaled and not clipped by the table scroller', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(async () => {
+      const dbPage = await window.alDafter.pages.create({ title: 'Popover QA', icon: '✅' });
+      const db = await window.alDafter.databases.create({
+        name: 'Popover QA', pageId: dbPage.page.id,
+        columns: [
+          { id: 'title', name: 'Task', type: 'text', width: 280 },
+          { id: 'status', name: 'Status', type: 'status', width: 200, options: ['Not started', 'In progress', 'Done'] },
+          { id: 'due', name: 'Due', type: 'date', width: 180 },
+        ],
+      });
+      await window.alDafter.databaseRows.add(db.id, { title: 'Row', status: 'In progress', due: '2026-11-30' });
+    });
+    await page.reload();
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: 'Popover QA', exact: true }).first().click();
+    await page.waitForTimeout(500);
+    await page.locator('.database-status').first().click();
+    const statusBox = page.locator('.status-select-popover');
+    await expect(statusBox).toBeVisible();
+    expect(await statusBox.evaluate((el) => el.parentElement === document.body)).toBe(true);
+    const sBox = await statusBox.boundingBox();
+    expect(sBox!.x).toBeGreaterThanOrEqual(0);
+    expect(sBox!.x + sBox!.width).toBeLessThanOrEqual(1280);
+    await page.keyboard.press('Escape');
+    await page.locator('.database-date-trigger').first().click();
+    const dateBox = page.locator('.date-cell-popover');
+    await expect(dateBox).toBeVisible();
+    expect(await dateBox.evaluate((el) => el.parentElement === document.body)).toBe(true);
+    const dBox = await dateBox.boundingBox();
+    expect(dBox!.x).toBeGreaterThanOrEqual(0);
+    expect(dBox!.x + dBox!.width).toBeLessThanOrEqual(1280);
+    expect(dBox!.y).toBeGreaterThanOrEqual(0);
+  } finally { await app?.close(); removeTestDir(dataDir); }
+});
+
 test('Section 0.5: no fake Subpages box; inline page block + hover Page Preview', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;

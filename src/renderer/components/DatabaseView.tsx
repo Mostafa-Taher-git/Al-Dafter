@@ -114,14 +114,31 @@ function StatusSelect({
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [newOption, setNewOption] = useState('');
+  const [position, setPosition] = useState({ left: 0, top: 0 });
   const rootRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLSpanElement>(null);
   const options = column.options ?? [];
+
+  const place = (): void => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 240;
+    const height = Math.min(320, 64 + options.length * 30);
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+    const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
+    setPosition({ left, top });
+  };
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    window.addEventListener('resize', place);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('resize', place); };
   }, [open]);
 
   const addOption = async (): Promise<void> => {
@@ -136,6 +153,7 @@ function StatusSelect({
   return (
     <span ref={rootRef} className="status-select-wrap">
       <button
+        ref={triggerRef}
         type="button"
         className={`database-status status-select-trigger ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
         aria-label={column.name}
@@ -146,10 +164,10 @@ function StatusSelect({
         aria-invalid={statusSaveFailed}
         onFocus={onFocus}
         onBlur={onBlur}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => { if (!open) place(); setOpen((value) => !value); }}
       ><span className="status-pill-label">{draft || '—'}</span><ChevronDown size={12} aria-hidden="true" /></button>
-      {open && (
-        <span className="status-select-popover" role="listbox" aria-label={`${column.name} options`}>
+      {open && createPortal(
+        <span ref={popoverRef} className="status-select-popover" role="listbox" aria-label={`${column.name} options`} style={{ left: position.left, top: position.top }}>
           <button type="button" role="option" aria-selected={draft === ''} className="status-select-option" onClick={() => { onChoose(''); setOpen(false); }}>—</button>
           {options.map((option) => (
             <button type="button" role="option" key={option} aria-selected={draft === option} className="status-select-option" onClick={() => { onChoose(option); setOpen(false); }}>
@@ -160,13 +178,14 @@ function StatusSelect({
             <input
               value={newOption}
               onChange={(event) => setNewOption(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addOption(); } }}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void addOption(); } }}
               placeholder="Type a new option…"
               aria-label="Create new option"
             />
-            {newOption.trim() && <button type="button" onClick={addOption} aria-label="Add option"><Plus size={13} /></button>}
+            {newOption.trim() && <button type="button" onClick={() => void addOption()} aria-label="Add option"><Plus size={13} /></button>}
           </span>
-        </span>
+        </span>,
+        document.body,
       )}
     </span>
   );
@@ -180,24 +199,41 @@ function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string)
     return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   });
   const rootRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLSpanElement>(null);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
   const current = formatCellDate(value);
   const selectedMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
   const selectedKey = selectedMatch ? `${selectedMatch[1]}-${selectedMatch[2]}-${selectedMatch[3]}` : '';
 
+  const place = (): void => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 252;
+    const height = 330;
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+    const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
+    setPosition({ left, top });
+  };
+
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    window.addEventListener('resize', place);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('resize', place); };
   }, [open]);
 
   return (
     <span ref={rootRef} className="date-cell-wrap">
-      <button type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button ref={triggerRef} type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) place(); setOpen((value) => !value); }}>
         {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}
       </button>
-      {open && (
-        <span className="date-cell-popover" role="dialog" aria-label="Pick a date">
+      {open && createPortal(
+        <span ref={popoverRef} className="date-cell-popover" role="dialog" aria-label="Pick a date" style={{ left: position.left, top: position.top }}>
           <span className="date-cell-popover-header">
             <button type="button" aria-label="Previous month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(90deg)' }} /></button>
             <strong>{month.toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}</strong>
@@ -214,7 +250,8 @@ function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string)
             <button type="button" onClick={() => { onSave(dateKey(new Date())); setOpen(false); }}>Today</button>
             <button type="button" onClick={() => { onSave(''); setOpen(false); }}>Clear</button>
           </span>
-        </span>
+        </span>,
+        document.body,
       )}
     </span>
   );

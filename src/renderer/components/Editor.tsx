@@ -11,7 +11,7 @@ import { api } from '../api';
 import type {
   BlockKind, BlockMoveOptions, BlockRecord, BacklinkRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord, WhiteboardData,
 } from '../../shared/types.js';
-import { coverUrl, PageIcon } from './PageIcon';
+import { coverUrl, isCoverGradient, PageIcon } from './PageIcon';
 import { IconPicker } from './IconPicker';
 import { AssetImage, uploadAsset, useAssetUrl } from '../assets';
 import { DatabaseView } from './DatabaseView';
@@ -175,6 +175,29 @@ const COVER_OPTIONS = [
   { name: 'Courses', value: '/covers/course-calculus.jpg' },
   { name: 'Computer science', value: '/covers/course-cs.jpg' },
   { name: 'Writing', value: '/covers/course-writing.jpg' },
+];
+
+// Notion-style Color & Gradient gallery. Rendered directly rather than as an
+// image URL so CSS gradients resolve inside the background-image surface.
+const COVER_GRADIENTS = [
+  { name: 'Peach', value: 'linear-gradient(135deg, #ffd8c6 0%, #ffe8d6 55%, #fff3e5 100%)' },
+  { name: 'Sunset', value: 'linear-gradient(135deg, #ff9a76 0%, #ffd08a 52%, #ffe9b8 100%)' },
+  { name: 'Sky', value: 'linear-gradient(135deg, #9fd8ff 0%, #c7e8ff 55%, #eaf7ff 100%)' },
+  { name: 'Lemon', value: 'linear-gradient(135deg, #f7d54d 0%, #fbe873 55%, #fff6b3 100%)' },
+  { name: 'Lilac', value: 'linear-gradient(135deg, #cfb7f2 0%, #e3d4fb 55%, #f4ecff 100%)' },
+  { name: 'Mint', value: 'linear-gradient(135deg, #a8e6cf 0%, #cdf3e1 55%, #ecfbf3 100%)' },
+  { name: 'Rose', value: 'linear-gradient(135deg, #ffc1d1 0%, #ffdbe5 55%, #fff0f4 100%)' },
+  { name: 'Slate', value: 'linear-gradient(135deg, #aab8c9 0%, #c6d1de 55%, #e8eef4 100%)' },
+  { name: 'Midnight', value: 'linear-gradient(135deg, #24354d 0%, #3f5a7d 55%, #6f8db3 100%)' },
+  { name: 'Ember', value: 'linear-gradient(135deg, #4c1d1d 0%, #8a3a2a 55%, #d07a4e 100%)' },
+  { name: 'Forest', value: 'linear-gradient(135deg, #173b2c 0%, #2c6249 55%, #66a382 100%)' },
+  { name: 'Grape', value: 'linear-gradient(135deg, #2e1d4c 0%, #5b3a8a 55%, #9b7ac9 100%)' },
+];
+
+const COVER_SOLIDS = [
+  { name: 'Red', value: '#ffe2dd' }, { name: 'Orange', value: '#fbdcb8' }, { name: 'Yellow', value: '#fdecc8' },
+  { name: 'Green', value: '#dbeddb' }, { name: 'Blue', value: '#d3e5ef' }, { name: 'Purple', value: '#e8deee' },
+  { name: 'Pink', value: '#f5e0e9' }, { name: 'Brown', value: '#eee0da' }, { name: 'Gray', value: '#e3e2e0' },
 ];
 
 const TEMPLATES: Array<{ name: string; description: string; blocks: NewBlockInput[] }> = [
@@ -2061,13 +2084,29 @@ export function Editor({
         <button type="button" className="cover-menu-remove" onClick={() => { void onCoverSave(null, null).then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>Remove</button>
       </div>
       {coverTab === 'gallery' && (
-        <div className="cover-grid">
-          {COVER_OPTIONS.map((cover) => (
-            <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-              <img src={coverUrl(cover.value)} alt={cover.name} />
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="cover-gallery-heading">Color &amp; gradient</div>
+          <div className="cover-grid">
+            {COVER_SOLIDS.map((cover) => (
+              <button type="button" key={cover.value} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <span style={{ backgroundColor: cover.value }} />
+              </button>
+            ))}
+            {COVER_GRADIENTS.map((cover) => (
+              <button type="button" key={cover.name} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <span style={{ backgroundImage: cover.value }} />
+              </button>
+            ))}
+          </div>
+          <div className="cover-gallery-heading">Uploads &amp; scenes</div>
+          <div className="cover-grid">
+            {COVER_OPTIONS.map((cover) => (
+              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <img src={coverUrl(cover.value)} alt={cover.name} />
+              </button>
+            ))}
+          </div>
+        </>
       )}
       {coverTab === 'upload' && (
         <button type="button" className="cover-upload" onClick={() => coverInputRef.current?.click()} disabled={coverUploading}><Upload size={22} /><strong>{coverUploading ? 'Uploading…' : 'Upload image'}</strong><span>PNG, JPG, GIF, or WebP · processed locally</span></button>
@@ -2147,7 +2186,7 @@ export function Editor({
         <section className={`page-cover ${repositioning ? 'is-repositioning' : ''}`} aria-label="Page cover">
           <div
             className="page-cover-image"
-            style={{ backgroundImage: `url("${coverAssetUrl ?? coverUrl(detail.page.cover)}")`, backgroundPosition: coverPosition }}
+            style={isCoverGradient(detail.page.cover) ? { backgroundImage: detail.page.cover, backgroundPosition: coverPosition } : { backgroundImage: `url("${coverAssetUrl ?? coverUrl(detail.page.cover)}")`, backgroundPosition: coverPosition }}
             tabIndex={repositioning ? 0 : -1}
             role={repositioning ? 'button' : undefined}
             aria-label={repositioning ? 'Drag image to reposition' : undefined}

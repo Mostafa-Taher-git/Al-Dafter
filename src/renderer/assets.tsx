@@ -76,12 +76,17 @@ export async function uploadAsset(file: File, options: UploadAssetOptions = {}):
   return `asset:${id}`;
 }
 
+function normalizeAssetReference(reference: string): string {
+  if (!reference.startsWith('/') || reference.startsWith('//')) return reference;
+  try { return new URL(reference.slice(1), document.baseURI).toString(); } catch { return reference; }
+}
+
 export function useAssetUrl(reference: string | null | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(reference && !reference.startsWith('asset:') ? reference : null);
+  const [url, setUrl] = useState<string | null>(reference && !reference.startsWith('asset:') ? normalizeAssetReference(reference) : null);
   useEffect(() => {
     let cancelled = false;
     if (!reference?.startsWith('asset:')) {
-      setUrl(reference || null);
+      setUrl(reference ? normalizeAssetReference(reference) : null);
       return;
     }
     const resolve = (): void => {

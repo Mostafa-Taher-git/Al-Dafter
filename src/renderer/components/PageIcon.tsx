@@ -156,7 +156,16 @@ export const PAGE_ICON_OPTIONS = [
 export const PAGE_ICON_NAMES = PAGE_ICON_OPTIONS.map((option) => option.icon);
 
 export function coverUrl(value: string): string {
-  return value.startsWith('/covers/') ? value.slice(1) : value;
+  if (!value.startsWith('/covers/')) return value;
+  // Cover images are also used as CSS background-image, which resolves relative
+  // URLs against the document base. `file://` Electron pages can resolve a bare
+  // `covers/...` against the drive root, so always hand back an absolute URL.
+  const relative = value.slice(1);
+  try { return new URL(relative, document.baseURI).toString(); } catch { return relative; }
+}
+
+export function isCoverGradient(value: string): boolean {
+  return /^(linear|radial|conic)-gradient\(/i.test(value.trim());
 }
 
 export function PageIcon({ name, size = 18 }: { name: string; size?: number }): React.ReactElement {
