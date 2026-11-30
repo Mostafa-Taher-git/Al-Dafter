@@ -679,7 +679,8 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - Update traffic remains read-only HTTPS GET with no analytics, telemetry, request bodies, device identifiers, signing keys, or machine binding.
 - Added `AGENTS.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPER_GUIDE.md`, and a rewritten root `README.md` with exact commands, architecture diagrams, file maps, and release recipes.
 - Native Electron/Capacitor v0.2.0 binaries do not contain the new web-OTA client. The lightweight bundle updates HTTPS/PWA clients; already-installed native v0.2.0 apps require a native installer for native code changes.
-- v0.2.1 candidate verification passed: `59` unit/integration tests, `58` end-to-end tests (`55` Electron plus `3` web OTA), zero known high/critical dependency vulnerabilities, Android Capacitor sync, Windows NSIS packaging, packaged MCP/GUI/updater/P2P smoke, and a `4,653,609`-byte compressed OTA bundle with `123` verified assets.
+- v0.2.2 candidate verification passed: `59` unit/integration tests, `58` end-to-end tests (`55` Electron plus `3` web OTA), zero known high/critical dependency vulnerabilities, Android Capacitor sync, Windows NSIS packaging, packaged MCP/GUI/updater/P2P smoke, and a compressed OTA bundle with `123` verified assets.
+- GitHub release assets are public but do not send browser CORS headers. OTA-only CI therefore publishes the identical manifest/ZIP/checksums to the GitHub Release and mirrors them to the public `ota` branch on `raw.githubusercontent.com`, which provides HTTPS CORS access without tokens or custom secrets.
 
 ## Release status — 2026-11-30
 

@@ -4,8 +4,8 @@ const ACTIVE_KEY = 'active';
 const PREVIOUS_KEY = 'previous';
 const STAGED_KEY = 'staged';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const REMOTE_MANIFEST_URL = 'https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest/download/ota-manifest.json';
-const TRUSTED_RELEASE_HOSTS = new Set(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json';
+const TRUSTED_RELEASE_HOSTS = new Set(['raw.githubusercontent.com']);
 let updatePromise = null;
 let checkQueued = false;
 

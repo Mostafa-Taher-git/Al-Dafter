@@ -8,6 +8,7 @@ import { buildManifest } from './build-ota.mjs';
 const ROOT = fileURLToPath(new URL('../out/renderer/', import.meta.url));
 const OUTPUT = fileURLToPath(new URL('../release-artifacts/', import.meta.url));
 const REPOSITORY = 'Mostafa-Taher-git/Al-Dafter';
+const RAW_OTA_BASE = `https://raw.githubusercontent.com/${REPOSITORY}/ota`;
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -112,7 +113,7 @@ export async function packageOta() {
     createdAt: manifest.createdAt,
     entry: manifest.entry,
     bundle: {
-      url: `https://github.com/${REPOSITORY}/releases/download/v${manifest.version}/web-bundle.zip`,
+      url: `${RAW_OTA_BASE}/ota/v${manifest.version}/web-bundle.zip`,
       sha256: createHash('sha256').update(bundle).digest('hex'),
       size: bundle.length,
     },

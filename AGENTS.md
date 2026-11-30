@@ -107,8 +107,8 @@ There is no separate lint script. Do not claim lint passed.
 ### OTA and CI
 
 - Update traffic is HTTPS GET-only. No analytics, telemetry, request bodies, device IDs, or machine binding are added.
-- Remote OTA schema 2 downloads `web-bundle.zip` from GitHub Releases, verifies the manifest's SHA-256 and size, unpacks it, then verifies every contained asset again.
-- Release hosts are allowlisted: `github.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`. Localhost is allowed only for local E2E servers.
+- Remote OTA schema 2 downloads `web-bundle.zip` from the public `ota` branch mirror on `raw.githubusercontent.com`, verifies the manifest's SHA-256 and size, unpacks it, then verifies every contained asset again. The identical files are published on GitHub Releases; the mirror is required for browser CORS.
+- Release hosts are allowlisted: `raw.githubusercontent.com`. Localhost is allowed only for local E2E servers.
 - No Ed25519 keys, `PATCH_SIGNING_KEY`, or custom update-signing secrets are used. Android APK signing is separate and only for native releases.
 - `.github/workflows/build.yml` builds all native platforms by default. A commit message containing `[ota-only]` skips Windows/Linux/Android and publishes only the web OTA artifacts.
 - GitHub Secrets required for native releases: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The GitHub token needs `workflow` scope to update Actions.

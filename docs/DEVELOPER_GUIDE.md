@@ -198,15 +198,15 @@ Use this path for renderer-only changes that do not require Electron or Android 
    git push origin main
    ```
 
-5. GitHub Actions skips Windows/Linux/Android, builds the web OTA artifact, and publishes a lightweight GitHub release containing only the ZIP, manifest, and checksums.
+5. GitHub Actions skips Windows/Linux/Android, builds the web OTA artifact, publishes a lightweight GitHub release containing only the ZIP, manifest, and checksums, and mirrors those files to the public `ota` branch for browser CORS.
 
 The remote service worker fetches:
 
 ```text
-https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest/download/ota-manifest.json
+https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json
 ```
 
-It then downloads the versioned `web-bundle.zip`, verifies SHA-256 and size, verifies every unpacked asset, stages the cache, flushes local edits, and waits for the apply message before activation.
+It then downloads the versioned `web-bundle.zip` from the public `ota` branch mirror, verifies SHA-256 and size, verifies every unpacked asset, stages the cache, flushes local edits, creates a timestamped IndexedDB backup, and waits for the apply message before activation. The identical files are attached to the GitHub Release for manual download; the `ota` branch mirror is required because GitHub release-asset downloads do not send browser CORS headers.
 
 Important: existing Electron v0.2.0 and Capacitor v0.2.0 binaries do not contain this web-OTA client. Already-installed native apps require a native installer for native code changes. The OTA-only path is for HTTPS/PWA clients and future clients that include the new OTA worker.
 

@@ -204,10 +204,32 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: AL-Dafter-web-ota
           path: release-artifacts
+      - name: Mirror OTA assets to CORS-enabled public branch
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin ota >/dev/null 2>&1; then
+            git fetch origin ota
+            git checkout -B ota origin/ota
+          else
+            git checkout --orphan ota
+            git rm -rf .
+          fi
+          mkdir -p "ota/v${RELEASE_VERSION}"
+          cp release-artifacts/web-bundle.zip release-artifacts/ota-manifest.json release-artifacts/SHA256SUMS "ota/v${RELEASE_VERSION}/"
+          cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota/ota-manifest.json
+          git add ota
+          git commit -m "Publish OTA v${RELEASE_VERSION}"
+          git push origin ota
       - name: Publish lightweight OTA release
         uses: softprops/action-gh-release@v2
         with:
