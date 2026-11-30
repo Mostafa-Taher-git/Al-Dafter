@@ -382,17 +382,11 @@ export class P2PSyncEngine {
 
   private pollLocal(): Promise<void> {
     if (!this.credentials) return Promise.resolve();
-    if (this.applyingRemote) {
-      this.localSyncQueued = true;
-      return Promise.resolve();
-    }
+    if (this.applyingRemote) return Promise.resolve();
     const credentials = this.credentials;
     const run = this.localPollQueue.then(async () => {
       if (this.disposed || this.credentials !== credentials) return;
-      if (this.applyingRemote) {
-        this.localSyncQueued = true;
-        return;
-      }
+      if (this.applyingRemote) return;
       await this.pollLocalInternal();
     }).catch((error: unknown) => {
       if (!this.disposed && this.credentials === credentials) this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });

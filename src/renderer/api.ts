@@ -1,7 +1,7 @@
 import type { ALDafterApi } from '../shared/api.js';
 import { localApi, prepareLocalApi } from './local-api.js';
 
-const MUTATING_METHODS = new Set([
+const NOTIFIED_MUTATIONS = new Set([
   'pages.create', 'pages.import', 'pages.update', 'pages.move', 'pages.trash', 'pages.restore', 'pages.delete', 'pages.emptyTrash',
   'blocks.flush', 'blocks.insert', 'blocks.update', 'blocks.move', 'blocks.delete',
   'databases.create', 'databases.setView', 'databases.updateColumns',
@@ -9,8 +9,8 @@ const MUTATING_METHODS = new Set([
   'comments.add', 'comments.update', 'comments.resolve', 'comments.delete',
   'settings.set', 'settings.merge',
   'assets.putChunk', 'assets.delete',
-  'p2p.saveState', 'p2p.apply', 'p2p.markInitialized',
 ]);
+const TRACKED_MUTATIONS = new Set([...NOTIFIED_MUTATIONS, 'p2p.saveState', 'p2p.apply', 'p2p.markInitialized']);
 
 const pendingMutations = new Set<Promise<unknown>>();
 
@@ -26,10 +26,10 @@ function wrapMutations(base: ALDafterApi): ALDafterApi {
   const wrap = (target: object, path: string[]): object => Object.fromEntries(Object.entries(target).map(([property, value]) => {
     const methodPath = [...path, property];
     if (typeof value === 'function') {
-      if (!MUTATING_METHODS.has(methodPath.join('.'))) return [property, value.bind(target)];
+      if (!TRACKED_MUTATIONS.has(methodPath.join('.'))) return [property, value.bind(target)];
       return [property, (...args: unknown[]) => {
         const result = Reflect.apply(value, target, args);
-        const notify = (): void => { window.dispatchEvent(new Event('al-dafter:local-mutation')); };
+        const notify = (): void => { if (NOTIFIED_MUTATIONS.has(methodPath.join('.'))) window.dispatchEvent(new Event('al-dafter:local-mutation')); };
         if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
           const tracked = Promise.resolve(result).then((resolved) => { notify(); return resolved; }).finally(() => {
             pendingMutations.delete(tracked);

@@ -29,7 +29,7 @@ interface Props {
   p2pStatus: P2PSyncStatus;
   groups: SidebarGroup[];
   sidebarWidth: number;
-  onSidebarWidthChange: (width: number) => void;
+  onSidebarWidthChange: (width: number) => Promise<boolean>;
   onToggle: () => void;
   onMobileClose: () => void;
   onOpenHome: () => void;
@@ -395,6 +395,9 @@ export function Sidebar({
   const [movePageId, setMovePageId] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const widthRef = useRef(width);
+  const pendingWidthRef = useRef<number | null>(null);
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
   const knownPageIds = useRef(new Set(visiblePages.map((page) => page.id)));
   const favorites = useMemo(() => visiblePages.filter((page) => page.favorite), [visiblePages]);
   const standaloneDatabases = useMemo(() => databases.filter((database) => !database.pageId), [databases]);
@@ -410,7 +413,28 @@ export function Sidebar({
     return () => window.removeEventListener('resize', update);
   }, []);
 
+  const commitWidth = (next: number): void => {
+    pendingWidthRef.current = next;
+    void onSidebarWidthChange(next).then((saved) => {
+      if (saved || pendingWidthRef.current !== next) return;
+      pendingWidthRef.current = null;
+      const persisted = Math.max(270, Math.min(600, sidebarWidthRef.current));
+      widthRef.current = persisted;
+      setWidth(persisted);
+    }).catch(() => {
+      if (pendingWidthRef.current !== next) return;
+      pendingWidthRef.current = null;
+      const persisted = Math.max(270, Math.min(600, sidebarWidthRef.current));
+      widthRef.current = persisted;
+      setWidth(persisted);
+    });
+  };
+
   useEffect(() => {
+    if (pendingWidthRef.current !== null) {
+      if (sidebarWidth === pendingWidthRef.current) pendingWidthRef.current = null;
+      return;
+    }
     const next = Math.max(270, Math.min(600, sidebarWidth));
     widthRef.current = next;
     setWidth(next);
@@ -437,7 +461,7 @@ export function Sidebar({
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', finish);
       window.removeEventListener('pointercancel', finish);
-      onSidebarWidthChange(widthRef.current);
+      commitWidth(widthRef.current);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', finish);
@@ -450,7 +474,7 @@ export function Sidebar({
     const next = Math.max(270, Math.min(600, widthRef.current + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 10 : 1)));
     widthRef.current = next;
     setWidth(next);
-    onSidebarWidthChange(next);
+    commitWidth(next);
   };
 
   useEffect(() => {

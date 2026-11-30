@@ -104,6 +104,8 @@ There is no separate lint script. Do not claim lint passed.
 - Home greeting, quick notes, and widget customization are part of the snapshot and sync through Yjs; other app settings stay local.
 - Block and comment HTML is sanitized during snapshot normalization and browser/mobile writes before rendering.
 - Local polling is serialized ahead of remote envelope application so an older in-flight snapshot cannot delete newly received remote entities.
+- P2P state persistence is tracked for update flushing but must not emit `al-dafter:local-mutation`; otherwise CRDT saves feed back into the sync engine.
+- Settings refreshes capture a mutation version and discard stale reads that overlap a newer local save.
 - Block metadata and row cells use nested Yjs maps so concurrent keys merge instead of overwriting the whole object.
 - Block HTML is stored in `Y.Text`. Concurrent plain-text edits merge; concurrent rich-text formatting of the same serialized HTML block can still duplicate visible content. Do not hide this limitation.
 - QR/text pairing codes contain `roomId` and `encryptionKey`. Never log them, send them to analytics, or include them in snapshots/releases.
@@ -116,7 +118,7 @@ There is no separate lint script. Do not claim lint passed.
 - Remote OTA schema 2 fetches the current manifest through the public GitHub Contents API, downloads `web-bundle.zip` from the public `ota` branch mirror on `raw.githubusercontent.com`, verifies the manifest's SHA-256 and size, unpacks it, then verifies every contained asset again. The identical files are published on GitHub Releases; the API/mirror path is required for fresh browser CORS responses.
 - The manifest endpoint is fixed to `api.github.com`; bundle hosts are allowlisted to `raw.githubusercontent.com`. Localhost is allowed only for local E2E servers.
 - No Ed25519 keys, `PATCH_SIGNING_KEY`, or custom update-signing secrets are used. Android APK signing is separate and only for native releases.
-- `.github/workflows/build.yml` builds all native platforms by default. A commit message containing `[ota-only]` skips Windows/Linux/Android and publishes only the web OTA artifacts.
+- `.github/workflows/build.yml` builds all native platforms by default. A commit message containing `[ota-only]` skips Windows/Linux/Android and publishes only the web OTA artifacts. Both full and OTA-only releases mirror the verified manifest/ZIP/checksums to the public `ota` branch for browser CORS.
 - Every release runs `scripts/security-audit.mjs` against tracked files and built artifacts. It rejects database files, userData/backups, secrets, private keys, pairing payloads, local user paths, and forbidden archive entries. Large files are scanned in overlapping chunks, and unsupported ZIP methods or unreadable artifacts fail closed.
 - GitHub Secrets required for native releases: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The GitHub token needs `workflow` scope to update Actions.
 - The release tag guard prevents overwriting an already published version.

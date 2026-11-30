@@ -211,6 +211,30 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: release-artifacts/*
+      - name: Mirror full-release OTA assets to CORS-enabled public branch
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin ota >/dev/null 2>&1; then
+            git fetch origin ota
+            git checkout -B ota origin/ota
+          else
+            git checkout --orphan ota
+            git rm -rf .
+          fi
+          mkdir -p "ota/v${RELEASE_VERSION}"
+          cp release-artifacts/web-bundle.zip release-artifacts/ota-manifest.json release-artifacts/SHA256SUMS "ota/v${RELEASE_VERSION}/"
+          cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota/ota-manifest.json
+          cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota-manifest.json
+          git add ota ota-manifest.json
+          if git diff --cached --quiet; then
+            echo "OTA assets already current"
+          else
+            git commit -m "Publish OTA v${RELEASE_VERSION}"
+            git push origin ota
+          fi
 
   release-ota:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.ota_only == 'true'
@@ -244,8 +268,12 @@ jobs:
           cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota/ota-manifest.json
           cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota-manifest.json
           git add ota ota-manifest.json
-          git commit -m "Publish OTA v${RELEASE_VERSION}"
-          git push origin ota
+          if git diff --cached --quiet; then
+            echo "OTA assets already current"
+          else
+            git commit -m "Publish OTA v${RELEASE_VERSION}"
+            git push origin ota
+          fi
       - name: Zero-leak release audit
         run: node scripts/security-audit.mjs release-artifacts
       - name: Publish lightweight OTA release

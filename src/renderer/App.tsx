@@ -104,6 +104,7 @@ export default function App(): React.ReactElement {
   const activePageIdRef = useRef<string | null>(null);
   const pageMutationRef = useRef<Promise<void>>(Promise.resolve());
   const settingsMutationRef = useRef<Promise<void>>(Promise.resolve());
+  const settingsMutationVersionRef = useRef(0);
   const settingsSaveDepthRef = useRef(0);
   const saveDepthRef = useRef(0);
   const detailRef = useRef<PageDetail | null>(null);
@@ -269,7 +270,9 @@ export default function App(): React.ReactElement {
 
   const refreshSettings = useCallback(async (): Promise<boolean> => {
     if (settingsSaveDepthRef.current > 0) return false;
+    const mutationVersion = settingsMutationVersionRef.current;
     const next = await api.settings.get<AppSettings>('app-settings', DEFAULT_SETTINGS);
+    if (mutationVersion !== settingsMutationVersionRef.current) return false;
     const merged = { ...DEFAULT_SETTINGS, ...next };
     settingsRef.current = merged;
     setSettings(merged);
@@ -566,6 +569,7 @@ export default function App(): React.ReactElement {
   }, [toast]);
 
   const updateSettingsValue = useCallback(async (compute: (current: AppSettings) => Partial<AppSettings>): Promise<boolean> => {
+    settingsMutationVersionRef.current += 1;
     settingsSaveDepthRef.current += 1;
     const run = settingsMutationRef.current.then(async (): Promise<boolean> => {
       try {
@@ -1483,7 +1487,7 @@ export default function App(): React.ReactElement {
         special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
         onPeekOpen={openSidebarPeek} onPeekClose={closeSidebarPeek}
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
-        sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => void updateSettings({ sidebarWidth: width })}
+        sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}

@@ -66,6 +66,8 @@ Important details:
 - `src/renderer/api.ts` wraps successful mutations with `al-dafter:local-mutation`; P2P methods are excluded to prevent feedback loops.
 - `src/shared/crdt.ts` uses common-prefix/suffix edits for `Y.Text`, nested maps for block metadata and row cells, and ordered arrays for database columns.
 - Local polling is serialized ahead of remote envelope application. A snapshot read that began before a remote update cannot resume afterward and delete newly received entities.
+- P2P state writes are tracked for update flushing but do not emit local-mutation events, preventing a CRDT persistence feedback loop.
+- Settings refreshes discard reads that overlap a newer local settings mutation.
 - Home greeting, quick notes, and widget order/visibility travel in the workspace snapshot as a dedicated Yjs map. Other application settings remain local.
 - Block and comment HTML is sanitized during snapshot normalization and at the browser storage boundary before it can reach `dangerouslySetInnerHTML`.
 
@@ -226,7 +228,7 @@ Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, 
 | OTA manifest builder | `scripts/build-ota.mjs` | `buildManifest`, `verifyManifest` |
 | OTA ZIP packager | `scripts/package-ota.mjs` | `createZip`, `packageOta`, `verifyRemoteManifest` |
 | Release version/tag guard | `scripts/prepare-release-version.mjs` | Version sync, `publish`, `ota_only` |
-| CI/CD | `.github/workflows/build.yml` | Native matrix, OTA-only mode, release jobs |
+| CI/CD | `.github/workflows/build.yml` | Native matrix, OTA-only mode, full/OTA release jobs, public `ota` branch mirroring |
 | Packaged smoke | `scripts/packaged-smoke.mjs` | MCP, GUI, updater, P2P initialization |
 
 ## 7. Security boundaries

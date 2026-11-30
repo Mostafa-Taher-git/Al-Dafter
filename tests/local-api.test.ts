@@ -98,6 +98,23 @@ describe('Android IndexedDB storage adapter', () => {
     await expect(api.p2p.apply(invalidSnapshot)).rejects.toThrow(/checksum/);
   });
 
+  it('tracks P2P persistence for update flushing without emitting local mutation events', async () => {
+    const runtime = await import('../src/renderer/api.js');
+    const { localApi } = await import('../src/renderer/local-api.js');
+    runtime.setRuntimeApi(localApi);
+    let mutations = 0;
+    const onMutation = (): void => { mutations += 1; };
+    window.addEventListener('al-dafter:local-mutation', onMutation);
+    try {
+      await runtime.api.p2p.saveState('abcdefghijklmnopqrstuv', 'c3ludw==');
+      expect(mutations).toBe(0);
+      await runtime.api.settings.set('test-setting', true);
+      expect(mutations).toBe(1);
+    } finally {
+      window.removeEventListener('al-dafter:local-mutation', onMutation);
+    }
+  });
+
   it('persists pages, blocks, and CRDT state across a fresh runtime startup', async () => {
     const { prepareLocalApi } = await import('../src/renderer/local-api.js');
     const api = await prepareLocalApi();
