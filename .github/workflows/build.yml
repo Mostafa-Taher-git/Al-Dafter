@@ -228,7 +228,7 @@ jobs:
           cp release-artifacts/web-bundle.zip release-artifacts/ota-manifest.json release-artifacts/SHA256SUMS "ota/v${RELEASE_VERSION}/"
           cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota/ota-manifest.json
           cp "ota/v${RELEASE_VERSION}/ota-manifest.json" ota-manifest.json
-          git add ota
+          git add ota ota-manifest.json
           git commit -m "Publish OTA v${RELEASE_VERSION}"
           git push origin ota
       - name: Publish lightweight OTA release
