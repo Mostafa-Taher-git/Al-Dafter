@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "version": "0.3.0",
-  "createdAt": "2026-11-30T12:51:59.781Z",
+  "version": "0.3.1",
+  "createdAt": "2026-11-30T13:33:00.303Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.3.0/web-bundle.zip",
-    "sha256": "063bcf333999ec8d2544c9f08ccbe1bf6ca05459cd561cb8c17d0da0ebc9e39e",
-    "size": 4559216
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.3.1/web-bundle.zip",
+    "sha256": "954c1adb3896404364a191ef6ad41ebdedf3c12b093a7ffd0464a34980ceeeb4",
+    "size": 4559254
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "d0c9f00bc018ebdfaf8893b16a83c7361ecd07b3f017b093d7de4ef984f66e8a",
+      "sha256": "53955b007511deecb27f7b884fdc520bd3be8c6ab0485e6ac9c64168114ab459",
       "size": 1121
     },
     {
@@ -20,8 +20,8 @@
       "size": 968008
     },
     {
-      "path": "/assets/esm-D9ZebYhs.js",
-      "sha256": "81c656243c3e1a0eba9313a875091cd37ef3485fceb3ff970108ff07d16ac77e",
+      "path": "/assets/esm-BdfvL5Rf.js",
+      "sha256": "333fbbd33107f8bb29e7af1501a39985ac376e5dee1eda850e4d80d527a490d4",
       "size": 883330
     },
     {
@@ -30,9 +30,9 @@
       "size": 223895
     },
     {
-      "path": "/assets/index-DaMhiihY.js",
-      "sha256": "67561d6b8eb3064bb947687662e147183aff9558fd677ab1801e8014991f97d3",
-      "size": 3227142
+      "path": "/assets/index-CNgH0BIJ.js",
+      "sha256": "73618256b7ca9ee86a93734445a0605d05c5b999cb021c8d5793cf75c7412f8a",
+      "size": 3227069
     },
     {
       "path": "/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
@@ -530,8 +530,8 @@
       "size": 4748
     },
     {
-      "path": "/assets/web-CtRJ5jQ4.js",
-      "sha256": "d55c4dfb46443fe4b328cef7c8cdeeda8d3981a9afca2735300e8280275a6e2e",
+      "path": "/assets/web-BcVFIrxs.js",
+      "sha256": "93274e2bf5e9d4b2f77dc90c0e6160355160f0fdd10c47c8dd5efaae97effd09",
       "size": 6469
     },
     {
