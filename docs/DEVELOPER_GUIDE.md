@@ -203,7 +203,7 @@ Use this path for renderer-only changes that do not require Electron or Android 
 The remote service worker fetches:
 
 ```text
-https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json
+https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota-manifest.json?v=1
 ```
 
 It then downloads the versioned `web-bundle.zip` from the public `ota` branch mirror, verifies SHA-256 and size, verifies every unpacked asset, stages the cache, flushes local edits, creates a timestamped IndexedDB backup, and waits for the apply message before activation. The identical files are attached to the GitHub Release for manual download; the `ota` branch mirror is required because GitHub release-asset downloads do not send browser CORS headers.
