@@ -20,7 +20,7 @@ import { P2PSyncPanel } from './P2PSyncPanel.js';
 interface Props {
   settings: AppSettings;
   pages: PageRecord[];
-  initialSection?: 'general' | 'sidebar' | 'import' | 'sync' | 'updates';
+  initialSection?: SectionId;
   onSettings: (patch: Partial<AppSettings>) => Promise<boolean>;
   onSidebarTabsChange: (updater: (tabs: string[]) => string[]) => Promise<boolean>;
   onSidebarGroupsChange: (updater: (groups: SidebarGroup[]) => SidebarGroup[]) => Promise<boolean>;

@@ -247,7 +247,7 @@ export function Topbar({
               </div>
             </>
           ) : (
-            <><PageIcon name={viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐' : viewKind === 'graph' ? 'network' : '🏠'} size={16} /><span className="breadcrumb-current">{title}</span></>
+            <><PageIcon name={viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐' : viewKind === 'graph' ? 'network' : viewKind === 'meetings' ? '🗓️' : '🏠'} size={16} /><span className="breadcrumb-current">{title}</span></>
           )}
         </div>
       </div>

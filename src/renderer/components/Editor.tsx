@@ -1003,15 +1003,34 @@ function BlockEditor({
     void onCreateDatabase(type);
   };
 
+  const openSlashOnBlock = (blockId: string): void => {
+    window.setTimeout(() => {
+      const element = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"] .block-editor`);
+      if (!element) return;
+      element.focus();
+      element.textContent = '/';
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: '/' }));
+    }, 60);
+  };
+
   const addRelative = async (event: React.MouseEvent<HTMLButtonElement>): Promise<void> => {
     const previous = blockRef.current?.previousElementSibling?.getAttribute('data-block-id') ?? null;
     const data = columnListId && columnId ? { columnListId, columnId } : undefined;
     if (event.altKey && !previous) {
       const inserted = await onInsert(null, 'paragraph', data);
       if (inserted) await onMoveBlock(inserted, null, { beforeId: block.id });
+      if (inserted) openSlashOnBlock(inserted);
       return;
     }
-    await onInsert(event.altKey ? previous : block.id, 'paragraph', data);
+    // Notion gutter `+`: insert a fresh empty block and open the slash menu on it.
+    const inserted = await onInsert(event.altKey ? previous : block.id, 'paragraph', data);
+    if (inserted && !event.altKey) openSlashOnBlock(inserted);
   };
 
   const dataForDrop = (draggedId: string): Record<string, unknown> | undefined => {
@@ -1313,6 +1332,7 @@ function BlockEditor({
       )}
       {block.kind === 'syncedBlock' && <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void copySyncedReference()}><Copy size={15} />Copy reference</button>}
       <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void onDuplicateBlock(block.id); }}><Copy size={15} />Duplicate</button>
+      <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void navigator.clipboard.writeText(`#block=${block.id}`).catch(() => undefined); }}><Link size={15} />Copy link to block</button>
       <button type="button" role="menuitem" disabled={columnMoveTargets.length === 0} onMouseDown={(event) => event.preventDefault()} onClick={() => setColumnMoveOpen((open) => !open)}><Columns3 size={15} />Move to column<ChevronDown size={12} /></button>
       {columnMoveOpen && (
         <div className="block-column-move-menu">
@@ -2181,7 +2201,7 @@ export function Editor({
   };
 
   return (
-    <article className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'}`} onPointerDown={handleCanvasPointerDown}>
+    <article className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'} ${icon ? 'has-icon' : ''} ${database ? 'has-database' : ''}`} onPointerDown={handleCanvasPointerDown}>
       {detail.page.cover && (
         <section className={`page-cover ${repositioning ? 'is-repositioning' : ''}`} aria-label="Page cover">
           <div

@@ -572,7 +572,7 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await sidebarToggle.click();
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => Math.abs(el.getBoundingClientRect().width - 430) <= 1)).toBe(true);
     await expect(sidebarToggle).toHaveCount(0);
-    await expect(page.locator('.sidebar-header img')).toHaveCount(0);
+    await expect(page.locator('.sidebar-header img')).toHaveCount(1);
 
     await page.keyboard.press('Control+Shift+L');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -2107,7 +2107,7 @@ test('renders the reference board and gallery databases', async () => {
     await page.locator('.page-tree-row').filter({ hasText: 'Notes & drafts' }).locator('.tree-page-link').click();
     await expect(page.locator('.database-view').getByRole('tab')).toHaveCount(1);
     await page.getByRole('button', { name: 'Add view', exact: true }).click();
-    await page.getByRole('button', { name: 'Table view', exact: true }).click();
+    await page.getByRole('button', { name: 'Add table view' }).click();
     await expect(page.locator('.data-table')).toBeVisible();
     await expect(page.locator('.database-view').getByRole('tab')).toHaveCount(2);
     await expect.poll(() => page.evaluate(async () => {
@@ -2175,7 +2175,7 @@ test('persists property filters independently for each database view', async () 
     await expect(page.locator('.database-input[aria-label="Task"]')).toHaveValue('Retouch');
 
     await page.getByRole('button', { name: 'Add view', exact: true }).click();
-    await page.getByRole('button', { name: 'Board view', exact: true }).click();
+    await page.getByRole('button', { name: 'Add board view' }).click();
     await expect(page.locator('.board-column')).toHaveCount(3);
     await page.locator('.database-view').getByRole('tab', { name: 'All tasks', exact: true }).click();
     await expect(page.locator('.data-table tbody tr:not(.table-new-row)')).toHaveCount(1);
@@ -2255,7 +2255,7 @@ test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline 
 
     await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
     await page.getByRole('button', { name: 'Add view', exact: true }).click();
-    await page.getByRole('button', { name: 'Timeline view', exact: true }).click();
+    await page.getByRole('button', { name: 'Add timeline view' }).click();
     await expect(page.locator('.timeline-view')).toBeVisible();
     await expect(page.locator('.timeline-bar')).toHaveCount(2);
     await expect(page.getByLabel('Timeline start date', { exact: true })).toHaveValue('date');
@@ -2408,7 +2408,7 @@ test('creates List and Calendar views with automatic Date properties', async () 
     await expect(databaseRow).toBeVisible();
     await databaseRow.click();
     await page.getByRole('button', { name: 'Add view', exact: true }).click();
-    await page.getByRole('button', { name: 'List view', exact: true }).click();
+    await page.getByRole('button', { name: 'Add list view' }).click();
     await expect(page.locator('.list-view')).toBeVisible();
     await expect(page.locator('.list-row')).toHaveCount(2);
     expect((await page.locator('.list-row').first().boundingBox())?.height).toBe(30);
@@ -2417,7 +2417,7 @@ test('creates List and Calendar views with automatic Date properties', async () 
     await page.getByLabel('Filter value').fill('A');
     await page.getByRole('button', { name: 'Filter rows', exact: true }).click();
     await page.getByRole('button', { name: 'Add view', exact: true }).click();
-    await page.getByRole('button', { name: 'Calendar view', exact: true }).click();
+    await page.getByRole('button', { name: 'Add calendar view' }).click();
     await expect(page.locator('.calendar-view')).toBeVisible();
     await expect(page.locator('.calendar-cell')).toHaveCount(42);
     expect((await page.locator('.calendar-cell').first().boundingBox())?.height).toBe(124);

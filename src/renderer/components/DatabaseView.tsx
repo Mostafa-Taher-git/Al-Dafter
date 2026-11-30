@@ -1066,27 +1066,34 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       {embedded && database.name === 'Studue Web' && <h2 className="database-section-title">Courses</h2>}
 
       <div className="database-toolbar">
-        <div className="view-tabs" role="tablist" aria-label="Database views">
-          {views.map((view) => (
-            <button
-              type="button" key={view.id}
-              className={`view-tab ${view.id === activeViewId ? 'is-active' : ''}`}
-              role="tab" aria-selected={view.id === activeViewId}
-              onClick={() => void switchView(view.id)}
-            >
-              {VIEW_ICONS[view.type]}<span>{view.name}</span>
-            </button>
-          ))}
+        <div className="view-tabs">
+          <div className="view-tabs-scroll" role="tablist" aria-label="Database views">
+            {views.map((view) => (
+              <button
+                type="button" key={view.id}
+                className={`view-tab ${view.id === activeViewId ? 'is-active' : ''}`}
+                role="tab" aria-selected={view.id === activeViewId}
+                onClick={() => void switchView(view.id)}
+              >
+                {VIEW_ICONS[view.type]}<span>{view.name}</span>
+              </button>
+            ))}
+          </div>
           <div className="view-add-wrap">
             <button type="button" className="view-add-button" onClick={() => setToolbarPopover((current) => current === 'view' ? null : 'view')} aria-label="Add view" title="Add view" aria-expanded={viewMenu}><Plus size={15} /></button>
             {viewMenu && (
-              <div className="database-popover view-menu">
-                <div className="popover-title">Add a view</div>
-                {(['table', 'board', 'gallery', 'list', 'calendar', 'timeline'] as DatabaseViewType[]).map((type) => (
-                  <button type="button" key={type} onClick={() => void addView(type)}>
-                    {VIEW_ICONS[type]}<span>{type === 'table' ? 'Table view' : type === 'board' ? 'Board view' : type === 'gallery' ? 'Gallery view' : type === 'list' ? 'List view' : type === 'calendar' ? 'Calendar view' : 'Timeline view'}</span>
-                  </button>
-                ))}
+              <div className="database-popover view-menu" role="dialog" aria-label="Add a new view">
+                <div className="popover-title">Add a new view</div>
+                <div className="view-menu-grid">
+                  {(['table', 'board', 'gallery', 'list', 'calendar', 'timeline'] as DatabaseViewType[]).map((type) => (
+                    <button type="button" key={type} className="view-menu-item" onClick={() => void addView(type)} aria-label={`Add ${type} view`}>
+                      <span className="view-menu-icon">{VIEW_ICONS[type]}</span>
+                      <span>{type === 'table' ? 'Table' : type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : 'Timeline'}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="menu-separator" />
+                <button type="button" className="view-menu-secondary" disabled title="Local single-source database"><Plus size={14} />New data source</button>
               </div>
             )}
           </div>
@@ -1100,7 +1107,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <button type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
           <button type="button" className="icon-button small" onClick={() => setToolbarPopover((current) => current === 'search' ? null : 'search')} title="Search" aria-label="Search rows"><Search size={15} /></button>
           <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
-          <button type="button" className="new-button" onClick={() => void addRow(boardColumns[0])}><Plus size={14} /><span>New</span></button>
+          <div className="new-button-group">
+            <button type="button" className="new-button" onClick={() => void addRow(boardColumns[0])}><Plus size={14} /><span>New</span></button>
+            <button type="button" className="new-button-caret" onClick={() => void addRow(boardColumns[0])} aria-label="New row" title="New row"><ChevronDown size={13} /></button>
+          </div>
           {moreOpen && (
             <div className="database-popover more-popover">
               <button type="button" onClick={() => { setHideCompleted((value) => !value); setToolbarPopover(null); }}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>

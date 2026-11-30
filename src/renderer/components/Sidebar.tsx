@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
-  MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings,
+  Inbox, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
   SlidersHorizontal, Star, Trash2, X, type LucideIcon,
 } from 'lucide-react';
 import logo from '../assets/al-dafter-logo.png';
@@ -18,7 +18,7 @@ interface Props {
   databases: DatabaseRecord[];
   currentPageId: string | null;
   currentDatabaseId: string | null;
-  special: 'home' | 'favorites' | 'trash' | 'graph' | 'settings' | null;
+  special: 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'settings' | null;
   collapsed: boolean;
   mobileOpen: boolean;
   peekOpen: boolean;
@@ -34,9 +34,10 @@ interface Props {
   onMobileClose: () => void;
   onOpenHome: () => void;
   onOpenGraph: () => void;
+  onOpenMeetings: () => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
-  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates') => void;
+  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
   onOpenTrash: () => void;
   onExport: () => void;
   onUseTemplate: (template: SidebarTemplate) => Promise<void>;
@@ -181,7 +182,7 @@ function SidebarFooter({
   workspaceIcon: string;
   p2pStatus: P2PSyncStatus;
   trashActive: boolean;
-  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates') => void;
+  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
   onOpenTrash: () => void;
   onExport: () => void;
   onUseTemplate: (template: SidebarTemplate) => Promise<void>;
@@ -381,7 +382,7 @@ function SidebarFooter({
 export function Sidebar({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
-  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenPage, onOpenDatabase, onOpenSettings,
+  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenPage, onOpenDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
   onRenamePage, onToggleFavorite, onCopyPageLink, onError,
 }: Props): React.ReactElement {
@@ -392,6 +393,7 @@ export function Sidebar({
   const [width, setWidth] = useState(() => Math.max(270, Math.min(600, sidebarWidth)));
   const [resizing, setResizing] = useState(false);
   const [pageMenu, setPageMenu] = useState<{ pageId: string; left: number; top: number } | null>(null);
+  const [inboxOpen, setInboxOpen] = useState(false);
   const [movePageId, setMovePageId] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const widthRef = useRef(width);
@@ -543,6 +545,7 @@ export function Sidebar({
     >
       <div className="sidebar-content" onMouseEnter={() => { if (isCollapsed) onPeekOpen(); }} onMouseLeave={() => { if (isCollapsed) onPeekClose(); }}>
       <header className="sidebar-header">
+        <img className="sidebar-app-logo" src={logo} alt="AL-Dafter" width={20} height={20} />
         <button type="button" className="sidebar-header-button" onClick={onToggle} aria-label={isPeeking ? 'Pin sidebar open' : 'Hide sidebar'} title={isPeeking ? 'Pin sidebar open' : 'Hide sidebar'}>
           <PanelLeftClose size={17} />
         </button>
@@ -550,14 +553,20 @@ export function Sidebar({
           <X size={18} />
         </button>
         <span className="sidebar-header-spacer" />
-        <button type="button" className="sidebar-header-button" onClick={onSearch} aria-label="Search" title="Search">
-          <Search size={16} />
-        </button>
+        <div className="sidebar-inbox-wrap">
+          <button type="button" className={`sidebar-header-button ${inboxOpen ? 'is-active' : ''}`} onClick={() => setInboxOpen((value) => !value)} aria-label="Inbox" title="Inbox" aria-expanded={inboxOpen}>
+            <Inbox size={17} />
+          </button>
+          {inboxOpen && (
+            <div className="sidebar-popover inbox-popover" role="dialog" aria-label="Inbox">
+              <div className="sidebar-popover-title"><Inbox size={15} />Inbox</div>
+              <div className="inbox-empty"><Check size={15} /><span>You're all caught up. Updates and local notices appear here.</span></div>
+              <button type="button" role="menuitem" onClick={() => { setInboxOpen(false); onOpenSettings('notifications'); }}><Settings size={16} />Notification settings</button>
+            </div>
+          )}
+        </div>
         <button type="button" className="sidebar-header-button" onClick={() => onNewPage(null)} aria-label="New page" title="New page">
-          <Plus size={18} />
-        </button>
-        <button type="button" className="sidebar-header-button" onClick={onAddGroup} aria-label="Add sidebar section" title="Add sidebar section">
-          <FolderPlus size={17} />
+          <SquarePen size={17} />
         </button>
       </header>
 
@@ -568,11 +577,14 @@ export function Sidebar({
       </button>
 
       <nav className="sidebar-nav" aria-label="Main navigation">
-        <button type="button" className={special === 'home' ? 'is-active' : ''} onClick={onOpenHome}>
-          <HomeIcon size={17} strokeWidth={1.8} /><span>Home</span>
+        <button type="button" className={special === 'home' ? 'is-active' : ''} onClick={onOpenHome} data-tooltip="Home  Alt+1" aria-label="Home">
+          <HomeIcon size={16} strokeWidth={1.8} /><span>Home</span>
         </button>
-        <button type="button" className={special === 'graph' ? 'is-active' : ''} onClick={onOpenGraph}>
-          <Network size={17} strokeWidth={1.8} /><span>Graph</span>
+        <button type="button" className={special === 'graph' ? 'is-active' : ''} onClick={onOpenGraph} data-tooltip="Graph  Alt+2" aria-label="Graph">
+          <Network size={16} strokeWidth={1.8} /><span>Graph</span>
+        </button>
+        <button type="button" className={special === 'meetings' ? 'is-active' : ''} onClick={onOpenMeetings} data-tooltip="Meetings  Alt+3" aria-label="Meetings">
+          <CalendarDays size={16} strokeWidth={1.8} /><span>Meetings</span>
         </button>
       </nav>
 

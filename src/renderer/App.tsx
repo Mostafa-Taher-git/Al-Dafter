@@ -12,15 +12,16 @@ import { Editor } from './components/Editor';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
+import { MeetingsView } from './components/MeetingsView';
 import { OperationHistory, type HistoryOperation } from './history';
 import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
 import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
 import { HomeView } from './components/HomeView';
 import './styles.css';
 
-type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'settings';
+type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'settings';
 type View = { kind: 'page'; id: string } | { kind: 'database'; id: string } | { kind: SpecialView } | null;
-type TabKind = 'page' | 'database' | 'home' | 'favorites' | 'trash' | 'graph';
+type TabKind = 'page' | 'database' | 'home' | 'favorites' | 'trash' | 'graph' | 'meetings';
 interface WorkspaceTab { id: string; kind: TabKind }
 interface NavigationHistory { entries: string[]; index: number }
 interface Toast { kind: 'error' | 'notice'; text: string }
@@ -79,7 +80,7 @@ export default function App(): React.ReactElement {
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
   }, [settings.language]);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'import' | 'sync' | 'updates'>('general');
+  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -339,7 +340,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
 
-  const openSettings = useCallback((section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' = 'general'): void => {
+  const openSettings = useCallback((section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications' = 'general'): void => {
     setSettingsSection(section);
     setSettingsOpen(true);
     closeMobileSidebar();
@@ -696,6 +697,11 @@ export default function App(): React.ReactElement {
       if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
         event.preventDefault();
         toggleSidebar();
+      }
+      if (event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (event.key === '1') { event.preventDefault(); openSpecial('home'); }
+        else if (event.key === '2') { event.preventDefault(); openSpecial('graph'); }
+        else if (event.key === '3') { event.preventDefault(); openSpecial('meetings'); }
       }
     };
     window.addEventListener('keydown', handler);
@@ -1328,7 +1334,8 @@ export default function App(): React.ReactElement {
       : view?.kind === 'settings' ? 'Settings'
         : view?.kind === 'favorites' ? 'Favorites'
           : view?.kind === 'trash' ? 'Trash'
-            : view?.kind === 'graph' ? 'Graph' : 'Home';
+            : view?.kind === 'meetings' ? 'Meetings'
+              : view?.kind === 'graph' ? 'Graph' : 'Home';
 
   const currentWordCount = useMemo(() => {
     if (!detail) return 0;
@@ -1351,6 +1358,7 @@ export default function App(): React.ReactElement {
       graph: { title: 'Graph', icon: 'network' },
       favorites: { title: 'Favorites', icon: 'star' },
       trash: { title: 'Trash', icon: 'trash-2' },
+      meetings: { title: 'Meetings', icon: 'calendar-days' },
     };
     return { key: `${tab.kind}:${tab.id}`, ...labels[tab.kind], active };
   });
@@ -1379,6 +1387,9 @@ export default function App(): React.ReactElement {
     }
     if (view?.kind === 'graph') {
       return <GraphView pages={pages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />;
+    }
+    if (view?.kind === 'meetings') {
+      return <MeetingsView pages={pages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />;
     }
     if (view?.kind === 'favorites' || view?.kind === 'trash') {
       return (
@@ -1467,7 +1478,7 @@ export default function App(): React.ReactElement {
 
   const activeSpecial = settingsOpen
     ? 'settings'
-    : view && ['home', 'favorites', 'trash', 'graph', 'settings'].includes(view.kind)
+    : view && ['home', 'favorites', 'trash', 'graph', 'meetings', 'settings'].includes(view.kind)
       ? view.kind as SpecialView : null;
 
   return (
@@ -1491,7 +1502,7 @@ export default function App(): React.ReactElement {
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
-        onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenPage={(id) => void openPage(id)}
+        onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
         onAddGroup={addSidebarGroup}

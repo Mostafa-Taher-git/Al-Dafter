@@ -39,16 +39,25 @@ const ICON_COLORS = [
 
 const TONE_EMOJIS = new Set(['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '🫶', '🤟', '🤘', '👈', '👉', '👆', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🙏', '💪', '🦾']);
 
+/** Only real Unicode emoji belong in the Emojis tab; custom/vector asset refs do not. */
+function isUnicodeEmoji(value: string): boolean {
+  if (!value || value.length > 32) return false;
+  if (/^(asset:|icon:|https?:|data:)/i.test(value)) return false;
+  if (/[\\/]/.test(value)) return false;
+  return /^\p{Extended_Pictographic}/u.test(value) || /\p{Extended_Pictographic}/u.test(value);
+}
+
 function readRecent(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem('al-dafter-recent-icons') ?? '[]');
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, 24) : [];
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && isUnicodeEmoji(item)).slice(0, 24) : [];
   } catch {
     return [];
   }
 }
 
 function remember(icon: string): void {
+  if (!isUnicodeEmoji(icon)) return;
   try {
     localStorage.setItem('al-dafter-recent-icons', JSON.stringify([icon, ...readRecent().filter((item) => item !== icon)].slice(0, 24)));
   } catch {
@@ -99,8 +108,8 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
 
   const filteredEmojis = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    const source = category === 'recent' ? recent : EMOJI_CATEGORIES.find((item) => item.id === category)?.emojis ?? [];
-    const unique = Array.from(new Set([...PAGE_ICON_OPTIONS.map((item) => item.icon), ...source]));
+    const source = category === 'recent' ? recent.filter(isUnicodeEmoji) : EMOJI_CATEGORIES.find((item) => item.id === category)?.emojis ?? [];
+    const unique = Array.from(new Set([...PAGE_ICON_OPTIONS.map((item) => item.icon).filter(isUnicodeEmoji), ...source]));
     return unique.filter((icon) => !normalized || icon.includes(normalized) || PAGE_ICON_OPTIONS.find((item) => item.icon === icon)?.label.toLowerCase().includes(normalized));
   }, [category, query, recent]);
 
