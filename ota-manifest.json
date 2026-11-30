@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "version": "0.2.5",
-  "createdAt": "2026-11-30T00:44:59.291Z",
+  "version": "0.3.0",
+  "createdAt": "2026-11-30T12:51:59.781Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.2.5/web-bundle.zip",
-    "sha256": "2cb04b11a73d045e3caa0da85e45e8ecd2e5628622a3f927f254a8dbb405e61e",
-    "size": 4653741
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.3.0/web-bundle.zip",
+    "sha256": "063bcf333999ec8d2544c9f08ccbe1bf6ca05459cd561cb8c17d0da0ebc9e39e",
+    "size": 4559216
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "a8779ec94b9ad84a682d1c3e83c7bc0718c7dcf48c98741ed33ec9a1699e4f4d",
+      "sha256": "d0c9f00bc018ebdfaf8893b16a83c7361ecd07b3f017b093d7de4ef984f66e8a",
       "size": 1121
     },
     {
@@ -20,19 +20,19 @@
       "size": 968008
     },
     {
-      "path": "/assets/esm-CEXkoyqE.js",
-      "sha256": "0ef06e12bacd1a89e2f404e04117d97d5fd5d517fc0c1a07b897251023f6bf27",
+      "path": "/assets/esm-D9ZebYhs.js",
+      "sha256": "81c656243c3e1a0eba9313a875091cd37ef3485fceb3ff970108ff07d16ac77e",
       "size": 883330
     },
     {
-      "path": "/assets/index-CZ_McbZk.js",
-      "sha256": "1c9ff6c203cfab6f9ed1bda4cf02be3ba5088c98394a1bf33fa11db620aabb3d",
-      "size": 3143989
+      "path": "/assets/index-Bv9LHK8-.css",
+      "sha256": "430e86e6be60a934b3d0e5847faac2c54925d1ab8e2eee48ff27c3dbce1f1109",
+      "size": 223895
     },
     {
-      "path": "/assets/index-DHLWd8lH.css",
-      "sha256": "ec77fe6b98a829d7ed68f4a9bec065e2d9d1e929a0b965b9809a15cf471c7c3b",
-      "size": 217873
+      "path": "/assets/index-DaMhiihY.js",
+      "sha256": "67561d6b8eb3064bb947687662e147183aff9558fd677ab1801e8014991f97d3",
+      "size": 3227142
     },
     {
       "path": "/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
@@ -530,59 +530,59 @@
       "size": 4748
     },
     {
-      "path": "/assets/web-CdAe1DyG.js",
-      "sha256": "643376579d0d60f10b93d7b0ec5f92070c5dc137d32605aebf8f7008bd7f8919",
+      "path": "/assets/web-CtRJ5jQ4.js",
+      "sha256": "d55c4dfb46443fe4b328cef7c8cdeeda8d3981a9afca2735300e8280275a6e2e",
       "size": 6469
     },
     {
       "path": "/covers/course-calculus.jpg",
-      "sha256": "dc773bcb3820e877c0560c2d65044a346c25daa9f527299b8a65440fe399ea13",
-      "size": 5784
+      "sha256": "57d3b5d2f8626fbf6738ff0d870413bc1caee58bc4fd3c6d9ac77b5fac70bd98",
+      "size": 13473
     },
     {
       "path": "/covers/course-cs.jpg",
-      "sha256": "d97bba8d6d866df1c66d3eda2c5052bea8b651c5cbd148349f9bcd641d2a36f5",
-      "size": 9979
+      "sha256": "ccc0418ce11b183360afb67f651cb87a707653569af8e69cde08191d6e12238d",
+      "size": 7814
     },
     {
       "path": "/covers/course-writing.jpg",
-      "sha256": "4ed272475b99a479251fdd1226f566ed0705596d1708235426896c245696e12a",
-      "size": 10825
+      "sha256": "208c6b37a8fb85a0b4972d7870376a49008ff49e33311de8c7faf89220543f49",
+      "size": 11904
     },
     {
       "path": "/covers/flutter.jpg",
-      "sha256": "4b020b701c71c0b766a887542482e85d9b7b3b4ab89a3f7a32042891b87fad89",
-      "size": 32012
+      "sha256": "81a46ead60646a22b85ced72a19b9f652c112dfd50838c2cfcee9e974bae418b",
+      "size": 11835
     },
     {
       "path": "/covers/graphic-design.jpg",
-      "sha256": "4aaea2e4acc934019721b5342708255c20cbfe4c4b488c22f2c46f3898d529cd",
-      "size": 15641
+      "sha256": "e865c927fed4b8abdf100ab5d6d1691cb3bcc831d04731d74a7594400ee4b032",
+      "size": 14675
     },
     {
       "path": "/covers/ideas.jpg",
-      "sha256": "0f1e27e6e9b5bb00ccde47683af75d2afb039263e16e82ec5ab4029ba3e5a291",
-      "size": 23358
+      "sha256": "45f39ad60ed2a5bf4b4e2477eb608d7faa1c303fcaa6a0418732f09dc5f10251",
+      "size": 14368
     },
     {
       "path": "/covers/notes-books.jpg",
-      "sha256": "6a8d7f3b17a16920858d839056198b8d6d2f29f34ca2b885fbacfdedc59ee37f",
-      "size": 37484
+      "sha256": "f673fbd1b1ef804bf04fcad0f009d4cff61285909f7deb325d076966237151db",
+      "size": 10266
     },
     {
       "path": "/covers/programming.jpg",
-      "sha256": "4cda690b1d59e036f339d1adf6b82d75f8f1b8c210e5b14af5486912a4ae9b90",
-      "size": 37766
+      "sha256": "b151b1c636b0beec6ea74a2612297957ef4d105f763eeb6aedcaacc4e698ecc1",
+      "size": 8312
     },
     {
       "path": "/covers/tasting-cover.jpg",
-      "sha256": "e5e629cf97887385cfc692b744bf653a2c9e375e07bc726873fd9e9f498400bb",
-      "size": 6668
+      "sha256": "ed241eb76131b3b8349031197cd05990954507b60c19e5a01175b59628ba4fcc",
+      "size": 12187
     },
     {
       "path": "/covers/testing-video.jpg",
-      "sha256": "228bf594a1d8023f1d3087758df71fd80ee95575faba76044611d03d5c29dc36",
-      "size": 39867
+      "sha256": "338e8de069f5a7c334c397dc2f19fb4c92791649bd9bff5c43152c9b433f8ef0",
+      "size": 10482
     },
     {
       "path": "/files/flutter-roadmap.pdf",
