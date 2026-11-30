@@ -20,6 +20,7 @@ import type {
   SearchResult,
   UpdateStatus,
   VaultStatus,
+  WorkspaceAsset,
   WorkspaceSnapshot,
 } from './types.js';
 
@@ -84,6 +85,12 @@ export interface ALDafterApi {
     download(): Promise<UpdateStatus>;
     install(): Promise<void>;
     onStatus(listener: (status: UpdateStatus) => void): () => void;
+  };
+  assets: {
+    putChunk(input: { id: string; mime: string; size: number; index: number; chunk: string }): Promise<void>;
+    get(id: string): Promise<WorkspaceAsset | null>;
+    resolve(id: string): Promise<string>;
+    delete(id: string): Promise<void>;
   };
   p2p: {
     loadState(roomId: string): Promise<string | null>;

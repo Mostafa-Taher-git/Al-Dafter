@@ -31,8 +31,8 @@ Core philosophy:
 | Desktop shell | Electron `45.5.0` | Sandboxed renderer, context isolation, narrow preload IPC |
 | UI | React `19.3.1`, TypeScript `5.9.3` | Renderer and shared contracts |
 | Build | Vite `8.3.8`, electron-vite `6.0.0` | Main/preload/renderer bundles |
-| Desktop storage | `node:sqlite`, WAL, schema v7 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state |
-| Web/mobile storage | IndexedDB plus localStorage recovery copy | Atomic multi-store persistence in browsers and Capacitor |
+| Desktop storage | `node:sqlite`, WAL, schema v8 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state, chunked local assets |
+| Web/mobile storage | IndexedDB v3 plus localStorage recovery copy | Atomic multi-store persistence, backups, and chunked local assets |
 | Mobile | Capacitor `8.6.3`; Android min SDK 26, compile/target SDK 36 | Native Android wrapper and barcode scanner |
 | CRDT | Yjs `13.6.33` | Shared maps, text, arrays, incremental updates |
 | P2P transport | y-webrtc `10.3.0`, PeerJS `1.5.5` fallback | Public STUN/signaling discovery and direct WebRTC data channels |
@@ -58,6 +58,7 @@ npm run build:mobile
 npm run package:win -- --publish never
 npm run package:linux -- --publish never
 npm run package:ota
+npm run security:audit
 npm audit --audit-level=high
 ```
 
@@ -94,6 +95,8 @@ There is no separate lint script. Do not claim lint passed.
 - Browser/mobile `localApi.backup()` flushes IndexedDB and writes a timestamped snapshot to the `backups` store, retaining the 10 newest backups.
 - `UpdateManager.install()` awaits that backup before `quitAndInstall`. `autoInstallOnAppQuit` is disabled so installation cannot bypass the backup.
 - OTA updates are staged, checksum-verified, and activated only after the client flushes edits and requests apply. A failed backup or checksum blocks activation.
+- New uploads use the chunked asset API (`assets.putChunk/get/resolve/delete`) and `asset:<sha256>` references. Never embed new multi-megabyte data URLs in page/block records or localStorage backups.
+- SQLite stores asset chunks in schema v8 `assets`; IndexedDB uses the v3 `assets` store. Yjs stores chunks in a per-asset map keyed by chunk index so concurrent uploads merge.
 
 ### CRDT and P2P
 
@@ -111,6 +114,7 @@ There is no separate lint script. Do not claim lint passed.
 - The manifest endpoint is fixed to `api.github.com`; bundle hosts are allowlisted to `raw.githubusercontent.com`. Localhost is allowed only for local E2E servers.
 - No Ed25519 keys, `PATCH_SIGNING_KEY`, or custom update-signing secrets are used. Android APK signing is separate and only for native releases.
 - `.github/workflows/build.yml` builds all native platforms by default. A commit message containing `[ota-only]` skips Windows/Linux/Android and publishes only the web OTA artifacts.
+- Every release runs `scripts/security-audit.mjs` against tracked files and built artifacts. It rejects database files, userData/backups, secrets, private keys, pairing payloads, local user paths, and forbidden archive entries.
 - GitHub Secrets required for native releases: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The GitHub token needs `workflow` scope to update Actions.
 - The release tag guard prevents overwriting an already published version.
 
@@ -127,5 +131,6 @@ There is no separate lint script. Do not claim lint passed.
 - Typecheck and all tests pass.
 - Build and relevant package/OTA smoke checks pass.
 - `npm audit --audit-level=high` reports no unmitigated high/critical issues.
+- `npm run security:audit` passes for tracked files and release artifacts.
 - No secrets, user data, scratch screenshots, or generated release artifacts are staged.
 - Documentation and `NOTION_BENCHMARK.md` reflect the verified result and any remaining limitation.

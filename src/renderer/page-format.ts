@@ -219,7 +219,8 @@ export function markdownToBlocks(markdown: string): NewBlockInput[] {
     }
   };
   walk(tokens);
-  return blocks.slice(0, 500);
+  if (blocks.length > 500) throw new Error('Markdown imports are limited to 500 blocks per page. Split the file before importing.');
+  return blocks;
 }
 
 function escapeHtml(value: string): string {

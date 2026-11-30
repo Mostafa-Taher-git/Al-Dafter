@@ -30,6 +30,8 @@ interface Props {
   onUndo: () => void;
   onRedo: () => void;
   onToggleSidebar: () => void;
+  onSidebarPeekOpen: () => void;
+  onSidebarPeekClose: () => void;
   onOpenPage: (id: string) => void;
   onShare: () => void;
   onCopyLink: () => void;
@@ -120,7 +122,7 @@ export function WorkspaceTabs({ items, onSelect, onClose, onNew }: {
 export function Topbar({
   title, page, pages, viewKind, saving, editedAt, favorite, commentCount, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, onBack, onForward, onUndo, onRedo,
-  onToggleSidebar, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
+  onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
   onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onError,
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -208,6 +210,11 @@ export function Topbar({
             type="button"
             className="topbar-sidebar-toggle"
             onClick={onToggleSidebar}
+            onPointerDown={onSidebarPeekClose}
+            onMouseEnter={onSidebarPeekOpen}
+            onMouseLeave={onSidebarPeekClose}
+            onFocus={onSidebarPeekOpen}
+            onBlur={onSidebarPeekClose}
             aria-label="Open sidebar"
             title="Open sidebar • Ctrl+\"
           >

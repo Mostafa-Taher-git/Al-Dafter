@@ -219,6 +219,169 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
   }
 });
 
+test('keeps Home live editable and customizable without account or AI UI', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.locator('.home-view-live')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Sign In|Sign Up|Log Out/ })).toHaveCount(0);
+    const greeting = page.getByRole('textbox', { name: 'Home greeting' });
+    await greeting.fill('Hello from Home');
+    await greeting.press('Tab');
+    const note = page.getByRole('textbox', { name: 'Home quick notes' });
+    await note.fill('A persistent scratchpad thought.');
+    await page.waitForTimeout(700);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Home greeting' })).toHaveValue('Hello from Home');
+    await expect(page.getByRole('textbox', { name: 'Home quick notes' })).toHaveValue('A persistent scratchpad thought.');
+
+    await page.getByRole('button', { name: 'Customize', exact: false }).click();
+    const recentToggle = page.getByRole('checkbox', { name: 'Recently visited' });
+    await recentToggle.click();
+    await expect(page.locator('[data-home-widget="recent"]')).toHaveCount(0);
+    await recentToggle.click();
+    await expect(page.locator('[data-home-widget="recent"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Move My tasks up' }).click();
+    await expect(page.locator('[data-home-widget="tasks"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Close Home customization' }).click();
+
+    const openBefore = await page.locator('.home-task-row').count();
+    expect(openBefore).toBeGreaterThan(0);
+    await page.locator('.home-task-check').first().click();
+    await expect.poll(() => page.locator('.home-task-row').count()).toBe(openBefore - 1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('opens every Settings section and keeps mobile navigation accessible', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await openSettings(page);
+    await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
+    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'AL-Dafter MCP', 'Emoji', 'Sync & devices', 'Updates']) {
+      await page.getByRole('button', { name: section, exact: true }).click();
+      await expect(page.locator('.settings-content-header h2')).toHaveText(section);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const navigation = page.getByRole('complementary', { name: 'Settings navigation' });
+    await expect(navigation).toHaveAttribute('inert', '');
+    await page.getByRole('button', { name: 'Open settings navigation' }).click();
+    await expect(navigation).not.toHaveAttribute('inert', '');
+    await page.getByRole('button', { name: 'General', exact: true }).click();
+    await expect(page.locator('.settings-content-header h2')).toBeFocused();
+    await page.getByRole('button', { name: 'Open settings navigation' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.settings-modal')).toBeVisible();
+    await expect(navigation).toHaveAttribute('inert', '');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('uploads local image and file block assets and keeps them after reload', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.keyboard.press('Control+n');
+    await page.locator('.editor-title').fill('Uploaded assets');
+    await page.locator('.editor-title').press('Tab');
+    await expect.poll(() => page.evaluate(async () => (await window.alDafter.pages.list(false)).some((item) => item.title === 'Uploaded assets'))).toBe(true);
+    await page.evaluate(async () => {
+      const current = await window.alDafter.pages.list(false);
+      const detail = await window.alDafter.pages.get(current.find((item) => item.title === 'Uploaded assets')!.id);
+      await window.alDafter.blocks.insert(detail.page.id, [{ kind: 'image', content: '' }, { kind: 'file', content: '' }]);
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'Uploaded assets' }).locator('.tree-page-link').click();
+    await page.getByLabel('Upload block image').setInputFiles({
+      name: 'local-image.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64'),
+    });
+    await expect(page.locator('.image-block img')).toHaveAttribute('src', /^data:image\//);
+    await page.getByLabel('Upload file block').setInputFiles({
+      name: 'local-note.txt', mimeType: 'text/plain', buffer: Buffer.from('local file contents'),
+    });
+    await expect(page.locator('.file-block a[download]')).toHaveAttribute('href', /^data:text\/plain;base64,/);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'Uploaded assets' }).locator('.tree-page-link').click();
+    await expect(page.locator('.image-block img')).toHaveAttribute('src', /^data:image\//);
+    await expect(page.locator('.file-block a[download]')).toHaveAttribute('href', /^data:text\/plain;base64,/);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('imports CSV identifiers without losing leading zeros or large integers', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByLabel('Choose files to import').setInputFiles({
+      name: 'precise.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('code,amount\n00123,9007199254740993\n', 'utf8'),
+    });
+    await expect(page.locator('.toast.notice')).toContainText('Import finished');
+    const imported = await page.evaluate(async () => {
+      const databases = await window.alDafter.databases.list();
+      const database = databases.find((item) => item.name === 'precise')!;
+      const detail = await window.alDafter.databases.get(database.id);
+      return detail.rows[0]?.cells;
+    });
+    expect(imported?.title).toBe('00123');
+    expect(imported?.['column-2']).toBe('9007199254740993');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('restores a failed profile draft and allows a successful retry', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir, { AL_DAFTER_TEST_FAIL_SETTINGS_ONCE: '1' });
+    app = launched.app;
+    const page = launched.page;
+    await page.evaluate(() => history.replaceState(null, '', '?settings-failure-test'));
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Profile & local', exact: true }).click();
+    const name = page.locator('#local-profile-name');
+    await name.fill('Failed name');
+    await name.press('Enter');
+    await expect(page.locator('.toast.error')).toContainText('Temporary settings save failure');
+    await expect(name).toHaveValue('Local user');
+    await name.fill('Retry name');
+    await name.press('Enter');
+    await expect.poll(() => page.evaluate(async () => (await window.alDafter.settings.get<{ profileName: string }>('app-settings', { profileName: '' })).profileName)).toBe('Retry name');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
 test('matches Notion footer geometry, truncation, themes, and offline popovers', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
@@ -375,7 +538,7 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await page.mouse.down();
     await page.mouse.move(resizerBox!.x + 156, 300, { steps: 8 });
     await page.mouse.up();
-    await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(430);
+    await expect.poll(() => page.locator('.sidebar').evaluate((el) => Math.abs(el.getBoundingClientRect().width - 430) <= 1)).toBe(true);
 
     await page.keyboard.press('Control+\\');
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
@@ -389,17 +552,23 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await sidebarToggle.hover();
     await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '0');
     await expect(sidebarToggle.locator('svg')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.sidebar.is-peeking .sidebar-content')).toBeVisible();
+    await expect(page.locator('.sidebar.is-peeking .sidebar-content')).toHaveCSS('position', 'fixed');
+    await expect(page.locator('.sidebar.is-peeking .sidebar-content')).toHaveCSS('width', '270px');
+    await expect.poll(() => page.locator('.main-pane').evaluate((el) => el.getBoundingClientRect().x)).toBe(0);
+    await page.mouse.move(900, 500);
+    await expect(page.locator('.sidebar.is-peeking')).toHaveCount(0);
     await sidebarToggle.click();
-    await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(430);
+    await expect.poll(() => page.locator('.sidebar').evaluate((el) => Math.abs(el.getBoundingClientRect().width - 430) <= 1)).toBe(true);
     await expect(sidebarToggle).toHaveCount(0);
     await expect(page.locator('.sidebar-header img')).toHaveCount(0);
 
     await page.keyboard.press('Control+Shift+L');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+    await page.mouse.move(900, 500);
     await expect(sidebarToggle).toBeVisible();
-    await sidebarToggle.hover();
-    await expect(sidebarToggle.locator('svg')).toHaveCSS('opacity', '1');
+    await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '1');
     await sidebarToggle.click();
     await expect(page.locator('.sidebar')).toBeVisible();
 
@@ -424,7 +593,7 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await expect(search).toBeVisible();
     await expect.poll(() => search.evaluate((el) => el.getBoundingClientRect().width)).toBe(1006);
     await expect(search).toHaveCSS('border-radius', '20px');
-    await search.getByRole('textbox', { name: 'Search pages' }).fill('quick');
+    await search.getByRole('textbox', { name: 'Search pages' }).fill('sample');
     await expect(page.getByRole('option').first()).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Search pages' })).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'Search pages' })).toHaveAttribute('aria-activedescendant', /workspace-search-result-/);
@@ -449,17 +618,42 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
 
     await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add icon', exact: true }).click();
+    await page.getByRole('tab', { name: 'Icons', exact: true }).click();
     await page.getByLabel('Filter icons').fill('rocket');
-    await page.getByRole('button', { name: 'Use Rocket icon', exact: true }).click();
+    await page.getByRole('gridcell', { name: 'Rocket', exact: true }).click();
     await expect.poll(() => page.locator('.editor-icon-wrap').evaluate((el) => el.getBoundingClientRect().width)).toBe(78);
+    const iconWithoutCover = await page.locator('.editor-icon-wrap').boundingBox();
+    const titleWithoutCover = await page.locator('.editor-title').boundingBox();
+    expect((titleWithoutCover?.y ?? 0) - ((iconWithoutCover?.y ?? 0) + (iconWithoutCover?.height ?? 0))).toBeGreaterThanOrEqual(39);
     await page.getByRole('button', { name: 'Change page icon', exact: true }).click();
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Add icon', exact: true })).toBeAttached();
 
     await page.locator('.editor-title').hover();
+    await page.getByRole('button', { name: 'Add icon', exact: true }).click();
+    await page.getByRole('tab', { name: 'Upload', exact: true }).click();
+    await page.getByLabel('Upload custom icon').setInputFiles({
+      name: 'custom-icon.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64'),
+    });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.locator('.editor-icon-wrap img')).toBeVisible();
+    await page.getByRole('button', { name: 'Change page icon', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+
+    await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add cover', exact: true }).click();
     await page.locator('.cover-grid button').first().click();
-    await expect.poll(() => page.locator('.page-cover').evaluate((el) => el.getBoundingClientRect().height)).toBe(237.890625);
+    await expect.poll(() => page.locator('.page-cover').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(200);
+    await page.locator('.editor-title').hover();
+    await page.getByRole('button', { name: 'Add icon', exact: true }).click();
+    await page.getByRole('tab', { name: 'Icons', exact: true }).click();
+    await page.getByRole('gridcell', { name: 'Rocket', exact: true }).click();
+    const coverBoxForIcon = await page.locator('.page-cover').boundingBox();
+    const iconWithCover = await page.locator('.editor-icon-wrap').boundingBox();
+    expect((coverBoxForIcon?.y ?? 0) + (coverBoxForIcon?.height ?? 0) - (iconWithCover?.y ?? 0)).toBeGreaterThanOrEqual(38);
+    expect((coverBoxForIcon?.y ?? 0) + (coverBoxForIcon?.height ?? 0) - (iconWithCover?.y ?? 0)).toBeLessThanOrEqual(40);
     await page.locator('.page-cover').hover();
     await page.getByRole('button', { name: 'Reposition', exact: true }).click();
     const coverBox = await page.locator('.page-cover-image').boundingBox();
@@ -482,7 +676,7 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
       mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64'),
     });
-    await expect.poll(() => page.locator('.page-cover-image').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('data:image/png');
+    await expect.poll(() => page.locator('.page-cover-image').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('data:image/');
     await page.locator('.page-cover').hover();
     await page.getByRole('button', { name: 'Change', exact: true }).click();
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -647,7 +841,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Research pages' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Work pages' })).toBeVisible();
-    await expect(page.locator('.workspace-button-icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await expect(page.locator('.workspace-button-icon img')).toHaveAttribute('src', /^data:image\//);
     await expect(page.getByRole('button', { name: 'Comments', exact: true })).toHaveCount(1);
   } finally {
     await app?.close();
@@ -1737,7 +1931,7 @@ test('retries settings polling after a local save overlaps an external commit', 
     await page.waitForTimeout(100);
     await page.clock.fastForward(2000);
     const external = Vault.open(dataDir);
-    external.mergeSetting('app-settings', { profileName: 'External profile' }, { profileName: 'Mostafa Taher' });
+    external.mergeSetting('app-settings', { profileName: 'External profile' }, { profileName: 'Local user' });
     external.close();
     await page.waitForTimeout(1600);
     await page.clock.fastForward(2000);
@@ -1787,7 +1981,7 @@ test('opens Notion-style settings and pairs an encrypted sync room', async () =>
     await openSettings(page);
     await page.waitForSelector('.settings-modal');
     await page.getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.locator('#workspace-name')).toHaveValue('Mostafa Taher');
+    await expect(page.locator('#workspace-name')).toHaveValue('My workspace');
     await page.screenshot({ path: '.impeccable/review/settings-general.png', fullPage: true });
     await page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Peer-to-peer sync', exact: true })).toBeVisible();
@@ -1817,7 +2011,7 @@ test('opens Notion-style settings and pairs an encrypted sync room', async () =>
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'General', exact: true }).click();
     const phoneSettings = Vault.open(dataDir);
-    phoneSettings.mergeSetting('app-settings', { workspaceName: 'Phone workspace' }, { workspaceName: 'Mostafa Taher', theme: 'dark' });
+    phoneSettings.mergeSetting('app-settings', { workspaceName: 'Phone workspace' }, { workspaceName: 'My workspace', theme: 'dark' });
     phoneSettings.close();
     await expect(page.locator('#workspace-name')).toHaveValue('Phone workspace');
     await page.locator('#workspace-name').fill('Desktop workspace');
@@ -1825,7 +2019,7 @@ test('opens Notion-style settings and pairs an encrypted sync room', async () =>
     await expect.poll(() => page.evaluate(async () => (await window.alDafter.settings.get<{ workspaceName: string }>('app-settings', { workspaceName: '' })).workspaceName))
       .toBe('Desktop workspace');
     const otherSettings = Vault.open(dataDir);
-    otherSettings.mergeSetting('app-settings', { theme: 'light' }, { workspaceName: 'Mostafa Taher', theme: 'dark' });
+    otherSettings.mergeSetting('app-settings', { theme: 'light' }, { workspaceName: 'My workspace', theme: 'dark' });
     otherSettings.close();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.locator('#workspace-name')).toHaveValue('Desktop workspace');

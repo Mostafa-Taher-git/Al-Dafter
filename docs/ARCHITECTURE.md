@@ -126,10 +126,10 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  CLIENT[HTTPS / PWA client] -->|HTTPS GET ota-manifest.json| GH[GitHub latest release]
-  GH --> MANIFEST[Schema 2 manifest]
-  MANIFEST -->|HTTPS GET web-bundle.zip| GH
-  GH --> ZIP[ZIP bundle]
+  CLIENT[HTTPS / PWA client] -->|HTTPS GET manifest| API[GitHub Contents API]
+  API --> MANIFEST[Schema 2 manifest]
+  MANIFEST -->|HTTPS GET web-bundle.zip| RAW[Public ota branch mirror]
+  RAW --> ZIP[ZIP bundle]
   ZIP --> HASH[Verify bundle SHA-256 + size]
   HASH --> UNPACK[Unpack stored/deflate entries]
   UNPACK --> ASSETS[Verify every asset SHA-256 + size]
@@ -152,7 +152,7 @@ flowchart TD
 
 ### Electron SQLite
 
-`Vault.open(dataDir)` opens `al-dafter-notion.sqlite` with foreign keys and WAL. Schema v7 adds:
+`Vault.open(dataDir)` opens `al-dafter-notion.sqlite` with foreign keys and WAL. Schema v8 adds chunked local assets alongside per-room CRDT state:
 
 ```sql
 CREATE TABLE IF NOT EXISTS sync_docs (
@@ -160,9 +160,17 @@ CREATE TABLE IF NOT EXISTS sync_docs (
   state BLOB NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS assets (
+  id TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  chunks_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 ```
 
-Core tables: `pages`, `blocks`, `databases`, `database_rows`, `comments`, `settings`, `app_meta`, `sync_docs`.
+Core tables: `pages`, `blocks`, `databases`, `database_rows`, `comments`, `settings`, `app_meta`, `sync_docs`, `assets`.
 
 Per-room initialization uses `p2p_initialized_<roomId>` in `app_meta`, preventing a newly paired room from inheriting another room's initialization state.
 
@@ -170,7 +178,7 @@ Per-room initialization uses `p2p_initialized_<roomId>` in `app_meta`, preventin
 
 Database: `al-dafter-local-v1`.
 
-Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, `meta`, `syncDocs`, `backups`.
+Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, `meta`, `syncDocs`, `backups`, `assets`.
 
 `persist()` clears and repopulates every workspace store in one read/write transaction. `backup()` first flushes that transaction, then writes a timestamped full snapshot to the `backups` store and retains the 10 newest entries. A synchronous localStorage copy provides recovery if IndexedDB is unavailable or an older backup has a newer change version.
 
@@ -187,6 +195,11 @@ Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, 
 | Clipboard and undo/redo | `src/renderer/clipboard.ts`, `src/renderer/history.ts` | Serialization, `OperationHistory` |
 | Databases and views | `src/renderer/components/DatabaseView.tsx`, `src/shared/database-query.ts` | `DatabaseView`, `DatabaseCell`, filters/sorts/grouping/aggregations |
 | Settings and sync pairing UI | `src/renderer/components/SettingsView.tsx`, `src/renderer/components/P2PSyncPanel.tsx` | `P2PSyncPanel`, QR/text/camera pairing |
+| Live Home dashboard | `src/renderer/components/HomeView.tsx` | Editable greeting, quick notes, recent pages, tasks, favorites, widget ordering |
+| Three-tab icon picker | `src/renderer/components/IconPicker.tsx` | Emoji, vector icons/colors, custom upload/link |
+| Chunked upload pipeline | `src/renderer/assets.tsx` | `uploadAsset`, `useAssetUrl`, `AssetImage` |
+| Asset API/storage | `src/shared/api.ts`, `src/shared/data/vault.ts`, `src/renderer/local-api.ts`, `src/shared/crdt.ts` | `assets.putChunk/get/resolve/delete`, `asset:<sha256>` references |
+| Zero-leak release guard | `scripts/security-audit.mjs` | Tracked-file, history, and archive scanning |
 | Shared API contract | `src/shared/api.ts` | `ALDafterApi` |
 | Renderer API selection/mutation events | `src/renderer/api.ts` | `prepareRuntimeApi`, `wrapMutations` |
 | Browser/mobile persistence | `src/renderer/local-api.ts` | `localApi`, `persist`, `initializeLocalApi` |

@@ -1,6 +1,6 @@
 {
   "name": "al-dafter",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": true,
   "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "AL-Dafter",
@@ -25,6 +25,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "security:audit": "node scripts/security-audit.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "verify": "npm run typecheck && npm test && npm run build",
     "package:dir": "npm run build && electron-builder --dir",

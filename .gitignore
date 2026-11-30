@@ -22,20 +22,55 @@ playwright-report/
 
 # Local vaults and generated agent config
 .al-dafter/
+userData/
+data/
+storage/
+cache/
+.cache/
+backups/
+exports/
+uploads/
+private-media/
+scratch/
+tmp/
 *.sqlite
-*.sqlite-shm
-*.sqlite-wal
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.bak
+*.backup
+*.dump
+*.heapsnapshot
 agent-config.local.json
 
-# Android signing secrets
+# Android signing secrets and service configuration
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
 keystore.properties
+google-services.json
 
 # Environment and secrets
 .env
 .env.*
 !.env.example
+
+# Generated binaries, archives, and captures
+*.apk
+*.aab
+*.AppImage
+*.deb
+*.exe
+*.zip
+*.7z
+*.rar
+*.har
+*.log
 
 # Editors
 .vscode/

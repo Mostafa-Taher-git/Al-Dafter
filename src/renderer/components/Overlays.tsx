@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Download, FileJson,
-  FilePlus2, FileText, Filter, Globe2, HardDrive, HelpCircle, Home, ListFilter,
+  FilePlus2, FileText, Filter, Globe2, HardDrive, HelpCircle, ListFilter,
   Plus, Search, Star, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
+import { AssetImage } from '../assets';
 import { pageToHtml, pageToMarkdown } from '../page-format';
 export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../shared/types.js';
-import { coverUrl, PageIcon } from './PageIcon';
+import { PageIcon } from './PageIcon';
 
 function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -144,7 +145,7 @@ export function SearchDialog({
           <aside className="search-preview">
             {selected ? (
               <>
-                {selected.page.cover && <div className="search-preview-cover"><img src={coverUrl(selected.page.cover)} alt="" /></div>}
+                {selected.page.cover && <div className="search-preview-cover"><AssetImage reference={selected.page.cover} alt="" /></div>}
                 <div className="search-preview-body">
                   <PageIcon name={selected.page.icon} size={42} />
                   <h2 dir="auto">{selected.page.title}</h2>
@@ -362,40 +363,6 @@ export function PageListView({
       )}
       <footer className="trash-footer">Once a page has been in Trash for 30 days, it can be permanently deleted.</footer>
       <button type="button" className="link-button back-link" onClick={onClose}><ArrowLeft size={14} />Back</button>
-    </section>
-  );
-}
-
-export function HomeView({
-  pages, profileName, onOpenPage, onNewPage, onSearch,
-}: {
-  pages: PageRecord[];
-  profileName: string;
-  onOpenPage: (id: string) => void;
-  onNewPage: () => void;
-  onSearch: () => void;
-}): React.ReactElement {
-  const recent = useMemo(() => pages.slice().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8), [pages]);
-  return (
-    <section className="home-view">
-      <header className="home-header"><span className="home-greeting-icon">👋</span><h1>Welcome back, <span dir="auto">{profileName}</span></h1><p>Pick up where you left off, or start with a blank page.</p></header>
-      <div className="home-quick-actions">
-        <button type="button" onClick={onNewPage}><span><FilePlus2 size={20} /></span><strong>New page</strong><small>Capture a fresh idea</small></button>
-        <button type="button" onClick={onSearch}><span><Search size={20} /></span><strong>Search</strong><small>Find anything in your workspace</small></button>
-      </div>
-      <div className="home-section-heading"><h2>Recently visited</h2><button type="button" onClick={onSearch}>View all<ArrowUpRight size={13} /></button></div>
-      {recent.length === 0 ? (
-        <div className="empty-state"><Home size={28} /><h2>Your workspace is ready</h2><p>Create your first page to get started.</p><button type="button" className="primary-button" onClick={onNewPage}><Plus size={15} />New page</button></div>
-      ) : (
-        <div className="recent-pages-grid">
-          {recent.map((page) => (
-            <button type="button" className="recent-page-card" key={page.id} onClick={() => onOpenPage(page.id)}>
-              {page.cover ? <div className="recent-page-cover"><img src={coverUrl(page.cover)} alt="" /></div> : <div className="recent-page-icon"><PageIcon name={page.icon} size={28} /></div>}
-              <div><strong dir="auto">{page.title || 'Untitled'}</strong><span>{new Date(page.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>
-            </button>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

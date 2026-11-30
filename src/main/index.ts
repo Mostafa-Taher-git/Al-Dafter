@@ -273,6 +273,10 @@ function registerIpc(): void {
     return merged;
   });
   ipcMain.handle('agent:config', () => agentConfig());
+  ipcMain.handle('assets:put-chunk', (_event, input: Parameters<Vault['putAssetChunk']>[0]) => requireVault().putAssetChunk(input));
+  ipcMain.handle('assets:get', (_event, id: string) => requireVault().getAsset(id));
+  ipcMain.handle('assets:resolve', (_event, id: string) => requireVault().resolveAsset(id));
+  ipcMain.handle('assets:delete', (_event, id: string) => requireVault().deleteAsset(id));
   ipcMain.handle('p2p:load-state', (_event, roomId: string) => {
     const state = requireVault().getSyncState(roomId);
     return state ? Buffer.from(state).toString('base64') : null;

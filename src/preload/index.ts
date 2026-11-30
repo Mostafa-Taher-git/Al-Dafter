@@ -68,6 +68,12 @@ const api: ALDafterApi = {
       return () => ipcRenderer.removeListener('updates:status', handler);
     },
   },
+  assets: {
+    putChunk: (input) => ipcRenderer.invoke('assets:put-chunk', input),
+    get: (id) => ipcRenderer.invoke('assets:get', id),
+    resolve: (id) => ipcRenderer.invoke('assets:resolve', id),
+    delete: (id) => ipcRenderer.invoke('assets:delete', id),
+  },
   p2p: {
     loadState: (roomId) => ipcRenderer.invoke('p2p:load-state', roomId),
     saveState: (roomId, state) => ipcRenderer.invoke('p2p:save-state', { roomId, state }),

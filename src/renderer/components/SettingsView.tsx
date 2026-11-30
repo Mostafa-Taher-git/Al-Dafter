@@ -7,6 +7,8 @@ import {
   Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
+import { uploadAsset } from '../assets';
+import { PageIcon } from './PageIcon';
 import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
 import logo from '../assets/al-dafter-logo.png';
 import type {
@@ -31,7 +33,7 @@ interface Props {
   onP2PForceSync: () => Promise<void>;
 }
 
-type SectionId = 'account' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
+type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
 type CustomEmojiEntry = AppSettings['customEmoji'][number];
 interface ImportResult { kind: 'page' | 'database' | 'desktop'; name: string; count?: number }
@@ -40,15 +42,15 @@ interface SectionDefinition {
   id: SectionId;
   label: string;
   description: string;
-  group: 'Account' | 'Workspace' | 'Connections';
+  group: 'Local' | 'Workspace' | 'Connections';
   icon: LucideIcon;
   keywords: string;
 }
 
 const SECTIONS: SectionDefinition[] = [
-  { id: 'account', label: 'Account', description: 'Your local profile and workspace identity.', group: 'Account', icon: UserRound, keywords: 'account profile name local user' },
-  { id: 'preferences', label: 'Preferences', description: 'Make AL-Dafter look and feel right for you.', group: 'Account', icon: Settings2, keywords: 'preferences appearance theme language light dark' },
-  { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Account', icon: Bell, keywords: 'notifications alerts notices save import sync' },
+  { id: 'profile', label: 'Profile & local', description: 'Your local display name and workspace identity.', group: 'Local', icon: UserRound, keywords: 'profile name local user' },
+  { id: 'preferences', label: 'Preferences', description: 'Make AL-Dafter look and feel right for you.', group: 'Local', icon: Settings2, keywords: 'preferences appearance theme language light dark' },
+  { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
   { id: 'sidebar', label: 'Sidebar', description: 'Choose the tabs and navigation shown in your workspace.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation presets collapse preview' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
@@ -154,8 +156,13 @@ function columnType(values: string[]): DatabaseColumn['type'] {
   const present = values.filter((value) => value.trim().length > 0);
   if (present.length === 0) return 'text';
   if (present.every((value) => /^(true|false)$/i.test(value.trim()))) return 'checkbox';
-  if (present.every((value) => Number.isFinite(Number(value)))) return 'number';
-  return 'text';
+  const numeric = present.every((value) => {
+    const trimmed = value.trim();
+    if (!/^-?\d+(?:\.\d+)?$/.test(trimmed) || /^-?0\d+/.test(trimmed)) return false;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && (!Number.isInteger(parsed) || Number.isSafeInteger(parsed));
+  });
+  return numeric ? 'number' : 'text';
 }
 
 function cellValue(value: string, type: DatabaseColumn['type']): CellValue {
@@ -225,13 +232,11 @@ function SettingsGroup({ title, description, children }: {
 }
 
 function WorkspaceGlyph({ icon, size = 22 }: { icon: string; size?: number }): React.ReactElement {
-  if (icon === 'logo' || icon.startsWith('data:image/')) {
-    return <img className="workspace-glyph" src={icon === 'logo' ? logo : icon} alt="" style={{ width: size, height: size }} />;
-  }
-  return <span className="workspace-glyph" style={{ fontSize: size }}>{icon || '📓'}</span>;
+  if (icon === 'logo') return <img className="workspace-glyph" src={logo} alt="" style={{ width: size, height: size }} />;
+  return <span className="workspace-glyph" style={{ width: size, height: size }}><PageIcon name={icon} size={size} /></span>;
 }
 
-function SidebarPreview({ tabs, name, icon }: { tabs: SidebarTabId[]; name: string; icon: string }): React.ReactElement {
+function SidebarPreview({ tabs, name, icon, groups }: { tabs: SidebarTabId[]; name: string; icon: string; groups: SidebarGroup[] }): React.ReactElement {
   return (
     <div className="sidebar-preview" aria-label={`Sidebar preview for ${name}`}>
       <div className="sidebar-preview-workspace"><WorkspaceGlyph icon={icon} /><strong dir="auto">{name}</strong></div>
@@ -242,6 +247,7 @@ function SidebarPreview({ tabs, name, icon }: { tabs: SidebarTabId[]; name: stri
           return <div className="sidebar-preview-row" key={tab.id}><Icon size={12} /><span>{tab.label}</span></div>;
         })}
         {tabs.includes('private') && <div className="sidebar-preview-pages"><span>📄 Project notes</span><span>📚 Reading list</span></div>}
+        {groups.map((group) => <div className="sidebar-preview-pages" key={group.id}><span>📁 {group.name}</span></div>)}
         {tabs.length === 0 && <span className="sidebar-preview-empty">No tabs selected</span>}
       </div>
       <div className="sidebar-preview-footer"><span className="profile-avatar tiny">{initials(name)}</span><span>Local profile</span><Settings2 size={11} /></div>
@@ -252,45 +258,60 @@ function SidebarPreview({ tabs, name, icon }: { tabs: SidebarTabId[]; name: stri
 function UpdatesPanel({ onError, onNotice }: { onError: (message: string) => void; onNotice: (message: string) => void }): React.ReactElement {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
   const refresh = useCallback(async (): Promise<void> => {
-    setStatus(await api.updates.status());
+    try {
+      const next = await api.updates.status();
+      setStatus(next);
+      setActionError(next.error);
+    } catch (error) {
+      setActionError(messageOf(error));
+    }
   }, []);
   useEffect(() => {
-    void refresh().catch((error) => onError(messageOf(error))).finally(() => setLoading(false));
-  }, [onError, refresh]);
+    const unsubscribe = api.updates.onStatus((next) => { setStatus(next); setActionError(next.error); });
+    void refresh().finally(() => setLoading(false));
+    return unsubscribe;
+  }, [refresh]);
   useEffect(() => {
     if (!status?.checking && !status?.downloading) return;
-    const timer = window.setInterval(() => void refresh().catch(() => undefined), 1000);
+    const timer = window.setInterval(() => void refresh(), 1000);
     return () => window.clearInterval(timer);
   }, [refresh, status?.checking, status?.downloading]);
   const check = async (): Promise<void> => {
+    setActionError(null);
     try {
       const next = await api.updates.check();
       setStatus(next);
       if (next.supported && !next.available && !next.error) onNotice('AL-Dafter is up to date.');
-    } catch (error) { onError(messageOf(error)); }
+    } catch (error) { setActionError(messageOf(error)); onError(messageOf(error)); }
   };
   const download = async (): Promise<void> => {
+    setActionError(null);
     try { setStatus(await api.updates.download()); }
-    catch (error) { onError(messageOf(error)); }
+    catch (error) { setActionError(messageOf(error)); onError(messageOf(error)); }
   };
-  const install = (): void => {
-    if (!window.confirm('Restart AL-Dafter and install the downloaded update?')) return;
-    void api.updates.install();
+  const install = async (): Promise<void> => {
+    if (!window.confirm('Back up the local vault, restart AL-Dafter, and install the downloaded update?')) return;
+    setActionError(null);
+    try { await api.updates.install(); }
+    catch (error) { setActionError(messageOf(error)); onError(messageOf(error)); }
   };
   return (
-    <SettingsGroup title="Desktop updates" description="AL-Dafter checks GitHub Releases automatically and installs downloaded updates when you restart.">
-      {loading ? <div className="settings-empty-state" role="status">Checking update status…</div> : !status?.supported ? (
+    <SettingsGroup title="Desktop updates" description="AL-Dafter checks public GitHub Releases over HTTPS. Choose Restart and install when a download is ready.">
+      {loading ? <div className="settings-empty-state" role="status">Checking update status…</div> : !status ? (
+        <div className="settings-inline-error" role="alert">Update status is unavailable. {actionError}</div>
+      ) : !status.supported ? (
         <div className="settings-info-card"><Download size={19} /><div><strong>Updates are managed by the desktop app</strong><p>Open the installed Windows or Linux app to check for updates. The mobile web app refreshes through the browser.</p></div></div>
       ) : (
         <div className="update-status">
           <div><strong>Current version</strong><span>{status.currentVersion}</span></div>
           <div><strong>Latest status</strong><span>{status.downloaded ? `Version ${status.version} is ready to install` : status.available ? `Version ${status.version} is available` : status.checking ? 'Checking for updates…' : status.error ? 'Update check failed' : 'No update available'}</span></div>
           {status.downloading && <div className="update-progress" role="status" aria-label={`Downloading update ${status.progress} percent`}><span style={{ width: `${status.progress}%` }} /><small>{status.progress}%</small></div>}
-          {status.error && <div className="settings-inline-error" role="alert">{status.error}</div>}
+          {(status.error || actionError) && <div className="settings-inline-error" role="alert">{status.error || actionError}</div>}
           <div className="settings-actions-row">
             {status.downloaded
-              ? <button type="button" className="primary-button" onClick={install}><Download size={15} />Restart and install</button>
+              ? <button type="button" className="primary-button" onClick={() => void install()}><Download size={15} />Restart and install</button>
               : status.available
                 ? <button type="button" className="primary-button" disabled={status.downloading} onClick={() => void download()}><Download size={15} />{status.downloading ? 'Downloading…' : 'Download update'}</button>
                 : <button type="button" className="secondary-button" disabled={status.checking || status.downloading} onClick={() => void check()}><RefreshCw size={15} className={status.checking ? 'is-spinning' : ''} />{status.checking ? 'Checking…' : 'Check for updates'}</button>}
@@ -305,6 +326,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [query, setQuery] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
   const [profileName, setProfileName] = useState(settings.profileName);
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName);
   const [workspaceIcon, setWorkspaceIcon] = useState(settings.workspaceIcon);
@@ -326,13 +348,22 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const searchRef = useRef<HTMLInputElement>(null);
   const contentHeadingRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workspaceIconInputRef = useRef<HTMLInputElement>(null);
   const profileDirtyRef = useRef(false);
   const workspaceNameDirtyRef = useRef(false);
   const workspaceIconDirtyRef = useRef(false);
 
-  useEffect(() => { if (!profileDirtyRef.current) setProfileName(settings.profileName); }, [settings.profileName]);
+  useEffect(() => {
+    const update = (): void => setIsMobile(window.innerWidth <= 760);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  useEffect(() => {
+    if (!profileDirtyRef.current) setProfileName(settings.profileName);
+  }, [settings.profileName]);
   useEffect(() => { if (!workspaceNameDirtyRef.current) setWorkspaceName(settings.workspaceName); }, [settings.workspaceName]);
   useEffect(() => { if (!workspaceIconDirtyRef.current) setWorkspaceIcon(settings.workspaceIcon); }, [settings.workspaceIcon]);
 
@@ -340,13 +371,25 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     void Promise.all([api.status(), api.integrity(), api.agentConfig()])
       .then(([nextStatus, nextIntegrity, nextAgent]) => { setStatus(nextStatus); setIntegrity(nextIntegrity); setAgent(nextAgent); })
       .catch((error) => onError(messageOf(error)));
-  }, [onError]);
+  }, [onDataChanged, onError]);
 
   useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }, []);
+
+  useEffect(() => {
     const frame = window.requestAnimationFrame(() => closeRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (isMobile && mobileNavOpen) { setMobileNavOpen(false); menuRef.current?.focus(); }
+        else onClose();
+        return;
+      }
       if (event.key !== 'Tab' || !dialogRef.current) return;
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
         .filter((element) => element.tabIndex >= 0 && element.offsetParent !== null)
@@ -359,11 +402,11 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKeyDown);
-      previous?.focus();
     };
-  }, [onClose]);
+  }, [isMobile, mobileNavOpen, onClose]);
+
+  useEffect(() => () => previousFocusRef.current?.focus(), []);
 
   const filteredSections = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -372,7 +415,9 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
 
   useEffect(() => {
     if (filteredSections.length > 0 && !filteredSections.some((section) => section.id === activeSection)) {
-      setActiveSection(filteredSections[0]?.id ?? 'account');
+      setActiveSection(filteredSections[0]?.id ?? 'profile');
+      contentRef.current?.scrollTo({ top: 0 });
+      window.requestAnimationFrame(() => contentHeadingRef.current?.focus());
     }
   }, [activeSection, filteredSections]);
 
@@ -387,62 +432,66 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const saveProfile = async (): Promise<void> => {
     const next = profileName.trim() || settings.profileName || 'Local user';
     setProfileName(next);
+    if (next !== settings.profileName) {
+      const saved = await onSettings({ profileName: next });
+      if (!saved) { setProfileName(settings.profileName); profileDirtyRef.current = true; return; }
+    }
     profileDirtyRef.current = false;
-    if (next !== settings.profileName) await onSettings({ profileName: next });
   };
 
   const saveWorkspaceName = async (): Promise<void> => {
     const next = workspaceName.trim() || 'AL-Dafter';
     setWorkspaceName(next);
+    if (next !== settings.workspaceName) {
+      const saved = await onSettings({ workspaceName: next });
+      if (!saved) { setWorkspaceName(settings.workspaceName); workspaceNameDirtyRef.current = true; return; }
+    }
     workspaceNameDirtyRef.current = false;
-    if (next !== settings.workspaceName) await onSettings({ workspaceName: next });
   };
 
   const saveWorkspaceIcon = async (): Promise<void> => {
     const next = workspaceIcon.trim() || 'logo';
     setWorkspaceIcon(next);
+    if (next !== settings.workspaceIcon) {
+      const saved = await onSettings({ workspaceIcon: next });
+      if (!saved) { setWorkspaceIcon(settings.workspaceIcon); workspaceIconDirtyRef.current = true; return; }
+    }
     workspaceIconDirtyRef.current = false;
-    if (next !== settings.workspaceIcon) await onSettings({ workspaceIcon: next });
   };
 
   const uploadWorkspaceIcon = (file: File): void => {
-    if (!file.type.startsWith('image/')) { onError('Choose an image file.'); return; }
-    if (file.size > 2 * 1024 * 1024) { onError('Workspace images must be 2 MB or smaller.'); return; }
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP image.'); return; }
     setWorkspaceIconSaving(true);
-    const reader = new FileReader();
-    reader.onerror = () => { setWorkspaceIconSaving(false); onError('Could not read that image.'); };
-    reader.onload = () => {
-      const dataUrl = String(reader.result ?? '');
-      setWorkspaceIcon(dataUrl);
-      workspaceIconDirtyRef.current = false;
-      void onSettings({ workspaceIcon: dataUrl }).then((saved) => {
-        setWorkspaceIconSaving(false);
-        if (saved) onNotice('Workspace image updated.');
+    void uploadAsset(file, { maxDimension: 256, mime: 'image/webp', quality: 0.9 })
+      .then(async (reference) => {
+        const saved = await onSettings({ workspaceIcon: reference });
+        if (saved) { setWorkspaceIcon(reference); workspaceIconDirtyRef.current = false; onNotice('Workspace image updated.'); }
         else setWorkspaceIcon(settings.workspaceIcon);
-      });
-    };
-    reader.readAsDataURL(file);
+      })
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setWorkspaceIconSaving(false));
   };
 
-  const saveGroups = async (updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<void> => {
-    if (await onSidebarGroupsChange(updater)) onNotice('Sidebar sections updated.');
+  const saveGroups = async (updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => {
+    const saved = await onSidebarGroupsChange(updater);
+    if (saved) onNotice('Sidebar sections updated.');
+    return saved;
   };
 
-  const addGroup = (event: React.FormEvent): void => {
+  const addGroup = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     const name = newGroupName.trim();
     if (!name) { onError('Enter a section name.'); return; }
     const group: SidebarGroup = { id: `group-${Date.now().toString(36)}`, name, pageIds: [] };
-    setNewGroupName('');
-    void saveGroups((groups) => [...groups, group]);
+    if (await saveGroups((groups) => [...groups, group])) setNewGroupName('');
   };
 
-  const renameGroup = (id: string, name: string): void => {
+  const renameGroup = async (id: string, name: string): Promise<boolean> => {
     const nextName = name.trim();
-    if (!nextName) return;
+    if (!nextName) return false;
     const group = sidebarGroups.find((item) => item.id === id);
-    if (!group || group.name === nextName) return;
-    void saveGroups((groups) => groups.map((item) => item.id === id ? { ...item, name: nextName } : item));
+    if (!group || group.name === nextName) return true;
+    return saveGroups((groups) => groups.map((item) => item.id === id ? { ...item, name: nextName } : item));
   };
 
   const toggleGroupPage = (id: string, pageId: string): void => {
@@ -473,7 +522,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     setBackingUp(true);
     try {
       const result: BackupResult = await api.backup();
-      await api.showBackup(result.path);
+      if (!result.path.startsWith('AL-Dafter IndexedDB backup')) await api.showBackup(result.path);
       onNotice('Local backup created.');
     } catch (error) {
       onError(messageOf(error));
@@ -540,7 +589,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     if (imported.length > 0) await onDataChanged().catch((error) => errors.push(messageOf(error)));
     const pageCount = imported.filter((item) => item.kind === 'page').length;
     const databaseCount = imported.filter((item) => item.kind === 'database').length;
-    const rowCount = imported.reduce((total, item) => total + (item.count ?? 0), 0);
+    const rowCount = imported.filter((item) => item.kind === 'database').reduce((total, item) => total + (item.count ?? 0), 0);
     const summary = [pageCount > 0 ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : '', databaseCount > 0 ? `${databaseCount} database${databaseCount === 1 ? '' : 's'} (${rowCount} rows)` : '', desktop.length > 0 ? `${desktop.length} PDF/Word file${desktop.length === 1 ? '' : 's'} selected for the desktop picker` : ''].filter(Boolean).join(', ');
     if (summary) onNotice(`Import finished: ${summary}.`);
     if (errors.length > 0) onError(errors.join(' '));
@@ -553,11 +602,12 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     setMobileNavOpen(false);
     contentRef.current?.scrollTo({ top: 0 });
     if (wasMobileNavOpen) window.requestAnimationFrame(() => contentHeadingRef.current?.focus());
+    else contentRef.current?.scrollTo({ top: 0 });
   };
 
   const renderSection = (): React.ReactElement => {
     switch (activeSection) {
-      case 'account':
+      case 'profile':
         return (
           <>
             <SettingsGroup title="Your profile" description="This name is stored locally and appears in your workspace. AL-Dafter does not require an account, email, or password.">
@@ -576,13 +626,13 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           <>
             <SettingsGroup title="Appearance" description="Choose a theme for this device.">
               <div className="theme-options large">
-                <button type="button" className={settings.theme === 'light' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'light' })}><span className="theme-preview light"><Sun size={16} /></span><span>Light</span>{settings.theme === 'light' && <Check size={14} />}</button>
-                <button type="button" className={settings.theme === 'dark' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'dark' })}><span className="theme-preview dark"><Moon size={16} /></span><span>Dark</span>{settings.theme === 'dark' && <Check size={14} />}</button>
+                <button type="button" aria-pressed={settings.theme === 'light'} className={settings.theme === 'light' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'light' })}><span className="theme-preview light"><Sun size={16} /></span><span>Light</span>{settings.theme === 'light' && <Check size={14} />}</button>
+                <button type="button" aria-pressed={settings.theme === 'dark'} className={settings.theme === 'dark' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'dark' })}><span className="theme-preview dark"><Moon size={16} /></span><span>Dark</span>{settings.theme === 'dark' && <Check size={14} />}</button>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Language & region">
-              <SettingRow title="Language" description="Page content keeps its natural reading direction.">
-                <select value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Language"><option value="en">English</option><option value="ar">العربية</option></select>
+              <SettingRow title="Interface direction" description="Choose left-to-right or right-to-left layout. Page content keeps its natural reading direction.">
+                <select value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></select>
               </SettingRow>
             </SettingsGroup>
           </>
@@ -621,7 +671,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
               <div className="vault-facts">
                 <div><HardDrive size={17} /><span>Data location</span><code dir="ltr">{status?.dataDir ?? '—'}</code></div>
                 <div><BookOpen size={17} /><span>Pages</span><strong>{status?.pageCount ?? '—'}</strong></div>
-                <div><ShieldCheck size={17} /><span>Integrity</span><strong>{integrity === 'ok' ? 'Healthy' : integrity || 'Checking…'}</strong></div>
+                <div><ShieldCheck size={17} /><span>Integrity</span><strong>{integrity === 'ok' || /^[a-f0-9]{64}$/i.test(integrity) ? 'Healthy' : integrity || 'Checking…'}</strong></div>
               </div>
               <button type="button" className="secondary-button" disabled={backingUp} onClick={() => void backup()}><DatabaseBackup size={16} />{backingUp ? 'Creating backup…' : 'Create local backup'}</button>
             </SettingsGroup>
@@ -652,7 +702,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                   {sidebarGroups.map((group) => (
                     <section className="sidebar-group-setting" key={group.id}>
                       <div className="sidebar-group-setting-header">
-                        <input key={`${group.id}-${group.name}`} defaultValue={group.name} aria-label={`Section name ${group.name}`} maxLength={40} onBlur={(event) => renameGroup(group.id, event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+                        <input key={`${group.id}-${group.name}`} defaultValue={group.name} aria-label={`Section name ${group.name}`} maxLength={40} onBlur={(event) => { void renameGroup(group.id, event.target.value).then((saved) => { if (!saved) event.target.value = group.name; }); }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
                         <button type="button" className="icon-button small danger-text" aria-label={`Delete ${group.name} section`} onClick={() => removeGroup(group.id)}><Trash2 size={15} /></button>
                       </div>
                       <div className="sidebar-group-page-list">
@@ -666,7 +716,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                 </div>
               )}
             </SettingsGroup>
-            <SettingsGroup title="Preview" description="This is how your sidebar navigation will be arranged."><SidebarPreview tabs={sidebarTabs} name={settings.workspaceName} icon={settings.workspaceIcon} /></SettingsGroup>
+            <SettingsGroup title="Preview" description="This is how your sidebar navigation will be arranged."><SidebarPreview tabs={sidebarTabs} name={settings.workspaceName} icon={settings.workspaceIcon} groups={sidebarGroups} /></SettingsGroup>
           </>
         );
       case 'import':
@@ -674,14 +724,14 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           <>
             <SettingsGroup title="Import files" description="Add files from your computer. Nothing is uploaded to a cloud service.">
               <div className="import-ready-badge"><Check size={13} />Local import ready</div>
-              <div className={`import-dropzone ${dragging ? 'is-dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { const related = event.relatedTarget; if (!(related instanceof Node) || !event.currentTarget.contains(related)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); void importFiles(Array.from(event.dataTransfer.files)); }}>
+              <div className={`import-dropzone ${dragging ? 'is-dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); if (!importing) setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { const related = event.relatedTarget; if (!(related instanceof Node) || !event.currentTarget.contains(related)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); if (!importing) void importFiles(Array.from(event.dataTransfer.files)); }}>
                 <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Text, Markdown, HTML, or CSV</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? 'Importing…' : 'Choose files'}</button>
               </div>
               <input ref={fileInputRef} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to import" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importFiles(files); }} />
               <div className="import-format-grid">
-                <button type="button" onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong>Text & Markdown</strong><small>Pages with headings and lists</small></span><ChevronRight size={15} /></button>
-                <button type="button" onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>HTML</strong><small>Headings, lists, and quotes</small></span><ChevronRight size={15} /></button>
-                <button type="button" onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>CSV</strong><small>A new table database</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong>Text & Markdown</strong><small>Pages with headings and lists</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>HTML</strong><small>Headings, lists, and quotes</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>CSV</strong><small>A new table database</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled title="PDF import is not available in local mode yet"><FileText size={20} /><span><strong>PDF</strong><small>Not available yet</small></span></button>
                 <button type="button" disabled title="Word import is not available in local mode yet"><BookOpen size={20} /><span><strong>Word</strong><small>Not available yet</small></span></button>
               </div>
@@ -697,7 +747,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
             <SettingsGroup title="MCP connection" description="Use AL-Dafter as a local tool connection in MCP-compatible desktop apps.">
               <div className="agent-card-heading"><span className="agent-symbol"><Wrench size={20} /></span><div><strong>AL-Dafter local server</strong><p>{agent?.mode === 'packaged' ? 'Ready in the installed app. Node.js is not required.' : 'Source mode requires Node.js and the desktop host.'}</p></div><span className="protocol-badge">Local only</span></div>
               <textarea className="agent-config" value={config} readOnly dir="ltr" aria-label="AL-Dafter MCP connection settings" />
-              <div className="agent-card-footer"><button type="button" className="secondary-button" disabled={!config} onClick={() => void copyConfig()}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy settings'}</button><span>{agent?.mode === 'packaged' ? <ExternalLink size={13} /> : <Monitor size={13} />}{agent?.mode === 'packaged' ? 'Works while AL-Dafter is closed.' : 'Keep AL-Dafter running while using source mode.'}</span></div>
+              <div className="agent-card-footer"><button type="button" className="secondary-button" disabled={!agent?.command} onClick={() => void copyConfig()}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy settings'}</button><span>{agent?.mode === 'packaged' ? <ExternalLink size={13} /> : <Monitor size={13} />}{agent?.mode === 'packaged' ? 'Works while AL-Dafter is closed.' : agent?.command ? 'Keep AL-Dafter running while using source mode.' : 'MCP configuration is available in the desktop app.'}</span></div>
               <p className="security-note"><LockKeyhole size={13} />This is not a cloud login or built-in AI. Any process using these settings can access your local vault.</p>
             </SettingsGroup>
             <SettingsGroup title="Supported clients" description="Copy the settings above into the MCP configuration of a compatible client.">
@@ -738,11 +788,11 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
 
         <div className="settings-modal-body">
           {mobileNavOpen && <button type="button" className="settings-nav-backdrop" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)} />}
-          <aside id="settings-navigation" className={`settings-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Settings navigation">
+          <aside id="settings-navigation" className={`settings-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Settings navigation" inert={isMobile && !mobileNavOpen ? true : undefined}>
             <div className="settings-nav-profile"><span className="profile-avatar">{initials(profileName)}</span><div><strong dir="auto">{profileName || 'Local user'}</strong><span>Local profile</span></div><button type="button" className="icon-button small settings-nav-close" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)}><ArrowLeft size={17} /></button></div>
             <label className="settings-search"><Search size={15} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings" />{query && <button type="button" aria-label="Clear settings search" onClick={() => setQuery('')}><X size={13} /></button>}</label>
             <nav className="settings-nav-links">
-              {(['Account', 'Workspace', 'Connections'] as const).map((group) => {
+              {(['Local', 'Workspace', 'Connections'] as const).map((group) => {
                 const items = filteredSections.filter((section) => section.group === group);
                 if (items.length === 0) return null;
                 return <div className="settings-nav-group" key={group}><h2>{group}</h2>{items.map((section) => {
@@ -756,7 +806,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           </aside>
 
           <main className="settings-content" ref={contentRef}>
-            <header className="settings-content-header"><span className="settings-section-icon"><ActiveIcon size={21} /></span><div><h2>{activeDefinition.label}</h2><p>{activeDefinition.description}</p></div></header>
+            <header className="settings-content-header"><span className="settings-section-icon"><ActiveIcon size={21} /></span><div><h2 ref={contentHeadingRef} tabIndex={-1}>{activeDefinition.label}</h2><p>{activeDefinition.description}</p></div></header>
             <div className="settings-content-sections">{renderSection()}</div>
             <footer className="settings-content-footer"><span>AL-Dafter</span><span>Local-first workspace</span></footer>
           </main>

@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import type {
   BlockRecord, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, PageComment, PageRecord,
-  WorkspaceSnapshot,
+  WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
 
 type YMap = Y.Map<unknown>;
@@ -13,7 +13,7 @@ const BLOCK_KINDS = new Set([
 ]);
 
 export function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
-  return { pages: [], blocks: [], databases: [], databaseRows: [], comments: [] };
+  return { pages: [], blocks: [], databases: [], databaseRows: [], comments: [], assets: [] };
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -87,7 +87,18 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
       content: text(item.content), resolved: boolean(item.resolved), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
     } satisfies PageComment];
   }).slice(0, 1_000_000) : [];
-  return { pages, blocks, databases, databaseRows, comments };
+  const assets = Array.isArray(source.assets) ? source.assets.flatMap((item) => {
+    if (!record(item) || typeof item.id !== 'string' || !/^[a-f0-9]{64}$/.test(item.id)) return [];
+    if (typeof item.mime !== 'string' || !Number.isSafeInteger(item.size) || Number(item.size) < 0) return [];
+    if (!Array.isArray(item.chunks) || item.chunks.length === 0 || item.chunks.some((chunk) => typeof chunk !== 'string')) return [];
+    return [{
+      id: item.id,
+      mime: item.mime.slice(0, 120),
+      size: Number(item.size),
+      chunks: (item.chunks as string[]).slice(0, 1024),
+    } satisfies WorkspaceAsset];
+  }).slice(0, 100_000) : [];
+  return { pages, blocks, databases, databaseRows, comments, assets };
 }
 
 function equal(first: unknown, second: unknown): boolean {
@@ -203,6 +214,20 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
     const comments = entityMap(doc, 'comments');
     removeMissing(comments, new Set(snapshot.comments.map((comment) => comment.id)));
     for (const comment of snapshot.comments) setFields(ensureMap(comments, comment.id), comment as unknown as Record<string, unknown>);
+
+    const assets = entityMap(doc, 'assets');
+    removeMissing(assets, new Set((snapshot.assets ?? []).map((asset) => asset.id)));
+    for (const asset of snapshot.assets ?? []) {
+      const target = ensureMap(assets, asset.id);
+      setFields(target, { mime: asset.mime, size: asset.size });
+      const chunks = ensureMap(target, 'chunks');
+      const entries = asset.chunks.map((chunk, index) => ({ chunk, index })).filter((item) => item.chunk.length > 0);
+      const indexes = new Set(entries.map((item) => String(item.index)));
+      for (const key of Array.from(chunks.keys())) if (!indexes.has(key)) chunks.delete(key);
+      for (const { chunk, index } of entries) {
+        if (!chunks.has(String(index)) || chunks.get(String(index)) !== chunk) chunks.set(String(index), chunk);
+      }
+    }
   }, 'local-snapshot');
 }
 
@@ -273,8 +298,24 @@ function commentFromMap(id: string, value: YMap): PageComment {
   };
 }
 
+function assetFromMap(id: string, value: YMap): WorkspaceAsset | null {
+  const mime = value.get('mime');
+  const size = value.get('size');
+  const chunks = value.get('chunks');
+  if (typeof mime !== 'string' || typeof size !== 'number' || !(chunks instanceof Y.Map)) return null;
+  const entries = Array.from((chunks as YMap).entries()).map(([key, chunk]) => [Number(key), chunk] as const);
+  if (entries.some(([index, chunk]) => !Number.isSafeInteger(index) || index < 0 || typeof chunk !== 'string')) return null;
+  entries.sort((first, second) => first[0] - second[0]);
+  const values: string[] = [];
+  for (const [index, chunk] of entries) {
+    while (values.length < index) values.push('');
+    values[index] = chunk as string;
+  }
+  return { id, mime, size, chunks: values };
+}
+
 export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
-  const snapshot: WorkspaceSnapshot = { pages: [], blocks: [], databases: [], databaseRows: [], comments: [] };
+  const snapshot: WorkspaceSnapshot = { pages: [], blocks: [], databases: [], databaseRows: [], comments: [], assets: [] };
   for (const [id, value] of entityMap(doc, 'pages').entries()) if (value instanceof Y.Map) {
     const page = pageFromMap(id, value as YMap);
     if (page) snapshot.pages.push(page);
@@ -289,5 +330,9 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
   }
   for (const [id, value] of entityMap(doc, 'databaseRows').entries()) if (value instanceof Y.Map) snapshot.databaseRows.push(rowFromMap(id, value as YMap));
   for (const [id, value] of entityMap(doc, 'comments').entries()) if (value instanceof Y.Map) snapshot.comments.push(commentFromMap(id, value as YMap));
+  for (const [id, value] of entityMap(doc, 'assets').entries()) if (value instanceof Y.Map) {
+    const asset = assetFromMap(id, value as YMap);
+    if (asset) snapshot.assets!.push(asset);
+  }
   return normalizeWorkspaceSnapshot(snapshot);
 }

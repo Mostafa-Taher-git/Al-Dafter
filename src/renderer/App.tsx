@@ -13,7 +13,8 @@ import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
 import { OperationHistory, type HistoryOperation } from './history';
 import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
-import { HomeView, PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
+import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
+import { HomeView } from './components/HomeView';
 import './styles.css';
 
 type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'settings';
@@ -34,14 +35,24 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   sidebarCollapsed: false,
   sidebarWidth: 270,
-  profileName: 'Mostafa Taher',
-  workspaceName: 'Mostafa Taher',
+  profileName: 'Local user',
+  workspaceName: 'My workspace',
   workspaceIcon: 'logo',
   landingPageId: null,
   sidebarTabs: ['home', 'graph', 'favorites', 'private', 'databases', 'trash'],
   sidebarGroups: [],
   customEmoji: [],
   notificationsEnabled: true,
+  home: {
+    greeting: 'Welcome back, {name}',
+    quickNote: '',
+    widgets: [
+      { id: 'recent', type: 'recent', enabled: true },
+      { id: 'tasks', type: 'tasks', enabled: true },
+      { id: 'quick-note', type: 'quickNote', enabled: true },
+      { id: 'favorites', type: 'favorites', enabled: true },
+    ],
+  },
 };
 
 export default function App(): React.ReactElement {
@@ -63,11 +74,17 @@ export default function App(): React.ReactElement {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
   settingsRef.current = settings;
+  useEffect(() => {
+    document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
+  }, [settings.language]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'import' | 'sync' | 'updates'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [sidebarPeekOpen, setSidebarPeekOpen] = useState(false);
+  const sidebarPeekOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sidebarPeekCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
@@ -585,14 +602,48 @@ export default function App(): React.ReactElement {
   const updateSidebarTabs = useCallback((updater: (tabs: string[]) => string[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarTabs: updater(current.sidebarTabs) })), [updateSettingsValue]);
   const updateSidebarGroups = useCallback((updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarGroups: updater(current.sidebarGroups) })), [updateSettingsValue]);
 
+  const clearSidebarPeekTimers = useCallback((): void => {
+    if (sidebarPeekOpenTimerRef.current) clearTimeout(sidebarPeekOpenTimerRef.current);
+    if (sidebarPeekCloseTimerRef.current) clearTimeout(sidebarPeekCloseTimerRef.current);
+    sidebarPeekOpenTimerRef.current = null;
+    sidebarPeekCloseTimerRef.current = null;
+  }, []);
+
+  const openSidebarPeek = useCallback((): void => {
+    if (!sidebarCollapsed || window.innerWidth <= 760 || mobileSidebarOpen) return;
+    if (sidebarPeekCloseTimerRef.current) clearTimeout(sidebarPeekCloseTimerRef.current);
+    sidebarPeekCloseTimerRef.current = null;
+    if (sidebarPeekOpenTimerRef.current) return;
+    sidebarPeekOpenTimerRef.current = setTimeout(() => {
+      sidebarPeekOpenTimerRef.current = null;
+      setSidebarPeekOpen(true);
+    }, 220);
+  }, [mobileSidebarOpen, sidebarCollapsed]);
+
+  const closeSidebarPeek = useCallback((): void => {
+    if (sidebarPeekOpenTimerRef.current) clearTimeout(sidebarPeekOpenTimerRef.current);
+    sidebarPeekOpenTimerRef.current = null;
+    if (sidebarPeekCloseTimerRef.current) clearTimeout(sidebarPeekCloseTimerRef.current);
+    sidebarPeekCloseTimerRef.current = setTimeout(() => setSidebarPeekOpen(false), 180);
+  }, []);
+
+  useEffect(() => {
+    clearSidebarPeekTimers();
+    setSidebarPeekOpen(false);
+  }, [clearSidebarPeekTimers, mobileSidebarOpen, sidebarCollapsed, view]);
+
+  useEffect(() => () => clearSidebarPeekTimers(), [clearSidebarPeekTimers]);
+
   const toggleSidebar = useCallback((): void => {
+    clearSidebarPeekTimers();
+    setSidebarPeekOpen(false);
     if (window.innerWidth <= 760) {
       setMobileSidebarOpen((open) => !open);
       return;
     }
     const next = !sidebarCollapsed;
     void updateSettings({ sidebarCollapsed: next });
-  }, [sidebarCollapsed, updateSettings]);
+  }, [clearSidebarPeekTimers, sidebarCollapsed, updateSettings]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
@@ -1322,9 +1373,10 @@ export default function App(): React.ReactElement {
     }
     return (
       <HomeView
-        pages={pages} profileName={settings.profileName}
-        onOpenPage={(id) => void openPage(id)} onNewPage={() => void createPage()}
-        onSearch={() => setSearchOpen(true)}
+        settings={settings} pages={pages} databases={databases} profileName={settings.profileName}
+        onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
+        onNewPage={() => void createPage()} onSearch={() => setSearchOpen(true)}
+        onSettings={updateSettings} onError={showError}
       />
     );
   })();
@@ -1414,7 +1466,8 @@ export default function App(): React.ReactElement {
         pages={pages} databases={databases.filter((database) => !database.pageId)}
         currentPageId={view?.kind === 'page' ? view.id : null}
         currentDatabaseId={view?.kind === 'database' ? view.id : null}
-        special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen}
+        special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
+        onPeekOpen={openSidebarPeek} onPeekClose={closeSidebarPeek}
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => void updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
@@ -1437,6 +1490,7 @@ export default function App(): React.ReactElement {
           canGoBack={navigationHistory.index > 0} canGoForward={navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1}
           canUndo={historyVersion >= 0 && operationHistoryRef.current.canUndo} canRedo={historyVersion >= 0 && operationHistoryRef.current.canRedo}
           sidebarCollapsed={sidebarCollapsed} mobileSidebarOpen={mobileSidebarOpen}
+          onSidebarPeekOpen={openSidebarPeek} onSidebarPeekClose={closeSidebarPeek}
           onBack={() => void goHistory(-1)} onForward={() => void goHistory(1)}
           onUndo={() => void undoOperation()} onRedo={() => void redoOperation()}
           onToggleSidebar={toggleSidebar} onOpenPage={(id) => void openPage(id)} onShare={() => setShareOpen(true)} onCopyLink={() => void copyPageLink()}

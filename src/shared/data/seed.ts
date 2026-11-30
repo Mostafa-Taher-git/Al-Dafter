@@ -24,7 +24,7 @@ interface ReferencePage {
 
 const REFERENCE_PAGES: ReferencePage[] = [
   { title: 'New page', icon: '📄' },
-  { title: 'move Api keys', icon: '📥' },
+  { title: 'API keys', icon: '📥' },
   { title: 'The Timeline', icon: '🕒' },
   { title: 'الصلاح', icon: '🛡️' },
   {
@@ -80,11 +80,11 @@ const REFERENCE_PAGES: ReferencePage[] = [
   { title: 'Projects', icon: '🗂️' },
   { title: 'Work', icon: '💼' },
   {
-    title: 'AI Master',
-    icon: '🤖',
+    title: 'Learning notes',
+    icon: '📚',
     blocks: [
-      { kind: 'heading2', content: '<p>AI learning notes</p>' },
-      { kind: 'paragraph', content: '<p>A personal notebook for courses, papers, and experiments. This is an ordinary content page.</p>' },
+      { kind: 'heading2', content: '<p>Learning notebook</p>' },
+      { kind: 'paragraph', content: '<p>A sample notebook for courses, papers, and experiments.</p>' },
       { kind: 'checklist', content: '<p>Summarize the latest paper</p>' },
       { kind: 'checklist', content: '<p>Build a small practice project</p>' },
     ],
@@ -124,19 +124,19 @@ const REFERENCE_PAGES: ReferencePage[] = [
     cover: COVERS.ideas,
     coverPosition: 'center 40%',
     blocks: [
-      { kind: 'bulleted', content: '<p>🖥️ make server from my pc</p>' },
-      { kind: 'bulleted', content: '<p>📶 Wifi</p>' },
-      { kind: 'bulleted', content: '<p>💻 Dream pc</p>' },
-      { kind: 'paragraph', content: '<p>i want to my liunx os setup with DWM, X11, Quickshell, including the ideas Omarchy inspired me to bring into my own workflow. like agent and why it work in Omarchy so replace all what i have now by what i want</p>' },
-      { kind: 'heading2', content: '<p>Kick</p>' },
-      { kind: 'paragraph', content: '<p>DHNONIEGPB6F73HL</p>' },
-      { kind: 'heading2', content: '<p>Phone</p>' },
-      { kind: 'paragraph', content: '<p>S23 Jailbreak</p>' },
+      { kind: 'bulleted', content: '<p>🖥️ Home server</p>' },
+      { kind: 'bulleted', content: '<p>📶 Network</p>' },
+      { kind: 'bulleted', content: '<p>💻 Dream setup</p>' },
+      { kind: 'paragraph', content: '<p>A sample page for collecting setup ideas, workflow notes, and future projects.</p>' },
+      { kind: 'heading2', content: '<p>Projects</p>' },
+      { kind: 'paragraph', content: '<p>Add your next project here.</p>' },
+      { kind: 'heading2', content: '<p>Devices</p>' },
+      { kind: 'paragraph', content: '<p>Keep a list of devices and accessories.</p>' },
     ],
   },
-  { title: 'make server from my pc', icon: '🖥️' },
-  { title: 'Wifi', icon: '📶' },
-  { title: 'Dream pc', icon: '✨' },
+  { title: 'Home server', icon: '🖥️' },
+  { title: 'Network', icon: '📶' },
+  { title: 'Dream setup', icon: '✨' },
 ];
 
 export function seedReferenceWorkspace(vault: Vault): void {
@@ -173,7 +173,7 @@ export function seedReferenceWorkspace(vault: Vault): void {
   const noteCards: Array<{ title: string; status: (typeof BOARD_COLUMNS)[number]; icon: string; done: boolean }> = [
     { title: 'Games Accounts', status: 'Games', icon: '🎮', done: false },
     { title: 'Game ideas backlog', status: 'Games', icon: '🕹️', done: true },
-    { title: 'قصة البطل الفلسطيني', status: 'Heroes Store', icon: '🇵🇸', done: false },
+    { title: 'Sample story', status: 'Heroes Store', icon: '📖', done: false },
     { title: 'My World', status: 'Writing', icon: '✍️', done: false },
     { title: 'Accounts', status: 'Gmail', icon: '📧', done: true },
   ];

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, ExternalLink, FileDown, Globe2, ImagePlus, Maximize2, Play, Plus, Trash2, Upload, Volume2, X } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { api } from '../api';
+import { uploadAsset, useAssetUrl } from '../assets';
 import { renderMath } from '../../shared/math.js';
 import type { PageDetail } from '../../shared/types.js';
 
@@ -62,6 +63,7 @@ export function TableBlock({ data, onChange }: { data: JsonObject; onChange: (da
 export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onChange: (data: JsonObject) => void; onError: (message: string) => void }): React.ReactElement {
   const value = objectData(data);
   const url = text(value.url);
+  const resolvedUrl = useAssetUrl(url);
   const caption = text(value.caption);
   const align = value.align === 'left' || value.align === 'right' ? value.align : 'center';
   const width = typeof value.width === 'number' ? Math.max(25, Math.min(100, value.width)) : 100;
@@ -71,12 +73,10 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
   const captionRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (document.activeElement !== captionRef.current) setCaptionDraft(caption); }, [caption]);
   const upload = (file: File): void => {
-    if (!file.type.startsWith('image/')) { onError('Choose an image file.'); return; }
-    if (file.size > 3 * 1024 * 1024) { onError('Block images must be 3 MB or smaller.'); return; }
-    const reader = new FileReader();
-    reader.onerror = () => onError('Could not read that image.');
-    reader.onload = () => onChange({ ...value, url: String(reader.result ?? ''), caption: captionDraft });
-    reader.readAsDataURL(file);
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP image.'); return; }
+    void uploadAsset(file, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 })
+      .then((reference) => onChange({ ...value, url: reference, caption: captionDraft }))
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
   const applyLink = (): void => {
     const next = linkDraft.trim();
@@ -86,7 +86,7 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
   };
   return (
     <div className={`image-block align-${align}`}>
-      {url ? <img src={url} alt={caption || 'Block image'} style={{ width: `${width}%` }} /> : (
+      {resolvedUrl ? <img src={resolvedUrl} alt={caption || 'Block image'} style={{ width: `${width}%` }} /> : (
         <div className="image-block-empty">
           <button type="button" onClick={() => inputRef.current?.click()}><ImagePlus size={24} /><span>Upload an image</span></button>
           <div className="image-block-link"><input value={linkDraft} onChange={(event) => setLinkDraft(event.target.value)} placeholder="Paste an image link…" aria-label="Image URL" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') applyLink(); }} /><button type="button" className="secondary-button" onClick={applyLink}>Apply</button></div>
@@ -112,6 +112,7 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
 export function AudioBlock({ data, onChange, onError }: { data: JsonObject; onChange: (data: JsonObject) => void; onError: (message: string) => void }): React.ReactElement {
   const value = objectData(data);
   const url = text(value.url);
+  const resolvedUrl = useAssetUrl(url);
   const caption = text(value.caption);
   const [captionDraft, setCaptionDraft] = useState(caption);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -119,15 +120,13 @@ export function AudioBlock({ data, onChange, onError }: { data: JsonObject; onCh
   useEffect(() => { if (document.activeElement !== captionRef.current) setCaptionDraft(caption); }, [caption]);
   const upload = (file: File): void => {
     if (!file.type.startsWith('audio/')) { onError('Choose an audio file.'); return; }
-    if (file.size > 8 * 1024 * 1024) { onError('Block audio must be 8 MB or smaller.'); return; }
-    const reader = new FileReader();
-    reader.onerror = () => onError('Could not read that audio file.');
-    reader.onload = () => onChange({ ...value, url: String(reader.result ?? ''), caption: captionDraft });
-    reader.readAsDataURL(file);
+    void uploadAsset(file)
+      .then((reference) => onChange({ ...value, url: reference, caption: captionDraft }))
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
   return (
     <div className="audio-block">
-      {url ? <audio src={url} controls preload="metadata" aria-label="Audio block" /> : <button type="button" className="audio-block-empty" onClick={() => inputRef.current?.click()}><Volume2 size={24} /><span>Upload audio</span></button>}
+      {resolvedUrl ? <audio src={resolvedUrl} controls preload="metadata" aria-label="Audio block" /> : <button type="button" className="audio-block-empty" onClick={() => inputRef.current?.click()}><Volume2 size={24} /><span>Upload audio</span></button>}
       <input ref={inputRef} className="visually-hidden" type="file" accept="audio/*" tabIndex={-1} aria-label="Upload block audio" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) upload(file); }} />
       <div className="audio-block-caption"><input ref={captionRef} value={captionDraft} placeholder="Write a caption…" aria-label="Audio caption" dir="auto" onChange={(event) => { setCaptionDraft(event.target.value); onChange({ ...value, caption: event.target.value }); }} />{url && <button type="button" className="icon-button small" aria-label="Remove block audio" onClick={() => onChange({ ...value, url: '', caption: captionDraft })}><Trash2 size={14} /></button>}</div>
     </div>
@@ -187,6 +186,7 @@ export function BookmarkBlock({ data, onChange, onError }: { data: JsonObject; o
   const title = text(value.title);
   const description = text(value.description);
   const image = text(value.image);
+  const resolvedImage = useAssetUrl(image);
   const [urlDraft, setUrlDraft] = useState(url);
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => { if (document.activeElement?.getAttribute('aria-label') !== 'Bookmark URL') setUrlDraft(url); }, [url]);
@@ -210,7 +210,7 @@ export function BookmarkBlock({ data, onChange, onError }: { data: JsonObject; o
   }
   return (
     <div className="bookmark-card">
-      {image && !imageFailed ? <img className="bookmark-preview" src={image} alt="" onError={() => setImageFailed(true)} /> : <div className="bookmark-preview bookmark-preview-fallback"><Globe2 size={34} /></div>}
+      {resolvedImage && !imageFailed ? <img className="bookmark-preview" src={resolvedImage} alt="" onError={() => setImageFailed(true)} /> : <div className="bookmark-preview bookmark-preview-fallback"><Globe2 size={34} /></div>}
       <div className="bookmark-content">
         <input value={title} placeholder="Bookmark title" aria-label="Bookmark title" dir="auto" onChange={(event) => onChange({ ...value, title: event.target.value })} />
         <input value={description} placeholder="Bookmark description" aria-label="Bookmark description" dir="auto" onChange={(event) => onChange({ ...value, description: event.target.value })} />
@@ -246,6 +246,7 @@ function videoEmbedUrl(url: string): string {
 export function VideoBlock({ data, onChange, onError }: { data: JsonObject; onChange: (data: JsonObject) => void; onError: (message: string) => void }): React.ReactElement {
   const value = objectData(data);
   const url = text(value.url);
+  const resolvedUrl = useAssetUrl(url);
   const [urlDraft, setUrlDraft] = useState(url);
   useEffect(() => setUrlDraft(url), [url]);
   const apply = (): void => {
@@ -260,7 +261,7 @@ export function VideoBlock({ data, onChange, onError }: { data: JsonObject; onCh
   const direct = /\.(mp4|webm|ogg)(?:$|[?#])/i.test(url);
   return (
     <div className="video-block">
-      {embed ? <iframe src={embed} title="Embedded video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /> : direct ? <video src={url} controls preload="metadata" aria-label="Video block" /> : <div className="video-link-fallback"><Play size={28} /><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></div>}
+      {embed ? <iframe src={embed} title="Embedded video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /> : direct ? <video src={resolvedUrl ?? url} controls preload="metadata" aria-label="Video block" /> : <div className="video-link-fallback"><Play size={28} /><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></div>}
       <div className="media-link-row"><input value={urlDraft} aria-label="Video URL" dir="ltr" onChange={(event) => setUrlDraft(event.target.value)} /><button type="button" className="secondary-button" onClick={apply}>Apply</button><button type="button" className="icon-button small" aria-label="Remove video" onClick={() => onChange({ ...value, url: '' })}><Trash2 size={14} /></button></div>
     </div>
   );
@@ -275,6 +276,7 @@ export function FileBlock({ data, onChange, onError }: { data: JsonObject; onCha
   const url = text(value.url);
   const name = text(value.name) || 'Attached file';
   const fileData = text(value.fileData);
+  const resolvedFile = useAssetUrl(fileData || url);
   const [urlDraft, setUrlDraft] = useState(url);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setUrlDraft(url), [url]);
@@ -284,13 +286,11 @@ export function FileBlock({ data, onChange, onError }: { data: JsonObject; onCha
     onChange({ ...value, url: next });
   };
   const upload = (file: File): void => {
-    if (file.size > 1024 * 1024) { onError('Inline files must be 1 MB or smaller. Use a link for larger files.'); return; }
-    const reader = new FileReader();
-    reader.onerror = () => onError('Could not read that file.');
-    reader.onload = () => onChange({ ...value, url: '', name: file.name, mime: file.type, size: file.size, fileData: String(reader.result ?? '') });
-    reader.readAsDataURL(file);
+    void uploadAsset(file)
+      .then((reference) => onChange({ ...value, url: '', name: file.name, mime: file.type, size: file.size, fileData: reference }))
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
-  const href = fileData || url;
+  const href = resolvedFile;
   return (
     <div className="file-block">
       <div className="file-block-card"><span className="media-icon"><FileDown size={22} /></span><div><strong dir="auto">{name}</strong><span>{fileData ? `${Number(value.size ?? 0).toLocaleString()} bytes` : url}</span></div>{href && <a className="secondary-button" href={href} download={name} target={url ? '_blank' : undefined} rel={url ? 'noopener noreferrer' : undefined}><FileDown size={14} />Download</a>}</div>

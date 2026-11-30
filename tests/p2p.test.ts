@@ -76,6 +76,27 @@ describe('serverless P2P sync', () => {
     second.destroy();
   });
 
+  it('merges chunked local assets without losing concurrent chunks', () => {
+    const first = new Y.Doc();
+    const second = new Y.Doc();
+    const base = workspace();
+    base.assets = [{ id: 'a'.repeat(64), mime: 'application/octet-stream', size: 2, chunks: [''] }];
+    applySnapshotToDoc(first, base);
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    const firstSnapshot = structuredClone(base);
+    firstSnapshot.assets![0]!.chunks = ['YQ==', ''];
+    const secondSnapshot = structuredClone(base);
+    secondSnapshot.assets![0]!.chunks = ['', 'Yg=='];
+    applySnapshotToDoc(first, firstSnapshot);
+    applySnapshotToDoc(second, secondSnapshot);
+    Y.applyUpdate(first, Y.encodeStateAsUpdate(second));
+    Y.applyUpdate(second, Y.encodeStateAsUpdate(first));
+    expect(snapshotFromDoc(first).assets?.[0]?.chunks).toEqual(['YQ==', 'Yg==']);
+    expect(snapshotFromDoc(second)).toEqual(snapshotFromDoc(first));
+    first.destroy();
+    second.destroy();
+  });
+
   it('materializes deletions and rejects malformed snapshot records', () => {
     const doc = new Y.Doc();
     applySnapshotToDoc(doc, workspace());

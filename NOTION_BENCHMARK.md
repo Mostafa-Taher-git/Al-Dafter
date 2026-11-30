@@ -1,6 +1,6 @@
 # Notion Benchmark — AL-Dafter Parity Specification
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 
 ## Scope and method
 
@@ -60,26 +60,26 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 - Sidebar navigation tabs: Home, plus two excluded product areas.
 - Home panel contains New page, Library, Upcoming events, Shared, and Private.
 - Private tree at the reference moment:
-  - Personal Home (expanded)
-    - Movie List
-    - Recipes (selected)
-    - Yearly Goals
-    - Travel Plans
-  - Reading List
-  - Journal
-  - Task List
-  - Quick Note
-  - Getting Started on Mobile
+  - Sample parent page (expanded)
+    - Sample child A
+    - Sample database (selected)
+    - Sample child B
+    - Sample child C
+  - Sample page A
+  - Sample page B
+  - Sample page C
+  - Sample note
+  - Sample mobile page
 - Tree semantics: `role="tree"`, `aria-orientation="vertical"`; pages are `treeitem`s with levels 1 and 2.
 - Page rows reveal an `Add a page` control and `Delete, duplicate, and more…` control on hover.
 - Sidebar footer: Customize sidebar, workspace switcher, help, and Library/Trash/more.
-- Workspace switcher label at reference moment: `Mustafa Taher's Notion`.
+- Workspace switcher label at reference moment: `<personal workspace name redacted>`.
 - Bottom switcher measured at `x: 8px`, `y: 757.5px`, `194 × 28px`.
 
 ### Top header — Observed
 
 - Header height: `44px`.
-- Breadcrumb on the Recipes database: `🏡 Personal Home / 🍗 Recipes`.
+- Breadcrumb on the Sample database database: `🏡 Sample parent page / 🍗 Sample database`.
 - Right controls: Share, Copy link, Favorite, Actions.
 - Actions menu previously observed on a normal page:
   - Copy link
@@ -101,9 +101,9 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 ### Search — Observed
 
 - `Ctrl+K` opens `dialog "Search Notion"` with a focused combobox.
-- Placeholder: `Search or ask a question in Mustafa Taher's Notion…`.
-- Search updates instantly; typing `quick` produced Quick Note and its Sub Page result.
-- Arrow keys keep DOM focus on the combobox and update `aria-activedescendant`; the active result moved from Quick Note to Sub Page.
+- Placeholder: `Search or ask a question in <personal workspace name redacted>…`.
+- Search updates instantly; typing `quick` produced Sample note and its Sub Page result.
+- Arrow keys keep DOM focus on the combobox and update `aria-activedescendant`; the active result moved from Sample note to Sub Page.
 - Enter opened the selected result in the current tab.
 - Footer hint: `Ctrl+Enter` — Open in new tab.
 - Popup geometry at reference viewport: `1006 × 700px`, `x: 72.5px`, `y: 71.359375px`.
@@ -135,7 +135,7 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 ### Page tree nesting and favorites — Observed
 
 - Created and later inspected an isolated three-level chain:
-  - `ALD Sprint 1 Audit` — level 1
+  - `ALD Audit Parent` — level 1
   - `ALD Audit Child` — level 2
   - `ALD Audit Grandchild` — level 3
 - Tree rows: `30px` high, `239px` wide, `x: 8px`, radius `6px`.
@@ -160,8 +160,8 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 - Context menu visual panel: `265px` wide, radius `10px`, background `rgb(37,37,37)`.
 - Context menu shadow: `rgb(56,56,54) 0 0 0 1px, rgba(25,25,25,.2) 0 14px 28px -6px, rgba(25,25,25,.118) 0 2px 4px -1px`.
 - Menu item: `28px` high, `16px / 24px`, radius `6px`.
-- Favoriting Recipes immediately inserted an expanded `Favorites` section between Upcoming events and Shared; Recipes appeared as a level-1 treeitem. Unfavoriting removed the section.
-- Nested breadcrumb showed parent as a link and current page as a button: `ALD Sprint 1 Audit / ALD Audit Child`.
+- Favoriting Sample database immediately inserted an expanded `Favorites` section between Upcoming events and Shared; Sample database appeared as a level-1 treeitem. Unfavoriting removed the section.
+- Nested breadcrumb showed parent as a link and current page as a button: `ALD Audit Parent / ALD Audit Child`.
 
 ### Top header measurements — Observed
 
@@ -292,7 +292,7 @@ Full width:
   - Suggest edits
   - Excluded AI action
   - Last edited metadata
-- Quick Note reference page contained headings, paragraphs, checklist items, a sub-page link, and rich web bookmarks.
+- Sample note reference page contained headings, paragraphs, checklist items, a sub-page link, and rich web bookmarks.
 
 ### Slash menu measurements — Observed
 
@@ -437,7 +437,7 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 
 ### Live Notion reference measurements — 2026-11-29
 
-- Reference viewport: `1151 × 793px`, sidebar `270px`, main `881px` starting at `x: 270px`. Measurements came from a disposable empty database and its row page; the scratch database was trashed afterward and Notion was returned to Personal Home.
+- Reference viewport: `1151 × 793px`, sidebar `270px`, main `881px` starting at `x: 270px`. Measurements came from a disposable empty database and its row page; the scratch database was trashed afterward and Notion was returned to Sample parent page.
 - Empty database table: view starts at `y: 166.390625px`; table content `x: 374px`, width `681px`; header row `36px`; empty/data rows `37px`; default Name column `280px`; added Select column `200px`; header background `#191919`; cell text `14px`, secondary header color `rgb(173,169,163)`; property focus uses a `2px #2383e2` inset overlay at `7%` blue.
 - Column resize affordance is a `5 × 36px` hit area with `margin-inline-start: -3px`, `margin-top: -1px`, `cursor: col-resize`, transparent background, and `background 200ms ease-out` to blue while active.
 - Property-type picker: `400 × 706.8125px` panel, `10px` radius, `#252525`; search row `28px`; type cells include Text, Number, Select, Multi-select, Status, Date, Person, Files & media, Checkbox, URL, Phone, Email, Relation, Rollup, Formula, Button, ID, Place, Created time, Last edited time, Created by, and Last edited by. AI Autofill, AI Skills, and account/collaboration controls are excluded from AL-Dafter.
@@ -578,8 +578,8 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 ### Scope and cleanup
 
 - Explored the logged-in Notion web app on disposable scratch content only. No Notion AI, authentication, account, member, permission, billing, or collaboration action was invoked.
-- The Phase 2 scratch page `427e684b0743809bbcb3cb424b53f31c` was moved to Trash after exploration. Restore and read-only Trash preview were verified; the page remains in Trash for the normal retention period.
-- Notion was returned to Personal Home. The temporary `notion-phase2-snapshot.txt` accessibility dump was removed.
+- The Phase 2 scratch page `<scratch id redacted>` was moved to Trash after exploration. Restore and read-only Trash preview were verified; the page remains in Trash for the normal retention period.
+- Notion was returned to Sample parent page. The temporary `notion-phase2-snapshot.txt` accessibility dump was removed.
 - Exact live measurements below supplement the official [keyboard shortcuts](https://www.notion.com/help/keyboard-shortcuts), [writing and editing](https://www.notion.com/help/writing-and-editing-basics), [math equations](https://www.notion.com/help/math-equations), [synced blocks](https://www.notion.com/help/synced-blocks), [links and backlinks](https://www.notion.com/help/create-links-and-backlinks), [database views](https://www.notion.com/help/views-filters-and-sorts), [table view](https://www.notion.com/help/tables), [gallery view](https://www.notion.com/help/galleries), [timeline view](https://www.notion.com/help/timelines), and [database templates](https://www.notion.com/help/database-templates) references.
 
 ### Advanced blocks and typography
@@ -601,9 +601,9 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 ### Inline editing, clipboard, history, and navigation
 
 - `@` opens a mention menu containing date/reminder actions plus page results with icon, title, and parent context. Account/member invitation results are intentionally excluded from AL-Dafter.
-- `[[` opens the page-link menu first, including `Add new sub-page` and `Add new page in…`. Selecting Personal Home created a canonical `.notion-page-mention-token` anchor with text `Personal Home`, measured `138.046875 × 21px`, normal text color, transparent background, and no padding.
+- `[[` opens the page-link menu first, including `Add new sub-page` and `Add new page in…`. Selecting Sample parent page created a canonical `.notion-page-mention-token` anchor with text `Sample parent page`, measured `138.046875 × 21px`, normal text color, transparent background, and no padding.
 - Page mentions update their displayed title when the target page is renamed. `Link to page` blocks affect sidebar hierarchy; inline `@` and `[[` mentions do not.
-- Live `Ctrl+Z` removed the inserted mention and left `@`; `Ctrl+Shift+Z` restored `Personal Home`, confirming the expected undo/redo path.
+- Live `Ctrl+Z` removed the inserted mention and left `@`; `Ctrl+Shift+Z` restored `Sample parent page`, confirming the expected undo/redo path.
 - Official multi-block behavior: `Esc` selects the current block; `Ctrl+A` once selects that block; Shift+Up/Down expands selection; `Ctrl+D` duplicates; `Ctrl+/` edits selected blocks; `Ctrl+Shift+Arrow` moves selected blocks. Desktop margin drag selects whole/multiple blocks, while in-block drag supports partial rich text across paragraphs, lists, and callouts.
 - Rich clipboard acceptance target: internal block payload first, then sanitized HTML and plain-text fallback; preserve inline formatting, lists, checklists, links, mentions, math source, media references, and multi-block order. Cut/delete/duplicate/move must be atomic and undoable.
 - Navigation shortcuts: `Ctrl+P/K` search/jump, `Ctrl+L` copy page URL, `Ctrl+[` back, `Ctrl+]` forward, `Ctrl+N` new page, `Ctrl+T` new tab, `Ctrl+Shift+T` reopen closed tab, `Ctrl+Shift+L` theme toggle, and `Ctrl+K/J` previous/next database row while in Peek.
@@ -616,7 +616,7 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - Import supports drag/drop ZIP, CSV, PDF, text, Markdown, HTML, DOCX, and EPUB. ZIP converts each contained file into its own page and accepts up to 5 GB. No import file was submitted.
 - Trash has `Search pages in Trash`, Last edited by, In, and Teamspaces filters. Search is applied with Enter. Each row exposes Restore page and Permanently delete; footer states `Once a page has been in Trash for 30 days, it will be automatically deleted`.
 - Trashed page preview is read-only and shows mover/time, permanent-deletion countdown, Restore page, Permanently delete, and the saved content. Restoring the Phase 2 scratch page returned it to the sidebar; it was subsequently trashed again.
-- Backlinks appear above the title only when present. Personal Home showed `1 backlink`; the popup was `500 × 69.1875px`, heading `Linked to this page` at `12px / 16px`, and a source-page link with a block anchor. Backlinks must be generated from canonical mention/link indexes, not title text alone.
+- Backlinks appear above the title only when present. Sample parent page showed `1 backlink`; the popup was `500 × 69.1875px`, heading `Linked to this page` at `12px / 16px`, and a source-page link with a block anchor. Backlinks must be generated from canonical mention/link indexes, not title text alone.
 
 ### Databases and keyboard grid
 
@@ -682,6 +682,17 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - v0.2.5 candidate verification passed: `59` unit/integration tests, `58` end-to-end tests (`55` Electron plus `3` web OTA), zero known high/critical dependency vulnerabilities, Android Capacitor sync, Windows NSIS packaging, packaged MCP/GUI/updater/P2P smoke, and a compressed OTA bundle with `123` verified assets.
 - GitHub release assets are public but do not send browser CORS headers, and raw branch URLs are CDN-cached. OTA-only CI publishes the identical manifest/ZIP/checksums to the GitHub Release and `ota` branch; clients fetch the fresh manifest through the public GitHub Contents API and download the immutable versioned ZIP from `raw.githubusercontent.com`, with no tokens or custom secrets.
 
+## v0.3.0 live Desktop/Browser parity and public-release audit — 2026-11-30
+
+- Inspected the running Notion Desktop app (`Notion.exe` 45.3.1 shell, app package 7.44.1) and the logged-in Notion browser workspace. Desktop screenshots confirmed the cover banner, overlapping page icon, title hierarchy, and hover-revealed `Change` / `Reposition` controls.
+- Browser computed styles measured the icon picker at `408 × 192px` in Upload mode, `10px` radius, Notion's layered popover shadow, three `28px` tabs (`Emoji`, `Icons`, `Upload`), `Remove`, search, random, skin-tone, category, vector-icon, and color controls. A normal no-cover page used a `78 × 78px` icon, `96px` top margin, `40px / 48px` title, and a `40px` icon-to-title gap.
+- Rebuilt AL-Dafter's page header geometry to match those relationships: no-cover icons align with the content column; cover icons overlap the cover boundary by half their height; hover controls fade in without layout jumps. The icon picker now has all three tabs, vector tint colors, recent emoji, skin tones, custom upload, and image URLs.
+- Added chunked local assets (`asset:<sha256>`) in SQLite schema v8, IndexedDB v3, and Yjs maps. Uploads are downscaled when possible, split into 24 KiB chunks, encrypted by the existing P2P layer, reassembled locally, and kept out of localStorage recovery backups.
+- Rebuilt Home as a live dashboard with editable greeting, autosaving quick notes, recent pages, database-backed tasks, favorites, widget visibility, and reordering. Settings now covers every section without an Account label, restores failed profile/workspace drafts, subscribes to update status, handles install errors, fixes mobile navigation focus/inert behavior, preserves CSV identifiers, and rejects oversized Markdown imports instead of truncating them.
+- Preserved intentional custom designs: no logo beside the page title; Gemini-style resting-logo/open-icon trigger; floating rounded sidebar peek with grace delay; custom offline footer; Graph view; QR/text pairing UI; inline `@` / `[[` links; no AI; no authentication/accounts.
+- Public-repository remediation removed personal defaults, private workspace names/IDs, personal seed notes, credential-like seed text, and personal/third-party cover artwork. Generic generated covers and demo content replace them. `.gitignore` now blocks databases, userData, backups, keys, environment files, archives, APKs, captures, and local media.
+- Added `scripts/security-audit.mjs` and CI gates for tracked files plus Windows/Linux/Android/OTA artifacts. The audit rejects database magic bytes, forbidden paths, token/private-key/pairing payloads, Android secret assignments, and local user paths without printing secret values.
+
 ## Release status — 2026-11-30
 
 - The latest lightweight release is [AL-Dafter v0.2.5 OTA](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.5) at `0628dad`, containing only `web-bundle.zip`, `ota-manifest.json`, and `SHA256SUMS`. The [OTA-only CI run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46330693814) passed while Windows/Linux/Android jobs were skipped.
@@ -704,3 +715,4 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 - 2026-11-30: Hardened P2P room restoration, local/remote mutation merging, atomic IndexedDB persistence, PeerJS relay, OTA rollback, and CI publishing; passed the full matrix and published AL-Dafter v0.2.0 for Windows, Linux, Android, and web OTA.
 - 2026-11-30: Implemented the Gemini-style collapsed sidebar logo/open-icon toggle, staged checksummed ZIP web OTA with pre-activation flush/backup, native pre-install SQLite backups, OTA-only CI releases, and comprehensive agent/developer documentation.
 - 2026-11-30: Published v0.2.5 OTA through the public GitHub Contents API plus immutable `ota` branch ZIP mirror, verified CORS and SHA-256 end to end, and confirmed a live Chromium install from the published bundle.
+- 2026-11-30: Completed the v0.3.0 Desktop/Browser parity overhaul: floating sidebar peek, exact icon/cover geometry, three-tab icon picker, chunked local assets, live Home widgets, Settings repairs, zero-leak repository remediation, and release-artifact security gates.

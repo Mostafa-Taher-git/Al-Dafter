@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,10 +9,10 @@ import { Vault, VaultError } from '../src/shared/data/vault.js';
 const dirs: string[] = [];
 const vaults: Vault[] = [];
 const REFERENCE_TITLES = [
-  'New page', 'move Api keys', 'The Timeline', 'الصلاح', 'Programing',
+  'New page', 'API keys', 'The Timeline', 'الصلاح', 'Programing',
   'Studue Web', 'Flutter', 'Tasting Track', 'JAVA', 'Projects', 'Work',
-  'AI Master', 'Graphic Design', 'Notes & drafts', 'Content Creator',
-  'Simple budgeta', 'Ideas', 'make server from my pc', 'Wifi', 'Dream pc',
+  'Learning notes', 'Graphic Design', 'Notes & drafts', 'Content Creator',
+  'Simple budgeta', 'Ideas', 'Home server', 'Network', 'Dream setup',
 ];
 
 function tempDir(): string {
@@ -156,7 +157,7 @@ describe('Vault', () => {
   it('seeds the reference workspace with covers, board, gallery, and media blocks', () => {
     const vault = openVault();
     const pages = vault.listPages();
-    expect(vault.status().schemaVersion).toBe(7);
+    expect(vault.status().schemaVersion).toBe(8);
     expect(pages.filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(REFERENCE_TITLES);
     expect(pages.filter((page) => !page.hiddenInTree).every((page) => /\p{Extended_Pictographic}/u.test(page.icon))).toBe(true);
 
@@ -198,9 +199,9 @@ describe('Vault', () => {
       const kinds = vault.listBlocks(byTitle.get(title)!.id).map((block) => block.kind);
       expect(kinds).toEqual(expect.arrayContaining(['bookmark', 'video', 'file']));
     }
-    const aiPage = byTitle.get('AI Master')!;
-    expect(vault.listBlocks(aiPage.id).length).toBeGreaterThan(0);
-    expect(databases.some((database) => database.pageId === aiPage.id)).toBe(false);
+    const learningPage = byTitle.get('Learning notes')!;
+    expect(vault.listBlocks(learningPage.id).length).toBeGreaterThan(0);
+    expect(databases.some((database) => database.pageId === learningPage.id)).toBe(false);
     expect(vault.getAppMeta('reference_workspace')).toBe('notion-screenshots-v1');
     expect(inspect(vault, "SELECT name FROM sqlite_master WHERE type = 'table'").map((row) => row.name))
       .toEqual(expect.arrayContaining(['comments', 'app_meta']));
@@ -223,7 +224,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir);
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(7);
+    expect(vault.status().schemaVersion).toBe(8);
     expect(vault.listPages().filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(['Legacy page']);
     expect(vault.getPage('legacy-page').blocks[0]?.content).toContain('Keep this');
     expect(vault.getPage('legacy-page').page.cover).toBeNull();
@@ -272,7 +273,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir, { populate: false });
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(7);
+    expect(vault.status().schemaVersion).toBe(8);
     expect(vault.listPages()).toEqual([]);
     expect(vault.listDatabases()).toEqual([]);
     expect(vault.getAppMeta('reference_workspace')).toBeNull();
@@ -660,6 +661,22 @@ describe('Vault', () => {
     expect(updated.columns.find((column) => column.id === 'priority')?.options).toEqual(['Low']);
   });
 
+  it('stores chunked local assets and resolves them without embedding bytes in page records', () => {
+    const vault = openVault();
+    const bytes = Buffer.from('local asset bytes for sync');
+    const id = createHash('sha256').update(bytes).digest('hex');
+    vault.putAssetChunk({ id, mime: 'image/webp', size: bytes.length, index: 0, chunk: bytes.subarray(0, 12).toString('base64') });
+    vault.putAssetChunk({ id, mime: 'image/webp', size: bytes.length, index: 1, chunk: bytes.subarray(12).toString('base64') });
+    expect(vault.resolveAsset(id)).toBe(`data:image/webp;base64,${bytes.toString('base64')}`);
+    const page = vault.createPage({ title: 'Asset page', icon: `asset:${id}` });
+    expect(vault.getPage(page.page.id).page.icon).toBe(`asset:${id}`);
+    const snapshot = vault.getWorkspaceSnapshot();
+    expect(snapshot.assets).toHaveLength(1);
+    const target = openVault();
+    target.applyWorkspaceSnapshot(snapshot);
+    expect(target.resolveAsset(id)).toBe(`data:image/webp;base64,${bytes.toString('base64')}`);
+  });
+
   it('persists database rows, settings, and a restorable backup', () => {
     const vault = openVault();
     const database = vault.listDatabases()[0]!;
@@ -721,7 +738,7 @@ describe('Vault', () => {
     v3.close();
 
     const migrated = openVault(dir);
-    expect(migrated.status().schemaVersion).toBe(7);
+    expect(migrated.status().schemaVersion).toBe(8);
     expect(migrated.getPage(page.page.id).page.title).toBe('Keep during migration');
     expect(columnNames(migrated, 'sync_docs')).toEqual(['room_id', 'state', 'updated_at']);
     const state = new Uint8Array([9, 8, 7]);

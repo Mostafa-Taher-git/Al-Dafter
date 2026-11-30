@@ -1,8 +1,11 @@
 import {
-  BookOpen, CalendarDays, CheckSquare2, Database, FileText, Folder, Lightbulb,
-  NotebookPen, Star, Table2, Target, Feather,
+  ArrowRight, BookOpen, Brain, Briefcase, CalendarDays, Check, CheckSquare2, Clock3, Code, Coffee,
+  Database, Dumbbell, Feather, Film, File, FileText, Folder, Gamepad2, Globe2, Heart, Home, Image,
+  Inbox, KeyRound, Lightbulb, Link, Mail, MapPin, MessageCircle, Monitor, Moon, Music, Newspaper,
+  NotebookPen, Palette, Plus, Rocket, Ruler, Settings, ShieldCheck, Sparkles, Star, Store, Sun, Table2,
+  Target, Users, Utensils, Wifi, X, type LucideIcon,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { AssetImage } from '../assets';
 
 const ICONS: Record<string, LucideIcon> = {
   'file-text': FileText,
@@ -15,9 +18,100 @@ const ICONS: Record<string, LucideIcon> = {
   calendar: CalendarDays,
   database: Database,
   table: Table2,
+  'table-2': Table2,
   target: Target,
   star: Star,
+  rocket: Rocket,
+  coffee: Coffee,
+  briefcase: Briefcase,
+  palette: Palette,
+  globe: Globe2,
+  key: KeyRound,
+  clock: Clock3,
+  shield: ShieldCheck,
+  inbox: Inbox,
+  game: Gamepad2,
+  store: Store,
+  news: Newspaper,
+  mail: Mail,
+  message: MessageCircle,
+  ruler: Ruler,
+  brain: Brain,
+  fitness: Dumbbell,
+  food: Utensils,
+  movie: Film,
+  location: MapPin,
+  monitor: Monitor,
+  wifi: Wifi,
+  sparkles: Sparkles,
+  music: Music,
+  code: Code,
+  link: Link,
+  image: Image,
+  video: Film,
+  file: File,
+  users: Users,
+  home: Home,
+  settings: Settings,
+  plus: Plus,
+  check: Check,
+  close: X,
+  heart: Heart,
+  sun: Sun,
+  moon: Moon,
+  arrow: ArrowRight,
 };
+
+export const PAGE_VECTOR_ICONS = [
+  { icon: 'file-text', label: 'Document', keywords: 'page file text' },
+  { icon: 'feather', label: 'Feather', keywords: 'write note light' },
+  { icon: 'notebook', label: 'Notebook', keywords: 'journal write' },
+  { icon: 'book', label: 'Book', keywords: 'reading library' },
+  { icon: 'folder', label: 'Folder', keywords: 'files organize' },
+  { icon: 'idea', label: 'Idea', keywords: 'light bulb inspiration' },
+  { icon: 'task', label: 'Task', keywords: 'check done todo' },
+  { icon: 'calendar', label: 'Calendar', keywords: 'date schedule' },
+  { icon: 'database', label: 'Database', keywords: 'data table' },
+  { icon: 'table', label: 'Table', keywords: 'grid rows' },
+  { icon: 'target', label: 'Target', keywords: 'goal focus' },
+  { icon: 'star', label: 'Star', keywords: 'favorite rating' },
+  { icon: 'rocket', label: 'Rocket', keywords: 'launch space' },
+  { icon: 'coffee', label: 'Coffee', keywords: 'drink cafe' },
+  { icon: 'briefcase', label: 'Briefcase', keywords: 'work business' },
+  { icon: 'palette', label: 'Palette', keywords: 'art design paint' },
+  { icon: 'globe', label: 'Globe', keywords: 'web internet world' },
+  { icon: 'key', label: 'Key', keywords: 'password secret' },
+  { icon: 'clock', label: 'Clock', keywords: 'time history' },
+  { icon: 'shield', label: 'Shield', keywords: 'security safe' },
+  { icon: 'inbox', label: 'Inbox', keywords: 'download import' },
+  { icon: 'game', label: 'Game', keywords: 'play controller' },
+  { icon: 'store', label: 'Store', keywords: 'shop market' },
+  { icon: 'news', label: 'News', keywords: 'article paper' },
+  { icon: 'mail', label: 'Mail', keywords: 'email message' },
+  { icon: 'message', label: 'Message', keywords: 'chat comment' },
+  { icon: 'ruler', label: 'Ruler', keywords: 'measure design' },
+  { icon: 'brain', label: 'Brain', keywords: 'mind think' },
+  { icon: 'fitness', label: 'Fitness', keywords: 'exercise gym' },
+  { icon: 'food', label: 'Food', keywords: 'meal restaurant' },
+  { icon: 'movie', label: 'Movie', keywords: 'film video' },
+  { icon: 'location', label: 'Location', keywords: 'place pin map' },
+  { icon: 'monitor', label: 'Monitor', keywords: 'desktop computer' },
+  { icon: 'wifi', label: 'Wi-Fi', keywords: 'network signal' },
+  { icon: 'sparkles', label: 'Sparkles', keywords: 'magic new' },
+  { icon: 'music', label: 'Music', keywords: 'audio song' },
+  { icon: 'code', label: 'Code', keywords: 'developer programming' },
+  { icon: 'link', label: 'Link', keywords: 'url connection' },
+  { icon: 'image', label: 'Image', keywords: 'photo picture' },
+  { icon: 'video', label: 'Video', keywords: 'movie play' },
+  { icon: 'file', label: 'File', keywords: 'attachment document' },
+  { icon: 'users', label: 'People', keywords: 'team friends' },
+  { icon: 'home', label: 'Home', keywords: 'house workspace' },
+  { icon: 'settings', label: 'Settings', keywords: 'configure preferences' },
+  { icon: 'heart', label: 'Heart', keywords: 'love favorite' },
+  { icon: 'sun', label: 'Sun', keywords: 'light day' },
+  { icon: 'moon', label: 'Moon', keywords: 'dark night' },
+  { icon: 'arrow', label: 'Arrow', keywords: 'right direction' },
+] as const;
 
 export const PAGE_ICON_OPTIONS = [
   { icon: '📄', label: 'Document', keywords: 'page file text' },
@@ -67,6 +161,9 @@ export function coverUrl(value: string): string {
 
 export function PageIcon({ name, size = 18 }: { name: string; size?: number }): React.ReactElement {
   if (!name) return <span className="page-icon-empty" style={{ width: size, height: size }} aria-hidden="true" />;
+  if (name.startsWith('asset:') || name.startsWith('https://') || name.startsWith('http://') || name.startsWith('data:image/')) {
+    return <AssetImage reference={name} alt="" style={{ width: size, height: size, objectFit: 'cover', borderRadius: Math.max(2, size * 0.12) }} />;
+  }
   if (/\p{Extended_Pictographic}/u.test(name)) {
     return (
       <span className="page-icon-emoji" style={{ fontSize: size, lineHeight: 1 }} aria-hidden="true">
@@ -74,6 +171,12 @@ export function PageIcon({ name, size = 18 }: { name: string; size?: number }): 
       </span>
     );
   }
+  const vector = name.startsWith('icon:') ? name.slice(5).split(':') : null;
+  if (vector) {
+    const Icon = ICONS[vector[0] ?? ''] ?? FileText;
+    const color = vector[1] && vector[1] !== 'default' ? vector[1] : 'currentColor';
+    return <span className="page-icon-vector" style={{ width: size, height: size, color }}><Icon size={size} strokeWidth={1.7} aria-hidden="true" /></span>;
+  }
   const Icon = ICONS[name] ?? FileText;
-  return <Icon size={size} strokeWidth={1.7} aria-hidden="true" />;
+  return <span className="page-icon-vector" style={{ width: size, height: size }}><Icon size={size} strokeWidth={1.7} aria-hidden="true" /></span>;
 }

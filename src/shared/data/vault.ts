@@ -29,7 +29,7 @@ import { normalizeWorkspaceSnapshot } from '../crdt.js';
 import { getDataDir, getDatabasePath } from './paths.js';
 import { seedReferenceWorkspace } from './seed.js';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
@@ -54,6 +54,14 @@ export class VaultError extends Error {
     super(message);
     this.name = 'VaultError';
   }
+}
+
+interface AssetRow {
+  id: string;
+  mime: string;
+  size: number;
+  chunks_json: string;
+  created_at: number;
 }
 
 interface PageRow {
@@ -316,11 +324,11 @@ function normalizeBlockData(kind: BlockKind, value: unknown, strict = true): Rec
     if (source.url !== undefined && typeof source.url !== 'string') { if (strict) throw new VaultError('validation', 'Media URL must be text.'); }
     if (source.caption !== undefined && typeof source.caption !== 'string') { if (strict) throw new VaultError('validation', 'Media caption must be text.'); }
     const rawUrl = typeof source.url === 'string' ? source.url : '';
-    if (rawUrl && !/^(https?:\/\/|data:(?:image|audio|video)\/|\/)/i.test(rawUrl)) {
-      if (strict) throw new VaultError('validation', 'Media URL must use http, https, or an uploaded data payload.');
+    if (rawUrl && !/^(https?:\/\/|data:(?:image|audio|video)\/|asset:[a-f0-9]{64}|\/)/i.test(rawUrl)) {
+      if (strict) throw new VaultError('validation', 'Media URL must use http, https, an uploaded asset, or a local path.');
     }
     const isAudioPayload = rawUrl.startsWith('data:audio/');
-    const maxUrlLength = kind === 'audio' || isAudioPayload ? 12 * 1024 * 1024 : kind === 'embed' ? 2048 : 4 * 1024 * 1024;
+    const maxUrlLength = rawUrl.startsWith('asset:') ? 128 : kind === 'audio' || isAudioPayload ? 12 * 1024 * 1024 : kind === 'embed' ? 2048 : 4 * 1024 * 1024;
     result.url = rawUrl.slice(0, maxUrlLength);
     result.caption = typeof source.caption === 'string' ? source.caption.slice(0, 2000) : '';
   }
@@ -329,10 +337,10 @@ function normalizeBlockData(kind: BlockKind, value: unknown, strict = true): Rec
       if (typeof source[key] === 'string') result[key] = (source[key] as string).slice(0, key === 'description' ? 4000 : 2000);
     }
     if (typeof source.fileData === 'string') {
-      if (source.fileData && !/^data:[^;]+;base64,/i.test(source.fileData)) {
-        if (strict) throw new VaultError('validation', 'File payload must be a base64 data URL.');
+      if (source.fileData && !/^data:[^;]+;base64,/i.test(source.fileData) && !/^asset:[a-f0-9]{64}$/i.test(source.fileData)) {
+        if (strict) throw new VaultError('validation', 'File payload must be a base64 data URL or local asset reference.');
       }
-      result.fileData = source.fileData.slice(0, 1_500_000);
+      result.fileData = source.fileData.slice(0, source.fileData.startsWith('asset:') ? 128 : 1_500_000);
     }
     if (typeof source.size === 'number' && Number.isFinite(source.size)) result.size = Math.max(0, Math.min(1_500_000, source.size));
   }
@@ -610,6 +618,13 @@ export class Vault {
           room_id TEXT PRIMARY KEY,
           state BLOB NOT NULL,
           updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS assets (
+          id TEXT PRIMARY KEY,
+          mime TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          chunks_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL
         );
       `);
 
@@ -1499,7 +1514,11 @@ export class Vault {
     const databases = this.listDatabases();
     const databaseRows = databases.flatMap((database) => this.getDatabase(database.id).rows);
     const comments = this.db.prepare('SELECT * FROM comments ORDER BY created_at').all().map((row) => mapComment(asRow<CommentRow>(row)));
-    return { pages, blocks, databases, databaseRows, comments };
+    const assets = this.db.prepare('SELECT * FROM assets ORDER BY created_at').all().map((row) => {
+      const asset = asRow<AssetRow>(row);
+      return { id: asset.id, mime: asset.mime, size: asset.size, chunks: JSON.parse(asset.chunks_json) as string[] };
+    });
+    return { pages, blocks, databases, databaseRows, comments, assets };
   }
 
   applyWorkspaceSnapshot(input: WorkspaceSnapshot): void {
@@ -1590,18 +1609,67 @@ export class Vault {
       const updateCommentParent = this.db.prepare('UPDATE comments SET parent_id = ? WHERE id = ?');
       for (const comment of snapshot.comments) updateCommentParent.run(comment.parentId && commentIds.has(comment.parentId) ? comment.parentId : null, comment.id);
 
-      const deleteMissing = (table: 'comments' | 'database_rows' | 'databases' | 'blocks' | 'pages', ids: Set<string>): void => {
+      const upsertAsset = this.db.prepare(`
+        INSERT INTO assets (id, mime, size, chunks_json, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          mime = excluded.mime, size = excluded.size, chunks_json = excluded.chunks_json
+      `);
+      for (const asset of snapshot.assets ?? []) {
+        upsertAsset.run(asset.id, asset.mime, asset.size, JSON.stringify(asset.chunks), Date.now());
+      }
+
+      const deleteMissing = (table: 'comments' | 'database_rows' | 'databases' | 'blocks' | 'pages' | 'assets', ids: Set<string>): void => {
         const existing = this.db.prepare(`SELECT id FROM ${table}`).all().map((row) => asRow<{ id: string }>(row).id);
         const statement = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
         for (const id of existing) if (!ids.has(id)) statement.run(id);
       };
       deleteMissing('comments', commentIds);
+      deleteMissing('assets', new Set((snapshot.assets ?? []).map((asset) => asset.id)));
       deleteMissing('database_rows', new Set(snapshot.databaseRows.map((row) => row.id)));
       deleteMissing('databases', databaseIds);
       deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
       deleteMissing('pages', pageIds);
       this.setAppMeta('p2p_last_applied', String(Date.now()));
     });
+  }
+
+  putAssetChunk(input: { id: string; mime: string; size: number; index: number; chunk: string }): void {
+    if (!/^[a-f0-9]{64}$/.test(input.id)) throw new VaultError('validation', 'The asset ID is invalid.');
+    if (!/^[a-z0-9][a-z0-9.+-]+\/[a-z0-9][a-z0-9.+-]*$/i.test(input.mime)) throw new VaultError('validation', 'The asset MIME type is invalid.');
+    if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > 16 * 1024 * 1024) throw new VaultError('validation', 'Assets must be 16 MB or smaller.');
+    if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1024) throw new VaultError('validation', 'The asset chunk index is invalid.');
+    if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk)) throw new VaultError('validation', 'The asset chunk is invalid.');
+    this.transaction(() => {
+      const existing = this.db.prepare('SELECT * FROM assets WHERE id = ?').get(input.id) as AssetRow | undefined;
+      const chunks = existing ? JSON.parse(existing.chunks_json) as string[] : [];
+      if (existing && (existing.mime !== input.mime || existing.size !== input.size)) throw new VaultError('validation', 'The asset metadata does not match the existing upload.');
+      while (chunks.length <= input.index) chunks.push('');
+      chunks[input.index] = input.chunk;
+      this.db.prepare(`
+        INSERT INTO assets (id, mime, size, chunks_json, created_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET mime = excluded.mime, size = excluded.size, chunks_json = excluded.chunks_json
+      `).run(input.id, input.mime, input.size, JSON.stringify(chunks), existing?.created_at ?? Date.now());
+    });
+  }
+
+  getAsset(id: string): { id: string; mime: string; size: number; chunks: string[] } | null {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw new VaultError('validation', 'The asset ID is invalid.');
+    const row = this.db.prepare('SELECT * FROM assets WHERE id = ?').get(id) as AssetRow | undefined;
+    return row ? { id: row.id, mime: row.mime, size: row.size, chunks: JSON.parse(row.chunks_json) as string[] } : null;
+  }
+
+  resolveAsset(id: string): string {
+    const asset = this.getAsset(id);
+    if (!asset) throw new VaultError('not_found', 'The asset is not available on this device yet.');
+    const size = asset.chunks.reduce((total, chunk) => total + Buffer.from(chunk, 'base64').length, 0);
+    if (size !== asset.size || asset.chunks.some((chunk) => !chunk)) throw new VaultError('not_found', 'The asset is still transferring.');
+    return `data:${asset.mime};base64,${asset.chunks.join('')}`;
+  }
+
+  deleteAsset(id: string): void {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw new VaultError('validation', 'The asset ID is invalid.');
+    this.db.prepare('DELETE FROM assets WHERE id = ?').run(id);
   }
 
   getSyncState(roomId: string): Uint8Array | null {

@@ -1,16 +1,17 @@
 import { sanitizeContent } from '../shared/content.js';
+import packageJson from '../../package.json';
 import { emptyWorkspaceSnapshot, normalizeWorkspaceSnapshot } from '../shared/crdt.js';
 import type { ALDafterApi } from '../shared/api.js';
 import type {
   AgentAccessConfig, BackupResult, BacklinkRecord, BlockMoveOptions, BlockRecord,
   CellValue, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, DatabaseViewType,
   NewBlockInput, PageComment, PageDetail, PageImportInput, PagePatch, PageRecord,
-  SearchResult, UpdateStatus, VaultStatus, WorkspaceSnapshot,
+  SearchResult, UpdateStatus, VaultStatus, WorkspaceAsset, WorkspaceSnapshot,
 } from '../shared/types.js';
 
 const DB_NAME = 'al-dafter-local-v1';
 const BACKUP_KEY = 'al-dafter-local-backup-v1';
-type StoreName = 'pages' | 'blocks' | 'databases' | 'databaseRows' | 'comments' | 'settings' | 'meta' | 'syncDocs' | 'backups';
+type StoreName = 'pages' | 'blocks' | 'databases' | 'databaseRows' | 'comments' | 'settings' | 'meta' | 'syncDocs' | 'backups' | 'assets';
 
 interface LocalState {
   snapshot: WorkspaceSnapshot;
@@ -52,7 +53,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 async function openDatabase(): Promise<IDBDatabase> {
   if (database) return database;
   const opened = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 2);
+    const request = indexedDB.open(DB_NAME, 3);
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of ['pages', 'blocks', 'databases', 'databaseRows', 'comments'] as StoreName[]) {
@@ -62,6 +63,7 @@ async function openDatabase(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'key' });
       }
       if (!db.objectStoreNames.contains('backups')) db.createObjectStore('backups', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('assets')) db.createObjectStore('assets', { keyPath: 'id' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Could not open local storage.'));
@@ -94,7 +96,7 @@ async function persist(): Promise<void> {
   const entries: Array<[StoreName, unknown[]]> = [
     ['pages', snapshot.pages], ['blocks', snapshot.blocks], ['databases', snapshot.databases],
     ['databaseRows', snapshot.databaseRows], ['comments', snapshot.comments],
-    ['settings', settingsRows()], ['meta', metaRows()], ['syncDocs', syncRows()],
+    ['settings', settingsRows()], ['meta', metaRows()], ['syncDocs', syncRows()], ['assets', snapshot.assets ?? []],
   ];
   const transaction = db.transaction(entries.map(([name]) => name), 'readwrite');
   for (const [name, values] of entries) {
@@ -107,7 +109,7 @@ async function persist(): Promise<void> {
 
 function writeBackup(): void {
   try {
-    localStorage.setItem(BACKUP_KEY, JSON.stringify(state));
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ ...state, snapshot: { ...state.snapshot, assets: [] } }));
   } catch {
     // IndexedDB remains the primary durable store.
   }
@@ -128,13 +130,13 @@ export async function initializeLocalApi(): Promise<void> {
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
     const db = await openDatabase();
-    const [pages, blocks, databases, databaseRows, comments, settingsRows, metaRows, syncRows] = await Promise.all([
+    const [pages, blocks, databases, databaseRows, comments, settingsRows, metaRows, syncRows, assets] = await Promise.all([
       readAll<PageRecord>('pages'), readAll<BlockRecord>('blocks'), readAll<DatabaseRecord>('databases'),
       readAll<DatabaseRowRecord>('databaseRows'), readAll<PageComment>('comments'), readAll<{ key: string; value: unknown }>('settings'),
-      readAll<{ key: string; value: unknown }>('meta'), readAll<{ key: string; value: string }>('syncDocs'),
+      readAll<{ key: string; value: unknown }>('meta'), readAll<{ key: string; value: string }>('syncDocs'), readAll<WorkspaceAsset>('assets'),
     ]);
     const persisted: LocalState = {
-      snapshot: normalizeWorkspaceSnapshot({ pages, blocks, databases, databaseRows, comments }),
+      snapshot: normalizeWorkspaceSnapshot({ pages, blocks, databases, databaseRows, comments, assets }),
       settings: Object.fromEntries(settingsRows.map((row) => [row.key, row.value])),
       meta: Object.fromEntries(metaRows.map((row) => [row.key, row.value])),
       syncDocs: Object.fromEntries(syncRows.map((row) => [row.key, row.value])),
@@ -149,6 +151,8 @@ export async function initializeLocalApi(): Promise<void> {
     }
     state = backup && Number(backup.changeVersion ?? 0) > persisted.changeVersion ? backup : persisted;
     state.snapshot = normalizeWorkspaceSnapshot(state.snapshot);
+    if (persisted.snapshot.assets?.length) state.snapshot.assets = persisted.snapshot.assets;
+    else state.snapshot.assets = state.snapshot.assets ?? [];
     if (state.changeVersion > persisted.changeVersion) await persist();
     void db;
   })();
@@ -249,7 +253,7 @@ function snippetFor(draft: LocalState, pageId: string): string {
 export const localApi: ALDafterApi = {
   status: async (): Promise<VaultStatus> => {
     await initializeLocalApi();
-    return { app: 'AL-Dafter', schemaVersion: 7, dataDir: 'IndexedDB', pageCount: state.snapshot.pages.filter((page) => page.trashedAt === null).length, blockCount: state.snapshot.blocks.length, changeVersion: state.changeVersion };
+    return { app: 'AL-Dafter', schemaVersion: 8, dataDir: 'IndexedDB', pageCount: state.snapshot.pages.filter((page) => page.trashedAt === null).length, blockCount: state.snapshot.blocks.length, changeVersion: state.changeVersion };
   },
   changeVersion: async () => { await initializeLocalApi(); return state.changeVersion; },
   integrity: async () => {
@@ -485,11 +489,39 @@ export const localApi: ALDafterApi = {
   },
   agentConfig: async (): Promise<AgentAccessConfig> => ({ mode: 'source', command: '', args: [], env: {}, configPath: '' }),
   updates: {
-    status: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: '0.2.0', checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
-    check: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: '0.2.0', checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
-    download: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: '0.2.0', checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
+    status: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: packageJson.version, checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
+    check: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: packageJson.version, checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
+    download: async (): Promise<UpdateStatus> => ({ supported: false, currentVersion: packageJson.version, checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null }),
     install: async () => undefined,
     onStatus: () => () => undefined,
+  },
+  assets: {
+    putChunk: async (input) => mutate((draft) => {
+      if (!/^[a-f0-9]{64}$/.test(input.id)) throw new Error('The asset ID is invalid.');
+      if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > 16 * 1024 * 1024) throw new Error('Assets must be 16 MB or smaller.');
+      if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1024) throw new Error('The asset chunk index is invalid.');
+      if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk)) throw new Error('The asset chunk is invalid.');
+      const assets = draft.snapshot.assets ?? [];
+      let asset = assets.find((item) => item.id === input.id);
+      if (asset && (asset.mime !== input.mime || asset.size !== input.size)) throw new Error('The asset metadata does not match the existing upload.');
+      if (!asset) {
+        asset = { id: input.id, mime: input.mime, size: input.size, chunks: [] };
+        assets.push(asset);
+        draft.snapshot.assets = assets;
+      }
+      while (asset.chunks.length <= input.index) asset.chunks.push('');
+      asset.chunks[input.index] = input.chunk;
+    }),
+    get: async (id) => { await initializeLocalApi(); return clone(state.snapshot.assets?.find((asset) => asset.id === id) ?? null); },
+    resolve: async (id) => {
+      await initializeLocalApi();
+      const asset = state.snapshot.assets?.find((item) => item.id === id);
+      if (!asset) throw new Error('The asset is not available on this device yet.');
+      const size = asset.chunks.reduce((total, chunk) => total + atob(chunk).length, 0);
+      if (size !== asset.size || asset.chunks.some((chunk) => !chunk)) throw new Error('The asset is still transferring.');
+      return `data:${asset.mime};base64,${asset.chunks.join('')}`;
+    },
+    delete: async (id) => mutate((draft) => { draft.snapshot.assets = (draft.snapshot.assets ?? []).filter((asset) => asset.id !== id); }),
   },
   p2p: {
     loadState: async (roomId) => { await initializeLocalApi(); return state.syncDocs[roomId] ?? null; },

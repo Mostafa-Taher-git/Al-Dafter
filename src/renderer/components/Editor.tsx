@@ -11,7 +11,9 @@ import { api } from '../api';
 import type {
   BlockKind, BlockMoveOptions, BlockRecord, BacklinkRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord, WhiteboardData,
 } from '../../shared/types.js';
-import { coverUrl, PAGE_ICON_OPTIONS, PageIcon } from './PageIcon';
+import { coverUrl, PageIcon } from './PageIcon';
+import { IconPicker } from './IconPicker';
+import { AssetImage, uploadAsset, useAssetUrl } from '../assets';
 import { DatabaseView } from './DatabaseView';
 import { AudioBlock, BookmarkBlock, EquationBlock, EmbedBlock, FileBlock, ImageBlock, TableBlock, TocBlock, VideoBlock } from './BlockExtras';
 import { inlineMathHtml } from '../../shared/math.js';
@@ -1059,11 +1061,10 @@ function BlockEditor({
     const image = Array.from(clipboard.items).find((item) => item.type.startsWith('image/'))?.getAsFile();
     if (image) {
       event.preventDefault();
-      if (image.size > 3 * 1024 * 1024) { onError('Pasted images must be 3 MB or smaller.'); return; }
-      const reader = new FileReader();
-      reader.onerror = () => onError('Could not read the pasted image.');
-      reader.onload = () => void insertClipboardBlocks([{ kind: 'image', data: { url: String(reader.result ?? '') } }]);
-      reader.readAsDataURL(image);
+      if (image.type === 'image/svg+xml') { onError('SVG pastes are not supported. Choose a PNG, JPG, GIF, or WebP image.'); return; }
+      void uploadAsset(image, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 })
+        .then((reference) => insertClipboardBlocks([{ kind: 'image', data: { url: reference } }]))
+        .catch((error) => onError(error instanceof Error ? error.message : String(error)));
       return;
     }
     const html = clipboard.getData('text/html');
@@ -1632,13 +1633,14 @@ export function Editor({
   const [icon, setIcon] = useState(detail.page.icon);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [iconMenu, setIconMenu] = useState(false);
-  const [iconSearch, setIconSearch] = useState('');
   const [coverMenu, setCoverMenu] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
   const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link'>('gallery');
   const [coverLink, setCoverLink] = useState('');
   const [repositioning, setRepositioning] = useState(false);
   const [templateMenu, setTemplateMenu] = useState(false);
   const [coverPosition, setCoverPosition] = useState(detail.page.coverPosition ?? 'center 50%');
+  const coverAssetUrl = useAssetUrl(detail.page.cover);
   const [selectionTools, setSelectionTools] = useState<{ left: number; top: number; element: HTMLElement; blockIds: string[]; range: Range } | null>(null);
   const [formatTypeOpen, setFormatTypeOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -1675,6 +1677,21 @@ export function Editor({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [commentsRequest, detail.page.id]);
+
+  useEffect(() => {
+    if (!coverMenu) return;
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setCoverMenu(false); };
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.cover-menu, .add-cover-button, .cover-actions')) setCoverMenu(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [coverMenu]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1891,10 +1908,16 @@ export function Editor({
     }
   };
 
-  const filteredIcons = useMemo(() => {
-    const query = iconSearch.trim().toLowerCase();
-    return PAGE_ICON_OPTIONS.filter((option) => !query || option.label.toLowerCase().includes(query) || option.keywords.toLowerCase().includes(query) || option.icon.includes(query));
-  }, [iconSearch]);
+  const selectIcon = (next: string): void => {
+    setIcon(next);
+    setIconMenu(false);
+    void onTitleSave(title.trim() || 'Untitled', next).catch((error) => onError(error instanceof Error ? error.message : String(error)));
+  };
+  const removeIcon = (): void => {
+    setIcon('');
+    setIconMenu(false);
+    void onTitleSave(title.trim() || 'Untitled', '').catch((error) => onError(error instanceof Error ? error.message : String(error)));
+  };
 
   const isBlank = !database && !detail.page.locked && !detail.page.cover && !hasLocalContent
     && detail.blocks.every((block) => !plainText(block.content) && !['whiteboard', 'table', 'image', 'audio', 'embed', 'equation', 'columnList'].includes(block.kind))
@@ -1917,23 +1940,25 @@ export function Editor({
   }
 
   const positionValue = Number.parseInt(coverPosition.match(/(\d+)%/)?.[1] ?? '50', 10);
-  const uploadCover = (file: File): void => {
-    if (!file.type.startsWith('image/')) { onError('Choose an image file for the cover.'); return; }
-    if (file.size > 5 * 1024 * 1024) { onError('Page covers must be 5 MB or smaller.'); return; }
-    const reader = new FileReader();
-    reader.onerror = () => onError('Could not read that cover image.');
-    reader.onload = () => {
-      void onCoverSave(String(reader.result ?? ''), 'center 50%');
+  const uploadCover = async (file: File): Promise<void> => {
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP cover image.'); return; }
+    setCoverUploading(true);
+    try {
+      const reference = await uploadAsset(file, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 });
+      await onCoverSave(reference, 'center 50%');
       setCoverMenu(false);
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCoverUploading(false);
+    }
   };
   const applyCoverLink = (): void => {
     const url = coverLink.trim();
     if (!/^https?:\/\//i.test(url)) { onError('Enter a valid http or https cover image URL.'); return; }
-    void onCoverSave(url, 'center 50%');
-    setCoverLink('');
-    setCoverMenu(false);
+    void onCoverSave(url, 'center 50%')
+      .then(() => { setCoverLink(''); setCoverMenu(false); })
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
   const startReposition = (event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault();
@@ -1949,8 +1974,9 @@ export function Editor({
   };
   const finishReposition = (): void => { repositionRef.current = null; };
   const saveReposition = (): void => {
-    void onCoverSave(detail.page.cover, coverPosition);
-    setRepositioning(false);
+    void onCoverSave(detail.page.cover, coverPosition)
+      .then(() => setRepositioning(false))
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
   const startTranscribing = async (): Promise<void> => {
     if (renderedBlocks.length === 0) {
@@ -1976,19 +2002,19 @@ export function Editor({
             {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : 'Link'}
           </button>
         ))}
-        <button type="button" className="cover-menu-remove" onClick={() => { void onCoverSave(null, null); setCoverMenu(false); }}>Remove</button>
+        <button type="button" className="cover-menu-remove" onClick={() => { void onCoverSave(null, null).then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>Remove</button>
       </div>
       {coverTab === 'gallery' && (
         <div className="cover-grid">
           {COVER_OPTIONS.map((cover) => (
-            <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%'); setCoverMenu(false); }} title={cover.name}>
+            <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
               <img src={coverUrl(cover.value)} alt={cover.name} />
             </button>
           ))}
         </div>
       )}
       {coverTab === 'upload' && (
-        <button type="button" className="cover-upload" onClick={() => coverInputRef.current?.click()}><Upload size={22} /><strong>Upload image</strong><span>JPG, PNG, GIF, or WebP up to 5 MB</span></button>
+        <button type="button" className="cover-upload" onClick={() => coverInputRef.current?.click()} disabled={coverUploading}><Upload size={22} /><strong>{coverUploading ? 'Uploading…' : 'Upload image'}</strong><span>PNG, JPG, GIF, or WebP · processed locally</span></button>
       )}
       {coverTab === 'link' && (
         <div className="cover-link-form"><input value={coverLink} onChange={(event) => setCoverLink(event.target.value)} placeholder="Paste an image link…" aria-label="Cover image link" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') applyCoverLink(); }} /><button type="button" className="primary-button" onClick={applyCoverLink}>Apply</button></div>
@@ -2065,7 +2091,7 @@ export function Editor({
         <section className={`page-cover ${repositioning ? 'is-repositioning' : ''}`} aria-label="Page cover">
           <div
             className="page-cover-image"
-            style={{ backgroundImage: `url("${coverUrl(detail.page.cover)}")`, backgroundPosition: coverPosition }}
+            style={{ backgroundImage: `url("${coverAssetUrl ?? coverUrl(detail.page.cover)}")`, backgroundPosition: coverPosition }}
             tabIndex={repositioning ? 0 : -1}
             role={repositioning ? 'button' : undefined}
             aria-label={repositioning ? 'Drag image to reposition' : undefined}
@@ -2087,7 +2113,7 @@ export function Editor({
               <button type="button" onClick={() => { setRepositioning(true); setCoverMenu(false); }}>Reposition</button>
               <button type="button" aria-label="Download cover" title="Download cover" onClick={() => {
                 const anchor = document.createElement('a');
-                anchor.href = coverUrl(detail.page.cover!);
+                anchor.href = coverAssetUrl ?? coverUrl(detail.page.cover!);
                 anchor.download = 'al-dafter-cover';
                 anchor.click();
               }}><Download size={14} /></button>
@@ -2117,16 +2143,13 @@ export function Editor({
             )}
             {icon && detail.page.locked && <PageIcon name={icon} size={78} />}
             {iconMenu && !detail.page.locked && (
-              <div className="icon-menu" role="dialog" aria-label="Page icon">
-                <div className="icon-menu-search"><Search size={15} /><input autoFocus value={iconSearch} onChange={(event) => setIconSearch(event.target.value)} placeholder="Filter…" aria-label="Filter icons" /></div>
-                <div className="icon-menu-actions"><button type="button" onClick={() => { const option = PAGE_ICON_OPTIONS[Math.floor(Math.random() * PAGE_ICON_OPTIONS.length)]; if (!option) return; setIcon(option.icon); setIconMenu(false); void onTitleSave(title.trim() || 'Untitled', option.icon); }}>Random</button><button type="button" disabled={!icon} onClick={() => { setIcon(''); setIconMenu(false); void onTitleSave(title.trim() || 'Untitled', ''); }}>Remove</button></div>
-                <div className="emoji-grid">
-                  {filteredIcons.map((option) => (
-                    <button type="button" key={option.icon} onClick={() => { setIcon(option.icon); setIconMenu(false); void onTitleSave(title.trim() || 'Untitled', option.icon); }} aria-label={`Use ${option.label} icon`} title={option.label}>{option.icon}</button>
-                  ))}
-                </div>
-                {filteredIcons.length === 0 && <p className="icon-menu-empty">No matching icons.</p>}
-              </div>
+              <IconPicker
+                value={icon}
+                onSelect={selectIcon}
+                onRemove={removeIcon}
+                onClose={() => setIconMenu(false)}
+                onError={onError}
+              />
             )}
           </div>
           {detail.page.locked ? (

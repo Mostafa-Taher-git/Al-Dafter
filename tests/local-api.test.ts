@@ -26,7 +26,7 @@ describe('Android IndexedDB storage adapter', () => {
     expect(backup.createdAt).toBeGreaterThan(0);
     expect(backup.path).toContain('IndexedDB backup');
     const count = await new Promise<number>((resolve, reject) => {
-      const request = indexedDB.open('al-dafter-local-v1', 2);
+      const request = indexedDB.open('al-dafter-local-v1', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
@@ -37,6 +37,24 @@ describe('Android IndexedDB storage adapter', () => {
       };
     });
     expect(count).toBe(1);
+  });
+
+  it('persists chunked assets across a fresh runtime startup', async () => {
+    const { prepareLocalApi } = await import('../src/renderer/local-api.js');
+    const api = await prepareLocalApi();
+    const bytes = new TextEncoder().encode('indexeddb asset bytes');
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    const base64 = btoa(binary);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const id = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('');
+    await api.assets.putChunk({ id, mime: 'text/plain', size: bytes.length, index: 0, chunk: base64 });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await expect(api.assets.resolve(id)).resolves.toBe(`data:text/plain;base64,${base64}`);
+    vi.resetModules();
+    const reopened = await (await import('../src/renderer/local-api.js')).prepareLocalApi();
+    await expect(reopened.assets.resolve(id)).resolves.toBe(`data:text/plain;base64,${base64}`);
+    expect((await reopened.p2p.snapshot()).assets).toHaveLength(1);
   });
 
   it('persists pages, blocks, and CRDT state across a fresh runtime startup', async () => {

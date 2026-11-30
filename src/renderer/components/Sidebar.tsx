@@ -21,6 +21,9 @@ interface Props {
   special: 'home' | 'favorites' | 'trash' | 'graph' | 'settings' | null;
   collapsed: boolean;
   mobileOpen: boolean;
+  peekOpen: boolean;
+  onPeekOpen: () => void;
+  onPeekClose: () => void;
   workspaceName: string;
   workspaceIcon: string;
   p2pStatus: P2PSyncStatus;
@@ -167,6 +170,7 @@ export const SIDEBAR_TEMPLATES: SidebarTemplate[] = [
 function FooterWorkspaceIcon({ icon, name }: { icon: string; name: string }): React.ReactElement {
   if (icon.startsWith('data:image/')) return <img className="workspace-button-icon" src={icon} alt="" />;
   if (icon === 'logo') return <img className="workspace-button-icon" src={logo} alt="" />;
+  if (icon.startsWith('asset:') || icon.startsWith('icon:')) return <span className="workspace-button-icon"><PageIcon name={icon} size={22} /></span>;
   return <span className="workspace-button-icon workspace-icon-fallback" aria-hidden="true">{icon || name.trim().charAt(0).toUpperCase() || 'A'}</span>;
 }
 
@@ -195,9 +199,9 @@ function SidebarFooter({
   const notebookName = workspaceName.trim() || 'AL-Dafter';
 
   useEffect(() => {
-    let cancelled = false;
-    void api.updates.status().then((status) => { if (!cancelled) setUpdateStatus(status); }).catch(() => undefined);
-    return () => { cancelled = true; };
+    const unsubscribe = api.updates.onStatus((status) => setUpdateStatus(status));
+    void api.updates.status().then(setUpdateStatus).catch(() => undefined);
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -375,7 +379,7 @@ function SidebarFooter({
 }
 
 export function Sidebar({
-  pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen,
+  pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenPage, onOpenDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
@@ -504,20 +508,21 @@ export function Sidebar({
   const movingPage = movePageId ? visiblePages.find((page) => page.id === movePageId) ?? null : null;
 
   const isCollapsed = collapsed && !mobileOpen;
+  const isPeeking = isCollapsed && peekOpen;
 
   return (
     <>
     <aside
       ref={sidebarRef}
-      className={`sidebar ${mobileOpen ? 'is-mobile-open' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${resizing ? 'is-resizing' : ''}`}
+      className={`sidebar ${mobileOpen ? 'is-mobile-open' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${isPeeking ? 'is-peeking' : ''} ${resizing ? 'is-resizing' : ''}`}
       style={!isMobile ? { width, flexBasis: width } : undefined}
       aria-label="Workspace navigation"
-      inert={sidebarHidden || isCollapsed}
-      aria-hidden={sidebarHidden || isCollapsed || undefined}
+      inert={sidebarHidden || (isCollapsed && !isPeeking)}
+      aria-hidden={sidebarHidden || (isCollapsed && !isPeeking) || undefined}
     >
-      <div className="sidebar-content">
+      <div className="sidebar-content" onMouseEnter={() => { if (isCollapsed) onPeekOpen(); }} onMouseLeave={() => { if (isCollapsed) onPeekClose(); }}>
       <header className="sidebar-header">
-        <button type="button" className="sidebar-header-button" onClick={onToggle} aria-label="Hide sidebar" title="Hide sidebar">
+        <button type="button" className="sidebar-header-button" onClick={onToggle} aria-label={isPeeking ? 'Pin sidebar open' : 'Hide sidebar'} title={isPeeking ? 'Pin sidebar open' : 'Hide sidebar'}>
           <PanelLeftClose size={17} />
         </button>
         <button type="button" className="sidebar-header-button mobile-close" onClick={onMobileClose} aria-label="Close sidebar">
@@ -618,6 +623,7 @@ export function Sidebar({
       />
       </div>
     </aside>
+    {!isMobile && isCollapsed && <div className="sidebar-peek-edge" aria-hidden="true" onMouseEnter={onPeekOpen} onMouseLeave={onPeekClose} />}
     {!isMobile && !isCollapsed && (
       <div
         className="sidebar-resizer"

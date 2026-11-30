@@ -1,0 +1,233 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, CheckSquare2, FilePlus2, Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import { api } from '../api';
+import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
+import { AssetImage } from '../assets';
+import { PageIcon } from './PageIcon';
+
+const DEFAULT_HOME: HomeSettings = {
+  greeting: 'Welcome back, {name}',
+  quickNote: '',
+  widgets: [
+    { id: 'recent', type: 'recent', enabled: true },
+    { id: 'tasks', type: 'tasks', enabled: true },
+    { id: 'quick-note', type: 'quickNote', enabled: true },
+    { id: 'favorites', type: 'favorites', enabled: true },
+  ],
+};
+
+const WIDGET_LABELS: Record<HomeWidgetType, string> = {
+  recent: 'Recently visited',
+  tasks: 'My tasks',
+  quickNote: 'Quick notes',
+  favorites: 'Favorites',
+};
+
+interface HomeTask {
+  database: DatabaseRecord;
+  row: DatabaseRowRecord;
+  titleColumn: DatabaseColumn;
+  statusColumn?: DatabaseColumn;
+  doneColumn?: DatabaseColumn;
+  dateColumn?: DatabaseColumn;
+}
+
+function titleOf(task: HomeTask): string {
+  return String(task.row.cells[task.titleColumn.id] ?? 'Untitled');
+}
+
+export function HomeView({ settings, profileName, pages, databases, onOpenPage, onOpenDatabase, onNewPage, onSearch, onSettings, onError }: {
+  settings: AppSettings;
+  profileName: string;
+  pages: PageRecord[];
+  databases: DatabaseRecord[];
+  onOpenPage: (id: string) => void;
+  onOpenDatabase: (id: string) => void;
+  onNewPage: () => void;
+  onSearch: () => void;
+  onSettings: (patch: Partial<AppSettings>) => Promise<boolean>;
+  onError: (message: string) => void;
+}): React.ReactElement {
+  const home = settings.home ?? DEFAULT_HOME;
+  const homeRef = useRef(home);
+  homeRef.current = home;
+  const [greeting, setGreeting] = useState(home.greeting);
+  const [note, setNote] = useState(home.quickNote);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [tasks, setTasks] = useState<HomeTask[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(true);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => { if (document.activeElement !== noteRef.current) setNote(home.quickNote); }, [home.quickNote]);
+  useEffect(() => setGreeting(home.greeting), [home.greeting]);
+
+  useEffect(() => {
+    if (note === home.quickNote) return;
+    const timer = window.setTimeout(() => {
+      const next = { ...homeRef.current, quickNote: note };
+      homeRef.current = next;
+      void onSettings({ home: next }).catch((error) => onError(error instanceof Error ? error.message : String(error)));
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [home, note, onError, onSettings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingTasks(true);
+    void (async () => {
+      const next: HomeTask[] = [];
+      for (const database of databases.slice(0, 30)) {
+        try {
+          const detail = await api.databases.get(database.id);
+          const titleColumn = detail.database.columns.find((column) => column.id === 'title') ?? detail.database.columns[0];
+          if (!titleColumn) continue;
+          const statusColumn = detail.database.columns.find((column) => column.id === 'status' || column.type === 'status');
+          const doneColumn = detail.database.columns.find((column) => column.id === 'done' || column.type === 'checkbox');
+          const dateColumn = detail.database.columns.find((column) => column.type === 'date');
+          for (const row of detail.rows) {
+            const done = doneColumn ? Boolean(row.cells[doneColumn.id]) : statusColumn ? ['done', 'complete', 'completed'].includes(String(row.cells[statusColumn.id] ?? '').toLowerCase()) : false;
+            if (done) continue;
+            next.push({ database, row, titleColumn, statusColumn, doneColumn, dateColumn });
+          }
+        } catch {
+          // A single unavailable database does not freeze the Home dashboard.
+        }
+      }
+      if (!cancelled) {
+        setTasks(next.sort((first, second) => {
+          const firstDate = first.dateColumn ? Number(first.row.cells[first.dateColumn.id] ?? 0) : 0;
+          const secondDate = second.dateColumn ? Number(second.row.cells[second.dateColumn.id] ?? 0) : 0;
+          return firstDate - secondDate || second.row.updatedAt - first.row.updatedAt;
+        }).slice(0, 8));
+        setLoadingTasks(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [databases]);
+
+  const recent = useMemo(() => pages.filter((page) => !page.trashedAt && !page.hiddenInTree).sort((first, second) => second.updatedAt - first.updatedAt).slice(0, 8), [pages]);
+  const favorites = useMemo(() => pages.filter((page) => page.favorite && !page.trashedAt).slice(0, 8), [pages]);
+
+  const saveHome = async (patch: Partial<HomeSettings>): Promise<void> => {
+    const previous = homeRef.current;
+    const next = { ...previous, ...patch };
+    homeRef.current = next;
+    try {
+      const saved = await onSettings({ home: next });
+      if (!saved) homeRef.current = previous;
+    } catch (error) {
+      homeRef.current = previous;
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const toggleWidget = (id: string): void => {
+    void saveHome({ widgets: home.widgets.map((widget) => widget.id === id ? { ...widget, enabled: !widget.enabled } : widget) });
+  };
+
+  const moveWidget = (id: string, direction: -1 | 1): void => {
+    const widgets = [...home.widgets];
+    const index = widgets.findIndex((widget) => widget.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= widgets.length) return;
+    [widgets[index], widgets[target]] = [widgets[target]!, widgets[index]!];
+    void saveHome({ widgets });
+  };
+
+  const toggleTask = async (task: HomeTask): Promise<void> => {
+    try {
+      if (task.doneColumn) {
+        await api.databaseRows.update(task.row.id, { ...task.row.cells, [task.doneColumn.id]: !task.row.cells[task.doneColumn.id] }, task.row.revision);
+      } else if (task.statusColumn) {
+        const options = task.statusColumn.options ?? ['Not started', 'In progress', 'Done'];
+        const current = String(task.row.cells[task.statusColumn.id] ?? '');
+        const next = current === 'Done' ? options[0] ?? 'Not started' : 'Done';
+        await api.databaseRows.update(task.row.id, { ...task.row.cells, [task.statusColumn.id]: next }, task.row.revision);
+      }
+      setTasks((current) => current.filter((item) => item.row.id !== task.row.id));
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const renderPageCard = (page: PageRecord): React.ReactElement => (
+    <button type="button" className="recent-page-card" key={page.id} onClick={() => onOpenPage(page.id)}>
+      {page.cover ? <div className="recent-page-cover"><AssetImage reference={page.cover} alt="" /></div> : <div className="recent-page-icon"><PageIcon name={page.icon} size={28} /></div>}
+      <div><strong dir="auto">{page.title || 'Untitled'}</strong><span>{new Date(page.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>
+    </button>
+  );
+
+  const renderWidget = (type: HomeWidgetType): React.ReactElement => {
+    if (type === 'recent') {
+      return (
+        <section className="home-widget" data-home-widget="recent">
+          <div className="home-section-heading"><h2>Recently visited</h2><button type="button" onClick={onSearch}>View all</button></div>
+          {recent.length ? <div className="recent-pages-grid">{recent.map(renderPageCard)}</div> : <div className="home-widget-empty"><Search size={22} /><span>Pages you open will appear here.</span></div>}
+        </section>
+      );
+    }
+    if (type === 'tasks') {
+      return (
+        <section className="home-widget" data-home-widget="tasks">
+          <div className="home-section-heading"><h2>My tasks</h2><span>{tasks.length} open</span></div>
+          {loadingTasks ? <div className="home-widget-empty">Loading tasks…</div> : tasks.length ? (
+            <div className="home-task-list">
+              {tasks.map((task) => (
+                <div className="home-task-row" key={`${task.database.id}:${task.row.id}`}>
+                  <button type="button" className="home-task-check" aria-label={`Complete ${titleOf(task)}`} onClick={() => void toggleTask(task)}><CheckSquare2 size={17} /></button>
+                  <button type="button" className="home-task-title" onClick={() => task.row.pageId ? onOpenPage(task.row.pageId) : onOpenDatabase(task.database.id)} dir="auto">{titleOf(task)}</button>
+                  <button type="button" className="home-task-source" onClick={() => onOpenDatabase(task.database.id)}>{task.database.name}</button>
+                  {task.dateColumn && task.row.cells[task.dateColumn.id] ? <span className="home-task-date">{String(task.row.cells[task.dateColumn.id])}</span> : null}
+                </div>
+              ))}
+            </div>
+          ) : <div className="home-widget-empty"><CheckSquare2 size={22} /><span>No open tasks. You’re all caught up.</span></div>}
+        </section>
+      );
+    }
+    if (type === 'quickNote') {
+      return (
+        <section className="home-widget home-quick-note-widget" data-home-widget="quick-note">
+          <div className="home-section-heading"><h2>Quick notes</h2><span>Saved locally and synced</span></div>
+          <textarea ref={noteRef} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Jot down a thought, a list, or something for later…" aria-label="Home quick notes" dir="auto" />
+        </section>
+      );
+    }
+    return (
+      <section className="home-widget" data-home-widget="favorites">
+        <div className="home-section-heading"><h2>Favorites</h2><Star size={15} /></div>
+        {favorites.length ? <div className="recent-pages-grid">{favorites.map(renderPageCard)}</div> : <div className="home-widget-empty"><Star size={22} /><span>Star a page to keep it close.</span></div>}
+      </section>
+    );
+  };
+
+  return (
+    <section className="home-view home-view-live">
+      <header className="home-header home-header-editable">
+        <span className="home-greeting-icon">👋</span>
+        <input value={greeting} onChange={(event) => setGreeting(event.target.value)} onBlur={() => { if (greeting.trim() && greeting !== home.greeting) void saveHome({ greeting: greeting.trim() }); }} aria-label="Home greeting" dir="auto" />
+        <p>Pick up where you left off, capture a thought, or plan what’s next.</p>
+      </header>
+      <div className="home-quick-actions">
+        <button type="button" onClick={onNewPage}><span><FilePlus2 size={20} /></span><strong>New page</strong><small>Capture a fresh idea</small></button>
+        <button type="button" onClick={onSearch}><span><Search size={20} /></span><strong>Search</strong><small>Find anything in your workspace</small></button>
+        <button type="button" onClick={() => setCustomizeOpen((open) => !open)} aria-expanded={customizeOpen}><span><SlidersHorizontal size={20} /></span><strong>Customize</strong><small>Choose and reorder widgets</small></button>
+      </div>
+      {customizeOpen && (
+        <div className="home-customize-panel" role="dialog" aria-label="Customize Home">
+          <div className="home-customize-header"><strong>Customize Home</strong><button type="button" className="icon-button small" aria-label="Close Home customization" onClick={() => setCustomizeOpen(false)}><X size={15} /></button></div>
+          <p>Show, hide, and reorder your widgets. Changes sync with your paired devices.</p>
+          {home.widgets.map((widget) => (
+            <div className="home-customize-row" key={widget.id}>
+              <label><input type="checkbox" checked={widget.enabled} onChange={() => toggleWidget(widget.id)} /><span>{WIDGET_LABELS[widget.type]}</span></label>
+              <div><button type="button" className="icon-button small" aria-label={`Move ${WIDGET_LABELS[widget.type]} up`} onClick={() => moveWidget(widget.id, -1)}><ArrowUp size={14} /></button><button type="button" className="icon-button small" aria-label={`Move ${WIDGET_LABELS[widget.type]} down`} onClick={() => moveWidget(widget.id, 1)}><ArrowDown size={14} /></button></div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="home-widgets">
+        {home.widgets.filter((widget) => widget.enabled).map((widget) => <div key={widget.id}>{renderWidget(widget.type)}</div>)}
+      </div>
+    </section>
+  );
+}

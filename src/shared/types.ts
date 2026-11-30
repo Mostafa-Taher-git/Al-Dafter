@@ -249,6 +249,20 @@ export interface SidebarGroup {
   pageIds: string[];
 }
 
+export type HomeWidgetType = 'recent' | 'tasks' | 'quickNote' | 'favorites';
+
+export interface HomeWidgetConfig {
+  id: string;
+  type: HomeWidgetType;
+  enabled: boolean;
+}
+
+export interface HomeSettings {
+  greeting: string;
+  quickNote: string;
+  widgets: HomeWidgetConfig[];
+}
+
 export interface AppSettings {
   language: 'ar' | 'en';
   theme: 'light' | 'dark';
@@ -262,8 +276,16 @@ export interface AppSettings {
   sidebarGroups: SidebarGroup[];
   customEmoji: Array<{ name: string; icon: string; addedAt: number }>;
   notificationsEnabled: boolean;
+  home?: HomeSettings;
   p2pRoomId?: string;
   p2pEncryptionKey?: string;
+}
+
+export interface WorkspaceAsset {
+  id: string;
+  mime: string;
+  size: number;
+  chunks: string[];
 }
 
 export interface WorkspaceSnapshot {
@@ -272,6 +294,7 @@ export interface WorkspaceSnapshot {
   databases: DatabaseRecord[];
   databaseRows: DatabaseRowRecord[];
   comments: PageComment[];
+  assets?: WorkspaceAsset[];
 }
 
 export interface P2PRoomCredentials {

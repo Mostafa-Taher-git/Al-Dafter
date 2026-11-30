@@ -29,6 +29,8 @@ jobs:
       - name: Validate release version
         id: version
         run: node scripts/prepare-release-version.mjs
+      - name: Zero-leak tracked-file audit
+        run: node scripts/security-audit.mjs
 
   windows:
     needs: prepare
@@ -47,6 +49,7 @@ jobs:
       - run: npm run test:e2e -- --workers=1
       - run: npm audit --audit-level=high
       - run: npm run package:win -- --publish never
+      - run: node scripts/security-audit.mjs release
       - run: node scripts/packaged-smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
@@ -79,6 +82,7 @@ jobs:
       - run: xvfb-run -a npm run test:e2e -- --workers=1
       - run: npm audit --audit-level=high
       - run: npm run package:linux -- --publish never
+      - run: node scripts/security-audit.mjs release
       - uses: actions/upload-artifact@v4
         with:
           name: AL-Dafter-linux-x64
@@ -142,6 +146,7 @@ jobs:
           "$APKSIGNER" verify "$APK"
           mkdir -p release-artifacts
           cp "$APK" "release-artifacts/AL-Dafter-${RELEASE_VERSION}.apk"
+      - run: node scripts/security-audit.mjs release-artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: AL-Dafter-android
@@ -163,6 +168,7 @@ jobs:
       - run: npm audit --audit-level=high
       - name: Package verified web OTA bundle
         run: npm run package:ota
+      - run: node scripts/security-audit.mjs release-artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: AL-Dafter-web-ota
@@ -187,6 +193,8 @@ jobs:
         working-directory: release-artifacts
         run: |
           find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - name: Zero-leak release audit
+        run: node scripts/security-audit.mjs release-artifacts
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -231,6 +239,8 @@ jobs:
           git add ota ota-manifest.json
           git commit -m "Publish OTA v${RELEASE_VERSION}"
           git push origin ota
+      - name: Zero-leak release audit
+        run: node scripts/security-audit.mjs release-artifacts
       - name: Publish lightweight OTA release
         uses: softprops/action-gh-release@v2
         with:

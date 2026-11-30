@@ -14,7 +14,8 @@ import type {
   DatabaseFilterOperator, DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate,
   DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
-import { coverUrl, PageIcon } from './PageIcon';
+import { AssetImage } from '../assets';
+import { PageIcon } from './PageIcon';
 
 interface Props {
   databaseId: string;
@@ -1072,7 +1073,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   if (row.pageId) openRow(row);
                 }}
               >
-                {row.cover ? <div className="gallery-cover"><img src={coverUrl(row.cover)} alt="" loading="lazy" /></div> : <button type="button" className="gallery-cover is-empty" onClick={() => void addRow()} aria-label="Add gallery item"><Plus size={22} /></button>}
+                {row.cover ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : <button type="button" className="gallery-cover is-empty" onClick={() => void addRow()} aria-label="Add gallery item"><Plus size={22} /></button>}
                 <div className="gallery-card-body">
                   <div className="gallery-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
                   <div className="gallery-properties">

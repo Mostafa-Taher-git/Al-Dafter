@@ -6,11 +6,14 @@ AL-Dafter is a private, local-first Notion-style workspace for one person. It ru
 
 ## Features
 
+- Live Home dashboard with editable greeting, quick notes, recent pages, tasks, favorites, and reorderable widgets.
 - Notion-style sidebar, tabs, page headers, covers, icons, and seamless click-to-type editing.
+- Three-tab icon picker with emoji, tinted vector icons, and custom image upload/link.
 - Advanced blocks: headings and toggles, equations, math, tables, columns, synced blocks, media, bookmarks, files, quotes, and whiteboards.
 - Inline `@` mentions, `[[` page links, backlinks, graph view, favorites, Trash, page lock, import/export, and keyboard shortcuts.
 - Databases with table, board, gallery, list, calendar, and timeline views; nested filters, multi-sort, grouping, aggregations, and row templates.
 - Serverless peer-to-peer sync using Yjs + WebRTC with AES-256-GCM encrypted updates and QR/text pairing.
+- Chunked local asset storage for images, covers, icons, audio, video, and files, synchronized through the same encrypted P2P channel.
 - Local MCP server so external AI agents can control the workspace without adding AI to the app.
 - Native desktop updates and lightweight SHA-256 verified web OTA updates.
 
@@ -52,6 +55,7 @@ npm run verify
 npm run build
 npm run build:mobile
 npm run test:e2e -- --workers=1
+npm run security:audit
 npm run package:win -- --publish never
 npm run package:ota
 ```
@@ -66,6 +70,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 - Native updates verify release metadata and create a timestamped SQLite backup immediately before installation.
 - Web OTA downloads `web-bundle.zip`, verifies the manifest SHA-256 and every unpacked asset, creates a timestamped IndexedDB backup, flushes edits, and only then activates the update.
 - No Ed25519 keys, `PATCH_SIGNING_KEY`, custom update-signing secrets, or machine/device binding are used.
+- CI runs a zero-leak audit over tracked files and release archives for databases, userData, backups, pairing payloads, tokens, private keys, and local user paths.
 
 ## Documentation
 

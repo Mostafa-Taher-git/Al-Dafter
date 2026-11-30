@@ -73,6 +73,7 @@ npm run typecheck
 npm test
 npm run verify
 npm run test:e2e -- --workers=1
+npm run security:audit
 npm audit --audit-level=high
 ```
 
@@ -143,7 +144,15 @@ After sidebar changes, test:
 
 Relevant E2E tests are in `tests/e2e/app.spec.ts` under shell geometry, footer geometry, and native-size breakpoints.
 
-## 5. Recipe: adjust WebRTC STUN/TURN or P2P settings
+## 5. Recipe: add a local image, cover, icon, or file asset
+
+1. Read the file with `uploadAsset()` from `src/renderer/assets.tsx`. It validates MIME/size, optionally downscales images, hashes the bytes with SHA-256, and uploads 24 KiB chunks through `api.assets.putChunk`.
+2. Store the returned `asset:<sha256>` reference in the page icon/cover or block `data.url` / `data.fileData` field. Do not store a new multi-megabyte data URL in the page record.
+3. Render references with `AssetImage`, `useAssetUrl`, or `PageIcon`. These resolve the assembled local asset and retry when P2P chunks arrive.
+4. SQLite persists chunks in schema v8 `assets`; IndexedDB v3 uses the `assets` store; Yjs merges chunks through a per-asset map keyed by chunk index.
+5. Test upload, reload, and two-peer transfer. Run `npm run security:audit` to ensure no user media enters the repository or release artifacts.
+
+## 6. Recipe: adjust WebRTC STUN/TURN or P2P settings
 
 Primary transport configuration is in `src/renderer/p2p-sync.ts`:
 
@@ -164,14 +173,14 @@ To add a TURN server:
 
 Do not replace the pairing secret or room ID format without a migration plan. Existing QR/text codes use `ADP2P1.<roomId>.<encryptionKey>`.
 
-## 6. Recipe: publish a fast OTA web update
+## 7. Recipe: publish a fast OTA web update
 
 Use this path for renderer-only changes that do not require Electron or Android native code.
 
 1. Update `package.json` to a new stable version, for example:
 
    ```bash
-   npm version 0.2.2 --no-git-tag-version --ignore-scripts
+   npm version 0.3.1 --no-git-tag-version --ignore-scripts
    node scripts/prepare-release-version.mjs
    ```
 
@@ -210,14 +219,14 @@ It then downloads the versioned `web-bundle.zip` from the public `ota` branch mi
 
 Important: existing Electron v0.2.0 and Capacitor v0.2.0 binaries do not contain this web-OTA client. Already-installed native apps require a native installer for native code changes. The OTA-only path is for HTTPS/PWA clients and future clients that include the new OTA worker.
 
-## 7. Recipe: publish a full multi-platform release
+## 8. Recipe: publish a full multi-platform release
 
 Use a normal commit message without `[ota-only]`.
 
 1. Bump the stable version and synchronize Android metadata:
 
    ```bash
-   npm version 0.3.0 --no-git-tag-version --ignore-scripts
+   npm version 0.4.0 --no-git-tag-version --ignore-scripts
    node scripts/prepare-release-version.mjs
    ```
 
@@ -238,7 +247,7 @@ Use a normal commit message without `[ota-only]`.
 
 Native Android signing uses GitHub Secrets. Update signing does not use Ed25519, `PATCH_SIGNING_KEY`, custom release-signing secrets, or device binding.
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 ### Electron test profile is locked on Windows
 
