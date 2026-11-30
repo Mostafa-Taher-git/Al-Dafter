@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "version": "0.3.1",
-  "createdAt": "2026-11-30T13:33:00.303Z",
+  "version": "0.4.1",
+  "createdAt": "2026-11-30T20:45:24.534Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.3.1/web-bundle.zip",
-    "sha256": "954c1adb3896404364a191ef6ad41ebdedf3c12b093a7ffd0464a34980ceeeb4",
-    "size": 4559254
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.4.1/web-bundle.zip",
+    "sha256": "f527eacfe232d3012530f44407b519a2fea8c744daf0e4f328fb6ed83db3c98f",
+    "size": 4563584
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "53955b007511deecb27f7b884fdc520bd3be8c6ab0485e6ac9c64168114ab459",
+      "sha256": "3badc1ca2a2bb698b49d133a1ce105a42828f9c20290fb284936c7c6f4d7ce5d",
       "size": 1121
     },
     {
@@ -20,19 +20,19 @@
       "size": 968008
     },
     {
-      "path": "/assets/esm-BdfvL5Rf.js",
-      "sha256": "333fbbd33107f8bb29e7af1501a39985ac376e5dee1eda850e4d80d527a490d4",
+      "path": "/assets/esm-jpiZ4vVF.js",
+      "sha256": "4c7baeb09f6ea796626fc30a522f8cf33bb51884a30ff2ee8ffba4953c8b7fc1",
       "size": 883330
     },
     {
-      "path": "/assets/index-Bv9LHK8-.css",
-      "sha256": "430e86e6be60a934b3d0e5847faac2c54925d1ab8e2eee48ff27c3dbce1f1109",
-      "size": 223895
+      "path": "/assets/index-BjQic5bK.js",
+      "sha256": "f20da25daf879d13d5c4c4cd1eed72702941742b7b1afab8ce2e534e994bb005",
+      "size": 3245208
     },
     {
-      "path": "/assets/index-CNgH0BIJ.js",
-      "sha256": "73618256b7ca9ee86a93734445a0605d05c5b999cb021c8d5793cf75c7412f8a",
-      "size": 3227069
+      "path": "/assets/index-CB5CaNoe.css",
+      "sha256": "fef76187e7580db082397e1926e9b37c11633f5b15a9c9e1a7ab72f6b346151b",
+      "size": 229834
     },
     {
       "path": "/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
@@ -530,8 +530,8 @@
       "size": 4748
     },
     {
-      "path": "/assets/web-BcVFIrxs.js",
-      "sha256": "93274e2bf5e9d4b2f77dc90c0e6160355160f0fdd10c47c8dd5efaae97effd09",
+      "path": "/assets/web-HlcmXQHg.js",
+      "sha256": "7d6b6a71928e7cc747620e0710674867c32b9add6c364892e223e841a1f4d0a9",
       "size": 6469
     },
     {
