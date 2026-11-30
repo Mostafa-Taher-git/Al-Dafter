@@ -696,9 +696,9 @@ All text leaves use `padding: 2px`; text block wrappers are `674px` wide with `0
 
 ## Release status — 2026-11-30
 
-- The latest lightweight release is [AL-Dafter v0.2.5 OTA](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.5) at `554b96a`, containing only `web-bundle.zip`, `ota-manifest.json`, and `SHA256SUMS`. The [OTA-only CI run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46330693814) passed while Windows/Linux/Android jobs were skipped.
+- The latest lightweight release is [AL-Dafter v0.2.5 OTA](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.5) at `de96213`, containing only `web-bundle.zip`, `ota-manifest.json`, and `SHA256SUMS`. The [OTA-only CI run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46330693814) passed while Windows/Linux/Android jobs were skipped.
 - Live verification fetched the v0.2.5 manifest through the public GitHub Contents API, downloaded the immutable ZIP from the public `ota` branch, verified its SHA-256, installed it in Chromium, and loaded the AL-Dafter app shell without page errors.
-- The latest full native release remains [AL-Dafter v0.2.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.0) at `af8cdaa`, with Windows installer/blockmap, Linux AppImage/deb, signed Android APK, web OTA bundle, update metadata, and checksums.
+- The latest full native release remains [AL-Dafter v0.2.0](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/tag/v0.2.0) at `ccd1cb6`, with Windows installer/blockmap, Linux AppImage/deb, signed Android APK, web OTA bundle, update metadata, and checksums.
 - The unified [Build AL-Dafter run](https://github.com/Mostafa-Taher-git/Al-Dafter/actions/runs/46319581863) passed every job: prepare, Windows, Linux, Android, web OTA, and release. Windows/Linux E2E and the packaged Windows smoke test passed in CI.
 - Local verification passed: `55` unit/integration tests, `57` end-to-end tests (`55` Electron plus `2` web OTA), production audit with zero known vulnerabilities, Android Capacitor sync, Windows NSIS packaging, and the packaged Windows smoke test covering `24` MCP tools, GUI startup, updater support, and encrypted P2P room initialization.
 - Linux AppImage/deb packaging was verified on the GitHub Ubuntu runner because the Windows host does not provide `mksquashfs`.
