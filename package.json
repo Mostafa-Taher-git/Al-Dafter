@@ -2,7 +2,7 @@
   "name": "al-dafter",
   "version": "0.6.2",
   "private": true,
-  "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
+  "description": "AL-Dafter \u2014 a private, local-first writing workspace with MCP agent access.",
   "author": "AL-Dafter",
   "license": "UNLICENSED",
   "type": "module",
@@ -30,7 +30,16 @@
     "verify": "npm run typecheck && npm test && npm run build",
     "package:dir": "npm run build && electron-builder --dir",
     "package:win": "npm run build && electron-builder --win nsis --x64",
-    "package:linux": "npm run build && electron-builder --linux AppImage deb --x64"
+    "package:linux": "npm run build && electron-builder --linux AppImage deb --x64",
+    "parity": "npm run parity:notion && npm run parity:aldafter && npm run parity:diff",
+    "parity:notion": "node scripts/parity/capture-notion.mjs",
+    "parity:aldafter": "node scripts/parity/capture-aldafter.mjs",
+    "parity:diff": "node scripts/parity/diff.mjs",
+    "parity:tokens": "node scripts/parity/extract-tokens.mjs",
+    "parity:spec": "node scripts/parity/extract-spec.mjs",
+    "parity:motion": "node scripts/parity/record-motion.mjs",
+    "parity:behaviour": "node scripts/parity/behaviour/run.mjs",
+    "tokens-lint": "node scripts/parity/tokens-lint.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

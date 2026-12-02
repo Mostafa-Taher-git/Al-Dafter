@@ -1,0 +1,132 @@
+{
+  "viewports": [
+    {
+      "name": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "1280x800",
+      "width": 1280,
+      "height": 800
+    }
+  ],
+  "theme": "dark",
+  "zoom": 1,
+  "scenarios": [
+    {
+      "name": "sidebar-open",
+      "steps": [
+        {
+          "action": "wait",
+          "ms": 800
+        }
+      ],
+      "crop": ".sidebar"
+    },
+    {
+      "name": "sidebar-peek",
+      "steps": [
+        {
+          "action": "collapse-sidebar"
+        },
+        {
+          "action": "wait",
+          "ms": 600
+        },
+        {
+          "action": "hover-peek"
+        },
+        {
+          "action": "wait",
+          "ms": 700
+        }
+      ],
+      "crop": "viewport"
+    },
+    {
+      "name": "empty-new-page",
+      "steps": [
+        {
+          "action": "new-page"
+        },
+        {
+          "action": "wait",
+          "ms": 700
+        }
+      ],
+      "crop": "viewport"
+    },
+    {
+      "name": "slash-menu",
+      "steps": [
+        {
+          "action": "new-page"
+        },
+        {
+          "action": "title",
+          "text": "Parity Lab"
+        },
+        {
+          "action": "enter"
+        },
+        {
+          "action": "wait",
+          "ms": 800
+        },
+        {
+          "action": "type",
+          "text": "/"
+        },
+        {
+          "action": "wait",
+          "ms": 600
+        }
+      ],
+      "crop": "viewport"
+    },
+    {
+      "name": "table-row-hover",
+      "steps": [
+        {
+          "action": "new-page"
+        },
+        {
+          "action": "title",
+          "text": "Parity Table"
+        },
+        {
+          "action": "enter"
+        },
+        {
+          "action": "wait",
+          "ms": 800
+        },
+        {
+          "action": "type",
+          "text": "/table view"
+        },
+        {
+          "action": "wait",
+          "ms": 600
+        },
+        {
+          "action": "key",
+          "key": "Enter"
+        },
+        {
+          "action": "wait",
+          "ms": 900
+        },
+        {
+          "action": "hover-table-row"
+        },
+        {
+          "action": "wait",
+          "ms": 500
+        }
+      ],
+      "crop": "viewport"
+    }
+  ]
+}
