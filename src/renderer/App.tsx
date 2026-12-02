@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Download, X } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
 import type {
@@ -17,45 +15,9 @@ import { OperationHistory, type HistoryOperation } from './history';
 import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
 import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
 import { HomeView } from './components/HomeView';
+import { AppBanners } from './components/AppBanners';
+import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
 import './styles.css';
-
-type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'settings';
-type View = { kind: 'page'; id: string } | { kind: 'database'; id: string } | { kind: SpecialView } | null;
-type TabKind = 'page' | 'database' | 'home' | 'favorites' | 'trash' | 'graph' | 'meetings';
-interface WorkspaceTab { id: string; kind: TabKind }
-interface NavigationHistory { entries: string[]; index: number }
-interface Toast { kind: 'error' | 'notice'; text: string }
-
-function viewMatchesTab(view: View, tab: WorkspaceTab): boolean {
-  if (view?.kind !== tab.kind) return false;
-  if (tab.kind === 'page' || tab.kind === 'database') return view.kind === tab.kind && view.id === tab.id;
-  return true;
-}
-
-const DEFAULT_SETTINGS: AppSettings = {
-  language: 'en',
-  theme: 'dark',
-  sidebarCollapsed: false,
-  sidebarWidth: 270,
-  profileName: 'Local user',
-  workspaceName: 'My workspace',
-  workspaceIcon: 'logo',
-  landingPageId: null,
-  sidebarTabs: ['home', 'graph', 'favorites', 'private', 'databases', 'trash'],
-  sidebarGroups: [],
-  customEmoji: [],
-  notificationsEnabled: true,
-  home: {
-    greeting: 'Welcome back, {name}',
-    quickNote: '',
-    widgets: [
-      { id: 'recent', type: 'recent', enabled: true },
-      { id: 'tasks', type: 'tasks', enabled: true },
-      { id: 'quick-note', type: 'quickNote', enabled: true },
-      { id: 'favorites', type: 'favorites', enabled: true },
-    ],
-  },
-};
 
 export default function App(): React.ReactElement {
   const [loading, setLoading] = useState(true);
@@ -1556,24 +1518,11 @@ export default function App(): React.ReactElement {
           detail={detail} onClose={() => setShareOpen(false)} onError={showError} onNotice={showNotice}
         />
       )}
-      {updateReady && (
-        <div className="update-ready-banner" role="status">
-          <Download size={17} />
-          <div><strong>AL-Dafter {updateReady} is ready</strong><span>The update will install when you restart.</span></div>
-          <button type="button" className="secondary-button" onClick={() => {
-            if (!window.confirm('Restart AL-Dafter and install the downloaded update?')) return;
-            void api.updates.install();
-          }}>Restart now</button>
-          <button type="button" className="icon-button small" aria-label="Dismiss update ready" onClick={() => setUpdateReady(null)}><X size={15} /></button>
-        </div>
-      )}
-      {toast && (toast.kind === 'error' || settings.notificationsEnabled) && createPortal(
-        <div className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
-          <span>{toast.text}</span>
-          <button type="button" className="icon-button small" onClick={() => setToast(null)} aria-label="Dismiss notification">×</button>
-        </div>,
-        document.body,
-      )}
+      <AppBanners
+        updateReady={updateReady} onDismissUpdate={() => setUpdateReady(null)}
+        toast={toast} onDismissToast={() => setToast(null)}
+        notificationsEnabled={settings.notificationsEnabled}
+      />
       <span className="schema-note" title={`Schema ${status?.schemaVersion ?? 1}`} />
     </div>
   );
