@@ -27,7 +27,7 @@ Core philosophy:
 
 | Area | Version / technology | Role |
 | --- | --- | --- |
-| Runtime | Node.js `>=22.12.0`; CI uses Node 24 | Builds, tests, MCP, release scripts |
+| Runtime | Node.js 24 required (E2E loader); CI uses Node 24 | Builds, tests, MCP, release scripts |
 | Desktop shell | Electron `45.5.0` | Sandboxed renderer, context isolation, narrow preload IPC |
 | UI | React `19.3.1`, TypeScript `5.9.3` | Renderer and shared contracts |
 | Build | Vite `8.3.8`, electron-vite `6.0.0` | Main/preload/renderer bundles |

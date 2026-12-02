@@ -1,0 +1,84 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { _electron as electron, expect, test } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { Vault } from '../../src/shared/data/vault.js';
+
+export function removeTestDir(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch (error) {
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    try {
+      rmSync(path, { recursive: true, force: true });
+    } catch (retryError) {
+      if ((retryError as NodeJS.ErrnoException).code !== 'EPERM') throw retryError;
+      console.warn(`Windows retained the temporary Electron profile: ${path}`);
+    }
+  }
+}
+
+export async function launch(
+  dataDir: string,
+  extraEnv: Record<string, string> = {},
+): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await electron.launch({
+    args: ['.'],
+    cwd: process.cwd(),
+    env: { ...process.env, AL_DAFTER_DATA_DIR: dataDir, ...extraEnv, ELECTRON_RUN_AS_NODE: undefined },
+  });
+  const page = await app.firstWindow();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('.app-shell');
+  return { app, page };
+}
+
+export async function openSettings(page: Page): Promise<void> {
+  await page.locator('.workspace-button').click();
+  await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+}
+
+export function silentWavDataUrl(): string {
+  const wav = Buffer.alloc(46);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36, 4);
+  wav.write('WAVE', 8);
+  wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(2, 40);
+  return `data:audio/wav;base64,${wav.toString('base64')}`;
+}
+
+export async function seedSprint5Database(page: Page): Promise<string> {
+  const databaseId = await page.evaluate(async () => {
+    const database = await window.alDafter.databases.create({
+      name: 'Sprint 5 DB',
+      pageId: null,
+      viewType: 'table',
+      columns: [
+        { id: 'title', name: 'Name', type: 'text', width: 280 },
+        { id: 'status', name: 'Status', type: 'status', options: ['High', 'Low'] },
+      ],
+    });
+    await window.alDafter.databaseRows.add(database.id, { title: 'Alpha', status: 'High' }, { icon: '📄' });
+    await window.alDafter.databaseRows.add(database.id, { title: 'Beta', status: 'Low' }, { icon: '📄' });
+    return database.id;
+  });
+  await page.reload();
+  await page.waitForSelector('.app-shell');
+  return databaseId;
+}
+export { mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, expect, test, Vault };
+export type { ElectronApplication, Page };
+

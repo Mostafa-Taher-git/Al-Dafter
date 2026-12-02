@@ -1916,6 +1916,24 @@ export function Editor({
   const [title, setTitle] = useState(detail.page.title);
   const [icon, setIcon] = useState(detail.page.icon);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // A document-level Escape listener must exist before any menu opens: the
+  // per-block listener is attached only after the menu's state render, which
+  // loses an Escape pressed immediately after clicking the gutter handle on
+  // slower machines (CI). Keep the current owner in a ref so this listener
+  // can be installed once at Editor mount.
+  const menuForRef = useRef(menuFor);
+  menuForRef.current = menuFor;
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent): void => {
+      const owner = menuForRef.current;
+      if (!owner || event.key !== 'Escape') return;
+      event.preventDefault();
+      setMenuFor(null);
+      document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(owner)}"] .block-handle`)?.focus();
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => document.removeEventListener('keydown', onEscape);
+  }, []);
   const [iconMenu, setIconMenu] = useState(false);
   const [coverMenu, setCoverMenu] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);

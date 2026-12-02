@@ -21,6 +21,7 @@ test-results/
 playwright-report/
 .impeccable/
 .workbuddy-ai/
+.parity/
 *.log
 
 # Local vaults and generated agent config

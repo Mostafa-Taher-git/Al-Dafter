@@ -26,7 +26,7 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 | Columns | 2–5 fluid columns, `46px` gaps, resize line, cross-column moves | Verified | Notion's private layout engine is not reproduced |
 | Selection and toolbar | Multi-block selection, formatting, duplicate/delete, non-AI action card | Verified | Arbitrary partial ranges spanning blocks format whole blocks |
 | Database properties | Names/types/options/widths, `36px` headers, `5px` resize hit area | Verified | Relation/Rollup aggregates and full Formula language remain limited |
-| Database views | Table, Board, Gallery, List, Calendar | Verified | Chart, Timeline, Feed, Map, and Dashboard are not implemented |
+| Database views | Table, Board, Gallery, List, Calendar, Timeline | Verified | Chart, Feed, Map, and Dashboard are not implemented |
 | Calendar | Seven equal columns, `124px` cells, month navigation, weekends, No date | Verified | Drag-reschedule and multi-day event rendering remain limited |
 | Peek modes | Side Peek, Center Peek, Full Page | Verified | Per-view default peek UI is limited to Calendar configuration |
 | Themes | Measured dark/light tokens and popover/control states | Verified | Notion's licensed fonts and private motion curves are not bundled |
