@@ -631,7 +631,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
               </div>
             </SettingsGroup>
             <SettingsGroup title="Language & region">
-              <SettingRow title="Interface direction" description="Choose left-to-right or right-to-left layout. Page content keeps its natural reading direction.">
+              <SettingRow title="Interface direction" description="Choose left-to-right or right-to-left layout for the whole interface. Typed content keeps its own reading direction.">
                 <select value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></select>
               </SettingRow>
             </SettingsGroup>

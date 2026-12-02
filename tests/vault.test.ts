@@ -780,6 +780,16 @@ describe('Vault', () => {
     expect(migrated.integrityCheck()).toBe('ok');
   });
 
+  it('persists breadcrumb blocks through insert and import', () => {
+    const vault = openVault();
+    const page = vault.createPage({ title: 'Breadcrumb page' });
+    const [crumb] = vault.insertBlocks(page.page.id, [{ kind: 'breadcrumb', content: '' }]);
+    expect(crumb?.kind).toBe('breadcrumb');
+    expect(vault.getPage(page.page.id).blocks.map((block) => block.kind)).toContain('breadcrumb');
+    const imported = vault.importPage({ title: 'Imported breadcrumb', blocks: [{ kind: 'breadcrumb', content: '' }] });
+    expect(imported.blocks[0]?.kind).toBe('breadcrumb');
+  });
+
   it('supports two processes writing the same WAL database', () => {
     const dir = tempDir();
     const first = Vault.open(dir);

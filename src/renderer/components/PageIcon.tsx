@@ -168,6 +168,33 @@ export function isCoverGradient(value: string): boolean {
   return /^(linear|radial|conic)-gradient\(/i.test(value.trim());
 }
 
+export function isCoverSolidColor(value: string): boolean {
+  return /^#([0-9a-f]{3,8})$/i.test(value.trim()) || /^rgb(a?)\(/i.test(value.trim());
+}
+
+/**
+ * Renders any cover value (solid color, CSS gradient, `/covers/...`, `asset:...`, or URL)
+ * uniformly so cards and previews never feed gradients/colors into `<img>`.
+ */
+export function PageCoverSurface({
+  cover,
+  coverPosition,
+  className,
+}: {
+  cover: string;
+  coverPosition?: string | null;
+  className?: string;
+}): React.ReactElement {
+  const trimmed = cover.trim();
+  if (isCoverSolidColor(trimmed)) {
+    return <div className={className} style={{ width: '100%', height: '100%', backgroundColor: trimmed }} aria-hidden="true" />;
+  }
+  if (isCoverGradient(trimmed)) {
+    return <div className={className} style={{ width: '100%', height: '100%', backgroundImage: trimmed }} aria-hidden="true" />;
+  }
+  return <AssetImage reference={coverUrl(trimmed)} alt="" className={className} style={{ objectPosition: coverPosition ?? 'center' }} />;
+}
+
 export function PageIcon({ name, size = 18 }: { name: string; size?: number }): React.ReactElement {
   if (!name) return <span className="page-icon-empty" style={{ width: size, height: size }} aria-hidden="true" />;
   if (name.startsWith('asset:') || name.startsWith('https://') || name.startsWith('http://') || name.startsWith('data:image/')) {

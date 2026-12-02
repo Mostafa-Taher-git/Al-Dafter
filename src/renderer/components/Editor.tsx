@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowDown, ArrowUp, Bold, Bookmark, Check, CheckSquare2, ChevronDown, ChevronRight,
+  ArrowDown, ArrowUp, Bold, Bookmark, Check, CheckSquare2, ChevronDown, ChevronLeft, ChevronRight,
   Code2, Copy, Download, FileText, Globe2, Heading1, Heading2, Heading3, Heading4,
   Highlighter, Image, Italic, Link, List, ListChecks, ListOrdered, ListTree,
+  Home,
   MessageSquare, Minus, MoreHorizontal, Palette, PenTool, Play, Plus, Quote, Search,
   Sigma, Strikethrough, Table2, Trash2, Type, Underline, Upload, Video, Volume2, WrapText, X, Columns3,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import { AudioBlock, BookmarkBlock, EquationBlock, EmbedBlock, FileBlock, ImageB
 import { inlineMathHtml } from '../../shared/math.js';
 import { BLOCK_CLIPBOARD_MIME, htmlToBlockInputs, parseBlockClipboard, plainTextToBlockInputs, serializeBlockClipboard } from '../clipboard';
 import { PageComments } from './PageComments';
+import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
 const BLOCK_LABELS: Record<BlockKind, string> = {
@@ -51,6 +53,7 @@ const BLOCK_LABELS: Record<BlockKind, string> = {
   file: 'File',
   syncedBlock: 'Synced block',
   columnList: 'Columns',
+  breadcrumb: 'Breadcrumb',
   page: 'Page',
 };
 
@@ -84,45 +87,15 @@ const BLOCK_ICONS: Record<BlockKind, React.ReactNode> = {
   file: <FileText size={15} />,
   syncedBlock: <Link size={15} />,
   columnList: <Columns3 size={15} />,
+  breadcrumb: <Home size={15} />,
   page: <FileText size={15} />,
 };
 
 const BLOCK_GROUPS: Array<{ label: string; kinds: BlockKind[] }> = [
   { label: 'Basic blocks', kinds: ['paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'bulleted', 'numbered', 'checklist', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'callout', 'quote', 'table', 'divider'] },
   { label: 'Media', kinds: ['image', 'audio', 'video', 'code', 'file', 'bookmark', 'embed'] },
-  { label: 'Advanced', kinds: ['toc', 'equation', 'syncedBlock', 'whiteboard'] },
+  { label: 'Advanced', kinds: ['toc', 'equation', 'syncedBlock', 'whiteboard', 'breadcrumb'] },
 ];
-
-const BLOCK_DESCRIPTIONS: Partial<Record<BlockKind, string>> = {
-  paragraph: 'Plain text',
-  heading1: 'Large section heading',
-  heading2: 'Medium section heading',
-  heading3: 'Small section heading',
-  heading4: 'Extra small heading',
-  bulleted: 'Simple bulleted list',
-  numbered: 'Ordered list',
-  checklist: 'Track tasks with checkboxes',
-  toggle: 'Collapse and expand content',
-  toggleHeading1: 'Collapsible large heading',
-  toggleHeading2: 'Collapsible medium heading',
-  toggleHeading3: 'Collapsible small heading',
-  toggleHeading4: 'Collapsible extra small heading',
-  callout: 'Highlight important information',
-  quote: 'Capture a quotation',
-  table: 'Add a simple table',
-  divider: 'Visually divide blocks',
-  image: 'Upload or embed an image',
-  audio: 'Upload an audio file',
-  video: 'Embed a video link',
-  code: 'Write code with syntax styling',
-  file: 'Attach a file link',
-  bookmark: 'Save a link with preview',
-  embed: 'Embed external content',
-  toc: 'Navigate page headings',
-  equation: 'Write a mathematical expression',
-  syncedBlock: 'Reuse content across pages',
-  whiteboard: 'Draw and arrange ideas',
-};
 
 const BLOCK_SHORTCUTS: Partial<Record<BlockKind, string>> = {
   heading1: '#', heading2: '##', heading3: '###', heading4: '####',
@@ -398,6 +371,7 @@ function BlockPlusIcon(): React.ReactElement {
 
 function BlockMenu({
   block, query, selectedIndex, onKind, pages, onPage, onCreatePage, onCreateDatabase, style, footer,
+  variant = 'slash', onColor, onClose, editedLabel, profileName, blockText,
 }: {
   block: BlockRecord;
   query: string;
@@ -409,28 +383,152 @@ function BlockMenu({
   onCreateDatabase?: (type: DatabaseViewType) => void;
   style?: React.CSSProperties;
   footer?: React.ReactNode;
+  variant?: 'slash' | 'action';
+  onColor?: (color: string) => void;
+  onClose?: () => void;
+  editedLabel?: string;
+  profileName?: string;
+  blockText?: string;
 }): React.ReactElement {
-  const items = slashItems(query, pages, Boolean(style));
+  const [submenu, setSubmenu] = useState<'turn' | 'color' | null>(null);
+  const [actionQuery, setActionQuery] = useState('');
+  const [submenuFocusRequest, setSubmenuFocusRequest] = useState(0);
+  const pendingSubmenuFocus = useRef(false);
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const items = slashItems(query, pages, variant === 'slash');
   const itemIndex = (predicate: (item: SlashItem) => boolean): number => items.findIndex(predicate);
   const pageItems = items.filter((item): item is { page: PageRecord } => 'page' in item);
   const databaseItems = items.filter((item): item is { database: DatabaseViewType } => 'database' in item);
   const columnItems = items.filter((item): item is { kind: 'columnList'; columnCount: number } => 'kind' in item && item.kind === 'columnList' && typeof item.columnCount === 'number');
+  // Opening a submenu by click moves focus into it (hover keeps focus in the search
+  // field, matching Notion).
+  useEffect(() => {
+    if (!pendingSubmenuFocus.current) return;
+    pendingSubmenuFocus.current = false;
+    submenuRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]:not(:disabled), button[role="menuitemradio"]:not(:disabled)')?.focus();
+  }, [submenu, submenuFocusRequest]);
+  const openSubmenu = (kind: 'turn' | 'color'): void => {
+    pendingSubmenuFocus.current = true;
+    setSubmenu(kind);
+    setSubmenuFocusRequest((value) => value + 1);
+  };
+  const kindButton = (kind: BlockKind, onChoose: () => void): React.ReactElement => (
+    <button
+      type="button" role="menuitem" key={kind} aria-label={BLOCK_LABELS[kind]}
+      className={block.kind === kind ? 'is-selected' : ''}
+      onMouseDown={(event) => event.preventDefault()} onClick={onChoose}
+    >
+      <span className="block-menu-icon">{BLOCK_ICONS[kind]}</span>
+      <span className="block-menu-label">{BLOCK_LABELS[kind]}</span>
+      {BLOCK_SHORTCUTS[kind] && <kbd>{BLOCK_SHORTCUTS[kind]}</kbd>}
+      {block.kind === kind && <Check size={13} />}
+    </button>
+  );
+
+  if (variant === 'action') {
+    const allKinds = BLOCK_GROUPS.flatMap((group) => group.kinds);
+    const text = blockText ?? '';
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    const needle = actionQuery.trim().toLowerCase();
+    const matches = needle ? allKinds.filter((kind) => BLOCK_LABELS[kind].toLowerCase().includes(needle)) : [];
+    return createPortal(
+      <div
+        className="block-menu block-action-menu"
+        style={style ?? { position: 'fixed', visibility: 'hidden' }}
+        role="menu" aria-label="Block actions" aria-orientation="vertical"
+      >
+        <div className="mobile-sheet-handle" aria-hidden="true" />
+        <label className="popover-search-box block-menu-search">
+          <Search size={14} aria-hidden="true" />
+          <input
+            autoFocus type="text" value={actionQuery}
+            onChange={(event) => { setActionQuery(event.target.value); setSubmenu(null); }}
+            placeholder="Search actions..." aria-label="Search block actions"
+          />
+        </label>
+        {needle ? (
+          <>
+            <div className="block-menu-title">Actions</div>
+            {matches.map((kind) => kindButton(kind, () => onKind(kind)))}
+            {matches.length === 0 && <p className="block-menu-empty">No matching actions</p>}
+          </>
+        ) : (
+          <>
+            <div className="block-menu-title">Text</div>
+            <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={submenu === 'turn'} className={submenu === 'turn' ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setSubmenu('turn')} onClick={() => openSubmenu('turn')}>
+              <span className="block-menu-icon"><Type size={15} /></span>
+              <span className="block-menu-label">Turn into</span>
+              <ChevronRight size={13} className="block-menu-chevron" />
+            </button>
+            <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={submenu === 'color'} className={submenu === 'color' ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setSubmenu('color')} onClick={() => openSubmenu('color')}>
+              <span className="block-menu-icon"><Palette size={15} /></span>
+              <span className="block-menu-label">Color</span>
+              <ChevronRight size={13} className="block-menu-chevron" />
+            </button>
+            <div className="menu-separator" />
+            {footer}
+            <div className="block-menu-meta">
+              <div className="block-menu-meta-title">Last edited</div>
+              <div className="block-menu-meta-person">
+                <span className="block-menu-avatar">{(profileName || 'You').slice(0, 1).toUpperCase()}</span>
+                <span>{profileName || 'You'}</span>
+              </div>
+              <div className="block-menu-meta-sub">{editedLabel || 'just now'}</div>
+              <div className="block-menu-meta-sub">{words} {words === 1 ? 'word' : 'words'}, {text.length} {text.length === 1 ? 'character' : 'characters'}</div>
+            </div>
+          </>
+        )}
+        {submenu === 'turn' && (
+          <div ref={submenuRef} className="block-submenu block-turn-menu" role="menu" aria-label="Turn into">
+            <div className="block-menu-title block-submenu-title">
+              <button type="button" className="block-submenu-back" aria-label="Back to block actions" onMouseDown={(event) => event.preventDefault()} onClick={() => setSubmenu(null)}><ChevronLeft size={14} /></button>
+              Turn into
+            </div>
+            {allKinds.map((kind) => kindButton(kind, () => { setSubmenu(null); onKind(kind); }))}
+          </div>
+        )}
+        {submenu === 'color' && (
+          <div ref={submenuRef} className="block-submenu block-color-submenu" role="menu" aria-label="Color">
+            <div className="block-menu-title block-submenu-title">
+              <button type="button" className="block-submenu-back" aria-label="Back to block actions" onMouseDown={(event) => event.preventDefault()} onClick={() => setSubmenu(null)}><ChevronLeft size={14} /></button>
+              Color
+            </div>
+            <div className="block-color-grid">
+              {BLOCK_COLORS.map((color) => (
+                <button
+                  type="button" role="menuitemradio" key={color} aria-label={`${color} block color`}
+                  aria-checked={String(block.data.color ?? 'default') === color}
+                  className={`block-color-swatch block-color-${color}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { setSubmenu(null); onColor?.(color); }}
+                >
+                  <span />{color === 'default' ? 'Default' : color}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>,
+      document.body,
+    );
+  }
+
   const menu = (
-    <div className={`block-menu ${style ? 'is-slash' : ''}`} style={style} role="menu" aria-label="Block types" aria-orientation="vertical">
-      <div className="block-menu-title">{style ? (query ? 'Blocks' : 'Type to search') : 'Turn into'}</div>
+    <div className="block-menu is-slash" style={style} role="menu" aria-label="Block types" aria-orientation="vertical">
+      <div className="block-menu-title">{query ? 'Blocks' : 'Type to search'}</div>
       {items.length === 0 && <p className="block-menu-empty">No matching blocks</p>}
-      {style && databaseItems.length > 0 && items[0] && 'database' in items[0] && (
+      {databaseItems.length > 0 && items[0] && 'database' in items[0] && (
         <div className="block-menu-group">
           <div className="block-menu-title">Database</div>
           {databaseItems.map(({ database }) => (
             <button type="button" role="menuitem" key={database} aria-label={database === 'table' ? 'Table view' : 'Board view'} className={itemIndex((item) => 'database' in item && item.database === database) === selectedIndex ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onClick={() => void onCreateDatabase?.(database)}>
               <span className="block-menu-icon"><Table2 size={14} /></span>
-              <span className="block-menu-label">{database === 'table' ? 'Table view' : 'Board view'}<small>Create a database</small></span>
+              <span className="block-menu-label">{database === 'table' ? 'Table view' : 'Board view'}</span>
             </button>
           ))}
         </div>
       )}
-      {style && columnItems.length > 0 && (
+      {columnItems.length > 0 && (
         <div className="block-menu-group">
           <div className="block-menu-title">Columns</div>
           {columnItems.map(({ columnCount }) => (
@@ -441,7 +539,7 @@ function BlockMenu({
               onMouseDown={(event) => event.preventDefault()} onClick={() => onKind('columnList', columnCount)}
             >
               <span className="block-menu-icon"><Columns3 size={14} /></span>
-              <span className="block-menu-label">{columnCount} columns<small>Create a column layout</small></span>
+              <span className="block-menu-label">{columnCount} columns</span>
             </button>
           ))}
         </div>
@@ -461,7 +559,7 @@ function BlockMenu({
                   onMouseDown={(event) => event.preventDefault()} onClick={() => onKind(kind)}
                 >
                   <span className="block-menu-icon">{BLOCK_ICONS[kind]}</span>
-                  <span className="block-menu-label">{BLOCK_LABELS[kind]}{BLOCK_DESCRIPTIONS[kind] && <small>{BLOCK_DESCRIPTIONS[kind]}</small>}</span>
+                  <span className="block-menu-label">{BLOCK_LABELS[kind]}</span>
                   {BLOCK_SHORTCUTS[kind] && <kbd>{BLOCK_SHORTCUTS[kind]}</kbd>}
                   {block.kind === kind && <Check size={13} />}
                 </button>
@@ -470,15 +568,15 @@ function BlockMenu({
           </div>
         );
       })}
-      {style && itemIndex((item) => 'createPage' in item) >= 0 && (
+      {itemIndex((item) => 'createPage' in item) >= 0 && (
         <div className="block-menu-group">
           <div className="block-menu-title">Create</div>
           <button type="button" role="menuitem" aria-label="Page" className={itemIndex((item) => 'createPage' in item) === selectedIndex ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onClick={() => void onCreatePage?.()}>
-            <span className="block-menu-icon"><FileText size={14} /></span><span className="block-menu-label">Page<small>Create a sub-page</small></span>
+            <span className="block-menu-icon"><FileText size={14} /></span><span className="block-menu-label">Page</span>
           </button>
         </div>
       )}
-      {style && pageItems.length > 0 && (
+      {pageItems.length > 0 && (
         <div className="block-menu-group">
           <div className="block-menu-title">Link to page</div>
           {pageItems.map(({ page }) => (
@@ -489,21 +587,25 @@ function BlockMenu({
           ))}
         </div>
       )}
-      {style && databaseItems.length > 0 && !(items[0] && 'database' in items[0]) && (
+      {databaseItems.length > 0 && !(items[0] && 'database' in items[0]) && (
         <div className="block-menu-group">
           <div className="block-menu-title">Database</div>
           {databaseItems.map(({ database }) => (
             <button type="button" role="menuitem" key={database} aria-label={database === 'table' ? 'Table view' : 'Board view'} className={itemIndex((item) => 'database' in item && item.database === database) === selectedIndex ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onClick={() => void onCreateDatabase?.(database)}>
               <span className="block-menu-icon"><Table2 size={14} /></span>
-              <span className="block-menu-label">{database === 'table' ? 'Table view' : 'Board view'}<small>Create a database</small></span>
+              <span className="block-menu-label">{database === 'table' ? 'Table view' : 'Board view'}</span>
             </button>
           ))}
         </div>
       )}
       {footer}
+      <div className="menu-separator" />
+      <button type="button" role="menuitem" className="block-menu-close" onMouseDown={(event) => event.preventDefault()} onClick={() => onClose?.()}>
+        <span className="block-menu-label">Close menu</span><kbd>esc</kbd>
+      </button>
     </div>
   );
-  return style ? createPortal(menu, document.body) : menu;
+  return createPortal(menu, document.body);
 }
 
 function MentionMenu({ pages, query, selectedIndex, onSelect, onCreatePage, style }: {
@@ -582,7 +684,7 @@ function Backlinks({ pageId, revision, onOpenPage, onError }: {
 }
 
 function BlockEditor({
-  block, detail, depth, index, total, menuFor, setMenuFor, focusBlockId, onFocused, pages, locked, onFocusTitle,
+  block, detail, depth, index, total, menuFor, setMenuFor, focusBlockId, onFocused, pages, locked, onFocusTitle, profileName,
   columnListId, columnId, onDirtyChange, onSaveBlock, onRecordEdit, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onCreatePage, onCreateDatabase, onComment, onError,
 }: {
   block: BlockRecord;
@@ -597,6 +699,7 @@ function BlockEditor({
   onFocused: () => void;
   locked: boolean;
   onFocusTitle: () => void;
+  profileName: string;
   columnListId?: string;
   columnId?: string;
   onDirtyChange: (blockId: string, dirty: boolean) => void;
@@ -629,7 +732,7 @@ function BlockEditor({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionPosition, setMentionPosition] = useState<React.CSSProperties | undefined>();
-  const [colorMenu, setColorMenu] = useState(false);
+  const [actionPosition, setActionPosition] = useState<React.CSSProperties | undefined>();
   const [columnMoveOpen, setColumnMoveOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [columnPreview, setColumnPreview] = useState<ColumnSpec[] | null>(null);
@@ -642,20 +745,26 @@ function BlockEditor({
 
   useEffect(() => {
     if (menuFor !== block.id || slashQuery !== null) return;
-    const menu = (): HTMLElement | null => blockRef.current?.querySelector<HTMLElement>('.block-menu') ?? null;
-    const frame = window.requestAnimationFrame(() => menu()?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus());
+    const menu = (): HTMLElement | null => blockRef.current?.querySelector<HTMLElement>('.block-menu')
+      ?? document.querySelector<HTMLElement>('.block-action-menu');
+    const frame = window.requestAnimationFrame(() => {
+      const root = menu();
+      // Notion focuses the "Search actions..." field when the block menu opens so
+      // the menu is immediately typeable; only fall back to the first row.
+      const search = root?.querySelector<HTMLInputElement>('input[aria-label="Search block actions"]');
+      if (search) { search.focus(); return; }
+      root?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    });
     const close = (event: PointerEvent): void => {
       const target = event.target as HTMLElement;
       if (target.closest('.block-menu') || target.closest(`[data-block-id="${block.id}"]`)) return;
       setMenuFor(null);
-      setColorMenu(false);
       setColumnMoveOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
         setMenuFor(null);
-        setColorMenu(false);
         handleRef.current?.focus();
         return;
       }
@@ -678,7 +787,39 @@ function BlockEditor({
       document.removeEventListener('pointerdown', close);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [block.id, menuFor, setMenuFor, slashQuery]);
+    // `actionPosition` is a dependency because the menu is mounted hidden and only
+    // becomes focusable once the measured position is applied.
+  }, [block.id, menuFor, setMenuFor, slashQuery, actionPosition]);
+
+  useEffect(() => {
+    if (menuFor !== block.id || slashQuery !== null) {
+      setActionPosition(undefined);
+      return;
+    }
+    const rect = handleRef.current?.getBoundingClientRect() ?? blockRef.current?.getBoundingClientRect();
+    if (!rect) {
+      setActionPosition(undefined);
+      return;
+    }
+    const width = 265;
+    const estimatedHeight = 470;
+    const rtl = document.documentElement.dir === 'rtl';
+    const left = rtl
+      ? Math.max(8, Math.min(window.innerWidth - width - 8, rect.right + 5))
+      : Math.max(8, Math.min(window.innerWidth - width - 8, rect.left - width - 5));
+    const centered = rect.top + rect.height / 2 - estimatedHeight / 2;
+    const top = Math.max(8, Math.min(window.innerHeight - estimatedHeight - 8, centered));
+    setActionPosition({ position: 'fixed', top, left });
+    const frame = window.requestAnimationFrame(() => {
+      const menu = document.querySelector<HTMLElement>('.block-action-menu');
+      if (!menu) return;
+      const height = menu.getBoundingClientRect().height;
+      if (Math.abs(height - estimatedHeight) < 6) return;
+      const measuredTop = Math.max(8, Math.min(window.innerHeight - height - 8, rect.top + rect.height / 2 - height / 2));
+      setActionPosition({ position: 'fixed', top: measuredTop, left });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [block.id, menuFor, slashQuery]);
 
   useEffect(() => {
     if (!pendingRef.current) revisionRef.current = Math.max(revisionRef.current, block.revision);
@@ -1321,8 +1462,6 @@ function BlockEditor({
 
   const blockActionFooter = (
     <>
-      <div className="menu-separator" />
-      <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => setColorMenu((open) => !open)}><Palette size={15} />Color<ChevronDown size={12} /></button>
       {block.kind === 'quote' && (
         <>
           <div className="menu-separator" />
@@ -1331,9 +1470,9 @@ function BlockEditor({
         </>
       )}
       {block.kind === 'syncedBlock' && <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void copySyncedReference()}><Copy size={15} />Copy reference</button>}
+      <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void navigator.clipboard.writeText(`#block=${block.id}`).catch(() => undefined); }}><Link size={15} />Copy link</button>
       <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void onDuplicateBlock(block.id); }}><Copy size={15} />Duplicate</button>
-      <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void navigator.clipboard.writeText(`#block=${block.id}`).catch(() => undefined); }}><Link size={15} />Copy link to block</button>
-      <button type="button" role="menuitem" disabled={columnMoveTargets.length === 0} onMouseDown={(event) => event.preventDefault()} onClick={() => setColumnMoveOpen((open) => !open)}><Columns3 size={15} />Move to column<ChevronDown size={12} /></button>
+      <button type="button" role="menuitem" disabled={columnMoveTargets.length === 0} onMouseDown={(event) => event.preventDefault()} onClick={() => setColumnMoveOpen((open) => !open)}><Columns3 size={15} />Move to<ChevronDown size={12} /></button>
       {columnMoveOpen && (
         <div className="block-column-move-menu">
           {columnMoveTargets.map((target) => (
@@ -1475,8 +1614,8 @@ function BlockEditor({
         onDragEnd={() => { draggedBlockId = null; setDropIndicator(null); setEdgeDrop(null); }}
       >
         <div className="block-tools">
-          <button ref={handleRef} type="button" tabIndex={-1} draggable onDragStart={startBlockDrag} className="block-handle" title="Drag to move, click to open menu" aria-label="Drag to move, click to open menu" aria-expanded={menuFor === block.id} onClick={() => setMenuFor(menuFor === block.id ? null : block.id)}><BlockHandleIcon /></button>
           <button type="button" tabIndex={-1} className="block-add" title="Click to add below. Alt-click to add a block above" aria-label="Click to add below. Alt-click to add a block above" onClick={(event) => void addRelative(event)}><BlockPlusIcon /></button>
+          <button ref={handleRef} type="button" tabIndex={-1} draggable onDragStart={startBlockDrag} className="block-handle" title="Drag to move, click to open menu" aria-label="Drag to move, click to open menu" aria-expanded={menuFor === block.id} onClick={() => setMenuFor(menuFor === block.id ? null : block.id)}><BlockHandleIcon /></button>
         </div>
         <div
           className={`column-list ${edgeDrop ? `is-drop-${edgeDrop}` : ''}`}
@@ -1505,6 +1644,7 @@ function BlockEditor({
                       key={child.id} block={child} detail={detail} depth={Math.max(0, Math.min(5, Number(child.data.indent ?? 0)))}
                       pages={pages} index={childIndex} total={children.length} menuFor={menuFor} setMenuFor={setMenuFor}
                       focusBlockId={focusBlockId} onFocused={onFocused} locked={locked} onFocusTitle={onFocusTitle}
+                      profileName={profileName}
                       columnListId={block.id} columnId={column.id}
                       onDirtyChange={onDirtyChange} onSaveBlock={onSaveBlock} onRecordEdit={onRecordEdit} onInsert={onInsert} onMoveBlock={onMoveBlock}
                       onDeleteBlock={onDeleteBlock} onDuplicateBlock={onDuplicateBlock} onCreatePage={onCreatePage}
@@ -1533,7 +1673,16 @@ function BlockEditor({
           })}
           {!locked && <button type="button" className="column-add" aria-label="Add column" title="Add column" disabled={safeColumns.length >= 5 || columnMutating} onClick={() => void addColumn()}><Plus size={15} /></button>}
         </div>
-        {menuFor === block.id && <BlockMenu block={block} query="" selectedIndex={0} onKind={chooseKind} pages={pages} onPage={choosePage} footer={blockActionFooter} />}
+        {menuFor === block.id && (
+          <BlockMenu
+            block={block} query="" selectedIndex={0} onKind={chooseKind} pages={pages} onPage={choosePage}
+            footer={blockActionFooter} variant="action" style={actionPosition}
+            onColor={(color) => { void saveData({ ...block.data, color }); setMenuFor(null); }}
+            onClose={() => setMenuFor(null)}
+            editedLabel={editedLabel(detail.page.updatedAt).replace(/^Edited /, '')}
+            profileName={profileName} blockText={plainText(block.content)}
+          />
+        )}
       </div>
     );
   };
@@ -1570,12 +1719,20 @@ function BlockEditor({
         onDragEnd={() => { draggedBlockId = null; setDropIndicator(null); setEdgeDrop(null); }}
       >
         <div className="block-tools">
-          <button ref={handleRef} type="button" tabIndex={-1} draggable onDragStart={startBlockDrag} className="block-handle" title="Drag to move, click to open menu" aria-label="Drag to move, click to open menu" aria-expanded={menuFor === block.id} onClick={() => setMenuFor(menuFor === block.id ? null : block.id)}><BlockHandleIcon /></button>
           <button type="button" tabIndex={-1} className="block-add" title="Click to add below. Alt-click to add a block above" aria-label="Click to add below. Alt-click to add a block above" onClick={(event) => void addRelative(event)}><BlockPlusIcon /></button>
+          <button ref={handleRef} type="button" tabIndex={-1} draggable onDragStart={startBlockDrag} className="block-handle" title="Drag to move, click to open menu" aria-label="Drag to move, click to open menu" aria-expanded={menuFor === block.id} onClick={() => setMenuFor(menuFor === block.id ? null : block.id)}><BlockHandleIcon /></button>
         </div>
         <hr />
-        {menuFor === block.id && <BlockMenu block={block} query="" selectedIndex={0} onKind={chooseKind} pages={pages} onPage={choosePage} footer={blockActionFooter} />}
-        {colorMenu && <div className="topbar-popover block-color-menu">{BLOCK_COLORS.map((color) => <button type="button" key={color} className={`block-color-swatch block-color-${color}`} aria-label={`${color} block color`} onClick={() => { saveData({ ...block.data, color }); setColorMenu(false); setMenuFor(null); }}><span />{color}</button>)}</div>}
+        {menuFor === block.id && (
+          <BlockMenu
+            block={block} query="" selectedIndex={0} onKind={chooseKind} pages={pages} onPage={choosePage}
+            footer={blockActionFooter} variant="action" style={actionPosition}
+            onColor={(color) => { void saveData({ ...block.data, color }); setMenuFor(null); }}
+            onClose={() => setMenuFor(null)}
+            editedLabel={editedLabel(detail.page.updatedAt).replace(/^Edited /, '')}
+            profileName={profileName} blockText={plainText(block.content)}
+          />
+        )}
       </div>
     );
   }
@@ -1603,6 +1760,8 @@ function BlockEditor({
                     ? <FileBlock data={block.data} onChange={saveData} onError={onError} />
                     : block.kind === 'page'
                       ? <InlinePageBlock pageId={typeof block.data.pageId === 'string' ? block.data.pageId : ''} pages={pages} />
+                      : block.kind === 'breadcrumb'
+                        ? <BreadcrumbBlock pageId={detail.page.id} pages={pages} />
                       : null;
   const editor = (
     <div
@@ -1630,8 +1789,8 @@ function BlockEditor({
       onDragEnd={() => { draggedBlockId = null; setDropIndicator(null); setEdgeDrop(null); }}
     >
       <div className="block-tools">
-        <button ref={handleRef} type="button" tabIndex={-1} draggable onDragStart={startBlockDrag} className="block-handle" title="Drag to move, click to open menu" aria-label="Drag to move, click to open menu" aria-expanded={menuFor === block.id} onClick={() => setMenuFor(menuFor === block.id ? null : block.id)}><BlockHandleIcon /></button>
         <button type="button" tabIndex={-1} className="block-add" title="Click to add below. Alt-click to add a block above" aria-label="Click to add below. Alt-click to add a block above" onClick={(event) => void addRelative(event)}><BlockPlusIcon /></button>
+        <button ref={handleRef} type="button" tabIndex={-1} draggable onDragStart={startBlockDrag} className="block-handle" title="Drag to move, click to open menu" aria-label="Drag to move, click to open menu" aria-expanded={menuFor === block.id} onClick={() => setMenuFor(menuFor === block.id ? null : block.id)}><BlockHandleIcon /></button>
       </div>
 
       {block.kind === 'syncedBlock' && <div className="synced-block-status">{typeof block.data.syncSourceId === 'string' && block.data.syncSourceId ? 'Synced content' : 'Editing original'}</div>}
@@ -1664,10 +1823,46 @@ function BlockEditor({
         <MentionMenu pages={pages} query={mentionQuery} selectedIndex={mentionIndex} onSelect={chooseMention} onCreatePage={chooseCreatedPage} style={mentionPosition} />
       )}
       {menuFor === block.id && (
-        <BlockMenu block={block} query={slashQuery ?? ''} selectedIndex={slashIndex} onKind={chooseKind} pages={pages} onPage={choosePage} onCreatePage={chooseCreatedPage} onCreateDatabase={chooseDatabase} style={slashQuery !== null ? slashPosition : undefined} footer={slashQuery === null ? blockActionFooter : undefined} />
+        <BlockMenu
+          block={block} query={slashQuery ?? ''} selectedIndex={slashIndex} onKind={chooseKind} pages={pages} onPage={choosePage}
+          onCreatePage={chooseCreatedPage} onCreateDatabase={chooseDatabase}
+          style={slashQuery !== null ? slashPosition : actionPosition}
+          variant={slashQuery === null ? 'action' : 'slash'}
+          footer={slashQuery === null ? blockActionFooter : undefined}
+          onClose={() => { setMenuFor(null); setSlashQuery(null); setSlashPosition(undefined); }}
+          onColor={(color) => { void saveData({ ...block.data, color }); setMenuFor(null); }}
+          editedLabel={editedLabel(detail.page.updatedAt).replace(/^Edited /, '')}
+          profileName={profileName} blockText={plainText(block.content)}
+        />
       )}
-      {colorMenu && <div className="topbar-popover block-color-menu">{BLOCK_COLORS.map((color) => <button type="button" key={color} className={`block-color-swatch block-color-${color}`} aria-label={`${color} block color`} onClick={() => { saveData({ ...block.data, color }); setColorMenu(false); setMenuFor(null); }}><span />{color}</button>)}</div>}
     </div>
+  );
+}
+
+/** Breadcrumb block: renders the page's ancestor path, with links to each parent page. */
+function BreadcrumbBlock({ pageId, pages }: { pageId: string; pages: PageRecord[] }): React.ReactElement {
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const chain: PageRecord[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(pageId);
+  while (current && !seen.has(current.id) && chain.length < 8) {
+    chain.unshift(current);
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return (
+    <nav className="breadcrumb-block" aria-label="Breadcrumb">
+      {chain.map((page, index) => (
+        <Fragment key={page.id}>
+          {index > 0 && <ChevronRight size={13} className="breadcrumb-separator" aria-hidden="true" />}
+          {index === chain.length - 1 ? (
+            <span className="breadcrumb-current"><PageIcon name={page.icon} size={16} /><span dir="auto">{page.title || 'Untitled'}</span></span>
+          ) : (
+            <a href={`#page=${page.id}`}><PageIcon name={page.icon} size={16} /><span dir="auto">{page.title || 'Untitled'}</span></a>
+          )}
+        </Fragment>
+      ))}
+    </nav>
   );
 }
 
@@ -2318,7 +2513,7 @@ export function Editor({
               <BlockEditor
                 key={block.id} block={block} detail={detail} depth={depth} pages={pages} index={index} total={renderedBlocks.length}
                 menuFor={menuFor} setMenuFor={setMenuFor} focusBlockId={focusBlockId} onFocused={onFocused}
-                locked={detail.page.locked} onFocusTitle={() => titleRef.current?.focus()}
+                locked={detail.page.locked} onFocusTitle={() => titleRef.current?.focus()} profileName={profileName}
                 onDirtyChange={markDirty} onSaveBlock={onSaveBlock} onRecordEdit={onRecordEdit} onInsert={onInsert}
                 onMoveBlock={onMoveBlock} onDeleteBlock={onDeleteBlock} onDuplicateBlock={onDuplicateBlock}
                 onCreatePage={onCreateChildPage} onCreateDatabase={onCreateDatabase} onComment={focusComments} onError={onError}

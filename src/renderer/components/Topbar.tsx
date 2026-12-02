@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare, MoreHorizontal,
-  Network, Palette, PanelLeftOpen, Plus, Redo2, Star, Trash2, Undo2, X,
+  Network, Palette, PanelLeftOpen, Plus, Redo2, Search, Star, Trash2, Undo2, X,
 } from 'lucide-react';
-import type { PagePatch, PageRecord } from '../../shared/types.js';
+import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
+import { editedLabel } from '../edited-label.js';
 import logo from '../assets/al-dafter-logo.png';
 
 interface Props {
@@ -46,16 +47,6 @@ interface Props {
   onTrash: () => void;
   onImport: () => void;
   onError: (message: string) => void;
-}
-
-function editedLabel(timestamp: number): string {
-  if (!timestamp) return 'Edited';
-  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (seconds < 45) return 'Edited just now';
-  if (seconds < 3600) return `Edited ${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `Edited ${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 604800) return `Edited ${Math.floor(seconds / 86400)}d ago`;
-  return `Edited ${new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }
 
 export interface WorkspaceTabItem {
@@ -127,6 +118,7 @@ export function Topbar({
   onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [actionQuery, setActionQuery] = useState('');
   const [moveOpen, setMoveOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearancePosition, setAppearancePosition] = useState<React.CSSProperties>({});
@@ -134,6 +126,7 @@ export function Topbar({
   const [copied, setCopied] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
   const menuRef = useRef<HTMLDivElement>(null);
+  const actionSearchRef = useRef<HTMLInputElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const isPage = viewKind === 'page' && page !== null;
   const parent = page?.parentId ? pages.find((item) => item.id === page.parentId) : null;
@@ -159,13 +152,22 @@ export function Topbar({
 
   useEffect(() => {
     setMoreOpen(false);
+    setActionQuery('');
     setPrivateOpen(false);
     setAppearanceOpen(false);
   }, [page?.id, viewKind]);
 
   useEffect(() => {
-    if (!moreOpen) return;
-    const frame = window.requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus());
+    if (!moreOpen) {
+      setActionQuery('');
+      return;
+    }
+    // Desktop focuses the action search (Notion parity); mobile sheets stay unfocused
+    // so no focus ring flashes on tap.
+    const frame = window.requestAnimationFrame(() => {
+      if (isMobile) return;
+      actionSearchRef.current?.focus();
+    });
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -173,11 +175,25 @@ export function Topbar({
         moreButtonRef.current?.focus();
         return;
       }
-      const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+      const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+      if (document.activeElement === actionSearchRef.current) {
+        if (event.key === 'ArrowDown' && buttons.length > 0) {
+          event.preventDefault();
+          buttons[0]?.focus();
+        }
+        return;
+      }
       const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
       let next = current;
       if (event.key === 'ArrowDown') next = (current + 1) % buttons.length;
-      else if (event.key === 'ArrowUp') next = (current - 1 + buttons.length) % buttons.length;
+      else if (event.key === 'ArrowUp') {
+        if (current <= 0 && actionSearchRef.current) {
+          event.preventDefault();
+          actionSearchRef.current.focus();
+          return;
+        }
+        next = (current - 1 + buttons.length) % buttons.length;
+      }
       else if (event.key === 'Home') next = 0;
       else if (event.key === 'End') next = buttons.length - 1;
       else return;
@@ -189,7 +205,7 @@ export function Topbar({
       window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [moreOpen]);
+  }, [moreOpen, isMobile]);
 
   const copy = (): void => {
     onCopyLink();
@@ -256,7 +272,7 @@ export function Topbar({
         <span className={`save-state ${saving ? 'is-saving' : ''}`} aria-live="polite">
           {saving ? 'Saving…' : editedLabel(editedAt)}
         </span>
-        <button type="button" className={`icon-button ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
+        <button type="button" className={`icon-button optional-action ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
           <Network size={17} />
         </button>
         {isPage && (
@@ -278,34 +294,71 @@ export function Topbar({
             <button ref={moreButtonRef} type="button" className="icon-button" onClick={() => setMoreOpen((open) => !open)} aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
               <MoreHorizontal size={18} />
             </button>
-            {moreOpen && (
-              <div ref={menuRef} className="topbar-popover more-popover" role="menu" aria-label="Page actions">
-                <button type="button" role="menuitem" onClick={copy}><Copy size={15} />Copy link</button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} />Copy page contents</button>
-                <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} />Undo</button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} />Duplicate</button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} />Move to</button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={page.locked}
-                  title={page.locked ? 'This page must be unlocked first' : undefined}
-                  onClick={() => {
-                    const rect = moreButtonRef.current?.getBoundingClientRect();
-                    setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
-                    setMoreOpen(false);
-                    setAppearanceOpen(true);
-                  }}
-                ><Palette size={15} />Appearance & layout</button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} />Lock page<span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} />Import</button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} />Export</button>
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} />{favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
-                <div className="menu-separator" />
-                <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} />Move to Trash</button>
-                <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
-              </div>
-            )}
+            {moreOpen && (() => {
+              const q = actionQuery.trim().toLowerCase();
+              const matches = (label: string): boolean => !q || label.toLowerCase().includes(q);
+              const favLabel = favorite ? 'Remove from Favorites' : 'Add to Favorites';
+              const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
+              const hasTrash = matches('Move to Trash');
+              return (
+                <div ref={menuRef} className="topbar-popover more-popover" role="menu" aria-label="Page actions">
+                  {isMobile && <div className="mobile-sheet-handle" aria-hidden="true" />}
+                  {isMobile && (
+                    <div className="mobile-sheet-font-strip" role="group" aria-label="Font style">
+                      {(['default', 'serif', 'mono'] as PageFontStyle[]).map((font) => (
+                        <button
+                          key={font}
+                          type="button"
+                          className={`font-style-tile font-${font} ${page.fontStyle === font ? 'is-selected' : ''}`}
+                          onClick={() => void onAppearanceChange({ fontStyle: font })}
+                        >
+                          <span>Ag</span>
+                          <small>{font === 'default' ? 'Default' : font === 'serif' ? 'Serif' : 'Mono'}</small>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="popover-search-box">
+                    <Search size={14} aria-hidden="true" />
+                    <input
+                      ref={actionSearchRef}
+                      type="text"
+                      value={actionQuery}
+                      onChange={(event) => setActionQuery(event.target.value)}
+                      placeholder="Search actions..."
+                      aria-label="Search page actions"
+                    />
+                  </div>
+                  {matches('Copy link') && <button type="button" role="menuitem" onClick={copy}><Copy size={15} /><span>Copy link</span><kbd>Ctrl+L</kbd></button>}
+                  {matches('Copy page contents') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} /><span>Copy page contents</span></button>}
+                  {matches('Undo') && <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} /><span>Undo</span><kbd>Ctrl+Z</kbd></button>}
+                  {matches('Duplicate') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} /><span>Duplicate</span><kbd>Ctrl+D</kbd></button>}
+                  {matches('Move to') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} /><span>Move to</span></button>}
+                  {matches('Appearance & layout') && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={page.locked}
+                      title={page.locked ? 'This page must be unlocked first' : undefined}
+                      onClick={() => {
+                        const rect = moreButtonRef.current?.getBoundingClientRect();
+                        setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
+                        setMoreOpen(false);
+                        setAppearanceOpen(true);
+                      }}
+                    ><Palette size={15} /><span>Appearance &amp; layout</span></button>
+                  )}
+                  {matches('Lock page') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>}
+                  {matches('Import') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>}
+                  {matches('Export') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} /><span>Export</span></button>}
+                  {matches(favLabel) && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} /><span>{favLabel}</span></button>}
+                  {hasPrimary && hasTrash && <div className="menu-separator" />}
+                  {hasTrash && <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} /><span>Move to Trash</span></button>}
+                  {!hasPrimary && !hasTrash && <div className="block-menu-empty">No matching actions</div>}
+                  <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
+                </div>
+              );
+            })()}
           </div>
         )}
         {isPage && moveOpen && (

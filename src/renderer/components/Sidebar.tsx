@@ -85,22 +85,22 @@ function PageTree({
             >
               <button
                 type="button" className="tree-chevron"
-                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${page.title}`}
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${page.title || 'Untitled'}`}
                 aria-expanded={hasChildren ? isExpanded : undefined}
                 onClick={() => onToggle(page.id)}
                 disabled={!hasChildren}
               >
                 {hasChildren ? (isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : <span />}
               </button>
-              <button type="button" className="tree-page-link" onClick={() => onOpenPage(page.id)} title={page.title}>
+              <button type="button" className="tree-page-link" onClick={() => onOpenPage(page.id)} title={page.title || 'Untitled'}>
                 <PageIcon name={page.icon} size={16} />
                 <span dir="auto">{page.title || 'Untitled'}</span>
               </button>
               <div className="tree-actions">
-                <button type="button" title="Add a nested page" aria-label={`Add a page inside ${page.title}`} onClick={() => onNewPage(page.id)}>
+                <button type="button" title="Add a nested page" aria-label={`Add a page inside ${page.title || 'Untitled'}`} onClick={() => onNewPage(page.id)}>
                   <FilePlus2 size={13} />
                 </button>
-                <button type="button" title="Delete, duplicate, and more" aria-label={`Delete, duplicate, and more for ${page.title}`} onClick={(event) => onPageMenu(page, event.currentTarget)}>
+                <button type="button" title="Delete, duplicate, and more" aria-label={`Delete, duplicate, and more for ${page.title || 'Untitled'}`} onClick={(event) => onPageMenu(page, event.currentTarget)}>
                   <MoreHorizontal size={14} />
                 </button>
               </div>

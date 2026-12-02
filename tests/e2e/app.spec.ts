@@ -91,7 +91,7 @@ test('creates, edits, and persists an Arabic page without login or AI', async ()
     await expect(page.getByText('Ask AI', { exact: true })).toHaveCount(0);
 
     await page.keyboard.press('Control+n');
-    await expect(page.locator('.editor-title')).toHaveValue('Untitled');
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('مسودة الفكرة');
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.block-editor');
@@ -172,7 +172,7 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     await expect(page.locator('.editor-title')).toHaveValue('New page');
     await page.getByRole('button', { name: 'New tab', exact: true }).click();
     await expect(page.locator('.workspace-tab')).toHaveCount(4);
-    await expect(page.locator('.editor-title')).toHaveValue('Untitled');
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').press('Enter');
     const draft = page.locator('.block-editor').first();
     await draft.fill('Draft survives tab switching');
@@ -624,7 +624,7 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
     const page = launched.page;
     await page.setViewportSize({ width: 1151, height: 793 });
     await page.keyboard.press('Control+n');
-    await expect(page.locator('.editor-title')).toHaveValue('Untitled');
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('Sprint 2 Audit');
 
     await page.locator('.editor-title').hover();
@@ -794,11 +794,11 @@ test('records initial Home in history before the first page is created', async (
     const page = launched.page;
     await expect(page.locator('.home-view')).toBeVisible();
     await page.keyboard.press('Control+n');
-    await expect(page.locator('.editor-title')).toHaveValue('Untitled');
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.getByRole('button', { name: 'Go back', exact: true }).click();
     await expect(page.locator('.home-view')).toBeVisible();
     await page.getByRole('button', { name: 'Go forward', exact: true }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Untitled');
+    await expect(page.locator('.editor-title')).toHaveValue('');
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -1071,14 +1071,16 @@ test('creates, edits, resizes, and persists Notion-style columns', async () => {
     const firstColumnBlock = page.locator('.block-column').first().locator('.page-block').first();
     await firstColumnBlock.hover();
     await firstColumnBlock.getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
-    await firstColumnBlock.getByRole('menuitem', { name: 'Move to column', exact: true }).click();
-    await firstColumnBlock.getByRole('menuitem', { name: 'Column 2', exact: true }).click();
+    const blockMenu = page.locator('.block-action-menu');
+    await expect(blockMenu).toBeVisible();
+    await blockMenu.getByRole('menuitem', { name: 'Move to', exact: true }).click();
+    await blockMenu.getByRole('menuitem', { name: 'Column 2', exact: true }).click();
     await expect(page.locator('.block-column').nth(1).locator('.block-editor').filter({ hasText: 'First column' })).toHaveCount(1);
 
     const list = page.locator('.block-columnList');
     await list.hover();
     await list.locator(':scope > .block-tools > .block-handle').click();
-    await list.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    await blockMenu.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await expect(page.locator('.column-list')).toHaveCount(0);
     await expect(page.locator('.page-blocks > .block-paragraph').filter({ hasText: 'First column' })).toBeVisible();
   } finally {
@@ -1157,9 +1159,14 @@ test('creates persistent whiteboards, extra blocks, and threaded page comments',
     await expect(whiteboardBlock).toBeVisible();
     await whiteboardBlock.hover();
     await whiteboardBlock.getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
-    await expect(whiteboardBlock.getByRole('menuitem', { name: 'Text', exact: true })).toBeFocused();
+    const boardMenu = page.locator('.block-action-menu');
+    await expect(boardMenu).toBeVisible();
+    await expect(page.getByLabel('Search block actions', { exact: true })).toBeFocused();
+    await boardMenu.getByRole('menuitem', { name: 'Turn into', exact: true }).click();
+    const turnMenu = boardMenu.getByRole('menu', { name: 'Turn into' });
+    await expect(turnMenu.getByRole('menuitem', { name: 'Text', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(whiteboardBlock.getByRole('menuitem', { name: 'Heading 1', exact: true })).toBeFocused();
+    await expect(turnMenu.getByRole('menuitem', { name: 'Heading 1', exact: true })).toBeFocused();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const canvas = await page.locator('.whiteboard-canvas').boundingBox();
@@ -1212,13 +1219,16 @@ test('creates persistent whiteboards, extra blocks, and threaded page comments',
     await expect(restored.locator('.block-toggle')).toBeVisible();
     const boardId = await restored.locator('.block-whiteboard').getAttribute('data-block-id');
     const boardBlock = restored.locator(`[data-block-id="${boardId}"]`);
+    const restoredMenu = restored.locator('.block-action-menu');
     await boardBlock.hover();
     await boardBlock.getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
-    await boardBlock.getByRole('menuitem', { name: 'Text', exact: true }).click();
+    await restoredMenu.getByRole('menuitem', { name: 'Turn into', exact: true }).click();
+    await restoredMenu.getByRole('menu', { name: 'Turn into' }).getByRole('menuitem', { name: 'Text', exact: true }).click();
     await expect(boardBlock).toHaveClass(/block-paragraph/);
     await boardBlock.hover();
     await boardBlock.getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
-    await boardBlock.getByRole('menuitem', { name: 'Whiteboard', exact: true }).click();
+    await restoredMenu.getByRole('menuitem', { name: 'Turn into', exact: true }).click();
+    await restoredMenu.getByRole('menu', { name: 'Turn into' }).getByRole('menuitem', { name: 'Whiteboard', exact: true }).click();
     await expect(boardBlock.locator('.whiteboard-element')).toHaveCount(2);
     await restored.getByLabel('Equation expression', { exact: true }).fill('x = y + 1');
     await expect(restored.getByLabel('Equation expression', { exact: true })).toHaveValue('x = y + 1');
@@ -1276,11 +1286,18 @@ test('uses Notion-style block handles for duplicate, add-below, and keyboard dis
     await expect(firstBlock).toBeVisible();
     await firstBlock.hover();
     await firstBlock.getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
-    await expect(firstBlock.getByRole('menu', { name: 'Block types' })).toBeVisible();
-    await expect(firstBlock.getByRole('menuitem', { name: 'Text', exact: true })).toBeFocused();
+    const handleMenu = page.locator('.block-action-menu');
+    await expect(handleMenu).toBeVisible();
+    await expect(page.getByLabel('Search block actions', { exact: true })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(firstBlock.getByRole('menuitem', { name: 'Heading 1', exact: true })).toBeFocused();
-    await firstBlock.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+    await expect(handleMenu.getByRole('menuitem', { name: 'Turn into', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(handleMenu.getByRole('menuitem', { name: 'Color', exact: true })).toBeFocused();
+    await handleMenu.getByRole('menuitem', { name: 'Turn into', exact: true }).click();
+    const turnMenu = handleMenu.getByRole('menu', { name: 'Turn into' });
+    await expect(turnMenu.getByRole('menuitem', { name: 'Text', exact: true })).toBeVisible();
+    await expect(turnMenu.getByRole('menuitem', { name: 'Heading 1', exact: true })).toBeVisible();
+    await handleMenu.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
     await expect(page.locator('.page-block')).toHaveCount(2);
     await expect(page.locator('.block-editor').filter({ hasText: 'Duplicate this block' })).toHaveCount(2);
 
@@ -1302,7 +1319,7 @@ test('uses Notion-style block handles for duplicate, add-below, and keyboard dis
     await page.locator('.page-block').first().hover();
     await page.locator('.page-block').first().getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.page-block').first().getByRole('menu', { name: 'Block types' })).toHaveCount(0);
+    await expect(page.locator('.block-action-menu')).toHaveCount(0);
     await expect(page.locator('.page-block').first().getByRole('button', { name: 'Drag to move, click to open menu', exact: true })).toBeFocused();
     await expect.poll(() => page.evaluate(async () => {
       const current = (await window.alDafter.pages.list(false)).find((item) => !item.hiddenInTree)!;
@@ -1463,11 +1480,13 @@ test('creates an inline subpage block from the slash command menu (Section 0.5)'
     await expect(pageBlock.locator('a.inline-page-block')).toHaveAttribute('href', /^#page=/);
     await expect(pageBlock).toContainText('Untitled');
     await expect(page.locator('.subpages')).toHaveCount(0);
-    await expect.poll(() => page.evaluate(async () => {
+    const childPageId = (await pageBlock.locator('a.inline-page-block').getAttribute('href'))!.replace('#page=', '');
+    await expect.poll(() => page.evaluate(async (id) => {
       const pages = await window.alDafter.pages.list(false);
-      const parent = pages.find((item) => !item.hiddenInTree);
-      return pages.some((item) => item.parentId === parent?.id && item.title === 'Untitled');
-    })).toBe(true);
+      const child = pages.find((item) => item.id === id);
+      if (!child) return null;
+      return { title: child.title, parentTitle: pages.find((item) => item.id === child.parentId)?.title ?? null };
+    }, childPageId)).toMatchObject({ title: '', parentTitle: 'New page' });
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -1503,13 +1522,15 @@ test('duplicates and moves pages and opens comments from the top bar', async () 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
     const actions = page.getByRole('menu', { name: 'Page actions' });
-    await expect(actions.getByRole('menuitem', { name: 'Copy link', exact: true })).toBeFocused();
+    await expect(page.getByLabel('Search page actions', { exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(actions.getByRole('menuitem', { name: /^Copy link/ })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(actions.getByRole('menuitem', { name: 'Copy page contents', exact: true })).toBeFocused();
     await actions.getByRole('menuitem', { name: 'Copy page contents', exact: true }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Content copied with the page');
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Duplicate/ }).click();
     await expect(page.locator('.editor-title')).toHaveValue('Move me copy');
     await expect(page.locator('.block-editor').first()).toContainText('Content copied with the page');
     await expect.poll(() => page.evaluate(async () => {

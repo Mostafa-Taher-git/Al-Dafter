@@ -151,12 +151,24 @@ test('gutter + opens the slash menu; ⋮⋮ opens the block context menu', async
     await page.keyboard.press('Escape');
     const first = page.locator('.page-blocks > .page-block').first();
     await first.hover();
+    const tools = first.locator('.block-tools');
+    const addBox = await tools.locator('.block-add').boundingBox();
+    const handleBox = await tools.locator('.block-handle').boundingBox();
+    expect(addBox && handleBox && addBox.x < handleBox.x).toBe(true);
     await first.locator('.block-handle').evaluate((element) => (element as HTMLButtonElement).click());
-    const menu = page.locator('.block-menu').first();
+    const menu = page.locator('.block-action-menu').first();
     await expect(menu).toBeVisible();
-    for (const label of ['Turn into', 'Copy link to block', 'Duplicate', 'Comment', 'Delete']) {
+    for (const label of ['Text', 'Turn into', 'Color', 'Copy link', 'Duplicate', 'Comment', 'Delete']) {
       await expect(menu).toContainText(label);
     }
+    await expect(menu.getByPlaceholder('Search actions...')).toBeVisible();
+    await expect(menu.locator('.block-menu-meta')).toContainText('Last edited');
+    await expect(menu.locator('.block-menu-meta')).toContainText('characters');
+    await menu.getByRole('menuitem', { name: 'Turn into' }).click();
+    await expect(menu.locator('.block-submenu')).toBeVisible();
+    await expect(menu.locator('.block-submenu')).toContainText('Heading 1');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.block-action-menu')).toHaveCount(0);
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
 
@@ -254,5 +266,69 @@ test('responsive: no root horizontal overflow at 1440, 1024 and 720 widths', asy
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(1);
     }
+  } finally { await app?.close(); removeTestDir(dataDir); }
+});
+
+test('slash menu shows Close menu esc and the action menu can insert a Breadcrumb block', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'New page' }).first().click();
+    await page.waitForTimeout(400);
+    const block = page.locator('.page-blocks > .page-block').first();
+    await block.hover();
+    await block.locator('.block-add').evaluate((element) => (element as HTMLButtonElement).click());
+    const slash = page.locator('.block-menu.is-slash');
+    await expect(slash).toBeVisible();
+    await expect(slash.locator('.block-menu-close')).toContainText('Close menu');
+    await expect(slash.locator('.block-menu-close kbd')).toHaveText('esc');
+    const slashWidth = await slash.evaluate((element) => element.getBoundingClientRect().width);
+    expect(Math.abs(slashWidth - 317)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(slash).toHaveCount(0);
+
+    const first = page.locator('.page-blocks > .page-block').first();
+    await first.hover();
+    await first.locator('.block-handle').evaluate((element) => (element as HTMLButtonElement).click());
+    const menu = page.locator('.block-action-menu');
+    await expect(menu).toBeVisible();
+    const actionWidth = await menu.evaluate((element) => element.getBoundingClientRect().width);
+    expect(Math.abs(actionWidth - 265)).toBeLessThanOrEqual(1);
+    await menu.getByPlaceholder('Search actions...').fill('breadcrumb');
+    await menu.getByRole('menuitem', { name: 'Breadcrumb' }).click();
+    await expect(page.locator('.breadcrumb-block')).toBeVisible();
+    await expect(page.locator('.breadcrumb-block')).toContainText('Untitled');
+  } finally { await app?.close(); removeTestDir(dataDir); }
+});
+
+test('Arabic RTL mirrors the shell and keeps the layout overflow-free', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.workspace-button').click();
+    await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+    const direction = page.getByLabel('Interface direction');
+    await expect(direction).toBeVisible();
+    await direction.selectOption('ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    const sidebarBox = await page.locator('.sidebar').boundingBox();
+    const mainBox = await page.locator('.main-pane').boundingBox();
+    expect(sidebarBox && mainBox && sidebarBox.x > mainBox.x).toBe(true);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await direction.selectOption('en');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    const ltrSidebar = await page.locator('.sidebar').boundingBox();
+    const ltrMain = await page.locator('.main-pane').boundingBox();
+    expect(ltrSidebar && ltrMain && ltrSidebar.x < ltrMain.x).toBe(true);
   } finally { await app?.close(); removeTestDir(dataDir); }
 });

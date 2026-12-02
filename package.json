@@ -1,6 +1,6 @@
 {
   "name": "al-dafter",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "AL-Dafter",
@@ -80,6 +80,7 @@
     "node": ">=22.12.0"
   },
   "overrides": {
-    "minimatch": "^11.0.9"
+    "minimatch": "^11.0.9",
+    "tar": "^8.0.5"
   }
 }

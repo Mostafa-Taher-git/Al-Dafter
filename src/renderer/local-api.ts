@@ -260,7 +260,7 @@ function pageDetail(draft: LocalState, pageId: string, includeTrashed = false): 
 function createPageInside(draft: LocalState, input: { title: string; icon?: string; parentId?: string | null; cover?: string | null; coverPosition?: string | null }): PageRecord {
   const timestamp = now();
   const page: PageRecord = {
-    id: id(), title: input.title.trim() || 'Untitled', icon: input.icon ?? 'file-text', cover: input.cover ?? null,
+    id: id(), title: input.title.trim(), icon: input.icon ?? 'file-text', cover: input.cover ?? null,
     coverPosition: input.coverPosition ?? null, parentId: input.parentId ?? null,
     position: nextPosition(draft.snapshot.pages.filter((item) => item.parentId === (input.parentId ?? null))),
     favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, revision: 1,

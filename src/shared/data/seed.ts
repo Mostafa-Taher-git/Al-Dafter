@@ -32,15 +32,6 @@ const REFERENCE_PAGES: ReferencePage[] = [
     icon: '💻',
     cover: COVERS.programming,
     coverPosition: 'center 42%',
-    blocks: [
-      { kind: 'bulleted', content: '<p>🌐 Studue Web</p>' },
-      { kind: 'bulleted', content: '<p>💙 Flutter</p>' },
-      { kind: 'bulleted', content: '<p>🧪 Tasting Track</p>' },
-      { kind: 'bulleted', content: '<p>☕ JAVA</p>' },
-      { kind: 'bulleted', content: '<p>🗂️ Projects</p>' },
-      { kind: 'bulleted', content: '<p>💼 Work</p>' },
-      { kind: 'bulleted', content: '<p>🤖 AI Master</p>' },
-    ],
   },
   {
     title: 'Studue Web',
@@ -154,6 +145,19 @@ export function seedReferenceWorkspace(vault: Vault): void {
     pages.set(reference.title, page.page.id);
     if (reference.blocks?.length) vault.insertBlocks(page.page.id, reference.blocks);
   }
+
+  // Notion renders these as real inline subpage rows (clickable, with hover preview
+  // cards) rather than bulleted text, so link them by id once every page exists.
+  const linkSubpages = (parentTitle: string, childTitles: string[]): void => {
+    const parentId = pages.get(parentTitle);
+    if (!parentId) return;
+    const blocks = childTitles
+      .map((title) => pages.get(title))
+      .filter((id): id is string => Boolean(id))
+      .map((pageId) => ({ kind: 'page' as const, content: '', data: { pageId } }));
+    if (blocks.length > 0) vault.insertBlocks(parentId, blocks);
+  };
+  linkSubpages('Programing', ['Studue Web', 'Flutter', 'Tasting Track', 'JAVA', 'Projects', 'Work']);
 
   const notesPageId = pages.get('Notes & drafts')!;
   const notes = vault.createDatabase({

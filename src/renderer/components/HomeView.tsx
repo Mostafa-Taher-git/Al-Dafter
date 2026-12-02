@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckSquare2, FilePlus2, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
-import { AssetImage } from '../assets';
-import { coverUrl, PageIcon } from './PageIcon';
+import { PageCoverSurface, PageIcon } from './PageIcon';
 import { renderGreeting } from '../greeting.js';
 
 type HomeSettingsUpdate = Partial<HomeSettings> | ((current: HomeSettings) => Partial<HomeSettings>);
@@ -163,7 +162,7 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
 
   const renderPageCard = (page: PageRecord): React.ReactElement => (
     <button type="button" className="recent-page-card" key={page.id} onClick={() => onOpenPage(page.id)}>
-      {page.cover ? <div className="recent-page-cover"><AssetImage reference={coverUrl(page.cover)} alt="" style={{ objectPosition: page.coverPosition ?? 'center' }} /></div> : <div className="recent-page-icon"><PageIcon name={page.icon} size={28} /></div>}
+      {page.cover ? <div className="recent-page-cover"><PageCoverSurface cover={page.cover} coverPosition={page.coverPosition} /></div> : <div className="recent-page-icon"><PageIcon name={page.icon || 'file-text'} size={28} /></div>}
       <div><strong dir="auto">{page.title || 'Untitled'}</strong><span>{new Date(page.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>
     </button>
   );
@@ -216,7 +215,20 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
     <section className="home-view home-view-live">
       <header className="home-header home-header-editable">
         <span className="home-greeting-icon">👋</span>
-        <input value={renderGreeting(greeting, profileName)} onChange={(event) => setGreeting(event.target.value)} onBlur={() => { if (greeting.trim() && greeting !== home.greeting) void saveHome({ greeting: greeting.trim() }); }} aria-label="Home greeting" dir="auto" />
+        <textarea
+          rows={1}
+          value={renderGreeting(greeting, profileName)}
+          onChange={(event) => setGreeting(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          onBlur={() => { if (greeting.trim() && greeting !== home.greeting) void saveHome({ greeting: greeting.trim() }); }}
+          aria-label="Home greeting"
+          dir="auto"
+        />
         <p>Pick up where you left off, capture a thought, or plan what’s next.</p>
       </header>
       <div className="home-quick-actions">

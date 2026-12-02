@@ -35,7 +35,7 @@ export const SCHEMA_VERSION = 8;
 const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
-  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList', 'page',
+  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList', 'breadcrumb', 'page',
 ]);
 const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']);
 const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
@@ -747,7 +747,7 @@ export class Vault {
     parentId?: string | null;
     hiddenInTree?: boolean;
   }): PageRecord {
-    const title = input.title.trim() || 'Untitled';
+    const title = input.title.trim();
     if (title.length > 500) throw new VaultError('validation', 'Page title must be 500 characters or fewer.');
     const now = Date.now();
     const id = randomUUID();
@@ -801,7 +801,7 @@ export class Vault {
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== current.revision) {
         throw new VaultError('conflict', 'This page changed in another window. Reload it before saving.');
       }
-      const title = patch.title === undefined ? current.title : patch.title.trim() || 'Untitled';
+      const title = patch.title === undefined ? current.title : patch.title.trim();
       if (title.length > 500) throw new VaultError('validation', 'Page title must be 500 characters or fewer.');
       const icon = patch.icon === undefined ? current.icon : patch.icon.trim();
       const cover = patch.cover === undefined ? current.cover : optionalText(patch.cover);

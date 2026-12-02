@@ -28,6 +28,7 @@ export type BlockKind =
   | 'file'
   | 'syncedBlock'
   | 'columnList'
+  | 'breadcrumb'
   | 'page';
 
 export type PageFontStyle = 'default' | 'serif' | 'mono';

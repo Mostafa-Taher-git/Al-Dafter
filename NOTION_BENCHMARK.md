@@ -1,6 +1,6 @@
-# Notion Benchmark — AL-Dafter Parity Specification
+# Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-11-30
+Last updated: 2026-12-02 (v0.6.0)
 
 ## Scope and method
 
@@ -20,6 +20,7 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 | Page header | Icon/cover pickers, `40/48` title, font/small/full-width/lock controls | Verified | Licensed Notion fonts and complete icon library are not bundled |
 | Writing canvas | Click empty space and type; Enter creates the next block; no Add block button or blue editing outline | Verified | None known in covered desktop/mobile flows |
 | Block shortcuts | Markdown conversion, slash menu, lists, to-dos, quotes, dividers, code | Verified | Notion's complete private block ecosystem is not replicated |
+| Block action menu | `265x437` portaled menu, `Search actions…` (focused on open), `Turn into`/`Color` submenus, `Copy link`/`Duplicate`/`Move to`/`Comment`/`Delete`, last-edited meta, word/character counts | Verified | Submenu contents are limited to the block kinds AL-Dafter implements; `Close menu esc` belongs to the slash menu |
 | Block types | Headings, toggles, callouts, code, tables, media, whiteboards, columns | Verified | Rich bookmark metadata fetching and advanced image crop remain approximate |
 | Handles and drag/drop | Six-dot handle, plus control, insertion indicator, vertical reorder | Verified in Electron | Live Notion indicator CSS was not observable through the Browser bridge |
 | Columns | 2–5 fluid columns, `46px` gaps, resize line, cross-column moves | Verified | Notion's private layout engine is not reproduced |
@@ -29,8 +30,20 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 | Calendar | Seven equal columns, `124px` cells, month navigation, weekends, No date | Verified | Drag-reschedule and multi-day event rendering remain limited |
 | Peek modes | Side Peek, Center Peek, Full Page | Verified | Per-view default peek UI is limited to Calendar configuration |
 | Themes | Measured dark/light tokens and popover/control states | Verified | Notion's licensed fonts and private motion curves are not bundled |
+| Right-to-left | Mirrored shell, sidebar, gutter, block menus, cover actions, and side peek when the interface language is Arabic | Verified | Mirrored text alignment follows the interface direction; mixed-direction inline runs rely on `dir="auto"` |
 | Sync and agents | Full/selected device sync, mobile web, MCP database/block/page control | Verified | Linux package verification is delegated to release CI |
 | Exclusions | Notion AI, authentication, accounts, members, permissions, billing | Intentionally excluded | None; these must never be added |
+
+## v0.6.0 verification record (2026-12-02)
+
+- `npm run typecheck` clean; `npm test` **82/82** unit + integration tests pass across 16 files.
+- `npx playwright test --workers=1` **82/82** end-to-end tests pass, including the block action menu, slash menu, gutter order, breadcrumb block, column moves, whiteboards, multi-select action card, inline sub-pages, page `•••` menu, responsive overflow, and Arabic RTL mirroring.
+- Block action menu now portals into `document.body` (never clipped by the page column) and focuses `Search actions…` on open; clicking `Turn into` or `Color` focuses the first submenu row, `ArrowDown` walks the submenu, and `Escape` restores focus to the handle. The multi-select action card keeps the measured `224 × 187px` outer / `192 × 155px` panel geometry.
+- New pages are created with an empty title (the UI falls back to `Untitled` for display), matching Notion's fresh-page behavior; the vault no longer rewrites blank titles.
+- Desktop (1440×900, 1280×800) and mobile (390×844, 412×915, touch-emulated) screenshots show zero root horizontal overflow and no clipped panels; mobile menus render as scrollable bottom sheets.
+- `npm run build`, `npm run package:win -- --publish never`, `npm run package:ota`, and `node scripts/packaged-smoke.mjs` all pass (MCP 24 tools, GUI loads without errors, updater enabled for 0.6.0, P2P encrypted room initialized).
+- `npm audit --audit-level=high` reports 0 vulnerabilities; `npm run security:audit` passes on tracked files and release artifacts.
+- Remaining limitations are unchanged from the matrix above: Notion's private block ecosystem, licensed fonts, private motion curves, and the excluded AI/auth/team surfaces are not reproduced.
 
 ## Sprint 1 — App shell, resizable sidebar, page tree, and top header
 

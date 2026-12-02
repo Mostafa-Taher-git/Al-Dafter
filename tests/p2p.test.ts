@@ -162,4 +162,17 @@ describe('serverless P2P sync', () => {
     expect(snapshotFromDoc(doc).pages).toHaveLength(0);
     doc.destroy();
   });
+
+  it('round-trips a breadcrumb block through the CRDT snapshot', () => {
+    const snapshot = workspace();
+    snapshot.blocks.push({
+      id: 'block-crumb', pageId: 'page-1', kind: 'breadcrumb', content: '', checked: false,
+      data: {}, position: 1, revision: 1, createdAt: 1, updatedAt: 1,
+    });
+    const doc = new Y.Doc();
+    applySnapshotToDoc(doc, snapshot);
+    const restored = snapshotFromDoc(doc);
+    expect(restored.blocks.find((block) => block.id === 'block-crumb')?.kind).toBe('breadcrumb');
+    doc.destroy();
+  });
 });

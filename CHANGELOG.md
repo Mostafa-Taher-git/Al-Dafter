@@ -1,0 +1,45 @@
+# AL-Dafter Changelog
+
+## [0.6.0] - 2026-12-02
+
+### Notion page parity (desktop)
+
+- **Block action menu**: `⋮⋮` handle click now opens a portaled 265×437px panel with `Search actions…`, a `Text` section, expandable `Turn into` and `Color` submenus, `Copy link`/`Duplicate`/`Move to`/`Comment`/`Delete` actions, and last-edited meta (avatar, name, timestamp) with word & character counts. The panel is mounted into `document.body` so it is never clipped by the page column, and the search field takes focus on open, matching Notion.
+- **Slash menu**: `+`/trigger opens a 317px portaled panel with `Close menu esc` footer, database view, column, and link-to-page groups.
+- **Gutter**: `+` (add below) on the left, `⋮⋮` (drag/move menu) on the right at all `block-tools` sites, `left: -52px`.
+- **Breadcrumb block**: new `breadcrumb` block kind rendering the page ancestor path, added to `BLOCK_GROUPS`, `BlockKind`, and CRDT normalization.
+- **Block footer**: renamed items to `Copy link` and `Move to`.
+- **Multi-select action card**: keeps the measured Notion geometry (`224 × 187px` outer card, `192 × 155px` panel, `#252525`, `14px` radius, `28px` controls).
+- **Cover actions**: `Change | Reposition | download` pill styling on cover hover.
+- **Page `•••` menu**: `.more-popover` width set to 237px.
+- **Database popovers**: Filter 290px width; Sort max-height 258px.
+- **RTL (Arabic)**: `html[dir='rtl']` mirrors the sidebar, gutter, block menus, cover actions, peek resizer, and popovers. Page content keeps its own direction via `dir="auto"`.
+- **Mobile sheets**: `.more-popover`, `.block-action-menu`, `.block-submenu`, block color swatches, and submenu back buttons restyled as mobile bottom sheets at `≤760px`.
+
+### Tests
+
+- E2E: gutter order (`+` left / `⋮⋮` right), action menu (265px, search focus, `Turn into` submenu focus + keyboard traversal, meta footer), slash menu (317px, `Close menu esc`), breadcrumb insertion via action search, responsive no-horizontal-overflow at 1440/1024/720/390, and Arabic RTL mirroring with no overflow.
+- E2E: updated the block-handle, column-move, whiteboard, multi-select, inline sub-page, and page `•••` menu assertions to the portaled Notion-parity menus (search field focused on open, `Turn into`/`Color` submenus, `Move to` → `Column N`).
+- Unit: breadcrumb block round-trips through CRDT snapshot; breadcrumb blocks persist through `insertBlocks` and `importPage`.
+- All 82 unit tests (16 files) and all 82 E2E tests pass; typecheck clean.
+
+### Cleanup
+
+- Removed `scripts/_audit-*.mjs` audit artifacts and `.workbuddy-ai/` directory.
+- `out-*/` and `out-backup/` build artifacts gitignored.
+- Isolated test instance runs under `AL_DAFTER_DATA_DIR=%TEMP%\al-dafter-review` (never production `userData`).
+
+### Build & release
+
+- Bumped `0.5.0` → `0.6.0`; updated `package.json`, service worker cache name, Android `versionCode`/`versionName` (`6000`).
+- Production build, OTA manifest (123 verified assets), and MCP build all pass.
+- Windows packaging (`AL-Dafter-Setup-0.6.0.exe` + blockmap) and the OTA ZIP bundle (123 assets, 4,572,383 bytes) build cleanly.
+- Packaged smoke test passes: MCP 24 tools/status ok, GUI editor loads without errors, updater enabled for 0.6.0, P2P encrypted room initialized.
+- Security audit (`scripts/security-audit.mjs`) passes on tracked files and release artifacts.
+- `npm audit --audit-level=high` reports **0 vulnerabilities** (dev-only transitive `tar` overridden to `^8.0.5`).
+- Desktop (1440×900, 1280×800) and mobile (390×844, 412×915 with touch emulation) screenshots captured: zero root horizontal overflow, no clipped panels.
+
+### Exclusions preserved
+
+- No AI features, authentication/accounts, custom sync backend, or cloud team/enterprise features.
+- Local-first SQLite/IndexedDB storage, Yjs/WebRTC P2P sync with QR/text pairing, and SHA-256 OTA updater all intact.

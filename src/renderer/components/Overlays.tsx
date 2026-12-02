@@ -5,11 +5,10 @@ import {
   Plus, Search, Star, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
-import { AssetImage } from '../assets';
 import { pageToHtml, pageToMarkdown } from '../page-format';
 export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../shared/types.js';
-import { PageIcon } from './PageIcon';
+import { PageCoverSurface, PageIcon } from './PageIcon';
 
 function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -134,8 +133,8 @@ export function SearchDialog({
                     aria-selected={selectedId === result.page.id}
                     onMouseEnter={() => setSelectedId(result.page.id)} onClick={() => { onOpenPage(result.page.id); onClose(); }}
                   >
-                    <PageIcon name={result.page.icon} size={18} />
-                    <span><strong dir="auto">{result.page.title}</strong><small dir="auto">{result.snippet}</small></span>
+                    <PageIcon name={result.page.icon || 'file-text'} size={18} />
+                    <span><strong dir="auto">{result.page.title || 'Untitled'}</strong><small dir="auto">{result.snippet}</small></span>
                     <ArrowUpRight size={14} />
                   </button>
                 ))}
@@ -145,10 +144,10 @@ export function SearchDialog({
           <aside className="search-preview">
             {selected ? (
               <>
-                {selected.page.cover && <div className="search-preview-cover"><AssetImage reference={selected.page.cover} alt="" /></div>}
+                {selected.page.cover && <div className="search-preview-cover"><PageCoverSurface cover={selected.page.cover} coverPosition={selected.page.coverPosition} /></div>}
                 <div className="search-preview-body">
-                  <PageIcon name={selected.page.icon} size={42} />
-                  <h2 dir="auto">{selected.page.title}</h2>
+                  <PageIcon name={selected.page.icon || 'file-text'} size={42} />
+                  <h2 dir="auto">{selected.page.title || 'Untitled'}</h2>
                   <div className="preview-meta"><span className="profile-avatar tiny">{profileName.charAt(0).toUpperCase()}</span><span dir="auto">{profileName}</span><span>·</span><span>{new Date(selected.page.updatedAt).toLocaleDateString()}</span></div>
                   <p dir="auto">{selected.snippet}</p>
                   <span className="preview-private"><LockIcon />Private</span>

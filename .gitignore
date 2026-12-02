@@ -1,5 +1,6 @@
 node_modules/
 out/
+out-*/
 dist/
 release/
 release-artifacts/
@@ -14,10 +15,12 @@ release-navigation/
 release-audit/
 release-final/
 release-parity/
+release-shots/
 coverage/
 test-results/
 playwright-report/
 .impeccable/
+.workbuddy-ai/
 *.log
 
 # Local vaults and generated agent config

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ALargeSmall, ArrowLeftRight, Check, Lock, Type } from 'lucide-react';
+import { ALargeSmall, ArrowLeftRight, Lock } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
 
 interface Props {
@@ -66,10 +66,8 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
             aria-pressed={page.fontStyle === font.id}
             onClick={() => change({ fontStyle: font.id })}
           >
-            <Type size={22} />
             <span>{font.sample}</span>
             <small>{font.label}</small>
-            {page.fontStyle === font.id && <Check size={12} />}
           </button>
         ))}
       </div>

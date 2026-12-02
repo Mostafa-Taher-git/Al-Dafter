@@ -104,7 +104,7 @@ export function pageToMarkdown(detail: PageDetail): string {
   }
   if (detail.children.length) {
     lines.push('## Subpages', '');
-    for (const child of detail.children) lines.push(`- [${child.title}](#page=${child.id})`);
+    for (const child of detail.children) lines.push(`- [${child.title || 'Untitled'}](#page=${child.id})`);
   }
   return lines.join('\n').trim();
 }

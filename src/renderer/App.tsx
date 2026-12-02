@@ -560,7 +560,7 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
     document.documentElement.lang = settings.language;
-    document.documentElement.dir = 'ltr';
+    document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
     document.title = 'AL-Dafter';
   }, [settings.language, settings.theme]);
 
@@ -674,7 +674,7 @@ export default function App(): React.ReactElement {
       }
       if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'n' || event.key.toLowerCase() === 't') && !event.shiftKey) {
         event.preventDefault();
-        void createPage('Untitled', null);
+        void createPage('', null);
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 't') {
         event.preventDefault();
@@ -746,10 +746,10 @@ export default function App(): React.ReactElement {
     return () => window.clearInterval(timer);
   }, [openPage, refreshDatabases, refreshPages, refreshSettings]);
 
-  const createPage = async (title = 'Untitled', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[]): Promise<void> => {
+  const createPage = async (title = '', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[]): Promise<void> => {
     try {
       const created = await api.pages.create({ title, icon: '', parentId });
-      const blocks = await api.blocks.insert(created.page.id, starterBlocks?.length ? starterBlocks : [{ kind: 'paragraph', content: '' }]);
+      const blocks = starterBlocks?.length ? await api.blocks.insert(created.page.id, starterBlocks) : await api.blocks.insert(created.page.id, [{ kind: 'paragraph', content: '' }]);
       const nextDetail = { ...created, blocks };
       addTab('page', created.page.id);
       recordHistory('page', created.page.id);
@@ -1004,8 +1004,7 @@ export default function App(): React.ReactElement {
   const createChildPage = async (): Promise<PageRecord | null> => {
     if (!detail) return null;
     try {
-      const created = await api.pages.create({ title: 'Untitled', icon: '', parentId: detail.page.id });
-      await api.blocks.insert(created.page.id, [{ kind: 'paragraph', content: '' }]);
+      const created = await api.pages.create({ title: '', icon: '', parentId: detail.page.id });
       await refreshPages(false);
       return created.page;
     } catch (error) {
@@ -1019,7 +1018,7 @@ export default function App(): React.ReactElement {
     const pageId = detail.page.id;
     try {
       await api.databases.create({
-        name: detail.page.title === 'Untitled' ? 'Untitled database' : detail.page.title,
+        name: !detail.page.title || detail.page.title === 'Untitled' ? 'Untitled database' : detail.page.title,
         description: '',
         icon: '📊',
         pageId,
@@ -1506,7 +1505,7 @@ export default function App(): React.ReactElement {
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
         onAddGroup={addSidebarGroup}
-        onNewPage={(parentId, groupId) => void createPage('Untitled', parentId ?? null, groupId)}
+        onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId)}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
         onDuplicatePage={duplicatePage} onMovePage={movePage} onRenamePage={renamePage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
@@ -1531,7 +1530,7 @@ export default function App(): React.ReactElement {
           onOpenGraph={() => openSpecial('graph')} onComments={focusPageComments} onError={showError}
           onTrash={() => void trashCurrentPage()} onImport={() => openSettings('import')}
         />
-        <WorkspaceTabs items={tabItems} onSelect={selectTab} onClose={closeTab} onNew={() => void createPage('Untitled', null)} />
+        <WorkspaceTabs items={tabItems} onSelect={selectTab} onClose={closeTab} onNew={() => void createPage('', null)} />
         <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
       </main>
 
