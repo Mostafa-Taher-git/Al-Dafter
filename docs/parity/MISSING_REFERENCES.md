@@ -81,3 +81,26 @@ uses help text + `NOTION_BENCHMARK.md` geometry only and REVIEW.md marks the gap
 Attach the `/reference` image set (or drop the needed state images into `/reference/`
 using the state names in the table). Each missing image is one skipped item; no
 measurement will be invented to fill the gap.
+
+## B2-1 — Gallery view states with no trustworthy source (2026-12-02)
+
+Public-gallery search failed (no live public notion.site gallery DOM available;
+all candidate links dead). Recorded from `/reference`-era benchmark: empty/new card
+321×40, r10, pad 9/14/8, ring `rgba(255,255,235,.1) 0 0 0 1px`, settings vocabulary,
+gallery → center peek default. Everything else below is blocked on a source:
+
+1. **Gallery grid** — Notion Gallery view with `Card size: Medium`, default
+   properties, at 1440×900 **and** 1280×800, dark + light: card width, column
+   count, column gap, row gap, page padding. Needed to confirm the REFERENCE
+   321 track + gap 16 (currently PROVISIONAL gap).
+2. **Card with cover** — cover height/aspect at Medium, body padding, title font
+   size/weight, property-row font size, card background + border/ring in **light**
+   theme (dark ring is REFERENCE-measured; light colour is not).
+3. **Card hover state** — hover ring/shadow/border on a gallery card, dark + light.
+4. **Card size options** — exact geometry for Small / Medium / Large (widths,
+   cover heights) as rendered at 1440×900.
+5. **New-page slot label** — font size confirmed (14px is DERIVED/PROVISIONAL).
+
+How to unblock: `/reference` Desktop screenshots of a Gallery view (edit mode,
+dark+light, all three card sizes) or a public gallery page URL whose DOM can be
+measured by script at both viewports.

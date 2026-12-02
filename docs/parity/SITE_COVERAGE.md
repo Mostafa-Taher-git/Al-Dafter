@@ -85,6 +85,19 @@ they live in `.parity/ref/notion/` (Recipes DB etc.), documented in
   used while `notioner.notion.site` was cooling down.
 - help-adv-filters body text only 1 873 chars (article is short + video embed; text
   captured, video ID truncated — see pending table).
+- **Workspace re-clone (2026-12-02 22:01)** wiped `.parity/site/**`. Batch-1/2 captures
+  regenerated same day (lean, current-batch only): `all-features/az-entries.json`,
+  `az-count.json`, `help-galleries/{full.png,summary.json,media.json,yt-sheet.png,
+  frames/f80..f330.png,media/yt-RNkpc84wYn8.mp4.webm}`, `.parity/ref/notion/recipes*`
+  measurements. Table counts above reflect the original pass.
+- **Public gallery page search FAILED — blocks gallery geometry (MISSING_REFERENCES
+  B2-1).** Candidates tried in a real browser: `noelledevoe.notion.site/Ex-Task-Database-1815aa3befa64a0a90ebb8f9539906e0`
+  (loads but renders no database view), `childish-century-632.notion.site/Arguments-5140d1cced7a432ca94642dae321305b`
+  (dead), `dudethatserin.notion.site/App-Seeker-11f1e3d1d62a4b40ae2c0925c0bf5670`
+  (dead), `notion.com/templates/recipe-gallery` (no live preview DOM in headless).
+  The Batch-1 reference page `irradiated-magazine-da7.notion.site/…Recipes…` has only a
+  Table view (view-tab probe: `view-tabs.json`). Gallery card/hover/cover/card-size
+  numbers therefore stay PROVISIONAL/MISSING per `specs/gallery-view.md`.
 
 
 ## A–Z feature count (all-features page, deduplicated)

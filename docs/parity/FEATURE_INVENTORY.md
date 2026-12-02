@@ -448,31 +448,43 @@ starts. No measurement in this file comes from a vision-only read.
 - Official screenshots: `help-galleries/media/img-03.png` (Gallery views title),
   `img-05.png` (Charts card), illustrations `img-00…02`
 
-**Assets**
-- `help-galleries/` — `full.png`, `media/img-*.png`, `media/yt-RNkpc84wYn8.mp4`,
-  `frames/yt-RNkpc84wYn8/fine-0001…0772.jpg`, `sheet-01.jpg`, `sheet-02.jpg`
+**Assets** (regenerated after the 2026-12-02 22:01 workspace re-clone)
+- `help-galleries/` — `full.png` (page capture), `summary.json` (text + media URLs),
+  `media.json`, `media/yt-RNkpc84wYn8.mp4.webm` (386 s walkthrough),
+  `yt-sheet.png` (1 frame/10 s, 6×7), `frames/f80,f95,f205,f300,f330.png`
+  (full-res frames: card anatomy, layout panel, property visibility).
 
-**How it works**
-- Create: page → `•••` → **Gallery**; or `/Gallery view`; add view: `+` → Gallery.
+**How it works** (each note evidence-tagged)
+- Create: page → `•••` → **Gallery**; or `/Gallery view`; add view: `+` → Gallery. [TEXT]
 - Cards grid: each card = page; preview = **Page cover / Page content / Files &
   media property** (Layout → Card preview); **Fit image** on = letterbox, off = crop;
-  hover image → **Reposition** drag.
-- Card size: Layout → **Card size** (Small / Medium / Large — shown with size
-  thumbnails in the options panel).
-- Rearrange: drag-and-drop cards (hold, move left/right/up/down).
-- Card content: page icon + title under image; properties shown per
-  **Property visibility** (`👁️`, `⋮⋮` order); hide **Name** for pure mood-board look.
-- Empty state: grey "New" card / blue **New** button; cards show `Empty` placeholders.
-- Open pages: default **Center peek** (help) — click card → centered modal page.
-- Delete/edit: hover card → `•••` (duplicate/delete) in editor; card menu chrome
-  from video frames `help-galleries/frames/…/fine-*.jpg`.
+  hover image → **Reposition** drag. [TEXT]
+- Card size: Layout → **Card size** (Small / Medium / Large — size thumbnails in the
+  options panel). [TEXT + VISION: panel + reflow order in walkthrough]
+- Rearrange: drag-and-drop cards (hold, move left/right/up/down). [TEXT]
+- Card content: page icon + title under image; properties stacked in
+  **Property visibility** order (`👁️` toggle, `⋮⋮` drag order); hide **Name** for
+  pure mood-board look. Select/status-type values render as pills, text values as
+  plain muted rows. [TEXT for menu behaviour; VISION for pill/plain split + stacking
+  — layout identity only, no numbers]
+- Cards open **center peek** by default; `Layout → Open pages in` can switch to
+  Full page. [REFERENCE: `/reference`-era benchmark "Gallery opens Center peek by
+  default"; TEXT for the setting]
+- Click anywhere on a card opens the page (title/props on card are display-only). [TEXT/VISION]
+- New-page slot: compact 40px bar `＋ New page` with card chrome. [REFERENCE: empty
+  card 321×40, r10, pad 9/14/8, ring `rgba(255,255,235,.1)`]
+- Card width track 321px fixed (auto-fill), radius 10px, dark-theme 1px ring. [REFERENCE]
 
-**Worked example** — video sequence (`sheet-01.jpg`): create `People directory` →
-gallery cards with photos → open `Cali Miller` card → page → edit Status select
-(colour list), date picker, delete-confirm dialog (red Delete) → gallery Layout
-panel (Card preview / Fit image / Card size) → colour palette grid. → AL-Dafter:
-`planned` (Batch 2 package; measurements from public gallery page pending — see
-SITE_COVERAGE pending list).
+**Worked example** — walkthrough sequence (`yt-sheet.png`, `frames/f80…f330.png`):
+`People Directory` gallery (cover cards, name + pill location + muted text props) →
+click card → `Valentino Rossi` page in center peek → inline property edit →
+delete-property confirm dialog → Layout panel (Card preview / Fit image / Card size)
+→ property visibility toggles → colour-card grid → filters/sort/group menus.
+→ AL-Dafter: **implemented this batch** — `tests/e2e/gallery-parity.spec.ts`
+(3 tests, geometry per `specs/gallery-view.md`); compare PNGs
+`/out/compare/batch2-gallery{,-dark}.png`. Card-size effect dimensions, hover,
+cover ratio, light ring colour remain `BLOCKED` — `MISSING_REFERENCES.md` B2-1
+(no live public gallery page exists to measure; see SITE_COVERAGE failed list).
 
 ---
 
@@ -481,11 +493,12 @@ SITE_COVERAGE pending list).
 **Sources** — same as §13.
 
 **How it works**
-- Card preview can bind any Files & media property (menu lists their names).
-- `Properties` menu inside gallery switches shown properties incl. Name.
-- Relation/Status/etc. chips appear on cards exactly as table cells (§3).
+- Card preview can bind any Files & media property (menu lists their names). [TEXT]
+- `Properties` menu inside gallery switches shown properties incl. Name. [TEXT]
+- Card props render read-only (editors live in the opened page). [TEXT + VISION]
 
-**Worked example** — `planned`.
+**Worked example** — implemented (§13); pill vs plain-row split covered by
+`gallery-parity.spec.ts`.
 
 ---
 

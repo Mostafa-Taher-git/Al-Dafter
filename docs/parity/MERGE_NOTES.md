@@ -51,3 +51,21 @@ the table block of `styles.css`, and two appended exports of `database-shared.ts
   `columnWidth` in `database-shared.tsx`).
 - `tests/e2e/table-parity.spec.ts` — new test file.
 - No file was split, merged, moved or renamed in the Batch 1 build commit.
+
+## Phase 1.1 — App.tsx split (commit `aa75c16`, 2026-12-02)
+
+Required before editing App.tsx (>60 KB rule). Behaviour-preserving; run the full
+suite after re-applying:
+
+| Moved from App.tsx | New file |
+|---|---|
+| Lines ~22–58: `type SpecialView/View/TabKind`, `interface WorkspaceTab/NavigationHistory/Toast`, `function viewMatchesTab`, `const DEFAULT_SETTINGS` (verbatim) | `src/renderer/app-defaults.ts` (same names, now `export`ed) |
+| Update-ready banner JSX + toast portal JSX (~original lines 1559–1577) | `src/renderer/components/AppBanners.tsx` — `AppBanners` component; JSX verbatim, `setUpdateReady(null)`/`setToast(null)`/`settings.notificationsEnabled` became props `onDismissUpdate`/`onDismissToast`/`notificationsEnabled` |
+
+App.tsx call site: `<AppBanners updateReady={updateReady} onDismissUpdate={...}
+toast={toast} onDismissToast={...} notificationsEnabled={settings.notificationsEnabled} />`
+plus imports `from './app-defaults'` and `from './components/AppBanners'`.
+If your local agent split App.tsx differently, re-apply the Batch 2 edits by symbol:
+gallery CSS block (`.gallery-view`, `.gallery-card`, `.gallery-new-card`,
+`.gallery-prop`), `DatabaseView` gallery JSX + `openRow` default-mode line.
+

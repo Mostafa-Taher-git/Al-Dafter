@@ -1064,21 +1064,22 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .database-status option { background: var(--panel-raised); color: var(--text); }
 .database-checkbox { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 1px solid var(--muted); border-radius: 3px; background: transparent; color: #fff; }
 .database-checkbox.is-checked { border-color: var(--blue); background: var(--blue); }
-.gallery-view { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.gallery-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 321px)); gap: 16px; justify-content: start; }
 .board-card, .gallery-card { cursor: pointer; }
-.gallery-card { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-raised); }
-.gallery-card:hover { border-color: var(--line-strong); }
+.gallery-card { position: relative; min-width: 0; overflow: hidden; border: 1px solid transparent; border-radius: 10px; background: var(--panel-raised); box-shadow: 0 0 0 1px rgba(255, 255, 235, 0.1); }
+.gallery-card:hover { border-color: transparent; }
+:root[data-theme='light'] .gallery-card { border-color: var(--line); box-shadow: none; }
+:root[data-theme='light'] .gallery-card:hover { border-color: var(--line-strong); box-shadow: none; }
 .gallery-cover { width: 100%; height: 180px; overflow: hidden; background: var(--panel); }
 .gallery-cover img { width: 100%; height: 100%; object-fit: cover; }
-.gallery-cover.is-empty { display: grid; place-items: center; border: 0; color: var(--faint); }
 .gallery-card-body { padding: 11px 12px 13px; }
 .gallery-card-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.gallery-card-title .database-input { font-weight: 500; }
-.gallery-properties { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; padding-left: 24px; }
+.gallery-card-title-text { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.gallery-properties { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.gallery-prop { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .gallery-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--muted); font-size: 11px; }
-.gallery-new-card { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--muted); text-align: left; }
-.gallery-new-card > div { height: 180px; border: 1px dashed var(--line-strong); border-radius: 6px; }
-.gallery-new-card > span { display: flex; align-items: center; gap: 6px; padding: 11px 2px; font-size: 11px; }
+.gallery-new-card { display: flex; align-items: center; gap: 6px; min-width: 0; height: 40px; padding: 9px 14px 8px; border: 1px solid transparent; border-radius: 10px; background: var(--panel-raised); box-shadow: 0 0 0 1px rgba(255, 255, 235, 0.1); color: var(--muted); font-size: 14px; text-align: left; }
+:root[data-theme='light'] .gallery-new-card { border-color: var(--line); box-shadow: none; }
 .gallery-new-card:hover { color: var(--text); }
 .table-scroll { width: 100%; overflow-x: auto; border: 0; border-radius: 0; }
 .has-database .editor-body { max-width: min(1200px, 100%); }
@@ -1788,7 +1789,6 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
   .editor-header-inner, .editor-body { padding-left: 35px; padding-right: 35px; }
   .database-view { padding-left: 35px; padding-right: 35px; }
   .database-view.is-embedded { padding: 0; }
-  .gallery-view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recent-pages-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .save-state { display: none; }
   .settings-content { padding-left: 32px; padding-right: 32px; }
@@ -1922,9 +1922,7 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
   .new-button { min-height: 44px; height: auto; margin-left: 1px; padding: 0 10px; }
   .database-actions .icon-button { width: 44px; height: 44px; }
   .board-column { flex-basis: 250px; min-width: 250px; }
-  .gallery-view { grid-template-columns: minmax(0, 1fr); gap: 13px; }
-  .gallery-cover, .gallery-new-card > div { height: 190px; }
-  .gallery-properties { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 24px; }
+  .gallery-cover { height: 190px; }
   .data-table { min-width: 600px; }
   .database-header { align-items: flex-start; }
   .database-header h1 { font-size: 29px; }

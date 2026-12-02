@@ -77,3 +77,42 @@ are not represented as Notion matches.
 - `tests/e2e/table-parity.spec.ts` — geometry at 1440×900, 1280×800, light theme
   (3 tests). Values above marked "test asserts" are enforced.
 - Suite status for this package: see `PACKAGE_STATUS` line appended below after the run.
+
+---
+
+# Batch 2 — gallery view (ready for review)
+
+Compare images (owner decides): `/out/compare/batch2-gallery.png` (light, side-by-side
+with the official walkthrough frame — layout-level comparison, different page/data)
+and `/out/compare/batch2-gallery-dark.png`. The walkthrough frame is a scaled video
+source, so **no number is taken from it** — geometry comes only from the evidence column
+below (`docs/parity/specs/gallery-view.md` has the full table).
+
+| # | Implemented value | Evidence |
+|---|---|---|
+| 1 | Card track `minmax(0, 321px)` auto-fill, gap `16px`, justify start | 321 REFERENCE (`/reference`-era empty-card width); gap 16 = prior app value, PROVISIONAL |
+| 2 | Card radius `10px` | REFERENCE |
+| 3 | Dark ring `box-shadow 0 0 0 1px rgba(255,255,235,0.1)`, border transparent | REFERENCE (dark measurement) |
+| 4 | Light hairline `1px solid #e6e5e3`, no shadow | VISION (style) + prior `--line` token — PROVISIONAL, light ring colour has no source (B2-1) |
+| 5 | New-page slot: h `40px`, pad `9px 14px 8px`, r `10px`, same ring, `＋ New page` | REFERENCE (321×40, pad 9/14/8, r10, shadow) |
+| 6 | New-page label `14px` | DERIVED (40−9−8 line box) — PROVISIONAL |
+| 7 | Cover `180px`, `object-fit: cover` | Prior app value; walkthrough ratio ≈0.57×card width VISION-consistent — PROVISIONAL (B2-1) |
+| 8 | Body padding `11px 12px 13px` | Prior app value — PROVISIONAL (B2-1) |
+| 9 | Props stacked in column order; status/select/multiSelect → pill, other types → plain muted row | Stacking + pill/plain split VISION (walkthrough) + TEXT (Property visibility order); font sizes prior values |
+| 10 | No cover → no cover area (plus-placeholder removed) | TEXT (Page cover = the image you chose) + VISION (affordance absent) |
+| 11 | Gallery default open = **center** peek (explicit `peekMode` wins) | REFERENCE (benchmark). Verified on full-page databases (`gallery-parity.spec.ts`). Inline DBs keep full-page open until the Batch 3 peek substrate — QUESTIONS.md B2-Q1 |
+| 12 | Card title + props display-only on card | TEXT + VISION (click opens the page; edits happen in the peek) |
+
+VISION-ONLY notes (walkthrough/help images): overall card anatomy (photo top, name
++ props below), 4-column look at wide windows, light hairline style, layout-panel
+order. **None of them contribute a number to `styles.css`** — every numeric CSS value
+above is REFERENCE/DERIVED/prior-app with its PROVISIONAL flag.
+
+Not implemented (no source): card-size Small/Medium/Large effect geometry, card hover,
+cover aspect, card typography sizes, dark card background beyond current token —
+all `MISSING_REFERENCES.md` **B2-1** with the exact unblock request.
+
+Tests: `tests/e2e/gallery-parity.spec.ts` (3) — 1440×900 + 1280×800 geometry
+(321 track, r10, dark ring, 3/2 columns, 40px slot + padding + fs14, read-only stacked
+props, center peek open/Escape) + light hairline. Suite: `npm run verify` EXIT 0 ·
+E2E **89/89** `--workers=1` · `security:audit` EXIT 0 (Node 24.23.0).

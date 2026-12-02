@@ -416,8 +416,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
   const openRow = (row: DatabaseRowRecord): void => {
     if (!row.pageId) return;
-    if (config.peekMode === 'full') onOpenPage?.(row.pageId);
-    else if (onOpenPeek) onOpenPeek(row.pageId, config.peekMode === 'center' ? 'center' : 'side');
+    // Notion: gallery cards open in center peek by default; other views open side unless configured.
+    const defaultMode = viewType === 'gallery' ? 'center' : 'side';
+    const mode = config.peekMode === 'full' || config.peekMode === 'center' || config.peekMode === 'side' ? config.peekMode : defaultMode;
+    if (mode === 'full') onOpenPage?.(row.pageId);
+    else if (onOpenPeek) onOpenPeek(row.pageId, mode);
     else onOpenPage?.(row.pageId);
   };
 
@@ -639,6 +642,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             const status = database.columns.find((column) => column.id === 'status');
             const secondary = database.columns.find((column) => column.id !== 'title' && column.id !== 'done' && column.id !== 'status');
             const propertyColumns = [status, secondary].filter((column): column is DatabaseColumn => Boolean(column)).slice(0, 2);
+            const pillTypes = ['status', 'select', 'multiSelect'];
+            const visibleProps = database.columns.some((column) => column.id === 'year')
+              ? database.columns.filter((column) => column.id === 'year' || column.id === 'term')
+              : propertyColumns;
             return (
               <article
                 className="gallery-card"
@@ -648,20 +655,27 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   if (row.pageId) openRow(row);
                 }}
               >
-                {row.cover ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : <button type="button" className="gallery-cover is-empty" onClick={() => void addRow()} aria-label="Add gallery item"><Plus size={22} /></button>}
+                {row.cover ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
                 <div className="gallery-card-body">
-                  <div className="gallery-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
+                  <div className="gallery-card-title">
+                    <PageIcon name={row.icon ?? '📄'} size={17} />
+                    <span className="gallery-card-title-text">{titleColumn ? String(row.cells[titleColumn.id] ?? '') : 'Untitled'}</span>
+                  </div>
                   <div className="gallery-properties">
-                    {database.columns.some((column) => column.id === 'year') && <span className="gallery-badge">{String(row.cells.year ?? '')}</span>}
-                    {database.columns.some((column) => column.id === 'term') && <span className="gallery-badge">{String(row.cells.term ?? '')}</span>}
-                    {!database.columns.some((column) => column.id === 'year') && propertyColumns.map((column) => <DatabaseCell key={column.id} column={column} value={row.cells[column.id] ?? ''} revision={row.revision} compact onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />)}
+                    {visibleProps.map((column) => {
+                      const value = String(row.cells[column.id] ?? '');
+                      if (!value) return null;
+                      return pillTypes.includes(column.type)
+                        ? <span key={column.id} className="gallery-badge">{value}</span>
+                        : <span key={column.id} className="gallery-prop">{value}</span>;
+                    })}
                   </div>
                 </div>
                 {renderRowActions(row)}
               </article>
             );
           })}
-          <button type="button" className="gallery-new-card" onClick={() => void addRow()}><div /><span><Plus size={16} />New page</span></button>
+          <button type="button" className="gallery-new-card" onClick={() => void addRow()}><Plus size={14} /><span>New page</span></button>
         </div>
       )}
 
