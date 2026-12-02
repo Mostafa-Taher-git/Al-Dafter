@@ -1,0 +1,516 @@
+# Notion Feature Inventory
+
+Purpose: one entry per feature — what was studied, where the evidence lives, how the
+feature works step by step, and one worked example. Updated as website study proceeds
+letter by letter while batches are built.
+
+- Created: 2026-12-02 (Batch 1/2 website-study pass)
+- Scope of this pass: Batch 1 (table & database rows) and Batch 2 (gallery) features.
+  Remaining letters/features are studied while later batches are built (see
+  `SITE_COVERAGE.md` for the pending list).
+- Source trust order (per scope correction): **1) `/reference` (owner's Notion Desktop
+  images)** → **2) public `notion.site` rendered pages (exact computed styles)** →
+  **3) Notion help articles / marketing videos & tours (behaviour and order)**.
+  When sources disagree both are written here, the higher-trust source is followed, and
+  the disagreement is flagged. Never-invent rule applies to every measurement.
+- All assets are gitignored under `.parity/site/` (Rule 8) and never enter git.
+- AI-only features are skipped (D7). Cloud/account features are marked OWNER_DECISION
+  with a one-line local-only proposal; not built until confirmed.
+
+Legend for **Worked example** status: `measured` = numbers captured from a live public
+page; `planned` = implementation/comparison step still to run; `BLOCKED` = named missing
+reference (see `MISSING_REFERENCES.md`).
+
+**Evidence tags** (owner review 2026-12-02) — every behaviour note carries one:
+`DOM` = computed style / `getBoundingClientRect` read by script; `PIXEL` = colour sampled
+by script from a capture; `TEXT` = Notion help/article wording (behaviour & order only);
+`VISION` = I looked at a frame/screenshot (identity/order only — **never** used for any
+measurement, colour, size or timing); `REFERENCE` = owner's `/reference` image (none
+available yet). Notes tagged `VISION` must be re-checked by script before the matching
+feature is implemented; `PUBLIC-PAGE, PROVISIONAL` = measured on a read-only notion.site
+page in headless dark theme — Notion Desktop edit mode may add controls (drag handle,
+row checkbox, selection) and `/reference` wins on any conflict.
+
+---
+
+## Batch 1 — table & database rows
+
+### 1. Table view (create, structure, view tab)
+
+**Sources**
+- https://www.notion.com/help/tables
+- https://www.notion.com/help/intro-to-databases
+- https://www.notion.com/help/views-filters-and-sorts
+- https://www.notion.com/product/all-features (entries: Table view, Calculations,
+  Wrap cell content, Database tables, View controls, Open pages in preview mode)
+- Marketing video: https://www.youtube.com/watch?v=-izAC1eour4 (embed on /help/tables)
+- Public page (exact styles): Recipes DB, see Worked example
+
+**Assets** (`.parity/site/`)
+- `help-tables/` — `full.png`, `media/img-*.png` (official screenshots), `summary.json`
+- `help-tables/media/yt--izAC1eour4.mp4`, `help-tables/frames/yt--izAC1eour4/fine-0001…0876.jpg`
+  (1 frame / 0.5 s), `sheet-01.jpg`, `sheet-02.jpg` (1 frame / 4 s, 6×10)
+- `all-features/full.png` + `summary.json` (A–Z entry → help link map)
+
+**How it works**
+- Trigger (create): new page → *Get started with* → `•••` → **Table**; or type
+  `/Table view` on any page; full-page vs inline (inline expands via `⤢` top-right).
+- Add view to existing DB: `+` next to the database/view name → **Table** in the
+  dropdown (view-type list: Table, Board, Timeline, Calendar, List, Gallery, Chart).
+- Structure: view-tab pill row (grid icon + name) at top-left; `Filter` / `Sort` / `🔍`
+  icons at top-right (public pages show them blue-tinted); column header row; data
+  rows; footer calculation row (`COUNT`/`SUM`…) [TEXT].
+- Each row is a page: click row (or the `OPEN` affordance) opens the row page (see
+  §2 Peek). Empty state: placeholder **New page** row under the last row, `+` next to
+  the right-most header adds a property, blue **New** button top-right creates a page.
+- Row reorder: hover row → `⋮⋮` handle on the **left** appears → drag; column reorder:
+  drag the header heading; column resize: drag the header edge (passive hit area
+  5 × 36 px, `cursor: col-resize` per `NOTION_BENCHMARK.md`).
+- Wrap text: click property header → property menu → **Wrap text**.
+- View tab display: click view tab → `Display as` → Icon only / Text only / both
+  (per-user, per-view); drag tabs to reorder; overflow `{#} more…`.
+- Keyboard (from help/shortcut pages): none table-specific beyond standard
+  `Enter` open, `Esc` close (verified against shortcuts article in Batch 4 pass).
+
+**Evidence** — create/view-tab flow: [TEXT] help + [VISION] video order (not used for
+measurements); structure/geometry below: [DOM]+[PIXEL] (both viewports; light theme
+[DOM] re-measured 2026-12-02); header-menu item order: [DOM] probe; editor-only chrome:
+BLOCKED B1-09/B1-10.
+
+**Worked example** — Recipes public DB (measured 2026-12-02, dark, 1440×900):
+view tab `Table` pill; header row h=36 (1 px hairline inside the box), cells
+transparent, label 14/21 weight 400 `rgb(173,169,163)` (light: `rgb(125,122,117)`);
+data row box h=38 (37 content + 1 px border); vertical hairlines
+`1px solid rgba(255,255,243,.082)` dark / `rgba(42,28,0,.07)` light between cells; Name column 366 px, Tags 200, numeric 100, last column stretches;
+footer row h=36 with `COUNT 2` / `SUM …` labels 10 px uppercase
+`letter-spacing:1px` `rgb(125,122,117)` (`cursor: default`). Screenshots:
+`.parity/ref/notion/recipes-01-rest.png` … `recipes-09-after-peek-close.png`,
+measurements `.parity/ref/notion/recipes2-measured.json`. → AL-Dafter: `planned`
+(spec card `docs/parity/specs/` + `DatabaseView.tsx` implementation, compare PNG).
+
+---
+
+### 2. Database rows — hover, Open button, row page (peek)
+
+**Sources**
+- https://www.notion.com/help/tables (bulk-edit checkbox, row drag)
+- https://www.notion.com/help/views-filters-and-sorts → **Open pages in**
+- Marketing video frames: `help-tables/frames/yt--izAC1eour4/sheet-01.jpg` (row → page
+  open sequence, ~2:40–3:40), `help-galleries/frames/yt-RNkpc84wYn8/sheet-01.jpg`
+- Public page: Recipes DB row hover / row click captures
+
+**Assets**
+- `.parity/ref/notion/recipes-02-row-hover.png`, `recipes2-02-row-hover.png`,
+  `recipes2-08-peek.png`, `recipes-08-center-peek.png`, `recipes-peek-probe.png`
+- `.parity/ref/notion/recipes2-measured.json` → `rowHover`, `peek` sections
+
+**How it works**
+- **Row hover (public page, measured) — PUBLIC-PAGE, PROVISIONAL:** no
+  row-background change ([DOM] computed `rgba(0,0,0,0)` on row + wrapper, both themes;
+  [PIXEL] band equals rest). What appears is the **`OPEN` pill** anchored at the
+  **right edge of the title cell**: container **69.3 × 24, radius 6, bg
+  `rgb(32,32,32)` dark / `rgb(255,255,255)` light, ring `0 0 0 1px var(--line)`**, inset
+  **5 px** from the cell's right edge, top **6 px** in the 38 px row box ([DOM]+[PIXEL]);
+  inner face **65.3 × 20, radius 4, bg `rgb(37,37,37)` dark / white light**, label
+  **14 px** uppercase `rgb(173,169,163)` dark / `rgb(125,122,117)` light ([PIXEL];
+  14 px also [DOM] in light run), `aria-label="Open in side peek"`. Cursor stays
+  `text` ([DOM]). *Desktop edit mode may add drag handle / row checkbox /
+  selection — `/reference`-only → B1-13 list items 1 and B1-14/B1-15; `/reference`
+  wins on conflict.*
+- **Cell hover (non-title, measured) — PUBLIC-PAGE, PROVISIONAL:** a
+  `quickActionContainer` **28 × 24, bg `rgb(32,32,32)` dark / `rgb(255,255,255)` light,
+  radius 6** ([DOM]+[PIXEL]) appears at **cell x + 4**, vertically top 6 px, holding a
+  **Copy to Clipboard** button (`aria-label="Copy to Clipboard"`, icon
+  `rgb(173,169,163)` dark [PIXEL]; light icon colour theme-analog `rgb(125,122,117)`
+  — pending /reference).
+- **Row open:** [TEXT] click title cell / `OPEN` pill / row → row page opens (help: default
+  for Table layout is **Side peek** — "open pages on the right side of the database,
+  the rest of the database view continues to be interactive on the left";
+  Gallery/Calendar default = Center peek; Full page also available).
+  **Public-page open state could not be captured headless** (verified 2026-12-02:
+  the click mounts a transparent `.notion-overlay` (fixed 1440×900, z-index 999) and
+  `.notion-peek-renderer` (720×900, absolute, `transition: 0.2s ease`, z-index 109)
+  but the renderer stays parked at x=1440 — panel never slides in; later retries hit
+  the host rate limit). Final open-state chrome is `/reference`-only → B1-13.
+  Known geometry from benchmark: side peek 575.5 px + 12 px separator; center peek
+  overlay `rgba(15,15,15,.8)` + modal 975×649 @ 88,72.
+- **Row page contents** (official screenshot `help-database-properties/media/img-07.png`
+  and video): page icon + title, property list under title (label left, value right —
+  chips for Select/Status), `Add a comment`, backlinks chip; body blocks below.
+- **Bulk edit (help) [TEXT]:** hover row → **checkbox appears next to it** (left); hover the
+  Name header → select-all checkbox; then a menu edits properties for all selected
+  rows. Public captures did **not** show a checkbox on hover (only `OPEN`) — editor
+  visual is BLOCKED (B1-14).
+- Close: `Esc` or the peek close control (`aria-label="Close panel"` exists in DOM).
+
+**Worked example** — Recipes: hover `Smoothie #2` → `OPEN` pill at x 397.7–463
+(Name cell ends 470); hover Calories cell → copy icon at cell x+4. Row click → peek
+opens (`.notion-peek-renderer` + overlay) → `Esc` returns to table
+(`recipes-09-after-peek-close.png` shows restored table). → AL-Dafter: `planned`
+(row hover/OPEN per measurements; editor-only checkbox BLOCKED until `/reference`).
+
+---
+
+### 3. Cell editors (pill/popover) by property type
+
+**Sources**
+- https://www.notion.com/help/database-properties (value editing per type)
+- Marketing video: `help-tables/frames/yt--izAC1eour4/sheet-01.jpg`, `sheet-02.jpg`
+  (select option list with colour swatches, person profile popover, date picker)
+- Official screenshots: `help-database-properties/media/img-07…10.png` (peek property
+  list with Status/Effort chips), `help-intro-databases/media/img-05…09.png`
+- Public page: Recipes (Tags multi-select empty, numeric cells, relation chips)
+
+**Assets** — as listed above; measurements `recipes2-measured.json` → `cellHover*`.
+
+**How it works** (trigger → result; menu items in order)
+- **Text / Number / URL / Email / Phone:** click cell → inline input in cell (focus
+  ring, `2px #2383e2` inset per benchmark) → type → `Enter` commits, `Esc` cancels.
+  Numbers right-aligned; format options live in the property menu (currency,
+  progress bar etc.).
+- **Select / Multi-select:** click cell → popover: existing options as pills
+  (colour assigned per option), text field to create ("type + Enter"), click toggles
+  (multi: multiple, checkmarks), `•••` beside an option edits name/colour/delete,
+  `⋮⋮` reorders. Random colour on create (help).
+- **Status:** like select but grouped To-do / In-progress / Complete; option colours
+  fixed by group.
+- **Date:** click → date picker: month grid, `Today`, `Yesterday` shortcuts, `End date`
+  toggle, `Include time`, `Remind`, `Date format & timezone`, `Clear`.
+- **Checkbox:** click toggles in place; hover chrome `/reference` (B1-07).
+- **Person / Files / Relation / Rollup:** dedicated popovers (person search+Enter;
+  file upload/paste/drag; relation page search with `+`; rollup config) — public sample
+  lacks some of these → B1-08 BLOCKED for exact editor chrome.
+- **Formula:** property menu → Edit formula → formula editor dialog (property-name
+  field, expression bar, functions/properties sidebar, Save) — see
+  `help-database-properties/media/img-14.png`.
+- Empty state: cells show placeholder `Empty` on hover only; editing shows caret.
+
+**Worked example** — Recipes numeric cells: value right-aligned 14 px in cell;
+hover shows copy button (§2). Select-pill resting size (20 px h, 4 r, `0 6px` pad,
+`rgba(255,255,243,.082)` bg) from `NOTION_BENCHMARK.md`; popover panels BLOCKED
+(B1-03…B1-06) until `/reference`. → AL-Dafter: `planned`.
+
+---
+
+### 4. Column header menu, resize, freeze
+
+**Sources**
+- https://www.notion.com/help/tables (resize, wrap, drag)
+- https://www.notion.com/help/views-filters-and-sorts (**Freeze column**)
+- https://www.notion.com/help/database-properties (Insert left/right, edit menu)
+- Public page: Recipes header hover/click
+
+**Assets** — `recipes-04-header-hover.png`, `recipes-07-header-menu.png`,
+`recipes2-05-header-hover.png`, `recipes2-07-header-menu.png`,
+`recipes2-measured.json` → `headerHover`, `headerMenu`.
+
+**How it works**
+- Hover header cell ([DOM]+[PIXEL], both themes): the **inner wrapper of the hovered
+  cell only** fills with the `--hover` token — dark `rgba(255,255,255,0.0549)`
+  (renders `rgb(37,37,37)` over `#191919`), light `rgba(33,27,23,0.051)`; label
+  `14/21 weight 400 rgb(173,169,163)` (light `rgb(125,122,117)`); other header cells
+  stay transparent; no vertical hairlines in the header row ([PIXEL]).
+- Click header → property menu [DOM]. **Public reduced menu (measured):** panel
+  **220 × 65** at cell left edge (x 98 vs cell x 104), radius 10; items
+  **Filter** (212 × 28), **Sort** (212 × 28), 16 px text `rgb(240,239,237)`, item
+  radius 6 — Sort shows a submenu arrow (▸).
+- **Editor menu (help) [TEXT] — order re-check by script required before implementing:** Edit property (name, type, wrap…), Sort by, Filter by,
+  Insert left / Insert right, Freeze up to column / Unfreeze column, Hide, Duplicate,
+  Delete — exact chrome BLOCKED (B1-09) until `/reference`.
+- Resize: drag header edge (benchmark [DOM from /reference-era capture]: hit 5×36,
+  `margin-inline-start:-3px`, `cursor:col-resize`, active bg 200 ms ease-out blue).
+- Reorder: drag heading; or Properties panel `⋮⋮`.
+
+**Worked example** — Recipes: hover `Tags` header → bg lightens, label stays
+`rgb(173,169,163)`; click `Name` → 220×65 Filter/Sort panel (`recipes2-07`).
+→ AL-Dafter: `planned` (public panel measured; full editor menu BLOCKED B1-09).
+
+---
+
+### 5. Footer Calculate (aggregations)
+
+**Sources**
+- https://www.notion.com/help/tables → *Calculations* (full option list)
+- Public page: Recipes footer
+
+**Assets** — `recipes-05-calculate-hover.png`, `recipes-06-calculate-menu.png`,
+`recipes2-06-calculate-hover.png`, `recipes2-measured.json` → `calcHover`,
+`recipes-structure.json` (footer row).
+
+**How it works**
+- Footer row (h=36) shows per-column calculate cells (`COUNT 2`, `SUM 752`…) [DOM];
+  empty columns show **no** label ([DOM] 5 labels for 7 columns).
+- Labels: 10 px/15, weight 500, uppercase, `letter-spacing:1px`, **right-aligned with
+  11 px right inset** ([PIXEL]), `rgb(125,122,117)` dark / `rgb(161,158,153)` light
+  ([DOM]), value after the label in `rgb(173,169,163)` dark / `rgb(125,122,117)` light
+  ([PIXEL]+token), `cursor:default` at rest ([DOM]).
+- Trigger (help) [TEXT]: click the **property** → menu → hover **Calculate** → submenu of
+  options. Options: `Count all, Count values, Count unique values, Count empty,
+  Count not empty, Percent empty, Percent not empty, Earliest date, Latest date,
+  Date range` + for Number: `Sum, Average, Median, Min, Max, Range`.
+- **Public pages do not open the menu on click (verified)** — the calculate menu is
+  editor-only → menu chrome BLOCKED (B1-12) until `/reference`.
+
+**Worked example** — Recipes: `COUNT 2` under Name, `SUM 752/67/93/14` under the four
+number columns; hover `SUM` label → no visual change measured (cursor default).
+→ AL-Dafter: `planned` (footer + labels measured; open menu BLOCKED).
+
+---
+
+### 6. View settings & "Open pages in" (peek modes)
+
+**Sources**
+- https://www.notion.com/help/views-filters-and-sorts
+- Official screenshot: `help-intro-databases/media/img-09.png` (**View options** panel)
+- https://www.notion.com/help/tables FAQ (side/center/full-page default question)
+- Demo tour frames: `.parity/site/tour-roadmaps/tour-*.png` (row → side-peek usage)
+
+**How it works**
+- Open: settings/slider icon top-right of the database, or click the view name.
+- **View options panel order [VISION — official screenshot; re-check by script/DOM
+  before implementing; never used for measurements]:** view name row
+  (with ℹ), **Layout ▸**, **Properties (n shown) ▸**, **Filter (n filters) ▸**,
+  **Sort ▸**, **Group ▸**, **Automations ▸**, **Load limit ▸**,
+  **Customize <db> (Change settings, add new features) ▸**, **Lock database**,
+  **Copy link to view**.
+- **Layout ▸** contains [VISION — video frames; re-check before implementing]: view type icons (Table/Board/Timeline/Calendar/List/Gallery/
+  Chart), `Show vertical lines` toggle, `Wrap all columns` toggle,
+  **Open pages in: Side peek / Center peek / Full page**, `Show page icon` toggle.
+- Defaults (help) [TEXT]: **Table, Board, List, Timeline → Side peek; Gallery, Calendar →
+  Center peek.** Side peek = right side, database stays interactive on the left;
+  Center peek = modal over dimmed overlay (benchmark: overlay `rgba(15,15,15,.8)`,
+  modal 975×649 at 88,72, bg `#202020`, radius 12, shadow
+  `0 0 0 1px #373836, 0 4px 12px -2px rgba(25,25,25,.08)`); Full page = normal shell.
+- Property visibility: `👁️` per property (Always show / Show when empty / Expanded /
+  Always hide — from `Page view for:` panel screenshot `img-08…10.png`).
+
+**Worked example** — Recipes table: row click opens split peek (see §2, probe
+pending final side verification). → AL-Dafter: `planned`.
+
+---
+
+### 7. Filters, sorts, groups, search (view-level)
+
+**Sources**
+- https://www.notion.com/help/views-filters-and-sorts
+- https://www.notion.com/help/guides/using-advanced-database-filters
+- Video frames: `help-views-filters-sorts/frames/yt-Nx114VWepoI/*` (718 fine frames),
+  `yt-EWoz404YIeU/*` (443), `vid-00…02` (filter/open_db_page/more_views mp4s),
+  `sheet-*.jpg`
+- Public page: header `Filter`/`Sort` icons (blue) on Recipes
+
+**How it works**
+- Filter: settings → **Filter** → pick property → operator/value rows; optional
+  **Save for everyone** checkbox (else personal); **Add advanced filter** →
+  AND/OR groups **nested up to 3 levels**; per-filter `•••` → `Add to advanced
+  filter` / `Delete filter`.
+- Sort: settings → **Sort** → property; multi-sort reordered by `⋮⋮`; `X` removes;
+  per-type logic (text A–Z, number numeric, select by manual option order).
+- Group: settings → **Group** → property; group header shows value + count; options:
+  hide groups `👁️`, sort groups, **Hide empty groups**, **Remove grouping**;
+  sub-group second level.
+- Search: `🔍` top of database (enabled with ≥3 pages) filters rows live by title +
+  property values.
+- Public pages: `Filter`/`Sort` icons open reduced panels (captured as
+  `recipes-06/07` for header menu; filter/sort panel full chrome = editor, BLOCKED
+  family B1-09/B1-12 as applicable).
+
+**Worked example** — Recipes: Filter + Sort icons present (blue), footer SUM reacts to
+visible rows in editor. → AL-Dafter: `planned` (Batch 1 scope: column-menu filter/sort
++ footer; full view-settings panel per spec).
+
+---
+
+### 8. Database properties (types & management)
+
+**Sources**
+- https://www.notion.com/help/database-properties
+- https://www.notion.com/product/all-features (Database properties entry)
+- Official screenshots: `help-database-properties/media/img-*.png`
+
+**How it works**
+- **21 types:** Text, Number, Select, Status, Multi-select, Date, Formula, Relation,
+  Rollup, Person, Files & media, Checkbox, URL, Email, Phone, Created time,
+  Created by, Last edited time, Last edited by, Button, ID, Place.
+- Create: `Add property` / `+` right of last column / header menu →
+  **Insert left / Insert right** → name + type picker (benchmark picker panel
+  400 × 706.8 px — chrome BLOCKED B1-10).
+- Manage: settings → **Edit properties** (search, New property, per-property edit:
+  wrap, duplicate, delete); or click header → menu.
+- Property visibility per view: `👁️` (§6).
+- Limits: max **500 properties** per database (error toast when exceeded).
+- Conditional color: slider icon → View settings → Conditional color → New color
+  setting → property + rule + page background; Apply to: entire row or property only
+  (table view). Available on Table/Calendar/Timeline/List/Board/Feed.
+
+**Worked example** — Recipes columns: Name (title), Tags (multi-select), Calories/
+Protein/Carbs/Fat (number, Σ icon), Ingredients (relation ↗) — 7 properties,
+headers `Aa/☰/Σ/↗` type icons. → AL-Dafter: `planned`.
+
+---
+
+### 9. Relation & Rollup properties
+
+**Sources**
+- https://www.notion.com/help/relations-and-rollups
+- https://www.notion.com/product/all-features (Relation, Rollup, Two-way relations)
+- Video: `help-relations-rollups/media/yt-mWQyAkOFA_A.mp4` (201 s),
+  `frames/yt-mWQyAkOFA_A/fine-0001…0402.jpg`, `sheet-01.jpg`
+- Official screenshots: `help-relations-rollups/media/img-04.png` (Customers ↔ Items),
+  `img-06.png` (Academy card)
+
+**How it works**
+- Relation cell renders related page titles as chips (with page icon); click opens a
+  relation popover: search existing pages, `+` create new related page, remove chip.
+- Config (editor): pick source database, allow relations to one/many, show on
+  related DB (two-way), reciprocal property name.
+- Rollup: pick relation → target property → calculate (count/sum/avg/show original…).
+- Public sample: Recipes `Ingredients` column shows page-link chips with file icon —
+  click-through opens the related page (captured in row-hover shots).
+
+**Worked example** — Recipes `Ingredients`: chips `Protein Powder, Milk, Spinach,
+Banana…` at 14 px with 18 px page icons. → AL-Dafter: `planned` (display measured;
+editor config BLOCKED B1-08).
+
+---
+
+### 10. Formula property
+
+**Sources**
+- https://www.notion.com/help/formulas
+- Official screenshot: `help-database-properties/media/img-14.png` (Edit formula dialog)
+- all-features entries: Formula, Formula editor
+
+**How it works**
+- Property type Formula → **Edit formula** opens dialog: property name field,
+  expression input (syntax-coloured), Insert/property & function sidebar, blue save.
+- Formulas read other properties (`prop("Name")` / `Name` shorthand); date/number
+  formats configurable.
+- Public pages display computed values read-only.
+
+**Worked example** — no formula column on Recipes; AL-Dafter: `planned` (editor dialog
+BLOCKED for exact chrome; layout from official screenshot + video frames).
+
+---
+
+### 11. Full-page vs inline databases, lock, database ••• menu
+
+**Sources**
+- https://www.notion.com/help/intro-to-databases
+- Official screenshots: `help-intro-databases/media/img-08.png` (••• menu),
+  `img-04/06/07.png` (Projects DB states)
+- https://www.notion.com/help/guides/full-page-vs-inline-databases (linked from
+  all-features; captured in this pass's link map)
+
+**How it works**
+- Full-page DB: appears as its own sidebar page; inline DB lives inside a page —
+  controls/menus **hidden until hover**; expand `⤢`/`⛶` top-right; convert by
+  dragging into sidebar (subpage) → `⋮⋮` → *Turn into inline* (and reverse).
+- Lock: `•••` → **Lock database** (first item, padlock icon) prevents property/value
+  changes; unlock from same place.
+- `•••` menu order (from screenshot): **Lock database, Copy link, Duplicate,
+  Move to, Delete, Connections, Export, View analytics, Send as email,
+  Move to trash**, plus Customize/property items — exact editor chrome partially
+  BLOCKED (B1-09 family) until `/reference`.
+
+**Worked example** — Recipes is a full-page DB (title + view tabs + rows).
+→ AL-Dafter: `planned`.
+
+---
+
+### 12. Bulk row selection
+
+**Sources** — https://www.notion.com/help/tables (*Bulk edit multiple rows*).
+
+**How it works** — hover row → checkbox appears at row left; header Name hover →
+select-all; selection toolbar edits properties for all selected rows; `Esc` clears.
+**Public pages did not render the checkbox** (row hover showed only `OPEN`), so the
+selection chrome is BLOCKED (B1-14) until `/reference`.
+
+**Worked example** — BLOCKED. → AL-Dafter: `planned` after reference arrives.
+
+---
+
+**Evidence note for §7–§14:** behaviour notes in these entries are [TEXT] (help
+articles) + [VISION] (video/contact-sheet order) unless a `recipes*-measured.json`
+measurement is cited; [VISION] items are re-checked by script when their build batch
+starts. No measurement in this file comes from a vision-only read.
+
+## Batch 2 — gallery
+
+### 13. Gallery view (create, cards, options)
+
+**Sources**
+- https://www.notion.com/help/galleries
+- https://www.notion.com/help/views-filters-and-sorts (layout defaults)
+- https://www.notion.com/product/all-features (Gallery view entry)
+- Marketing video: https://www.youtube.com/watch?v=RNkpc84wYn8 (embed on /help/galleries)
+- Official screenshots: `help-galleries/media/img-03.png` (Gallery views title),
+  `img-05.png` (Charts card), illustrations `img-00…02`
+
+**Assets**
+- `help-galleries/` — `full.png`, `media/img-*.png`, `media/yt-RNkpc84wYn8.mp4`,
+  `frames/yt-RNkpc84wYn8/fine-0001…0772.jpg`, `sheet-01.jpg`, `sheet-02.jpg`
+
+**How it works**
+- Create: page → `•••` → **Gallery**; or `/Gallery view`; add view: `+` → Gallery.
+- Cards grid: each card = page; preview = **Page cover / Page content / Files &
+  media property** (Layout → Card preview); **Fit image** on = letterbox, off = crop;
+  hover image → **Reposition** drag.
+- Card size: Layout → **Card size** (Small / Medium / Large — shown with size
+  thumbnails in the options panel).
+- Rearrange: drag-and-drop cards (hold, move left/right/up/down).
+- Card content: page icon + title under image; properties shown per
+  **Property visibility** (`👁️`, `⋮⋮` order); hide **Name** for pure mood-board look.
+- Empty state: grey "New" card / blue **New** button; cards show `Empty` placeholders.
+- Open pages: default **Center peek** (help) — click card → centered modal page.
+- Delete/edit: hover card → `•••` (duplicate/delete) in editor; card menu chrome
+  from video frames `help-galleries/frames/…/fine-*.jpg`.
+
+**Worked example** — video sequence (`sheet-01.jpg`): create `People directory` →
+gallery cards with photos → open `Cali Miller` card → page → edit Status select
+(colour list), date picker, delete-confirm dialog (red Delete) → gallery Layout
+panel (Card preview / Fit image / Card size) → colour palette grid. → AL-Dafter:
+`planned` (Batch 2 package; measurements from public gallery page pending — see
+SITE_COVERAGE pending list).
+
+---
+
+### 14. Gallery-specific properties & options (support)
+
+**Sources** — same as §13.
+
+**How it works**
+- Card preview can bind any Files & media property (menu lists their names).
+- `Properties` menu inside gallery switches shown properties incl. Name.
+- Relation/Status/etc. chips appear on cards exactly as table cells (§3).
+
+**Worked example** — `planned`.
+
+---
+
+## OWNER_DECISION (studied, not built until confirmed)
+
+| Feature | Studied at | One-line local-only proposal |
+|---|---|---|
+| Share / invite panel (Can view·comment·edit, Publish) | `help-database-properties/media/img-12.png`, product pages | omit entirely (D7) — keep local export instead |
+| Accounts / login / workspaces | product pages footers | not applicable — 100 % local (D6) |
+| Teamspaces, permissions, analytics, `View analytics` | `•••` menu screenshot | omit (D7); local read stats could be a PROPOSALS.md item |
+| Database automations / buttons property | all-features, View options panel | local scripted actions via PROPOSALS.md only |
+| Database sync / synced databases | all-features | never (D6 local-only) |
+| Enterprise search / AI features / Notetaker | product-demos tours, all-features | skipped (D7) — tours marked AI-only were not run |
+| Notion Calendar / Mail (separate products) | product pages | out of scope; local reminders → PROPOSALS.md |
+| Comments & mentions | all-features, help link map | Batch 5 scope; local-only comments proposal in PROPOSALS.md |
+| Forms | /product/forms (pending capture) | OWNER_DECISION — local form data → PROPOSALS.md |
+
+---
+
+## Feature → batch map (build order)
+
+- **Batch 1:** §1–§12 (table rows, cells, header, footer, peek, properties, filters).
+- **Batch 2:** §13–§14 (gallery).
+- **Batch 3:** center peek modal geometry, Quick Find, settings shell, confirm dialogs
+  (dialog pattern seen in gallery video delete-confirm).
+- **Batch 4:** typing/shortcuts (keyboard-shortcuts help article pending).
+- **Batch 5:** page chrome (cover/icon/properties/comments/gutter…).
+- **Batch 6:** sidebar+shell polish, board/list/calendar, remaining offline features.

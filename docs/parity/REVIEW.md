@@ -1,0 +1,79 @@
+# Batch 1 review — table view (rows, hover, quick actions, header, footer)
+
+Date: 2026-12-02. Build based on `docs/parity/specs/database-table.md` (evidence-tagged).
+Compare images: `/out/compare/batch1-table-1440.png`, `/out/compare/batch1-table-1280.png`
+(Notion reference left, AL-Dafter right). **Ready for review** — the owner decides match.
+
+## Evidence legend
+
+`DOM` computed style / bounding box by script · `PIXEL` colour sampled by script ·
+`TEXT` Notion help wording (behaviour/order only) · `VISION` looked at an image/frame —
+never a measurement · `REFERENCE` owner `/reference` image (absent in this environment).
+`PUBLIC-PAGE, PROVISIONAL` = measured on read-only notion.site headless; Desktop edit
+mode may differ; `/reference` wins on conflict.
+
+## Spec values → evidence → where implemented
+
+| Spec value | Evidence | Implemented in |
+|---|---|---|
+| header row height 36 px (1 px hairline inside box) | DOM | `.data-table th` height 36 + `border-bottom` (test asserts) |
+| header hairline colour `rgba(255,255,243,.082)` dark / `rgba(42,28,0,.07)` light | DOM (both themes) | `border-bottom: 1px solid var(--chip)` (test asserts both) |
+| header label 14 px, weight 400, `rgb(173,169,163)` / `rgb(125,122,117)` | DOM | `.data-table th` (font-weight 400) |
+| header cursor `text` | DOM | `.data-table th { cursor: text }` |
+| header hover = inner-wrapper fill `rgba(255,255,255,.0549)` dark / `rgba(33,27,23,.051)` light, hovered cell only | DOM both themes + PIXEL | existing `.database-property:hover { background: var(--hover) }` (exact token; test asserts) |
+| no vertical hairlines in header row | PIXEL | `th { border-right: 0 }` kept |
+| data row box height 38 px (37 + 1 px border) | DOM both themes | `.data-table td { height: 38px }` (test asserts) |
+| cell hairlines right+bottom `rgba(255,255,243,.082)` / `rgba(42,28,0,.07)` | DOM both themes | `td { border-right/bottom: 1px solid var(--chip) }` (test asserts) |
+| **row hover: no background fill** — PUBLIC-PAGE, PROVISIONAL | DOM both themes + PIXEL | nothing added (test asserts transparent); Desktop edit controls = B1-13 list item 1, pending `/reference` |
+| cell font 16 px | DOM | `.data-table td { font-size: 16px }` |
+| number cells right-aligned, 14 px, right inset 10 px | PIXEL (digit height → 14 px; inset 10) + `NOTION_BENCHMARK` | `.col-number` padding-right 10 + input `text-align: right; font-size: 14px` (test asserts) |
+| title cell content inset 10 px, page icon 18 px | PIXEL | `.title-cell { padding-left: 10px }`, `PageIcon size={18}` (test asserts padding) |
+| header icon 18×18, inset 7 px, gap 8 px (label at +33) | PIXEL (ink runs) | `.database-property-icon` 18×18, button `padding-left: 7; gap: 8` (test asserts icon box) |
+| header type icons: `Aa` text, list multi-select, `Σ` number, `↗` relation | VISION (glyph identity only, from crop `crops-header-icons.png`) + size/insets PIXEL | `COLUMN_TYPE_ICONS` in `database-shared.tsx`; **glyphs for non-verified types (select, status, date, person, checkbox, url, phone, email, button, id, place, created/edited)** follow Notion convention and are flagged here as pending `/reference` — identity only, no measurement involved |
+| OPEN pill container 69.3×24, radius 6, bg `rgb(32,32,32)`/white, ring `var(--line)`, inset 5 px right, top 6 px | DOM + PIXEL, both themes — PUBLIC-PAGE, PROVISIONAL | `.row-quick-open` (test asserts box + gap + colours) |
+| OPEN face 65.3×20, radius 4, bg `rgb(37,37,37)`/white, **font 14 px** uppercase, color `rgb(173,169,163)`/`rgb(125,122,117)` | PIXEL dark + DOM/PIXEL light; **14 px replaces the earlier VISION-ONLY "10–11 px" claim** | `.row-quick-face` (test asserts size, radius, colour, transform) |
+| OPEN `aria-label="Open in side peek"`; click → side peek | DOM (probe) + `TEXT` (help default) | button in title cell; forces `onOpenPeek(pageId, 'side')` (test asserts peek opens with row title) |
+| copy container 28×24, radius 6, bg `rgb(32,32,32)`/white, at cell x+4, top 6 px | DOM + PIXEL, both themes — PUBLIC-PAGE, PROVISIONAL | `.row-quick-copy` (test asserts box + offset + colour) |
+| copy icon colour `rgb(173,169,163)` dark; light = `rgb(125,122,117)` | PIXEL dark; light is a **theme-analog (muted token), pending `/reference`** | `color: var(--muted)` |
+| copy `aria-label="Copy to Clipboard"`, writes cell value to clipboard | DOM (probe) + `TEXT` (help) | button in value cells (test asserts aria + no row navigation) |
+| footer row height 36 px, no borders of its own | DOM + PIXEL | `.data-table tfoot td` (test asserts height) |
+| footer labels 10 px/15, 500, uppercase, ls 1 px, right inset 11 px, colour `rgb(125,122,117)`/`rgb(161,158,153)`, value `rgb(173,169,163)`/`rgb(125,122,117)` | DOM + PIXEL, both themes | `.calc-label` / `.calc-value` (test asserts all) |
+| empty footer cells show no label | DOM (5 labels / 7 columns) | label rendered only when aggregation set (test asserts) |
+| Calculate item list & order (Count all … Range) | `TEXT` help (canonical list) | footer `<select>` options (unchanged mechanism; existing test `selectOption`) |
+| Calculate **menu chrome** (open) | — | **NOT implemented: B1-12 MISSING_REFERENCE** (list in MISSING_REFERENCES); visible rest-state labels only |
+| column header **editor** menu items/order | `TEXT` help — **re-check by script required before implementing** | **NOT implemented: B1-09 MISSING_REFERENCE**; public Filter/Sort-only panel was measured but is not the editor menu |
+| column resize hit 5×36, `col-resize`, active blue 200 ms | `NOTION_BENCHMARK` (DOM-era) | existing `.column-resize-handle` (unchanged; existing tests) |
+| side/center/full peek geometry (575.5+12; 975×649 @88,72; overlay `.8`) | `NOTION_BENCHMARK` + `TEXT` help | existing peek implementation (existing tests) — **open-state chrome: B1-13 MISSING_REFERENCE** |
+| view tab / toolbar / Filter-Sort icons blue | `TEXT`/`VISION` (not this batch) | untouched this batch |
+| number column width 100 px (others min 120) | DOM (measured columns) | `columnWidth` clamp `type==='number' ? 100 : 120` |
+
+## VISION-ONLY values — absent from implemented CSS
+
+No measurement, colour, size or timing in the shipped CSS/JSX comes from a vision-only
+read. The only VISION-derived inputs that reached the build are **glyph identities**
+(header type icons, flagged above) — identities, not measurements. Vision-sourced claims
+that earlier drafts carried and that are now **withdrawn or re-measured**:
+
+- OPEN pill font "10–11 px" → withdrawn; re-measured **14 px** (PIXEL + DOM).
+- Header hover band "~#202020" → withdrawn; re-measured **`rgba(255,255,255,.0549)`** (DOM).
+- "Row hover fill" / full hover affordance set → held as **PUBLIC-PAGE, PROVISIONAL**;
+  Desktop edit-mode row hover (drag handle, checkbox, selection) is B1-13 item 1 pending
+  `/reference`.
+- View-options panel order and Layout-panel contents (§6 of inventory) remain `[VISION]`
+  and are **not implemented in this batch**; they must be re-checked by script before
+  their build item.
+
+## Blocked states this build does not claim
+
+B1-01…B1-06 (cell editors), B1-07/08 (checkbox/person/files chrome), B1-09/B1-10
+(editor header menu, property picker), B1-11 (resize in-progress visuals), B1-12
+(Calculate menu open), B1-13 (peek open states + row-hover edit-mode list — exact
+states in MISSING_REFERENCES), B1-14 (bulk selection), B1-15 (drag handle).
+Existing AL-Dafter behaviours for these (popovers, native select menu) are unchanged and
+are not represented as Notion matches.
+
+## Tests & suite
+
+- `tests/e2e/table-parity.spec.ts` — geometry at 1440×900, 1280×800, light theme
+  (3 tests). Values above marked "test asserts" are enforced.
+- Suite status for this package: see `PACKAGE_STATUS` line appended below after the run.

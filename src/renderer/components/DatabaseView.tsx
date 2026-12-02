@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, CalendarDays, Check, ChevronDown, Columns3, FileText, Filter, GalleryHorizontal, List,
-  MoreHorizontal, Plus, Search, Table2, Trash2, X,
+  ArrowDownUp, Check, ChevronDown, Columns3, Copy, FileText, Filter, List,
+  MoreHorizontal, PanelRightOpen, Plus, Search, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
   aggregateRows, dateRange, evaluateFilterGroup, filterGroupFromRules, flattenFilterRules,
-  groupDatabaseRows, normalizeFilterGroup, normalizeSorts, sortDatabaseRows,
+  groupDatabaseRows, sortDatabaseRows,
 } from '../../shared/database-query.js';
 import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup,
-  DatabaseFilterOperator, DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate,
-  DatabaseSort, DatabaseViewType,
+  DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
+import { DatabaseCell } from './database-cells';
+import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
+import { CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, calendarDays, columnWidth, dateKey, normalizeViews, readOnlyCellValue } from './database-shared';
+import type { SavedDatabaseView } from './database-shared';
 
 interface Props {
   databaseId: string;
@@ -24,604 +26,6 @@ interface Props {
   onChanged: () => Promise<void>;
   onOpenPage?: (id: string) => void;
   onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
-}
-
-type FilterOperator = DatabaseFilterOperator;
-
-interface SavedDatabaseView {
-  id: string;
-  name: string;
-  type: DatabaseViewType;
-  config: Record<string, unknown>;
-  filters?: DatabaseFilterRule[];
-  filterGroup?: DatabaseFilterGroup;
-  sorts?: DatabaseSort[];
-}
-
-const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
-  table: <Table2 size={14} />,
-  board: <Columns3 size={14} />,
-  gallery: <GalleryHorizontal size={14} />,
-  list: <List size={14} />,
-  calendar: <CalendarDays size={14} />,
-  timeline: <CalendarDays size={14} />,
-};
-
-const PROPERTY_TYPES: DatabaseColumn['type'][] = [
-  'text', 'number', 'select', 'multiSelect', 'status', 'date', 'person', 'filesMedia', 'checkbox',
-  'url', 'phone', 'email', 'relation', 'rollup', 'formula', 'button', 'id', 'place',
-  'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy',
-];
-
-const PROPERTY_TYPE_LABELS: Record<DatabaseColumn['type'], string> = {
-  text: 'Text', number: 'Number', select: 'Select', multiSelect: 'Multi-select', status: 'Status', date: 'Date',
-  person: 'Person', filesMedia: 'Files & media', checkbox: 'Checkbox', url: 'URL', phone: 'Phone', email: 'Email',
-  relation: 'Relation', rollup: 'Rollup', formula: 'Formula', button: 'Button', id: 'ID', place: 'Place',
-  createdTime: 'Created time', lastEditedTime: 'Last edited time', createdBy: 'Created by', lastEditedBy: 'Last edited by',
-};
-
-const READ_ONLY_PROPERTY_TYPES = new Set<DatabaseColumn['type']>(['rollup', 'formula', 'button', 'id', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']);
-
-function columnWidth(column: DatabaseColumn): number {
-  return Math.max(120, column.width ?? (column.type === 'checkbox' ? 120 : column.type === 'date' ? 160 : column.type === 'status' || column.type === 'select' ? 200 : column.id === 'title' ? 280 : 200));
-}
-
-function readOnlyCellValue(column: DatabaseColumn, row: DatabaseRowRecord): string {
-  if (column.type === 'id') return row.id;
-  if (column.type === 'createdTime') return new Date(row.createdAt).toLocaleString();
-  if (column.type === 'lastEditedTime') return new Date(row.updatedAt).toLocaleString();
-  if (column.type === 'createdBy' || column.type === 'lastEditedBy') return 'You';
-  if (column.type === 'formula') return column.options?.[0] ?? '—';
-  if (column.type === 'button') return 'Button';
-  return '—';
-}
-
-function dateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function calendarDays(month: Date, showWeekends: boolean): Date[] {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const start = new Date(first);
-  start.setDate(1 - first.getDay());
-  const days = Array.from({ length: 42 }, (_, index) => {
-    const day = new Date(start);
-    day.setDate(start.getDate() + index);
-    return day;
-  });
-  return showWeekends ? days : days.filter((day) => day.getDay() !== 0 && day.getDay() !== 6);
-}
-
-function statusClass(value: CellValue): string {
-  return `status-${String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-}
-
-/** Bug E: `Nov 30, 2026` formatting; blank when unset (never `mm/dd/yyyy`). */
-export function formatCellDate(value: CellValue): string {
-  if (value === null || value === undefined || value === '') return '';
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
-  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(String(value));
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-/** Notion-style option picker: clean pill badge (no native `<select>` arrows) + popover + option creation. */
-function StatusSelect({
-  column, draft, disabled, statusSaveFailed, compact, onFocus, onBlur, onChoose, onAddOption,
-}: {
-  column: DatabaseColumn; draft: string; disabled: boolean; statusSaveFailed: boolean; compact: boolean;
-  onFocus: () => void; onBlur: () => void; onChoose: (value: string) => void; onAddOption?: (value: string) => Promise<void> | void;
-}): React.ReactElement {
-  const [open, setOpen] = useState(false);
-  const [newOption, setNewOption] = useState('');
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLSpanElement>(null);
-  const options = column.options ?? [];
-
-  const place = (): void => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = 240;
-    const height = Math.min(320, 64 + options.length * 30);
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-    const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
-    setPosition({ left, top });
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', place);
-    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('resize', place); };
-  }, [open]);
-
-  const addOption = async (): Promise<void> => {
-    const value = newOption.trim();
-    if (!value) return;
-    if (!options.includes(value)) await onAddOption?.(value);
-    onChoose(value);
-    setNewOption('');
-    setOpen(false);
-  };
-
-  return (
-    <span ref={rootRef} className="status-select-wrap">
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`database-status status-select-trigger ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
-        aria-label={column.name}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={disabled}
-        title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
-        aria-invalid={statusSaveFailed}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        onClick={() => { if (!open) place(); setOpen((value) => !value); }}
-      ><span className="status-pill-label">{draft || '—'}</span><ChevronDown size={12} aria-hidden="true" /></button>
-      {open && createPortal(
-        <span ref={popoverRef} className="status-select-popover" role="listbox" aria-label={`${column.name} options`} style={{ left: position.left, top: position.top }}>
-          <button type="button" role="option" aria-selected={draft === ''} className="status-select-option" onClick={() => { onChoose(''); setOpen(false); }}>—</button>
-          {options.map((option) => (
-            <button type="button" role="option" key={option} aria-selected={draft === option} className="status-select-option" onClick={() => { onChoose(option); setOpen(false); }}>
-              <span className={`status-pill ${statusClass(option)}`}>{option}</span>{draft === option && <Check size={13} />}
-            </button>
-          ))}
-          <span className="status-select-create">
-            <input
-              value={newOption}
-              onChange={(event) => setNewOption(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void addOption(); } }}
-              placeholder="Type a new option…"
-              aria-label="Create new option"
-            />
-            {newOption.trim() && <button type="button" onClick={() => void addOption()} aria-label="Add option"><Plus size={13} /></button>}
-          </span>
-        </span>,
-        document.body,
-      )}
-    </span>
-  );
-}
-
-/** Clean date cell + Notion calendar popover; blank when unset. */
-function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string) => void }): React.ReactElement {
-  const [open, setOpen] = useState(false);
-  const [month, setMonth] = useState<Date>(() => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
-    return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  });
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLSpanElement>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-  const current = formatCellDate(value);
-  const selectedMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
-  const selectedKey = selectedMatch ? `${selectedMatch[1]}-${selectedMatch[2]}-${selectedMatch[3]}` : '';
-
-  const place = (): void => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = 252;
-    const height = 330;
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-    const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
-    setPosition({ left, top });
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', place);
-    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('resize', place); };
-  }, [open]);
-
-  return (
-    <span ref={rootRef} className="date-cell-wrap">
-      <button ref={triggerRef} type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) place(); setOpen((value) => !value); }}>
-        {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}
-      </button>
-      {open && createPortal(
-        <span ref={popoverRef} className="date-cell-popover" role="dialog" aria-label="Pick a date" style={{ left: position.left, top: position.top }}>
-          <span className="date-cell-popover-header">
-            <button type="button" aria-label="Previous month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(90deg)' }} /></button>
-            <strong>{month.toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}</strong>
-            <button type="button" aria-label="Next month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
-          </span>
-          <span className="date-cell-grid" role="grid">
-            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => <span key={day} className="date-cell-weekday">{day}</span>)}
-            {calendarDays(month, true).map((day) => {
-              const key = dateKey(day);
-              return <button type="button" key={key} className={`date-cell-day ${day.getMonth() !== month.getMonth() ? 'is-outside' : ''} ${key === selectedKey ? 'is-selected' : ''} ${key === dateKey(new Date()) ? 'is-today' : ''}`} onClick={() => { onSave(key); setOpen(false); }}>{day.getDate()}</button>;
-            })}
-          </span>
-          <span className="date-cell-popover-footer">
-            <button type="button" onClick={() => { onSave(dateKey(new Date())); setOpen(false); }}>Today</button>
-            <button type="button" onClick={() => { onSave(''); setOpen(false); }}>Clear</button>
-          </span>
-        </span>,
-        document.body,
-      )}
-    </span>
-  );
-}
-
-function DatabaseCell({
-  column, value, revision, onSave, compact = false, readOnlyValue, onAddOption,
-}: {
-  column: DatabaseColumn;
-  value: CellValue;
-  revision: number;
-  onSave: (value: CellValue, expectedRevision: number) => Promise<boolean>;
-  compact?: boolean;
-  readOnlyValue?: string;
-  onAddOption?: (columnId: string, value: string) => Promise<void> | void;
-}): React.ReactElement {
-  const [draft, setDraft] = useState(String(value ?? ''));
-  const draftRef = useRef(draft);
-  const latestRevisionRef = useRef(revision);
-  const baseRevisionRef = useRef(revision);
-  const dirtyRef = useRef(false);
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [statusSaveFailed, setStatusSaveFailed] = useState(false);
-  const statusSavingRef = useRef(false);
-  const statusSaveFailedRef = useRef(false);
-  const statusFocusedRef = useRef(false);
-  const statusRetriedRef = useRef(false);
-  draftRef.current = draft;
-  latestRevisionRef.current = revision;
-
-  useEffect(() => {
-    const serverValue = String(value ?? '');
-    if (dirtyRef.current) {
-      if (serverValue === draftRef.current) {
-        dirtyRef.current = false;
-        baseRevisionRef.current = revision;
-        setDraft(serverValue);
-      }
-      return;
-    }
-    baseRevisionRef.current = revision;
-    setDraft(serverValue);
-  }, [revision, value]);
-
-  const saveStatus = async (next: string, expectedRevision: number, retry = false): Promise<boolean> => {
-    if (statusSavingRef.current) return false;
-    statusSavingRef.current = true;
-    setStatusSaving(true);
-    try {
-      let revision = expectedRevision;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        statusSaveFailedRef.current = false;
-        setStatusSaveFailed(false);
-        const saved = await onSave(next, revision);
-        if (saved) return true;
-        baseRevisionRef.current = latestRevisionRef.current;
-        statusSaveFailedRef.current = true;
-        setStatusSaveFailed(true);
-        if (retry || statusFocusedRef.current || attempt === 1) return false;
-        revision = latestRevisionRef.current;
-      }
-      return false;
-    } finally {
-      statusSavingRef.current = false;
-      setStatusSaving(false);
-    }
-  };
-
-  if (column.type === 'checkbox') {
-    return (
-      <button
-        type="button" className={`database-checkbox ${value ? 'is-checked' : ''}`}
-        role="checkbox" aria-checked={Boolean(value)} aria-label={column.name}
-        onClick={() => void onSave(!value, revision)}
-      >{value && <Check size={12} />}</button>
-    );
-  }
-  if (column.type === 'status' || column.type === 'select') {
-    return (
-      <StatusSelect
-        column={column}
-        draft={draft}
-        disabled={statusSaving}
-        statusSaveFailed={statusSaveFailed}
-        compact={compact}
-        onFocus={() => {
-          statusFocusedRef.current = true;
-          if (statusSaveFailedRef.current) statusRetriedRef.current = false;
-        }}
-        onBlur={() => {
-          statusFocusedRef.current = false;
-          if (statusSaveFailedRef.current && !statusRetriedRef.current) {
-            statusRetriedRef.current = true;
-            void saveStatus(draftRef.current, latestRevisionRef.current, true);
-          }
-        }}
-        onChoose={(next) => {
-          if (!dirtyRef.current) baseRevisionRef.current = revision;
-          dirtyRef.current = true;
-          statusRetriedRef.current = false;
-          draftRef.current = next;
-          setDraft(next);
-          void saveStatus(next, baseRevisionRef.current);
-        }}
-        onAddOption={onAddOption ? (value) => onAddOption(column.id, value) : undefined}
-      />
-    );
-  }
-  if (column.type === 'date') {
-    return <DateCell value={value} onSave={(next) => { if (!dirtyRef.current) baseRevisionRef.current = revision; dirtyRef.current = true; draftRef.current = next; setDraft(next); void onSave(next, baseRevisionRef.current); }} />;
-  }
-  if (READ_ONLY_PROPERTY_TYPES.has(column.type)) {
-    return <span className={`database-readonly ${compact ? 'is-compact' : ''}`} title={readOnlyValue}>{readOnlyValue ?? '—'}</span>;
-  }
-  return (
-    <input
-      className={`database-input ${compact ? 'is-compact' : ''}`}
-      type={column.type === 'number' ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
-      value={draft}
-      onChange={(event) => {
-        if (!dirtyRef.current) baseRevisionRef.current = revision;
-        dirtyRef.current = true;
-        draftRef.current = event.target.value;
-        setDraft(event.target.value);
-      }}
-      onBlur={() => {
-        if (!dirtyRef.current) return;
-        if (draftRef.current === String(value ?? '')) {
-          dirtyRef.current = false;
-          baseRevisionRef.current = revision;
-          return;
-        }
-        const next = column.type === 'number' && draftRef.current !== '' ? Number(draftRef.current) : draftRef.current;
-        const nextDraft = String(next);
-        draftRef.current = nextDraft;
-        setDraft(nextDraft);
-        void onSave(next, baseRevisionRef.current).then((saved) => {
-          if (!saved) baseRevisionRef.current = latestRevisionRef.current;
-        });
-      }}
-      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-      dir="auto" aria-label={column.name}
-    />
-  );
-}
-
-function PropertyEditor({
-  draft, onChange, onSave, onDelete, onClose, position, canDelete,
-}: {
-  draft: DatabaseColumn;
-  onChange: (column: DatabaseColumn) => void;
-  onSave: () => void;
-  onDelete: () => void;
-  onClose: () => void;
-  position: { left: number; top: number };
-  canDelete: boolean;
-}): React.ReactElement {
-  const [optionDraft, setOptionDraft] = useState('');
-  const editorRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = editorRef.current;
-    if (!element) return;
-    const rect = element.getBoundingClientRect();
-    const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - rect.width - 12));
-    const top = Math.min(Math.max(12, rect.top), Math.max(12, window.innerHeight - rect.height - 12));
-    element.style.left = `${left}px`;
-    element.style.top = `${top}px`;
-  }, []);
-  const options = draft.options ?? [];
-  const supportsOptions = draft.type === 'status' || draft.type === 'select' || draft.type === 'multiSelect';
-  const addOption = (): void => {
-    const value = optionDraft.trim();
-    if (!value || options.includes(value)) return;
-    onChange({ ...draft, options: [...options, value] });
-    setOptionDraft('');
-  };
-  return createPortal(
-    <div ref={editorRef} className="property-editor" role="dialog" aria-label="Property settings" style={position}>
-      <div className="property-editor-title">{draft.id ? 'Edit property' : 'New property'}</div>
-      <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
-      <label>Type<select value={draft.type} onChange={(event) => {
-        const type = event.target.value as DatabaseColumn['type'];
-        onChange({ ...draft, type, ...(type === 'status' || type === 'select' || type === 'multiSelect' ? { options: options.length > 0 ? options : ['Option 1'] } : { options: undefined }) });
-      }} aria-label="Property type">
-        {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{PROPERTY_TYPE_LABELS[type]}</option>)}
-      </select></label>
-      {supportsOptions && (
-        <div className="property-options">
-          <span>Options</span>
-          <div className="property-option-list">
-            {options.map((option) => <div key={option} className="property-option"><span>{option}</span><button type="button" aria-label={`Remove ${option}`} onClick={() => onChange({ ...draft, options: options.filter((item) => item !== option) })}><X size={12} /></button></div>)}
-          </div>
-          <div className="property-option-add"><input value={optionDraft} onChange={(event) => setOptionDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addOption(); } }} placeholder="Type a new option…" aria-label="New option name" /><button type="button" onClick={addOption} aria-label="Add option"><Plus size={13} /></button></div>
-        </div>
-      )}
-      {!READ_ONLY_PROPERTY_TYPES.has(draft.type) && <label>Width<input type="number" min={80} max={600} value={draft.width ?? columnWidth(draft)} onChange={(event) => onChange({ ...draft, width: Math.max(80, Math.min(600, Number(event.target.value) || 80)) })} aria-label="Property width" /></label>}
-      <div className="property-editor-actions">
-        {canDelete && <button type="button" className="danger-menu-item" onClick={onDelete}>Delete property</button>}
-        <button type="button" className="primary-button" disabled={!draft.name.trim()} onClick={onSave}>Save</button>
-      </div>
-      <button type="button" className="property-editor-close" aria-label="Close property settings" onClick={onClose}><X size={14} /></button>
-    </div>,
-    document.body,
-  );
-}
-
-function viewLabel(database: DatabaseDetail['database'], type: DatabaseViewType): string {
-  if (database.name === 'Notes & drafts') return 'Important notes';
-  if (database.name === 'Studue Web') return 'All courses';
-  if (database.name === 'Graphic Design') return 'All tasks';
-  return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
-}
-
-function normalizeFilters(value: unknown): DatabaseFilterRule[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item, index) => {
-    if (!item || typeof item !== 'object') return [];
-    const rule = item as Partial<DatabaseFilterRule>;
-    if (typeof rule.columnId !== 'string' || !rule.columnId) return [];
-    if (!rule.operator || !['is', 'isNot', 'contains', 'doesNotContain', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty', 'before', 'after', 'onOrBefore', 'onOrAfter', 'greaterThan', 'lessThan', 'greaterOrEqual', 'lessOrEqual'].includes(String(rule.operator))) return [];
-    return [{
-      id: typeof rule.id === 'string' && rule.id ? rule.id : `filter-${index}`,
-      columnId: rule.columnId,
-      operator: rule.operator as FilterOperator,
-      value: typeof rule.value === 'string' ? rule.value : '',
-    }];
-  });
-}
-
-function normalizeSavedConfig(database: DatabaseDetail['database'], type: DatabaseViewType, value: unknown): Record<string, unknown> {
-  const config = value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
-  if (type === 'board') {
-    const statusOptions = database.columns.find((column) => column.id === 'status')?.options ?? ['Not started', 'In progress', 'Done'];
-    if (typeof config.groupBy !== 'string' || !database.columns.some((column) => column.id === config.groupBy)) config.groupBy = 'status';
-    const groupColumn = database.columns.find((column) => column.id === config.groupBy);
-    const columns = Array.isArray(config.boardColumns)
-      ? config.boardColumns.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map((item) => item.trim()).slice(0, 50)
-      : [];
-    config.boardColumns = columns.length > 0 ? columns : groupColumn?.options ?? statusOptions;
-  }
-  if (type === 'gallery') {
-    if (typeof config.cover !== 'string') delete config.cover;
-    if (!['small', 'medium', 'large'].includes(String(config.cardSize))) delete config.cardSize;
-    if (typeof config.cardPreview !== 'string') delete config.cardPreview;
-  }
-  if (type === 'calendar' || type === 'timeline') {
-    if (typeof config.dateColumnId !== 'string') delete config.dateColumnId;
-    if (typeof config.endDateColumnId !== 'string') delete config.endDateColumnId;
-    if (typeof config.showWeekends !== 'boolean') delete config.showWeekends;
-    if (typeof config.showTable !== 'boolean') delete config.showTable;
-    if (!['side', 'center', 'full'].includes(String(config.peekMode))) delete config.peekMode;
-  }
-  if (config.aggregations !== undefined && (!config.aggregations || typeof config.aggregations !== 'object' || Array.isArray(config.aggregations))) delete config.aggregations;
-  if (config.template !== undefined) {
-    const template = config.template as Partial<DatabaseRowTemplate>;
-    if (typeof template.name !== 'string' || !template.cells || typeof template.cells !== 'object' || Array.isArray(template.cells)) delete config.template;
-  }
-  return config;
-}
-
-function normalizeViews(database: DatabaseDetail['database']): SavedDatabaseView[] {
-  const stored = database.viewConfig as { views?: unknown; activeViewId?: unknown };
-  const baseConfig = { ...database.viewConfig };
-  delete baseConfig.views;
-  delete baseConfig.activeViewId;
-  if (Array.isArray(stored.views)) {
-    const views = stored.views.flatMap((item, index) => {
-      if (!item || typeof item !== 'object') return [];
-      const value = item as Partial<SavedDatabaseView>;
-      if (!['table', 'board', 'gallery', 'list', 'calendar', 'timeline'].includes(String(value.type))) return [];
-      const type = value.type as DatabaseViewType;
-      const filters = normalizeFilters(value.filters);
-      const filterGroup = normalizeFilterGroup(value.filterGroup ?? { id: 'root', mode: 'and', rules: filters, groups: [] });
-      return [{
-        id: typeof value.id === 'string' && value.id ? value.id : `view-${index}`,
-        name: typeof value.name === 'string' && value.name.trim() ? value.name : viewLabel(database, type),
-        type,
-        config: normalizeSavedConfig(database, type, value.config),
-        filters: flattenFilterRules(filterGroup),
-        filterGroup,
-        sorts: normalizeSorts(value.sorts),
-      }];
-    });
-    if (views.length > 0) return views;
-  }
-  return [{ id: 'default', name: viewLabel(database, database.viewType), type: database.viewType, config: normalizeSavedConfig(database, database.viewType, baseConfig) }];
-}
-
-function filterOperators(column: DatabaseColumn | undefined): FilterOperator[] {
-  if (column?.type === 'text' || column?.type === 'url' || column?.type === 'email' || column?.type === 'phone') {
-    return ['contains', 'doesNotContain', 'is', 'isNot', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty'];
-  }
-  if (column?.type === 'number') return ['is', 'isNot', 'greaterThan', 'lessThan', 'greaterOrEqual', 'lessOrEqual', 'isEmpty', 'isNotEmpty'];
-  if (column?.type === 'date' || column?.type === 'createdTime' || column?.type === 'lastEditedTime') {
-    return ['is', 'isNot', 'before', 'after', 'onOrBefore', 'onOrAfter', 'isEmpty', 'isNotEmpty'];
-  }
-  return ['is', 'isNot', 'isEmpty', 'isNotEmpty'];
-}
-
-const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
-  is: 'Is', isNot: 'Is not', contains: 'Contains', doesNotContain: 'Does not contain',
-  startsWith: 'Starts with', endsWith: 'Ends with', isEmpty: 'Is empty', isNotEmpty: 'Is not empty',
-  before: 'Before', after: 'After', onOrBefore: 'On or before', onOrAfter: 'On or after',
-  greaterThan: 'Greater than', lessThan: 'Less than', greaterOrEqual: 'Greater or equal', lessOrEqual: 'Less or equal',
-};
-
-function FilterGroupEditor({ group, columns, onChange, depth = 0 }: {
-  group: DatabaseFilterGroup;
-  columns: DatabaseColumn[];
-  onChange: (group: DatabaseFilterGroup) => void;
-  depth?: number;
-}): React.ReactElement {
-  const updateRule = (id: string, patch: Partial<DatabaseFilterRule>): void => {
-    onChange({ ...group, rules: group.rules.map((rule) => rule.id === id ? { ...rule, ...patch } : rule) });
-  };
-  return (
-    <div className={`filter-group depth-${depth}`}>
-      <div className="filter-group-header">
-        <select aria-label="Filter group logic" value={group.mode} onChange={(event) => onChange({ ...group, mode: event.target.value === 'or' ? 'or' : 'and' })}>
-          <option value="and">AND</option><option value="or">OR</option>
-        </select>
-        <button type="button" onClick={() => onChange({ ...group, rules: [...group.rules, { id: `filter-${crypto.randomUUID()}`, columnId: columns[0]?.id ?? 'title', operator: columns[0]?.type === 'text' ? 'contains' : 'is', value: '' }] })}><Plus size={13} />Add filter</button>
-        {depth < 3 && <button type="button" onClick={() => onChange({ ...group, groups: [...group.groups, { id: `group-${crypto.randomUUID()}`, mode: 'or', rules: [], groups: [] }] })}><Plus size={13} />Add group</button>}
-      </div>
-      {group.rules.map((rule) => {
-        const column = columns.find((item) => item.id === rule.columnId);
-        const operators = filterOperators(column);
-        return (
-          <div className="filter-rule" key={rule.id}>
-            <select aria-label="Filter property" value={rule.columnId} onChange={(event) => {
-              const nextColumn = columns.find((item) => item.id === event.target.value);
-              updateRule(rule.id, { columnId: event.target.value, operator: nextColumn?.type === 'text' ? 'contains' : 'is', value: '' });
-            }}>
-              {columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            <select aria-label="Filter operator" value={rule.operator} onChange={(event) => updateRule(rule.id, { operator: event.target.value as FilterOperator })}>
-              {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
-            </select>
-            {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
-              column?.type === 'status' || column?.type === 'select' || column?.type === 'multiSelect' ? (
-                <select aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
-                  <option value="">Select</option>
-                  {(column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                </select>
-              ) : column?.type === 'checkbox' ? (
-                <select aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
-                  <option value="">Select</option><option value="true">Checked</option><option value="false">Unchecked</option>
-                </select>
-              ) : (
-                <input aria-label="Filter value" type={column?.type === 'date' ? 'date' : column?.type === 'number' ? 'number' : 'text'} value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })} placeholder="Value" />
-              )
-            )}
-            <button type="button" className="filter-remove" aria-label="Remove filter" onClick={() => onChange({ ...group, rules: group.rules.filter((item) => item.id !== rule.id) })}><X size={13} /></button>
-          </div>
-        );
-      })}
-      {group.groups.map((child) => (
-        <FilterGroupEditor key={child.id} group={child} columns={columns} depth={depth + 1}
-          onChange={(next) => onChange({ ...group, groups: group.groups.map((item) => item.id === child.id ? next : item) })} />
-      ))}
-    </div>
-  );
-}
-
-function FragmentRows({ groupLabel, columnCount, children }: {
-  groupLabel: string;
-  columnCount: number;
-  children: React.ReactNode;
-}): React.ReactElement {
-  return <>{groupLabel && <tr className="table-group-row"><td colSpan={columnCount}>{groupLabel}</td></tr>}{children}</>;
 }
 
 export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek }: Props): React.ReactElement {
@@ -1390,7 +794,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             <thead><tr>
               {database.columns.map((column) => (
                 <th key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }}>
-                  <button type="button" className="database-property" onClick={(event) => openPropertyEditor(column, event.currentTarget)}>{column.name}</button>
+                  <button type="button" className="database-property" onClick={(event) => openPropertyEditor(column, event.currentTarget)}>
+                    <span className="database-property-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text}</span>
+                    <span className="database-property-name">{column.name}</span>
+                  </button>
                   <div
                     className="column-resize-handle" role="separator" tabIndex={0} aria-label={`Resize ${column.name}`} aria-orientation="vertical"
                     onPointerDown={(event) => startColumnResize(column, event)} onPointerMove={moveColumnResize}
@@ -1421,13 +828,34 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                         <td
                           key={column.id}
                           data-column-id={column.id}
-                          className={column.id === 'title' ? 'title-cell' : ''}
+                          className={column.id === 'title' ? 'title-cell' : `col-${column.type}`}
                           tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
                           onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
                           onKeyDown={(event) => handleGridKeyDown(event, row, columnIndex)}
                         >
-                          {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={16} />}
+                          {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={18} />}
                           <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} onAddOption={(columnId, value) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), value] } : item)).then(() => undefined)} />
+                          {column.id === titleColumn?.id && row.pageId && (
+                            <button
+                              type="button" className="row-quick row-quick-open" aria-label="Open in side peek"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                const pageId = row.pageId;
+                                if (!pageId) return;
+                                if (onOpenPeek) onOpenPeek(pageId, 'side');
+                                else onOpenPage?.(pageId);
+                              }}
+                            ><span className="row-quick-face"><span>Open</span><PanelRightOpen size={16} aria-hidden="true" /></span></button>
+                          )}
+                          {column.id !== titleColumn?.id && !['checkbox', 'status', 'select', 'date'].includes(column.type) && (
+                            <button
+                              type="button" className="row-quick row-quick-copy" aria-label="Copy to Clipboard"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void navigator.clipboard?.writeText(String(row.cells[column.id] ?? '')).catch(() => undefined);
+                              }}
+                            ><Copy size={16} aria-hidden="true" /></button>
+                          )}
                         </td>
                       ))}
                       <td>{renderRowActions(row)}</td>
@@ -1442,12 +870,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 {database.columns.map((column) => {
                   const aggregation = config.aggregations?.[column.id];
                   return (
-                    <td key={column.id}>
+                    <td className="footer-calc" key={column.id}>
+                      {aggregation && (
+                        <span className="calc-label" aria-hidden="true">{CALC_LABELS[aggregation] ?? aggregation}<span className="calc-value aggregation-value">{aggregateRows(rows, column, aggregation)}</span></span>
+                      )}
                       <select aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => updateConfig({ aggregations: { ...(config.aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
                         <option value="">Calculate</option>
                         {(['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'earliest', 'latest', 'dateRange', 'sum', 'average', 'median', 'min', 'max', 'range'] as DatabaseAggregation[]).map((type) => <option key={type} value={type}>{type.replace(/([A-Z])/g, ' $1')}</option>)}
                       </select>
-                      {aggregation && <span className="aggregation-value">{aggregateRows(rows, column, aggregation)}</span>}
                     </td>
                   );
                 })}

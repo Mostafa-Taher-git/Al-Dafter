@@ -1,0 +1,53 @@
+# MERGE_NOTES — file splits and structural moves
+
+> **History note (2026-12-02 22:01):** the workspace was re-cloned from the remote at
+> BASE `a11a45a`, which dropped the local-only commits (`a04fad2` split, `4f6df57` study
+> docs, `a2df8ac` Batch 1 build). All file content survived in the working tree and was
+> re-committed in one Batch 1 commit afterwards; the original SHAs no longer exist.
+> The split mapping below (old line ranges → new files) is the merge contract and is
+> unchanged — merge by symbol/line-range, not by SHA.
+
+Rule (owner): the DatabaseView split (`a04fad2`) is a separate behaviour-preserving commit
+that must stay atomic. No further structural moves of these files without a reason recorded
+here. This file lists exact old/new names and line ranges so a local agent that split the
+same file differently can re-apply later changes.
+
+## Split commit `a04fad2` — "Phase 1.1: split DatabaseView.tsx into behaviour-preserving modules"
+
+BASE for the split: `a11a45af90610c83ed7ff91fbf14e8f1dbd6a414`.
+
+| Old file | Old lines | New file | New lines (at split) | Contents |
+|---|---|---|---|---|
+| `src/renderer/components/DatabaseView.tsx` | 29–107 | `src/renderer/components/database-shared.tsx` (part 1) | 1–79 | `FilterOperator`, `SavedDatabaseView`, `VIEW_ICONS`, `PROPERTY_TYPES`, `PROPERTY_TYPE_LABELS`, `READ_ONLY_PROPERTY_TYPES`, `columnWidth`, `readOnlyCellValue`, `dateKey`, `calendarDays`, `statusClass`, `formatCellDate` |
+| `DatabaseView.tsx` | 108–399 | `database-cells.tsx` | 1–298 | `StatusSelect`, `DateCell`, `DatabaseCell` |
+| `DatabaseView.tsx` | 401–459 | `database-filters.tsx` (part 1) | 1–63 | `PropertyEditor` |
+| `DatabaseView.tsx` | 461–559 | `database-shared.tsx` (part 2) | 81–179 | `viewLabel`, `normalizeFilters`, `normalizeSavedConfig`, `normalizeViews`, `filterOperators`, `FILTER_OPERATOR_LABELS` |
+| `DatabaseView.tsx` | 561–625 | `database-filters.tsx` (part 2) | 65–129 | `FilterGroupEditor`, `FragmentRows` |
+| `DatabaseView.tsx` | 20–27, 627–1471 | `DatabaseView.tsx` (new) | 1–26 + 28–874 | `Props` + `DatabaseView` component + import block |
+
+Mechanical adjustments made in the same commit (no behaviour change):
+
+- All moved top-level declarations gained the `export` keyword in their new files
+  (they were module-private before; only `formatCellDate` was already exported).
+- `database-filters.tsx` imports `useRef` (used by `PropertyEditor`).
+- `DatabaseView.tsx` keeps only the symbols its body uses; imports are split across the
+  three new modules. External API is unchanged: `export { DatabaseView }` (and the
+  re-export path for `formatCellDate` now lives in `database-shared.tsx`).
+
+Sizes at split: `DatabaseView.tsx` 52,948 B → later 54,669 B (Batch 1 edits),
+`database-shared.tsx` 10,199 B → 12,094 B (Batch 1: `COLUMN_TYPE_ICONS`, `CALC_LABELS`),
+`database-cells.tsx` 13,970 B, `database-filters.tsx` 8,495 B. All < 60 KB.
+
+If your local split differs: map your files onto the old line ranges above, then re-apply
+Batch 1 changes by symbol (they are all inside the table view JSX of `DatabaseView.tsx`,
+the table block of `styles.css`, and two appended exports of `database-shared.tsx`).
+
+## Batch 1 additions (commit for this batch, not structural)
+
+- `src/renderer/styles.css` — table section rewritten in place (hairlines, header, quick
+  actions, footer calc labels); tokens `--quick-bg` added to `:root` and light theme.
+- `src/renderer/components/DatabaseView.tsx` — table JSX only (header type icons, OPEN/copy
+  quick actions, footer calc label span; number-column width clamp 100 px moved into
+  `columnWidth` in `database-shared.tsx`).
+- `tests/e2e/table-parity.spec.ts` — new test file.
+- No file was split, merged, moved or renamed in the Batch 1 build commit.

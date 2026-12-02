@@ -1,0 +1,225 @@
+import {
+  ArrowUpRight, CalendarDays, CaseSensitive, Circle, CircleDot, Clock, Columns3, GalleryHorizontal,
+  Hash, Link, List, Mail, MapPin, MousePointer, Paperclip, Phone, Sigma, SquareCheck, Table2, User,
+} from 'lucide-react';
+import { flattenFilterRules, normalizeFilterGroup, normalizeSorts } from '../../shared/database-query.js';
+import type {
+  CellValue, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup, DatabaseFilterOperator,
+  DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
+} from '../../shared/types.js';
+
+export type FilterOperator = DatabaseFilterOperator;
+
+export interface SavedDatabaseView {
+  id: string;
+  name: string;
+  type: DatabaseViewType;
+  config: Record<string, unknown>;
+  filters?: DatabaseFilterRule[];
+  filterGroup?: DatabaseFilterGroup;
+  sorts?: DatabaseSort[];
+}
+
+export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
+  table: <Table2 size={14} />,
+  board: <Columns3 size={14} />,
+  gallery: <GalleryHorizontal size={14} />,
+  list: <List size={14} />,
+  calendar: <CalendarDays size={14} />,
+  timeline: <CalendarDays size={14} />,
+};
+
+export const PROPERTY_TYPES: DatabaseColumn['type'][] = [
+  'text', 'number', 'select', 'multiSelect', 'status', 'date', 'person', 'filesMedia', 'checkbox',
+  'url', 'phone', 'email', 'relation', 'rollup', 'formula', 'button', 'id', 'place',
+  'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy',
+];
+
+export const PROPERTY_TYPE_LABELS: Record<DatabaseColumn['type'], string> = {
+  text: 'Text', number: 'Number', select: 'Select', multiSelect: 'Multi-select', status: 'Status', date: 'Date',
+  person: 'Person', filesMedia: 'Files & media', checkbox: 'Checkbox', url: 'URL', phone: 'Phone', email: 'Email',
+  relation: 'Relation', rollup: 'Rollup', formula: 'Formula', button: 'Button', id: 'ID', place: 'Place',
+  createdTime: 'Created time', lastEditedTime: 'Last edited time', createdBy: 'Created by', lastEditedBy: 'Last edited by',
+};
+
+export const READ_ONLY_PROPERTY_TYPES = new Set<DatabaseColumn['type']>(['rollup', 'formula', 'button', 'id', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']);
+
+export function columnWidth(column: DatabaseColumn): number {
+  // Reference (DOM): number columns are 100 px wide, everything else min 120 px.
+  return Math.max(column.type === 'number' ? 100 : 120, column.width ?? (column.type === 'checkbox' ? 120 : column.type === 'date' ? 160 : column.type === 'status' || column.type === 'select' ? 200 : column.id === 'title' ? 280 : 200));
+}
+
+export function readOnlyCellValue(column: DatabaseColumn, row: DatabaseRowRecord): string {
+  if (column.type === 'id') return row.id;
+  if (column.type === 'createdTime') return new Date(row.createdAt).toLocaleString();
+  if (column.type === 'lastEditedTime') return new Date(row.updatedAt).toLocaleString();
+  if (column.type === 'createdBy' || column.type === 'lastEditedBy') return 'You';
+  if (column.type === 'formula') return column.options?.[0] ?? '—';
+  if (column.type === 'button') return 'Button';
+  return '—';
+}
+
+export function dateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function calendarDays(month: Date, showWeekends: boolean): Date[] {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first);
+  start.setDate(1 - first.getDay());
+  const days = Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    return day;
+  });
+  return showWeekends ? days : days.filter((day) => day.getDay() !== 0 && day.getDay() !== 6);
+}
+
+export function statusClass(value: CellValue): string {
+  return `status-${String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+}
+
+/** Bug E: `Nov 30, 2026` formatting; blank when unset (never `mm/dd/yyyy`). */
+export function formatCellDate(value: CellValue): string {
+  if (value === null || value === undefined || value === '') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+export function viewLabel(database: DatabaseDetail['database'], type: DatabaseViewType): string {
+  if (database.name === 'Notes & drafts') return 'Important notes';
+  if (database.name === 'Studue Web') return 'All courses';
+  if (database.name === 'Graphic Design') return 'All tasks';
+  return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
+}
+
+export function normalizeFilters(value: unknown): DatabaseFilterRule[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item, index) => {
+    if (!item || typeof item !== 'object') return [];
+    const rule = item as Partial<DatabaseFilterRule>;
+    if (typeof rule.columnId !== 'string' || !rule.columnId) return [];
+    if (!rule.operator || !['is', 'isNot', 'contains', 'doesNotContain', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty', 'before', 'after', 'onOrBefore', 'onOrAfter', 'greaterThan', 'lessThan', 'greaterOrEqual', 'lessOrEqual'].includes(String(rule.operator))) return [];
+    return [{
+      id: typeof rule.id === 'string' && rule.id ? rule.id : `filter-${index}`,
+      columnId: rule.columnId,
+      operator: rule.operator as FilterOperator,
+      value: typeof rule.value === 'string' ? rule.value : '',
+    }];
+  });
+}
+
+export function normalizeSavedConfig(database: DatabaseDetail['database'], type: DatabaseViewType, value: unknown): Record<string, unknown> {
+  const config = value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
+  if (type === 'board') {
+    const statusOptions = database.columns.find((column) => column.id === 'status')?.options ?? ['Not started', 'In progress', 'Done'];
+    if (typeof config.groupBy !== 'string' || !database.columns.some((column) => column.id === config.groupBy)) config.groupBy = 'status';
+    const groupColumn = database.columns.find((column) => column.id === config.groupBy);
+    const columns = Array.isArray(config.boardColumns)
+      ? config.boardColumns.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map((item) => item.trim()).slice(0, 50)
+      : [];
+    config.boardColumns = columns.length > 0 ? columns : groupColumn?.options ?? statusOptions;
+  }
+  if (type === 'gallery') {
+    if (typeof config.cover !== 'string') delete config.cover;
+    if (!['small', 'medium', 'large'].includes(String(config.cardSize))) delete config.cardSize;
+    if (typeof config.cardPreview !== 'string') delete config.cardPreview;
+  }
+  if (type === 'calendar' || type === 'timeline') {
+    if (typeof config.dateColumnId !== 'string') delete config.dateColumnId;
+    if (typeof config.endDateColumnId !== 'string') delete config.endDateColumnId;
+    if (typeof config.showWeekends !== 'boolean') delete config.showWeekends;
+    if (typeof config.showTable !== 'boolean') delete config.showTable;
+    if (!['side', 'center', 'full'].includes(String(config.peekMode))) delete config.peekMode;
+  }
+  if (config.aggregations !== undefined && (!config.aggregations || typeof config.aggregations !== 'object' || Array.isArray(config.aggregations))) delete config.aggregations;
+  if (config.template !== undefined) {
+    const template = config.template as Partial<DatabaseRowTemplate>;
+    if (typeof template.name !== 'string' || !template.cells || typeof template.cells !== 'object' || Array.isArray(template.cells)) delete config.template;
+  }
+  return config;
+}
+
+export function normalizeViews(database: DatabaseDetail['database']): SavedDatabaseView[] {
+  const stored = database.viewConfig as { views?: unknown; activeViewId?: unknown };
+  const baseConfig = { ...database.viewConfig };
+  delete baseConfig.views;
+  delete baseConfig.activeViewId;
+  if (Array.isArray(stored.views)) {
+    const views = stored.views.flatMap((item, index) => {
+      if (!item || typeof item !== 'object') return [];
+      const value = item as Partial<SavedDatabaseView>;
+      if (!['table', 'board', 'gallery', 'list', 'calendar', 'timeline'].includes(String(value.type))) return [];
+      const type = value.type as DatabaseViewType;
+      const filters = normalizeFilters(value.filters);
+      const filterGroup = normalizeFilterGroup(value.filterGroup ?? { id: 'root', mode: 'and', rules: filters, groups: [] });
+      return [{
+        id: typeof value.id === 'string' && value.id ? value.id : `view-${index}`,
+        name: typeof value.name === 'string' && value.name.trim() ? value.name : viewLabel(database, type),
+        type,
+        config: normalizeSavedConfig(database, type, value.config),
+        filters: flattenFilterRules(filterGroup),
+        filterGroup,
+        sorts: normalizeSorts(value.sorts),
+      }];
+    });
+    if (views.length > 0) return views;
+  }
+  return [{ id: 'default', name: viewLabel(database, database.viewType), type: database.viewType, config: normalizeSavedConfig(database, database.viewType, baseConfig) }];
+}
+
+export function filterOperators(column: DatabaseColumn | undefined): FilterOperator[] {
+  if (column?.type === 'text' || column?.type === 'url' || column?.type === 'email' || column?.type === 'phone') {
+    return ['contains', 'doesNotContain', 'is', 'isNot', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty'];
+  }
+  if (column?.type === 'number') return ['is', 'isNot', 'greaterThan', 'lessThan', 'greaterOrEqual', 'lessOrEqual', 'isEmpty', 'isNotEmpty'];
+  if (column?.type === 'date' || column?.type === 'createdTime' || column?.type === 'lastEditedTime') {
+    return ['is', 'isNot', 'before', 'after', 'onOrBefore', 'onOrAfter', 'isEmpty', 'isNotEmpty'];
+  }
+  return ['is', 'isNot', 'isEmpty', 'isNotEmpty'];
+}
+
+export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
+  is: 'Is', isNot: 'Is not', contains: 'Contains', doesNotContain: 'Does not contain',
+  startsWith: 'Starts with', endsWith: 'Ends with', isEmpty: 'Is empty', isNotEmpty: 'Is not empty',
+  before: 'Before', after: 'After', onOrBefore: 'On or before', onOrAfter: 'On or after',
+  greaterThan: 'Greater than', lessThan: 'Less than', greaterOrEqual: 'Greater or equal', lessOrEqual: 'Less or equal',
+};
+
+/** Header type icons. Verified against reference capture: text→Aa, multiSelect→list, number→Σ, relation→↗;
+ *  other glyphs follow Notion convention and are flagged as pending /reference in REVIEW.md. */
+export const COLUMN_TYPE_ICONS: Record<DatabaseColumn['type'], React.ReactNode> = {
+  text: <CaseSensitive size={18} />,
+  number: <Sigma size={18} />,
+  select: <Circle size={18} />,
+  multiSelect: <List size={18} />,
+  status: <CircleDot size={18} />,
+  date: <CalendarDays size={18} />,
+  person: <User size={18} />,
+  filesMedia: <Paperclip size={18} />,
+  checkbox: <SquareCheck size={18} />,
+  url: <Link size={18} />,
+  phone: <Phone size={18} />,
+  email: <Mail size={18} />,
+  relation: <ArrowUpRight size={18} />,
+  rollup: <Sigma size={18} />,
+  formula: <Sigma size={18} />,
+  button: <MousePointer size={18} />,
+  id: <Hash size={18} />,
+  place: <MapPin size={18} />,
+  createdTime: <Clock size={18} />,
+  lastEditedTime: <Clock size={18} />,
+  createdBy: <User size={18} />,
+  lastEditedBy: <User size={18} />,
+};
+
+/** Footer Calculate labels (help-sourced order/behaviour; visible text uppercased by CSS).
+ *  Observed in reference: countAll→COUNT, sum→SUM. Other labels pending /reference (REVIEW.md). */
+export const CALC_LABELS: Record<string, string> = {
+  countAll: 'Count', countValues: 'Count', countUnique: 'Unique', countEmpty: 'Empty',
+  countNotEmpty: 'Not empty', percentEmpty: 'Empty %', percentNotEmpty: 'Not empty %',
+  earliest: 'Earliest', latest: 'Latest', dateRange: 'Date range',
+  sum: 'Sum', average: 'Average', median: 'Median', min: 'Min', max: 'Max', range: 'Range',
+};
