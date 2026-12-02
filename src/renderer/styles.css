@@ -212,10 +212,14 @@ img { max-width: 100%; }
 .sidebar-page-menu .danger-menu-item { color: var(--danger); }
 .sidebar-header { position: relative; display: flex; align-items: center; flex: 0 0 44px; gap: 2px; height: 44px; padding: 0 8px; }
 .sidebar-app-logo { flex: 0 0 20px; width: 20px; height: 20px; margin-right: 2px; border-radius: 4px; object-fit: cover; }
-.sidebar-inbox-wrap { position: relative; }
+.sidebar-inbox-wrap { position: relative; flex: 0 0 auto; }
 .inbox-popover { top: 32px; right: 0; left: auto; width: 252px; }
+/* In peek mode the sidebar itself is 0px wide and the floating drawer is fixed;
+   anchor the Inbox popover to the viewport instead of the collapsed wrapper. */
+.sidebar.is-collapsed .inbox-popover { position: fixed; top: 48px; right: auto; left: 16px; bottom: auto; width: min(284px, calc(100vw - 32px)); }
+html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; }
 .inbox-empty { display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.sidebar-header-button { display: grid; place-items: center; width: 29px; height: 29px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
+.sidebar-header-button { display: grid; flex: 0 0 29px; place-items: center; width: 29px; height: 29px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
 .sidebar-header-button:hover { background: var(--hover); color: var(--text); }
 .sidebar-header-spacer { flex: 1; }
 .mobile-close { display: none; }

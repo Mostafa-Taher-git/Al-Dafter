@@ -332,3 +332,34 @@ test('Arabic RTL mirrors the shell and keeps the layout overflow-free', async ()
     expect(ltrSidebar && ltrMain && ltrSidebar.x < ltrMain.x).toBe(true);
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
+
+test('collapsed sidebar peek: Inbox and New page buttons stay clickable and unclipped', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-e2e-peek-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('[aria-label="Hide sidebar"]').click();
+    await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
+    const inbox = page.getByRole('button', { name: 'Inbox' });
+    const create = page.getByRole('button', { name: 'New page' }).first();
+    for (const button of [inbox, create]) {
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      expect(box && box.width > 0 && box.x >= 0 && box.y >= 0).toBe(true);
+    }
+    await inbox.click();
+    const popover = page.locator('.inbox-popover');
+    await expect(popover).toBeVisible();
+    const box = await popover.boundingBox();
+    expect(box && box.x >= 0 && box.y >= 0 && box.width > 100 && box.height > 50).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
+    const before = await page.locator('.tree-page-link').count();
+    await create.click();
+    await page.waitForTimeout(500);
+    expect(await page.locator('.tree-page-link').count()).toBeGreaterThan(before);
+  } finally { await app?.close(); removeTestDir(dataDir); }
+});

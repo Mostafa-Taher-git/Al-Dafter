@@ -1,5 +1,13 @@
 # AL-Dafter Changelog
 
+## [0.6.2] - 2026-12-02
+
+### Sidebar fix
+- Inbox and New page buttons cannot be squished in the sidebar header (`flex: 0 0 29px`, non-shrinking wrapper).
+- Inbox popover in collapsed/peek mode is anchored to the viewport instead of the zero-width sidebar, so it no longer renders off-screen or clipped (RTL anchored from the right).
+- Escape now closes the Inbox popover, matching Notion's popover dismissal.
+- E2E regression test covers both buttons and the popover in collapsed peek mode.
+
 ## [0.6.1] - 2026-12-02
 
 ### Verification and release

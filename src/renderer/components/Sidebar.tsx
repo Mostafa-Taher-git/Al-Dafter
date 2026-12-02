@@ -395,6 +395,19 @@ export function Sidebar({
   const [pageMenu, setPageMenu] = useState<{ pageId: string; left: number; top: number } | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [movePageId, setMovePageId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!inboxOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setInboxOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [inboxOpen]);
+
   const sidebarRef = useRef<HTMLElement>(null);
   const widthRef = useRef(width);
   const widthSaveSequenceRef = useRef(0);
