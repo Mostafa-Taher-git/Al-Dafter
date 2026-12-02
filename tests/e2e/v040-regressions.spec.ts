@@ -9,7 +9,7 @@ function removeTestDir(dir: string): void {
 
 async function launch(dataDir: string, extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page }> {
   const { _electron: electron } = await import('@playwright/test');
-  const app = await electron.launch({ args: ['.'], cwd: process.cwd(), env: { ...process.env, AL_DAFTER_DATA_DIR: dataDir, ...extraEnv } });
+  const app = await electron.launch({ args: ['.'], cwd: process.cwd(), env: { ...process.env, AL_DAFTER_DATA_DIR: dataDir, ...extraEnv, ELECTRON_RUN_AS_NODE: undefined } });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   await page.locator('.app-shell').waitFor({ state: 'visible' });

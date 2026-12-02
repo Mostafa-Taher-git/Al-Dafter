@@ -28,7 +28,7 @@ async function launch(
   const app = await electron.launch({
     args: ['.'],
     cwd: process.cwd(),
-    env: { ...process.env, AL_DAFTER_DATA_DIR: dataDir, ...extraEnv },
+    env: { ...process.env, AL_DAFTER_DATA_DIR: dataDir, ...extraEnv, ELECTRON_RUN_AS_NODE: undefined },
   });
   const page = await app.firstWindow();
   await page.setViewportSize({ width: 1280, height: 800 });

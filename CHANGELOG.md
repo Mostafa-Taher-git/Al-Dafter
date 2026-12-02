@@ -1,5 +1,13 @@
 # AL-Dafter Changelog
 
+## [0.6.1] - 2026-12-02
+
+### Verification and release
+
+- E2E launch helpers in `tests/e2e/*.spec.ts` now clear `ELECTRON_RUN_AS_NODE` before starting Electron. Agent shells that set it to `1` previously made every E2E test fail with `Process failed to launch!`.
+- `AGENTS.md` documents the Node 24 requirement for the Playwright loader (`sanitize-html`/`entities` fails to link under Node 22) and the exact CLI command to use when Node 24 is not the default.
+- Full 82-test E2E suite verified green under Node 24 with Playwright browsers at `D:/playwright-browsers`; unit suite remains 82/82.
+
 ## [0.6.0] - 2026-12-02
 
 ### Notion page parity (desktop)

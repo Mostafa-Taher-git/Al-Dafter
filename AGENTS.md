@@ -75,6 +75,18 @@ If Chromium is installed in the project's custom Windows location:
 PLAYWRIGHT_BROWSERS_PATH="D:/playwright-browsers" npm run test:e2e -- --workers=1
 ```
 
+Node 24 is required to load the E2E suite: on Node 22 the `sanitize-html`/`entities`
+ESM graph fails with `request for './Parser.js' is from a module not been linked`.
+Where Node 24 is not the default, run the Playwright CLI with it directly:
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH="D:/playwright-browsers" npx -y node@24 ./node_modules/@playwright/test/cli.js test --workers=1
+```
+
+The Electron launch helpers in `tests/e2e/*.spec.ts` clear `ELECTRON_RUN_AS_NODE`
+before launching; agent shells often set it to `1`, which otherwise makes every
+E2E test fail instantly with `Process failed to launch!`.
+
 Packaged Windows smoke:
 
 ```bash
