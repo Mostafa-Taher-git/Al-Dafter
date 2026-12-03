@@ -48,3 +48,5 @@ Foreground text color + ctrl+shift+H are now implemented.
 
 - **B-Q1 — Bar charts** (help/charts): Notion charts are a paid product area. Is charting in AL-Dafter scope (which chart types?), or excluded like Calendar?
 - **B-Q2 — Button features** (help/buttons: button block, actions, property, trigger): Notion buttons run workspace automations. Is a local button feature in scope (what actions?), or excluded?
+
+- **C-Q1 — Custom HTML block** (notion.com/releases/2026-07-01): interactive HTML blocks embedded in pages. In scope? (Needs a sanitization policy + reference screenshots of the block chrome.)

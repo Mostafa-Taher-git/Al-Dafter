@@ -664,3 +664,14 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | 3 | Backups | local backup button (api.backup) | help/back-up-your-data | SHIPPED-LOCAL |
 | 4 | Bar charts; Button actions/block/property/trigger | scope questions B-Q1/B-Q2 | help/charts, help/buttons | OWNER |
 | 5 | Booking links | separate product | help/availability… | EXTERNAL |
+
+## §24 — A→Z sweep, Letter C (batch 10)
+
+| # | Feature | Note | Reference | Status |
+|---|---------|------|-----------|--------|
+| 1 | Conditional color | View-settings rules → row/property tint; measured palette; all list views tinted | help/database-properties#conditional-color | **SHIPPED** (e2e conditional-color.spec) |
+| 2 | Calculations / Calendar view / Code / Column / Comments+resolution / Copy link to block / CSV import / Custom emoji | pre-existing | various | SHIPPED (AZ_AUDIT evidence) |
+| 3 | Contrast support | blocked on palette | help/account-settings | BLOCKED (A-Q2) |
+| 4 | Charts ×2, forms logic, Custom HTML block | scope questions B-Q1 / C-Q1 | help/charts, releases | OWNER |
+| 5 | Calendar app ×2, domains, connections marketplace, consultants | separate products | | EXTERNAL |
+| 6 | Teamspaces ×4, Confluence import, AI ×2 | | | ENTERPRISE/IMPORT/AI |

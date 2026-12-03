@@ -2,11 +2,12 @@ import {
   ArrowUpRight, CalendarDays, CaseSensitive, Circle, CircleDot, Clock, Columns3, GalleryHorizontal,
   Hash, Link, List, Mail, MapPin, MousePointer, Paperclip, Phone, Sigma, SquareCheck, Table2, User,
 } from 'lucide-react';
-import { flattenFilterRules, normalizeFilterGroup, normalizeSorts } from '../../shared/database-query.js';
+import { evaluateFilterGroup, flattenFilterRules, normalizeFilterGroup, normalizeSorts } from '../../shared/database-query.js';
 import type {
   CellValue, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup, DatabaseFilterOperator,
   DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
+import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors.js';
 
 export type FilterOperator = DatabaseFilterOperator;
 
@@ -189,6 +190,54 @@ export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   before: 'Before', after: 'After', onOrBefore: 'On or before', onOrAfter: 'On or after',
   greaterThan: 'Greater than', lessThan: 'Less than', greaterOrEqual: 'Greater or equal', lessOrEqual: 'Less or equal',
 };
+
+/**
+ * A→Z "Conditional color" (help/database-properties#conditional-color): view-level
+ * rules that tint a page background (row) or a single table property cell by a
+ * property rule. Colors are the measured Notion background palette (Batch 7).
+ * Operators reuse the Notion-parity filter operator set.
+ */
+export interface ConditionalColorRule {
+  id: string;
+  columnId: string;
+  operator: FilterOperator;
+  value: string;
+  /** TEXT_BACKGROUNDS name (gray…red). */
+  color: string;
+  /** 'row' = page background everywhere; 'property' = one table cell (table view only). */
+  apply: 'row' | 'property';
+}
+
+export function conditionalColorHex(name: string): string | undefined {
+  const color = TEXT_BACKGROUNDS.find((item) => item.name === name);
+  return color ? currentThemeHex(color) : undefined;
+}
+
+export function evaluateConditionalColors(
+  rows: DatabaseRowRecord[],
+  columns: DatabaseColumn[],
+  rules: ConditionalColorRule[],
+): { rowColors: Map<string, string>; cellColors: Map<string, string> } {
+  const rowColors = new Map<string, string>();
+  const cellColors = new Map<string, string>();
+  if (rules.length === 0) return { rowColors, cellColors };
+  for (const row of rows) {
+    for (const rule of rules) {
+      const group: DatabaseFilterGroup = { id: `color-${rule.id}`, mode: 'and', rules: [{ id: rule.id, columnId: rule.columnId, operator: rule.operator, value: rule.value }], groups: [] };
+      if (evaluateFilterGroup([row], columns, group).length === 0) continue;
+      const hex = conditionalColorHex(rule.color);
+      if (!hex) continue;
+      // First matching rule wins for a given target (top-down, like Notion's list order).
+      if (rule.apply === 'property') {
+        const key = `${row.id}:${rule.columnId}`;
+        if (!cellColors.has(key)) cellColors.set(key, hex);
+      } else if (!rowColors.has(row.id)) {
+        rowColors.set(row.id, hex);
+      }
+    }
+  }
+  return { rowColors, cellColors };
+}
 
 /** Header type icons. Verified against reference capture: text→Aa, multiSelect→list, number→Σ, relation→↗;
  *  other glyphs follow Notion convention and are flagged as pending /reference in REVIEW.md. */

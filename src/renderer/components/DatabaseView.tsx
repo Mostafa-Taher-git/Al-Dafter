@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, Check, ChevronDown, Columns3, Copy, FileText, Filter, List,
-  MoreHorizontal, PanelRightOpen, Plus, Search, Trash2, X,
+  MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -16,7 +16,8 @@ import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
-import { CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, calendarDays, columnWidth, dateKey, normalizeViews, readOnlyCellValue } from './database-shared';
+import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, type ConditionalColorRule } from './database-shared';
+import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
 
@@ -34,8 +35,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [loading, setLoading] = useState(true);
   const [views, setViews] = useState<SavedDatabaseView[]>([]);
   const [activeViewId, setActiveViewId] = useState('');
-  const [toolbarPopover, setToolbarPopover] = useState<'view' | 'filter' | 'sort' | 'group' | 'search' | 'more' | null>(null);
+  const [toolbarPopover, setToolbarPopover] = useState<'view' | 'filter' | 'sort' | 'group' | 'search' | 'more' | 'color' | null>(null);
   const viewMenu = toolbarPopover === 'view';
+  const colorOpen = toolbarPopover === 'color';
   const filterOpen = toolbarPopover === 'filter';
   const sortOpen = toolbarPopover === 'sort';
   const groupOpen = toolbarPopover === 'group';
@@ -103,6 +105,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setBulkPropertyId('');
     setBulkValue('');
   }, [databaseId, activeViewId]);
+
+  // Toolbar popovers (view settings, filter, sort…) dismiss with Escape.
+  useEffect(() => {
+    if (!toolbarPopover) return;
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setToolbarPopover(null); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toolbarPopover]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -432,7 +442,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     groupBy?: string; boardColumns?: string[]; cover?: string; cardSize?: string; cardPreview?: string;
     dateColumnId?: string; endDateColumnId?: string; showWeekends?: boolean; peekMode?: string; showTable?: boolean;
     aggregations?: Record<string, DatabaseAggregation>; template?: DatabaseRowTemplate;
+    conditionalColors?: ConditionalColorRule[];
   };
+  const conditionalColors = Array.isArray(config.conditionalColors) ? config.conditionalColors : [];
+  const { rowColors: conditionalRowColors, cellColors: conditionalCellColors } = evaluateConditionalColors(rows, database.columns, conditionalColors);
+  const updateConditionalColors = (next: ConditionalColorRule[]): void => updateConfig({ conditionalColors: next.length > 0 ? next : undefined });
+  const addConditionalColor = (): void => updateConditionalColors([...conditionalColors, {
+    id: `color-${crypto.randomUUID()}`,
+    columnId: database.columns.find((column) => column.id !== 'title')?.id ?? database.columns[0]?.id ?? 'title',
+    operator: 'is', value: '', color: 'red', apply: 'row',
+  }]);
   const groupColumn = database.columns.find((column) => column.id === config.groupBy)
     ?? database.columns.find((column) => column.id === 'status');
   const boardColumns = Array.isArray(config.boardColumns) && config.boardColumns.every((item) => typeof item === 'string')
@@ -566,6 +585,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {searchOpen && (
             <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
           )}
+          <button type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'color' ? null : 'color')} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
           <button type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
           <button type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
           <button type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
@@ -592,6 +612,47 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   <button type="button" onClick={() => { updateConfig({ template: undefined }); setToolbarPopover(null); }}><X size={14} />Delete row template</button>
                 </>
               )}
+            </div>
+          )}
+          {colorOpen && (
+            <div className="database-popover color-popover" role="dialog" aria-label="View settings">
+              <div className="popover-title">View settings</div>
+              <div className="color-popover-heading">Conditional color</div>
+              {conditionalColors.map((rule, index) => {
+                const column = database.columns.find((item) => item.id === rule.columnId);
+                const operators = filterOperators(column);
+                const patch = (changes: Partial<ConditionalColorRule>): void => updateConditionalColors(conditionalColors.map((item) => item.id === rule.id ? { ...item, ...changes } : item));
+                return (
+                  <div className="color-rule" key={rule.id}>
+                    <select aria-label={`Color by property ${index + 1}`} value={rule.columnId} onChange={(event) => {
+                      const nextColumn = database.columns.find((item) => item.id === event.target.value);
+                      const nextOperators = filterOperators(nextColumn);
+                      patch({ columnId: event.target.value, operator: nextOperators.includes(rule.operator) ? rule.operator : nextOperators[0] ?? 'is' });
+                    }}>
+                      {database.columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                    <select aria-label={`Color rule ${index + 1}`} value={rule.operator} onChange={(event) => patch({ operator: event.target.value as ConditionalColorRule['operator'] })}>
+                      {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
+                    </select>
+                    {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
+                      <input aria-label={`Color rule value ${index + 1}`} value={rule.value} placeholder="Value" onChange={(event) => patch({ value: event.target.value })} />
+                    )}
+                    <div className="color-swatches" role="group" aria-label={`Page background color ${index + 1}`}>
+                      {TEXT_BACKGROUNDS.map((color) => (
+                        <button key={color.name} type="button" className={`color-swatch ${rule.color === color.name ? 'is-active' : ''}`} aria-label={color.name} title={color.name} style={{ background: currentThemeHex(color) }} onClick={() => patch({ color: color.name })} />
+                      ))}
+                    </div>
+                    {viewType === 'table' && (
+                      <select aria-label={`Apply to ${index + 1}`} value={rule.apply} onChange={(event) => patch({ apply: event.target.value as ConditionalColorRule['apply'] })}>
+                        <option value="row">Row</option>
+                        <option value="property">Property</option>
+                      </select>
+                    )}
+                    <button type="button" className="icon-button small" aria-label="Delete color setting" onClick={() => updateConditionalColors(conditionalColors.filter((item) => item.id !== rule.id))}><Trash2 size={13} /></button>
+                  </div>
+                );
+              })}
+              <button type="button" className="view-menu-secondary" onClick={addConditionalColor}><Plus size={14} />New color setting</button>
             </div>
           )}
           {filterOpen && (
@@ -671,6 +732,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       <article
                         className="board-card"
                         key={row.id}
+                        style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
                         draggable
                         onDragStart={() => setDraggedRowId(row.id)}
                         onDragEnd={() => setDraggedRowId(null)}
@@ -739,7 +801,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       {viewType === 'list' && (
         <div className="list-view">
           {rows.map((row) => (
-            <div className="list-row" key={row.id} onClick={(event) => {
+            <div className="list-row" key={row.id} style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined} onClick={(event) => {
               if ((event.target as HTMLElement).closest('input, select, button')) return;
               openRow(row);
             }}>
@@ -787,7 +849,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 >
                   <span className="calendar-day-number">{day.getDate()}</span>
                   {dayRows.map((row) => (
-                    <button type="button" className="calendar-event" key={row.id} onClick={() => openRow(row)}>
+                    <button type="button" className="calendar-event" key={row.id} style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined} onClick={() => openRow(row)}>
                       <PageIcon name={row.icon ?? '📄'} size={14} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
                     </button>
                   ))}
@@ -847,7 +909,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     <button type="button" className="timeline-row-title" onClick={() => openRow(row)}><PageIcon name={row.icon ?? '📄'} size={15} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span></button>
                     <div className="timeline-track" style={{ width: timelineDays.length * 40 }}>
                       {timelineTodayIndex >= 0 && <span className="timeline-today" style={{ left: timelineTodayIndex * 40 }} />}
-                      {range && <button type="button" className="timeline-bar" style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40 }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
+                      {range && <button type="button" className="timeline-bar" style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40, ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}) }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
                     </div>
                   </div>
                 );
@@ -901,6 +963,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       key={row.id}
                       data-row-id={row.id}
                       className={bulkSelected.has(row.id) ? 'is-bulk-selected' : ''}
+                      style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
                       onClick={(event) => {
                         if ((event.target as HTMLElement).closest('input, select, button')) return;
                         openRow(row);
@@ -918,6 +981,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           key={column.id}
                           data-column-id={column.id}
                           className={column.id === 'title' ? 'title-cell' : `col-${column.type}`}
+                          style={conditionalCellColors.get(`${row.id}:${column.id}`) ? { backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) } : undefined}
                           tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
                           onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
                           onKeyDown={(event) => handleGridKeyDown(event, row, columnIndex)}

@@ -352,3 +352,7 @@ Remaining features: 289. Total: 326.
 ## Letter B (15 features) — status (batch 9)
 
 Backlinks/Backups/Basic blocks/Block action/Block drag&drop/Block styling/Board view/Breadcrumb = SHIPPED (existing e2e). Bulk Editor = GAP CLOSED (checkbox multi-select + property bar, e2e bulk-edit.spec). Bar charts + Button family = OWNER questions B-Q1/B-Q2. Booking links = EXTERNAL.
+
+## Letter C (29 features) — status (batch 10)
+
+SHIPPED: Calculations, Calendar view, Code blocks, Column, Comment resolution, Comments, Copy link to block, CSV importer, Custom emoji uploads (+ Connections management SHIPPED-LOCAL). GAP CLOSED: Conditional color (View settings → rules → row/property tint from measured palette, e2e). BLOCKED: Contrast (A-Q2). OWNER: charts (B-Q1), forms logic, Custom HTML block (C-Q1). EXTERNAL/ENTERPRISE/IMPORT/AI: as tabled.

@@ -287,3 +287,11 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - Table structure gained a select column: table-parity/database specs retargeted to `.title-cell` / `.footer-calc` / `th:has(.database-property)` selectors (content cells, same geometry assertions).
 - **E2E:** bulk-edit.spec 1/1; database+table-parity 18/18 together.
 - Help captures: tables, boards, back-up-your-data, block-basics, writing-basics (+ letter-B contact sheet from their ctfassets images).
+
+## Batch 10 — A→Z sweep, Letter C (2026-12-02)
+
+- **Letter C audit** (29 features): 10 shipped/local with evidence, conditional color gap closed, contrast blocked on A-Q2, charts/forms/html owner questions, enterprise/external/ai excluded as tabled in AZ_AUDIT.md.
+- **Conditional color** per help/database-properties#conditional-color: toolbar View settings (sliders) → Conditional color list → New color setting (property + rule operator from the Notion-parity filter set + value + 9-swatch page background from the measured Batch-7 palette + Apply to Row/Property in table view + 🗑 delete). Evaluated via `evaluateConditionalColors` (wraps evaluateFilterGroup); applied to table rows/cells, board cards, list rows, calendar events, timeline bars; stored in view config (persists per view; first matching rule wins).
+- Toolbar popovers now close on Escape (was click-again only).
+- **E2E:** conditional-color.spec 1/1 (row tint, property tint, persistence, delete) — titles-in-input locator pitfall documented (row lookup by data-row-id, not hasText).
+- Help captures: database-properties, views-filters-and-sorts, comments-mentions-and-reminders (+ letter-C contact sheet).
