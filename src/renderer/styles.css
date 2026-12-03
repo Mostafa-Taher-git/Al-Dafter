@@ -2151,3 +2151,95 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
   background: var(--hover); font-size: 14px; font-weight: 600;
 }
 :root[data-theme='light'] .color-swatch-text { background: #f1f1ef; }
+
+/* ── A→Z: Sub-items & dependencies (help/sub-items-and-dependencies) ─────── */
+.row-actions-cell { position: relative; }
+.row-action {
+  position: absolute; top: 5px; z-index: 5;
+  display: grid; place-items: center;
+  width: 23px; height: 23px; padding: 0;
+  border: 0; border-radius: 3px;
+  background: var(--panel-raised); color: var(--muted);
+  opacity: 0; cursor: pointer;
+}
+.board-card:hover .row-action, .gallery-card:hover .row-action,
+.list-row:hover .row-action, .data-table tr:hover .row-action,
+.row-action:focus-visible { opacity: 1; }
+.row-action:hover { background: var(--hover); color: var(--text); }
+.data-table .row-action { top: 7px; }
+.row-dependency { right: 31px; }
+.row-add-subitem { right: 57px; }
+.row-nest-toggle { right: 83px; }
+.row-nest-toggle.is-collapsed { transform: rotate(-90deg); }
+.row-dependency-count {
+  position: absolute; top: -5px; right: -5px;
+  min-width: 14px; height: 14px; padding: 0 3px;
+  border-radius: 7px; background: var(--danger); color: #fff;
+  font-size: 9px; line-height: 14px; text-align: center;
+}
+/* Nesting toggle shown "on the title" (Advanced settings). */
+.row-nest-toggle.title-nest-toggle {
+  position: static; opacity: 1;
+  display: inline-grid; vertical-align: middle;
+  width: 18px; height: 18px; margin-right: 2px;
+  background: transparent;
+}
+.title-nest-toggle:hover { background: var(--hover); }
+tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline padding */ }
+.card-subitems {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-top: 6px; padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+.card-subitem {
+  display: flex; align-items: center; gap: 5px;
+  width: 100%; padding: 3px 4px;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--text);
+  font-size: 12px; text-align: left; cursor: pointer;
+}
+.card-subitem:hover { background: var(--hover); }
+.calendar-subitem-count {
+  margin-left: auto; padding: 0 5px;
+  border-radius: 8px; background: var(--hover); color: var(--muted);
+  font-size: 10px; line-height: 15px;
+}
+/* Settings popovers (More → Sub-items / Dependencies). */
+.subitems-popover, .dependencies-popover { width: 268px; }
+.popover-hint { margin: 2px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.popover-primary, .popover-danger, .popover-link {
+  display: block; width: 100%; padding: 6px 8px;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--text);
+  font-size: 13px; text-align: left; cursor: pointer;
+}
+.popover-primary { font-weight: 600; }
+.popover-link { color: var(--muted); }
+.popover-danger { color: var(--danger); }
+.popover-primary:hover, .popover-link:hover, .popover-danger:hover { background: var(--hover); }
+.popover-field { display: flex; flex-direction: column; gap: 3px; margin: 7px 0; font-size: 12px; color: var(--muted); }
+.popover-field select { width: 100%; }
+.popover-panel { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.popover-fieldset { margin: 7px 0; padding: 5px 7px 7px; border: 1px solid var(--line); border-radius: 5px; }
+.popover-fieldset legend { padding: 0 4px; color: var(--muted); font-size: 11px; }
+.popover-fieldset label, .popover-check {
+  display: flex; align-items: center; gap: 6px;
+  margin: 5px 0; color: var(--text); font-size: 12px; cursor: pointer;
+}
+/* Row dependency picker popover. */
+.row-popover { top: calc(100% + 4px); right: 4px; width: 236px; max-height: 272px; overflow: auto auto; }
+.dependency-hint, .dependency-empty { padding: 2px 0 5px; color: var(--muted); font-size: 11px; }
+.dependency-current { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.dependency-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  width: 100%; padding: 5px 6px;
+  border: 0; border-radius: 4px;
+  background: transparent; color: var(--text);
+  font-size: 12px; text-align: left; cursor: pointer;
+}
+.dependency-item:hover { background: var(--hover); }
+.subitem-count {
+  display: inline-block; margin-left: 6px; padding: 0 6px;
+  border-radius: 9px; background: var(--hover); color: var(--muted);
+  font-size: 11px; line-height: 16px; vertical-align: middle;
+}

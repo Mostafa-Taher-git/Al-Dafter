@@ -359,7 +359,7 @@ SHIPPED: Calculations, Calendar view, Code blocks, Column, Comment resolution, C
 
 ## Letter D (27 features) — status (batch 11)
 
-SHIPPED: dark mode/themes, database properties/search/tables/templates/view operators/performance-local, duplicate page. GAP CLOSED: Database export to CSV, Developer Mode, Duplicate view. GAP-PLANNED: Dependencies + sub-items (batch 12). QUESTION: Define variables (D-Q1 formula engine). OWNER: dashboards ×2, automations, donut (B-Q1 family). EXTERNAL/ENTERPRISE: as tabled.
+SHIPPED: dark mode/themes, database properties/search/tables/templates/view operators/performance-local, duplicate page. GAP CLOSED: Database export to CSV, Developer Mode, Duplicate view (batch 11); **Dependencies + sub-items (batch 13)** — More → Sub-items (turn on/off, Display options nested/flattened/card, Filter options parents/both/sub-items, Advanced: Property + Show nesting toggle on title, parent count badge, cascade delete) and More → Dependencies (automatic date shifting: overlap/maintain/never + Avoid weekends, add/remove dependency from row, automatic shifts on date edits). Evidence: `tests/e2e/dependencies.spec.ts` 3/3 + `tests/subitems.test.ts` 12/12. QUESTION: Define variables (D-Q1 formula engine). OWNER: dashboards ×2, automations, donut (B-Q1 family). EXTERNAL/ENTERPRISE: as tabled.
 
 ## Letter E (11 features) — status (batch 12)
 

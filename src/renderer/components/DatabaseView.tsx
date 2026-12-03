@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, Check, ChevronDown, Columns3, Copy, FileText, Filter, List,
+  ArrowDownUp, Check, ChevronDown, Columns3, Copy, CornerDownRight, FileText, Filter, Link2, List,
   Download, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -19,6 +19,13 @@ import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
 import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, type ConditionalColorRule } from './database-shared';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors';
+import {
+  CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
+  normalizeSubitemLinks, normalizeSubitemSettings, planDependencyShift, pruneSubitemState,
+  subitemDisplayFor, transformSubitemRows,
+  type DependencyEdge, type DependencySettings, type SubitemDisplay, type SubitemFilterMode,
+  type SubitemRowMeta, type SubitemSettings,
+} from './subitems';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
 
@@ -36,7 +43,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [loading, setLoading] = useState(true);
   const [views, setViews] = useState<SavedDatabaseView[]>([]);
   const [activeViewId, setActiveViewId] = useState('');
-  const [toolbarPopover, setToolbarPopover] = useState<'view' | 'filter' | 'sort' | 'group' | 'search' | 'more' | 'color' | null>(null);
+  const [toolbarPopover, setToolbarPopover] = useState<'view' | 'filter' | 'sort' | 'group' | 'search' | 'more' | 'color' | 'subitems' | 'dependencies' | null>(null);
   const viewMenu = toolbarPopover === 'view';
   const colorOpen = toolbarPopover === 'color';
   const filterOpen = toolbarPopover === 'filter';
@@ -44,6 +51,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const groupOpen = toolbarPopover === 'group';
   const searchOpen = toolbarPopover === 'search';
   const moreOpen = toolbarPopover === 'more';
+  const subitemsOpen = toolbarPopover === 'subitems';
+  const dependenciesOpen = toolbarPopover === 'dependencies';
+  // A→Z Sub-items & dependencies (help/sub-items-and-dependencies).
+  const [collapsedSubitems, setCollapsedSubitems] = useState<ReadonlySet<string>>(() => new Set());
+  const [subitemAdvancedOpen, setSubitemAdvancedOpen] = useState(false);
+  const [dependencyMenuRowId, setDependencyMenuRowId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hideCompleted, setHideCompleted] = useState(false);
   const [sortDescending, setSortDescending] = useState(false);
@@ -69,6 +82,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const databaseMutationRef = useRef<Promise<unknown>>(Promise.resolve());
   viewsRef.current = views;
   activeViewIdRef.current = activeViewId;
+  // Database-level config (top level of viewConfig: sub-items, dependencies…)
+  // is preserved across view-config saves via topLevelViewConfig().
+  const viewConfig = (detail?.database.viewConfig ?? {}) as Record<string, unknown>;
+  const viewConfigRef = useRef<Record<string, unknown>>({});
+  viewConfigRef.current = viewConfig;
+  const topLevelViewConfig = (): Record<string, unknown> => {
+    const base = { ...viewConfigRef.current };
+    delete base.views;
+    delete base.activeViewId;
+    return base;
+  };
 
   const queueDatabaseMutation = useCallback(<T,>(action: () => Promise<T>): Promise<T> => {
     const run = databaseMutationRef.current.then(action);
@@ -105,15 +129,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setBulkSelected(new Set());
     setBulkPropertyId('');
     setBulkValue('');
+    setDependencyMenuRowId(null);
+    setCollapsedSubitems(new Set());
   }, [databaseId, activeViewId]);
 
   // Toolbar popovers (view settings, filter, sort…) dismiss with Escape.
   useEffect(() => {
-    if (!toolbarPopover) return;
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setToolbarPopover(null); };
+    if (!toolbarPopover && !dependencyMenuRowId) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setToolbarPopover(null);
+      setDependencyMenuRowId(null);
+    };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toolbarPopover]);
+  }, [toolbarPopover, dependencyMenuRowId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -133,6 +163,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const active = nextViews.find((view) => view.id === activeViewIdRef.current) ?? nextViews[0];
     if (!active) return;
     void api.databases.setView(databaseId, active.type, {
+      ...topLevelViewConfig(),
       ...active.config,
       views: nextViews,
       activeViewId: active.id,
@@ -172,6 +203,23 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       if (!latestRow) throw new Error('This database row no longer exists.');
       const revision = latestRow.revision === expectedRevision ? latestRow.revision : expectedRevision;
       await api.databaseRows.update(latestRow.id, { ...latestRow.cells, [columnId]: value }, revision);
+      // Dependency date shifting (help/sub-items-and-dependencies#dependencies).
+      if (dependencies.enabled && dependencies.shiftMode !== 'never') {
+        const editedColumn = latestDetail.database.columns.find((item) => item.id === columnId);
+        const oldValue = latestRow.cells[columnId];
+        const oldKey = typeof oldValue === 'string' ? oldValue : '';
+        const newKey = typeof value === 'string' ? value : '';
+        if (editedColumn?.type === 'date' && oldKey && newKey && oldKey !== newKey) {
+          for (const edge of dependencyEdges.filter((item) => item.blocker === latestRow.id)) {
+            const dependent = latestDetail.rows.find((item) => item.id === edge.blocked);
+            if (!dependent) continue;
+            const planned = planDependencyShift(dependencies.shiftMode, oldKey, newKey, String(dependent.cells[columnId] ?? ''), dependencies.avoidWeekends);
+            if (planned && planned !== String(dependent.cells[columnId] ?? '')) {
+              await api.databaseRows.update(dependent.id, { ...dependent.cells, [columnId]: planned }, dependent.revision);
+            }
+          }
+        }
+      }
       await load(true);
       await onChanged();
       return true;
@@ -317,9 +365,19 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
   const removeRow = async (rowId: string): Promise<void> => {
     try {
+      // Deleting a parent deletes its sub-items too (help: "all of the sub-items
+      // will be deleted as well"), then links/edges are pruned.
+      const descendants = descendantIds(subitemLinks, rowId);
+      for (const id of descendants) await api.databaseRows.delete(id);
       await api.databaseRows.delete(rowId);
-      await load(true);
-      await onChanged();
+      const removed = new Set([rowId, ...descendants]);
+      const pruned = pruneSubitemState(subitemLinks, dependencyEdges, removed);
+      const changed = Object.keys(pruned.links).length !== Object.keys(subitemLinks).length || pruned.edges.length !== dependencyEdges.length;
+      if (changed) await persistDatabaseSettings({ subitemLinks: pruned.links, dependencyEdges: pruned.edges });
+      else {
+        await load(true);
+        await onChanged();
+      }
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
     }
@@ -334,11 +392,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setActiveViewId(nextActiveId);
     await queueDatabaseMutation(async () => {
       try {
-        await api.databases.setView(databaseId, active.type, {
+        const payload = {
+          ...topLevelViewConfig(),
           ...active.config,
           views: nextViews,
           activeViewId: nextActiveId,
-        });
+        };
+        viewConfigRef.current = payload;
+        await api.databases.setView(databaseId, active.type, payload);
         await load(true);
         await onChanged();
       } catch (error) {
@@ -417,6 +478,30 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     void persistViews(nextViews, viewId);
   };
 
+  // Database-level settings (sub-items, dependencies, their links/edges) live at
+  // the top level of viewConfig and survive per-view config saves.
+  const persistDatabaseSettings = async (patch: Record<string, unknown>): Promise<void> => {
+    const active = viewsRef.current.find((view) => view.id === activeViewIdRef.current) ?? viewsRef.current[0];
+    if (!active) return;
+    await queueDatabaseMutation(async () => {
+      try {
+        const payload = {
+          ...topLevelViewConfig(),
+          ...patch,
+          views: viewsRef.current,
+          activeViewId: activeViewIdRef.current,
+        };
+        viewConfigRef.current = payload;
+        await api.databases.setView(databaseId, active.type, payload);
+        await load(true);
+        await onChanged();
+      } catch (error) {
+        onError(error instanceof Error ? error.message : String(error));
+        await load(true).catch(() => undefined);
+      }
+    });
+  };
+
   const updateConfig = (patch: Record<string, unknown>): void => {
     const viewId = activeViewIdRef.current;
     if (!viewId) return;
@@ -425,6 +510,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setViews(nextViews);
     void persistViews(nextViews, viewId);
   };
+
+  const subitems = useMemo(() => normalizeSubitemSettings(viewConfig.subitems), [detail]);
+  const subitemLinks = useMemo(() => normalizeSubitemLinks(viewConfig.subitemLinks), [detail]);
+  const dependencies = useMemo(() => normalizeDependencySettings(viewConfig.dependencies), [detail]);
+  const dependencyEdges = useMemo(() => normalizeDependencyEdges(viewConfig.dependencyEdges), [detail]);
 
   const activeViewFilters = useMemo(
     () => flattenFilterRules(views.find((view) => view.id === activeViewId)?.filterGroup
@@ -445,8 +535,39 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const filtered = detail.rows
       .filter((row) => !hideCompleted || !completedColumn || !row.cells[completedColumn.id])
       .filter((row) => !normalized || detail.database.columns.some((column) => String(row.cells[column.id] ?? '').toLowerCase().includes(normalized)));
-    return sortDatabaseRows(evaluateFilterGroup(filtered, detail.database.columns, filterGroup), detail.database.columns, sorts);
-  }, [activeViewId, detail, hideCompleted, query, sortDescending, views]);
+    const sorted = sortDatabaseRows(evaluateFilterGroup(filtered, detail.database.columns, filterGroup), detail.database.columns, sorts);
+    // Sub-items (help/sub-items-and-dependencies): filter options + card display
+    // exclusion + parent→sub-item ordering.
+    const activeViewType = views.find((view) => view.id === activeViewId)?.type ?? detail.database.viewType;
+    return transformSubitemRows(sorted, subitemLinks, subitems, activeViewType, {
+      filtersActive: activeViewFilters.length > 0 || hideCompleted,
+      collapsed: collapsedSubitems,
+    }).rows;
+  }, [activeViewId, detail, hideCompleted, query, sortDescending, views, subitemLinks, subitems, collapsedSubitems, activeViewFilters]);
+
+  // Re-derives depth/child metadata for the (already ordered) rows above.
+  const subitemMeta = useMemo(() => {
+    if (!detail) return new Map<string, SubitemRowMeta>();
+    const activeViewType = views.find((view) => view.id === activeViewId)?.type ?? detail.database.viewType;
+    return transformSubitemRows(rows, subitemLinks, subitems, activeViewType, {
+      filtersActive: activeViewFilters.length > 0 || hideCompleted,
+      collapsed: collapsedSubitems,
+    }).meta;
+  }, [rows, subitemLinks, subitems, activeViewId, views, detail, collapsedSubitems, activeViewFilters, hideCompleted]);
+
+  // All children per parent (position order) — card displays render them on the card.
+  const childrenByParentRows = useMemo(() => {
+    const map = new Map<string, DatabaseRowRecord[]>();
+    if (!detail) return map;
+    for (const row of detail.rows) {
+      const parentId = subitemLinks[row.id];
+      if (!parentId) continue;
+      const list = map.get(parentId) ?? [];
+      list.push(row);
+      map.set(parentId, list);
+    }
+    return map;
+  }, [detail, subitemLinks]);
 
   if (loading && !detail) return <div className="view-loading">Loading database…</div>;
   if (!detail) return <div className="empty-state"><h2>Database not found</h2><p>This view may have been removed.</p></div>;
@@ -467,6 +588,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     conditionalColors?: ConditionalColorRule[];
   };
   const conditionalColors = Array.isArray(config.conditionalColors) ? config.conditionalColors : [];
+  const subitemFiltersActive = activeViewFilters.length > 0 || hideCompleted;
+  const showSubitemCount = subitems.enabled && !CARD_VIEWS.has(viewType)
+    && (activeView?.filterGroup ?? filterGroupFromRules(activeView?.filters ?? [])) !== undefined
+    && subitemFiltersActive && subitems.filterMode === 'parents';
   const { rowColors: conditionalRowColors, cellColors: conditionalCellColors } = evaluateConditionalColors(rows, database.columns, conditionalColors);
   const updateConditionalColors = (next: ConditionalColorRule[]): void => updateConfig({ conditionalColors: next.length > 0 ? next : undefined });
   const addConditionalColor = (): void => updateConditionalColors([...conditionalColors, {
@@ -522,9 +647,97 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     else onOpenPage?.(row.pageId);
   };
 
-  const renderRowActions = (row: DatabaseRowRecord): React.ReactElement => (
-    <button type="button" className="row-delete" onClick={() => void removeRow(row.id)} aria-label={`Delete ${String(titleColumn ? row.cells[titleColumn.id] ?? 'row' : 'row')}`} title="Delete row"><Trash2 size={13} /></button>
-  );
+  // A→Z Sub-items & dependencies — row-level actions and settings handlers.
+  const updateSubitemSettings = (patch: Partial<SubitemSettings>): void => {
+    void persistDatabaseSettings({ subitems: { ...subitems, ...patch } });
+  };
+  const updateDependencies = (patch: Partial<DependencySettings>): void => {
+    void persistDatabaseSettings({ dependencies: { ...dependencies, ...patch } });
+  };
+  const toggleSubitemCollapse = (rowId: string): void => setCollapsedSubitems((current) => {
+    const next = new Set(current);
+    if (next.has(rowId)) next.delete(rowId); else next.add(rowId);
+    return next;
+  });
+  const addSubItem = async (parentRow: DatabaseRowRecord): Promise<void> => {
+    const titleColumnId = titleColumn?.id;
+    try {
+      const created = await api.databaseRows.add(databaseId, titleColumnId ? { [titleColumnId]: 'Untitled' } : {}, { icon: '📄' });
+      await persistDatabaseSettings({ subitemLinks: { ...subitemLinks, [created.id]: parentRow.id } });
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const addDependencyEdge = (blockerId: string, blockedId: string): void => {
+    void persistDatabaseSettings({ dependencyEdges: normalizeDependencyEdges([...dependencyEdges, { blocker: blockerId, blocked: blockedId }]) })
+      .then(() => setDependencyMenuRowId(null));
+  };
+  const removeDependencyEdge = (blockerId: string, blockedId: string): void => {
+    void persistDatabaseSettings({ dependencyEdges: dependencyEdges.filter((edge) => !(edge.blocker === blockerId && edge.blocked === blockedId)) });
+  };
+
+  const renderRowActions = (row: DatabaseRowRecord): React.ReactElement => {
+    const title = String(titleColumn ? row.cells[titleColumn.id] ?? 'row' : 'row');
+    const meta = subitemMeta.get(row.id);
+    const blockers = dependencyEdges.filter((edge) => edge.blocked === row.id);
+    const nestedDisplay = subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested';
+    const showTitleToggle = nestedDisplay && subitems.showNestingToggle && Boolean(meta?.hasChildren);
+    return (
+      <>
+        {nestedDisplay && !showTitleToggle && meta?.hasChildren ? (
+          <button
+            type="button"
+            className={`row-action row-nest-toggle ${collapsedSubitems.has(row.id) ? 'is-collapsed' : ''}`}
+            aria-label={`${collapsedSubitems.has(row.id) ? 'Show' : 'Hide'} sub-items of ${title}`}
+            title={collapsedSubitems.has(row.id) ? 'Show sub-items' : 'Hide sub-items'}
+            onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
+          ><ChevronDown size={13} /></button>
+        ) : null}
+        {subitems.enabled ? (
+          <button type="button" className="row-action row-add-subitem" aria-label={`Add sub-item to ${title}`} title="Add sub-item"
+            onClick={(event) => { event.stopPropagation(); void addSubItem(row); }}><CornerDownRight size={13} /></button>
+        ) : null}
+        {dependencies.enabled ? (
+          <button
+            type="button" className="row-action row-dependency"
+            aria-label={`Add dependency for ${title}`} title="Add dependency"
+            onClick={(event) => { event.stopPropagation(); setDependencyMenuRowId((current) => current === row.id ? null : row.id); }}
+          ><Link2 size={13} />{blockers.length > 0 ? <span className="row-dependency-count">{blockers.length}</span> : null}</button>
+        ) : null}
+        <button type="button" className="row-delete" onClick={() => void removeRow(row.id)} aria-label={`Delete ${title}`} title="Delete row"><Trash2 size={13} /></button>
+        {dependencyMenuRowId === row.id ? (
+          <div className="database-popover row-popover dependency-popover" role="dialog" aria-label="Add dependency" onClick={(event) => event.stopPropagation()}>
+            <div className="popover-title">Add dependency</div>
+            {blockers.length > 0 ? (
+              <div className="dependency-current">
+                {blockers.map((edge) => {
+                  const blocker = (detail?.rows ?? []).find((item) => item.id === edge.blocker);
+                  const label = blocker ? String(blocker.cells[titleColumn?.id ?? 'title'] ?? 'Untitled') : 'Unknown task';
+                  return (
+                    <button key={edge.blocker} type="button" className="dependency-item" aria-label={`Remove dependency on ${label}`} onClick={() => removeDependencyEdge(edge.blocker, edge.blocked)}>
+                      <span>{label}</span><X size={12} />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <div className="dependency-pick">
+              <div className="dependency-hint">Pick a task that must finish first:</div>
+              {(detail?.rows ?? []).filter((item) => item.id !== row.id && !blockers.some((edge) => edge.blocker === item.id)).map((other) => {
+                const label = String(other.cells[titleColumn?.id ?? 'title'] ?? 'Untitled');
+                return (
+                  <button key={other.id} type="button" className="dependency-item" aria-label={`Block on ${label}`} onClick={() => addDependencyEdge(other.id, row.id)}>
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+              {(detail?.rows ?? []).length <= 1 ? <div className="dependency-empty">Add another row first.</div> : null}
+            </div>
+          </div>
+        ) : null}
+      </>
+    );
+  };
 
   const renderTitle = (row: DatabaseRowRecord, card = false): React.ReactElement => titleColumn ? (
     <DatabaseCell column={titleColumn} value={row.cells[titleColumn.id] ?? ''} revision={row.revision} compact={card} onSave={(value, expectedRevision) => saveCell(row, titleColumn.id, value, expectedRevision)} />
@@ -624,6 +837,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); setToolbarPopover(null); }}><X size={14} />Clear filters</button>
               <button type="button" onClick={exportViewCsv}><Download size={14} />Export view as CSV</button>
               <div className="menu-separator" />
+              <button type="button" onClick={() => setToolbarPopover('subitems')}><CornerDownRight size={14} />Sub-items</button>
+              <button type="button" onClick={() => setToolbarPopover('dependencies')}><Link2 size={14} />Dependencies</button>
+              <div className="menu-separator" />
               <button type="button" disabled={rows.length === 0} onClick={() => {
                 const first = rows[0];
                 if (!first || !titleColumn) return;
@@ -636,6 +852,91 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   <button type="button" onClick={() => { updateConfig({ template: undefined }); setToolbarPopover(null); }}><X size={14} />Delete row template</button>
                 </>
               )}
+            </div>
+          )}
+
+          {subitemsOpen && (
+            <div className="database-popover subitems-popover" role="dialog" aria-label="Sub-items">
+              <div className="popover-title">Sub-items</div>
+              {!subitems.enabled ? (
+                <>
+                  <p className="popover-hint">Break tasks into smaller, distinct pieces of work. Sub-items are visible in all database views.</p>
+                  <button type="button" className="popover-primary" onClick={() => updateSubitemSettings({ enabled: true })}>Turn on sub-items</button>
+                </>
+              ) : (
+                <>
+                  <label className="popover-field">
+                    <span>Display options</span>
+                    <select
+                      aria-label="Display options"
+                      value={subitemDisplayFor(subitems, viewType)}
+                      onChange={(event) => updateSubitemSettings({ display: { ...subitems.display, [viewType]: event.target.value as SubitemDisplay } })}
+                    >
+                      {CARD_VIEWS.has(viewType) ? (
+                        <>
+                          <option value="card">Card property</option>
+                          <option value="flattened">Flattened list</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="nested">Nested in toggle</option>
+                          <option value="flattened">Flattened list</option>
+                        </>
+                      )}
+                    </select>
+                  </label>
+                  <label className="popover-field">
+                    <span>Filter options</span>
+                    <select
+                      aria-label="Filter options"
+                      value={CARD_VIEWS.has(viewType) ? 'parents' : subitems.filterMode}
+                      disabled={CARD_VIEWS.has(viewType)}
+                      onChange={(event) => updateSubitemSettings({ filterMode: event.target.value as SubitemFilterMode })}
+                    >
+                      <option value="parents">Parents only</option>
+                      {!CARD_VIEWS.has(viewType) ? (
+                        <>
+                          <option value="both">Parents and sub-items</option>
+                          <option value="subitems">Sub-items only</option>
+                        </>
+                      ) : null}
+                    </select>
+                  </label>
+                  <button type="button" className="popover-link" aria-expanded={subitemAdvancedOpen} onClick={() => setSubitemAdvancedOpen((open) => !open)}>Advanced settings</button>
+                  {subitemAdvancedOpen ? (
+                    <div className="popover-panel">
+                      <fieldset className="popover-fieldset">
+                        <legend>Property</legend>
+                        <label><input type="radio" name="subitem-property" checked={subitems.nestOn === 'subitem'} onChange={() => updateSubitemSettings({ nestOn: 'subitem' })} /> Sub-item</label>
+                        <label><input type="radio" name="subitem-property" checked={subitems.nestOn === 'parent'} onChange={() => updateSubitemSettings({ nestOn: 'parent' })} /> Parent item</label>
+                      </fieldset>
+                      <label className="popover-check"><input type="checkbox" checked={subitems.showNestingToggle} onChange={(event) => updateSubitemSettings({ showNestingToggle: event.target.checked })} /> Show nesting toggle on title</label>
+                    </div>
+                  ) : null}
+                  <div className="menu-separator" />
+                  <button
+                    type="button" className="popover-danger"
+                    onClick={() => { setCollapsedSubitems(new Set()); setSubitemAdvancedOpen(false); updateSubitemSettings({ enabled: false }); }}
+                  >Turn off sub-items</button>
+                </>
+              )}
+            </div>
+          )}
+
+          {dependenciesOpen && (
+            <div className="database-popover dependencies-popover" role="dialog" aria-label="Dependencies">
+              <div className="popover-title">Dependencies</div>
+              <fieldset className="popover-fieldset">
+                <legend>Automatic date shifting</legend>
+                <label><input type="radio" name="dep-shift" checked={dependencies.shiftMode === 'overlap'} onChange={() => updateDependencies({ shiftMode: 'overlap' })} /> Shift only when dates overlap</label>
+                <label><input type="radio" name="dep-shift" checked={dependencies.shiftMode === 'maintain'} onChange={() => updateDependencies({ shiftMode: 'maintain' })} /> Shift &amp; maintain time between items</label>
+                <label><input type="radio" name="dep-shift" checked={dependencies.shiftMode === 'never'} onChange={() => updateDependencies({ shiftMode: 'never' })} /> Do not automatically shift</label>
+              </fieldset>
+              <label className="popover-check"><input type="checkbox" aria-label="Avoid weekends" checked={dependencies.avoidWeekends} onChange={(event) => updateDependencies({ avoidWeekends: event.target.checked })} /> Avoid weekends</label>
+              <div className="menu-separator" />
+              <button type="button" className="popover-primary" onClick={() => updateDependencies({ enabled: !dependencies.enabled })}>
+                {dependencies.enabled ? 'Turn off dependencies' : 'Turn on dependencies'}
+              </button>
             </div>
           )}
           {colorOpen && (
@@ -767,6 +1068,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       >
                         <div className="board-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
                         {completedColumn && config.cardPreview !== 'none' && <div className="board-card-property"><DatabaseCell column={completedColumn} value={row.cells[completedColumn.id] ?? false} revision={row.revision} compact onSave={(value, expectedRevision) => saveCell(row, completedColumn.id, value, expectedRevision)} /></div>}
+                        {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
+                          <div className="card-subitems" aria-label="Sub-items">
+                            {childrenByParentRows.get(row.id)!.map((child) => (
+                              <button
+                                type="button" key={child.id} className="card-subitem"
+                                aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
+                                onClick={(event) => { event.stopPropagation(); openRow(child); }}
+                              ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
+                            ))}
+                          </div>
+                        ) : null}
                         {renderRowActions(row)}
                       </article>
                     ))}
@@ -813,6 +1125,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                         : <span key={column.id} className="gallery-prop">{value}</span>;
                     })}
                   </div>
+                  {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
+                    <div className="card-subitems" aria-label="Sub-items">
+                      {childrenByParentRows.get(row.id)!.map((child) => (
+                        <button
+                          type="button" key={child.id} className="card-subitem"
+                          aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
+                          onClick={(event) => { event.stopPropagation(); openRow(child); }}
+                        ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 {renderRowActions(row)}
               </article>
@@ -825,11 +1148,34 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       {viewType === 'list' && (
         <div className="list-view">
           {rows.map((row) => (
-            <div className="list-row" key={row.id} style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined} onClick={(event) => {
+            <div
+              className={`list-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}`}
+              key={row.id}
+              data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}
+              style={{
+                ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}),
+                ...(subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
+                  ? { paddingLeft: `${12 + (subitemMeta.get(row.id)?.depth ?? 0) * 22}px` }
+                  : {}),
+              }}
+              onClick={(event) => {
               if ((event.target as HTMLElement).closest('input, select, button')) return;
               openRow(row);
             }}>
-              <div className="list-row-title"><PageIcon name={row.icon ?? '📄'} size={22} />{renderTitle(row)}</div>
+              <div className="list-row-title">
+                {subitems.enabled && subitems.showNestingToggle && subitemDisplayFor(subitems, viewType) === 'nested' && subitemMeta.get(row.id)?.hasChildren ? (
+                  <button
+                    type="button"
+                    className={`row-action row-nest-toggle title-nest-toggle ${collapsedSubitems.has(row.id) ? 'is-collapsed' : ''}`}
+                    aria-label={`${collapsedSubitems.has(row.id) ? 'Show' : 'Hide'} sub-items of ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
+                    onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
+                  ><ChevronDown size={13} /></button>
+                ) : null}
+                <PageIcon name={row.icon ?? '📄'} size={22} />{renderTitle(row)}
+                {showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
+                  <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
+                ) : null}
+              </div>
               <div className="list-row-properties">
                 {database.columns.filter((column) => column.id !== titleColumn?.id).slice(0, 3).map((column) => (
                   <DatabaseCell key={column.id} column={column} value={row.cells[column.id] ?? ''} revision={row.revision} compact readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
@@ -875,6 +1221,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   {dayRows.map((row) => (
                     <button type="button" className="calendar-event" key={row.id} style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined} onClick={() => openRow(row)}>
                       <PageIcon name={row.icon ?? '📄'} size={14} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
+                      {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
+                        <span className="calendar-subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>+{subitemMeta.get(row.id)!.childIds.length}</span>
+                      ) : null}
                     </button>
                   ))}
                 </div>
@@ -929,8 +1278,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 const startIndex = Math.max(0, Math.min(timelineDays.length - 1, Math.floor((start - timelineStart.getTime()) / 86_400_000)));
                 const endIndex = Math.max(startIndex, Math.min(timelineDays.length - 1, Math.floor((end - timelineStart.getTime()) / 86_400_000)));
                 return (
-                  <div className="timeline-row" key={row.id}>
-                    <button type="button" className="timeline-row-title" onClick={() => openRow(row)}><PageIcon name={row.icon ?? '📄'} size={15} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span></button>
+                  <div className={`timeline-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}`} key={row.id} data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}>
+                    <button
+                      type="button" className="timeline-row-title"
+                      style={subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
+                        ? { marginLeft: `${(subitemMeta.get(row.id)?.depth ?? 0) * 18}px` }
+                        : undefined}
+                      onClick={() => openRow(row)}
+                    ><PageIcon name={row.icon ?? '📄'} size={15} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span></button>
                     <div className="timeline-track" style={{ width: timelineDays.length * 40 }}>
                       {timelineTodayIndex >= 0 && <span className="timeline-today" style={{ left: timelineTodayIndex * 40 }} />}
                       {range && <button type="button" className="timeline-bar" style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40, ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}) }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
@@ -986,7 +1341,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     <tr
                       key={row.id}
                       data-row-id={row.id}
-                      className={bulkSelected.has(row.id) ? 'is-bulk-selected' : ''}
+                      data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}
+                      className={`${bulkSelected.has(row.id) ? 'is-bulk-selected' : ''}${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}`}
                       style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
                       onClick={(event) => {
                         if ((event.target as HTMLElement).closest('input, select, button')) return;
@@ -1005,12 +1361,28 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           key={column.id}
                           data-column-id={column.id}
                           className={column.id === 'title' ? 'title-cell' : `col-${column.type}`}
-                          style={conditionalCellColors.get(`${row.id}:${column.id}`) ? { backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) } : undefined}
+                          style={{
+                            ...(conditionalCellColors.get(`${row.id}:${column.id}`) ? { backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) } : {}),
+                            ...(column.id === titleColumn?.id && subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
+                              ? { paddingLeft: `${12 + (subitemMeta.get(row.id)?.depth ?? 0) * 22}px` }
+                              : {}),
+                          }}
                           tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
                           onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
                           onKeyDown={(event) => handleGridKeyDown(event, row, columnIndex)}
                         >
+                          {column.id === titleColumn?.id && subitems.enabled && subitems.showNestingToggle && subitemDisplayFor(subitems, viewType) === 'nested' && subitemMeta.get(row.id)?.hasChildren ? (
+                            <button
+                              type="button"
+                              className={`row-action row-nest-toggle title-nest-toggle ${collapsedSubitems.has(row.id) ? 'is-collapsed' : ''}`}
+                              aria-label={`${collapsedSubitems.has(row.id) ? 'Show' : 'Hide'} sub-items of ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
+                              onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
+                            ><ChevronDown size={13} /></button>
+                          ) : null}
                           {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={18} />}
+                          {column.id === titleColumn?.id && showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
+                            <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
+                          ) : null}
                           <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} onAddOption={(columnId, value) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), value] } : item)).then(() => undefined)} />
                           {column.id === titleColumn?.id && row.pageId && (
                             <button
@@ -1035,7 +1407,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           )}
                         </td>
                       ))}
-                      <td>{renderRowActions(row)}</td>
+                      <td className="row-actions-cell">{renderRowActions(row)}</td>
                     </tr>
                   ))}
                 </FragmentRows>

@@ -706,3 +706,10 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | Edit property | Out (AI) | automation action |
 | Export restrictions | Out (enterprise) | |
 
+## §27 — Sub-items & dependencies (batch 13)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Sub-items | Implemented | subitems.ts, dependencies.spec 3/3 + subitems.test 12/12; display/filter/advanced settings, nesting + badge + cascade delete |
+| Dependencies | Implemented | shift modes (overlap/maintain/never) + avoid weekends, row dependency picker, automatic date shifting |
+
