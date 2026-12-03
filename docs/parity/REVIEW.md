@@ -330,3 +330,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - **D-Q1 restated:** formula engine scope (Formulas 2.0 language subset, editor UX, rich outputs) — still open; formula cell remains the documented `options[0]` placeholder. **F-Q1 (new):** Forms family (builder/customization/questions/notifications; with C-Q1 conditional logic) = OWNER product area.
 - **Evidence:** e2e `tests/e2e/letter-f.spec.ts` 3/3; verify 0 (typecheck + 97/97 + build); **E2E 122/122** (`--workers=1`); security:audit 0. Captures: help-search, help-forms (+ prior help-views, help-formulas). Sheet: az-letter-f-help.png.
 
+## Batch 15 — A→Z sweep, Letter G (2026-12-03)
+
+- **Letter G audit** (7 features): **no code gaps** — Gallery view (gallery-parity.spec, B2) and Generic embed block (editor.spec) already shipped; Google Drive embed = generic embed; Google Docs importer → IMPORT family (Settings → Import supports txt/md/html/csv; .doc/.docx/pdf deferred — same queue as Evernote E8 toward the Z universal importer); Guest ×3 → EXCLUDED (cloud workspace membership — local single-user app).
+- **Evidence:** existing specs only; verify 0 (97/97) + E2E 122/122 + audit 0 reconfirmed at package time. Sheet: az-letter-g-help.png (help-galleries capture + video frames).
+

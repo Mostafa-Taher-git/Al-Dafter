@@ -734,3 +734,15 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | Full-page database | Shipped | App database pages |
 | Full-width pages | Shipped | appearance switch; editor.spec:197 |
 
+## §29 — A→Z sweep, Letter G (batch 15)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Gallery view | Shipped | gallery-parity.spec (B2) |
+| Generic embed block | Shipped | editor.spec embed |
+| Google Docs importer | Import | Settings → Import family; doc/docx/pdf deferred |
+| Google Drive embed | Shipped (generic embed) | editor.spec |
+| Guest | Out (cloud) | local single-user |
+| Guest invites | Out (cloud) | |
+| Guest management controls | Out (cloud) | workspace admin |
+

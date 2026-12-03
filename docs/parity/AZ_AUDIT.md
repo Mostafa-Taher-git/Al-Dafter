@@ -397,3 +397,15 @@ SHIPPED: dark mode/themes, database properties/search/tables/templates/view oper
 | F14 | Freeze columns | GAP-CLOSED (Batch 14) | help/views-filters-and-sorts#freeze-column: column name → **Freeze up to column** / **Unfreeze column** (table views); frozen prefix sticks to the left edge while scrolling (`position: sticky`, per-column left offsets from live widths, row/conditional tint preserved under frozen cells). e2e `letter-f.spec`. |
 | F15 | Full-page database | SHIPPED | Database pages render the full DatabaseView as the page body (App.tsx). |
 | F16 | Full-width pages | SHIPPED | Appearance menu → Full width switch; `editor.spec:197`. |
+
+## Letter G (7 features) — status (batch 15)
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| G1 | Gallery view | SHIPPED | Card grid + center peek geometry; `gallery-parity.spec.ts` (B2), spec `docs/parity/specs/gallery-view.md`. |
+| G2 | Generic embed block | SHIPPED | Embed block accepts any URL; `editor.spec.ts` embed + Web embed URL. |
+| G3 | Google Docs importer | IMPORT | Import family (Settings → Import: txt/md/html/csv/tsv today; .doc/.docx/pdf explicitly "not available in local mode yet") — queued with Evernote (E8) toward the Z universal/ZIP importer. |
+| G4 | Google Drive embed | SHIPPED (generic embed) | Google Docs/Sheets/Slides URLs embed through the generic embed block (same as Figma, F3). |
+| G5 | Guest | EXCLUDED (cloud) | Guest = cloud workspace membership; local single-user app has no guests. |
+| G6 | Guest invites | EXCLUDED (cloud) | |
+| G7 | Guest management controls | EXCLUDED (cloud) | Workspace admin controls. |
