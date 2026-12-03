@@ -1008,6 +1008,9 @@ export default function App(): React.ReactElement {
     id: string, content: string, kind?: BlockKind, checked?: boolean, expectedRevision?: number,
     data?: Record<string, unknown>,
   ): Promise<number> => {
+    // Zero-width markers used only as live typing anchors (inline markdown
+    // conversion) never enter stored content.
+    content = content.replace(/\u200B/g, '');
     const pageId = target.page.id;
     beginSave();
     try {

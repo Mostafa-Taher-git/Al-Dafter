@@ -23,7 +23,7 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
-import { createKeyDownHandler, createPasteHandler, InteractionContext } from './block-editor-interactions.js';
+import { applyInlineMarkdown, createKeyDownHandler, createPasteHandler, InteractionContext } from './block-editor-interactions.js';
 import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 
 let draggedBlockId: string | null = null;
@@ -603,7 +603,7 @@ export function BlockEditor({
     columnListId, columnId, scheduleSave, save, savePatch, saveData, moveBy, chooseKind, chooseDatabase,
     choosePage, chooseMention, chooseCreatedPage, uploadAsset, slashQuery, slashIndex, setSlashQuery,
     setSlashIndex, setSlashPosition, mentionQuery, mentionIndex, setMentionQuery, setMentionIndex,
-    setMentionPosition, insertClipboardBlocks,
+    setMentionPosition, insertClipboardBlocks, onDuplicateBlock,
   };
   const onPaste = createPasteHandler(interactionCtx);
   const onKeyDown = createKeyDownHandler(interactionCtx);
@@ -948,7 +948,7 @@ export function BlockEditor({
       dir={block.kind === 'code' ? 'ltr' : 'auto'}
       role="textbox" aria-label={BLOCK_LABELS[block.kind]}
       data-placeholder={block.kind === 'checklist' ? 'To-do' : block.kind === 'code' ? 'Write code…' : 'Press / to insert blocks'}
-      onInput={scheduleSave} onBlur={() => void save()} onKeyDown={onKeyDown} onPaste={onPaste}
+      onInput={(event) => { applyInlineMarkdown(event.currentTarget); scheduleSave(); }} onBlur={() => void save()} onKeyDown={onKeyDown} onPaste={onPaste}
     />
   );
 
@@ -1003,6 +1003,13 @@ export function BlockEditor({
         <BlockMenu
           block={block} query={slashQuery ?? ''} selectedIndex={slashIndex} onKind={chooseKind} pages={pages} onPage={choosePage}
           onCreatePage={chooseCreatedPage} onCreateDatabase={chooseDatabase}
+          onAction={(action) => {
+            setMenuFor(null);
+            setSlashQuery(null);
+            setSlashPosition(undefined);
+            if (action === 'delete') void onDeleteBlock(block.id);
+            else void onDuplicateBlock(block.id);
+          }}
           style={slashQuery !== null ? slashPosition : actionPosition}
           variant={slashQuery === null ? 'action' : 'slash'}
           footer={slashQuery === null ? blockActionFooter : undefined}

@@ -124,3 +124,17 @@ no `/reference` images present):
    geometry is test-asserted from the benchmark; no image exists to compose a compare.
    Unblock: `/reference` screenshots of Side Peek (page open), Quick Find (Ctrl+K),
    Settings shell, dark + light.
+
+## B4-1 — `>` shortcut: help TEXT vs shipped behaviour (2026-12-03)
+
+Current help (writing-and-editing + keyboard-shortcuts, captured today) states
+`>` + space = toggle list and `"` + space = quote, consistently on both pages.
+AL-Dafter previously implemented `>` = quote (no `/reference` image exists for the
+typing moment). Implemented per help TEXT and `editor.spec.ts` updated — flagged so
+the owner can re-confirm with one `/reference` screenshot of Notion typing `> `.
+
+## B4-2 — Selection word-count menu (low priority)
+
+Help says the selection menu shows word/character counts. No reference for exact
+placement/format → not implemented; needs one `/reference` screenshot of a
+multi-block selection menu.

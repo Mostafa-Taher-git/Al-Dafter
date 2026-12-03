@@ -300,9 +300,13 @@ test('matches Notion block shortcuts, typography, toggles, and code controls', a
     await expect(page.locator('.page-block').nth(3)).toHaveClass(/block-paragraph/);
 
     block = page.locator('.block-editor').nth(3);
+    // Help TEXT (writing-and-editing + keyboard-shortcuts): ">" + space creates a
+    // TOGGLE list; '"' + space creates a quote. Updated from the old ">" = quote
+    // expectation — see REVIEW.md Batch 4 (help TEXT beats the shipped deviation).
     await block.fill('>'); await page.keyboard.press('Space');
-    await expect(page.locator('.page-block').nth(3)).toHaveClass(/block-quote/);
-    await expect.poll(() => page.locator('.page-block').nth(3).evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('3px');
+    await expect(page.locator('.page-block').nth(3)).toHaveClass(/block-toggle/);
+    await expect(page.locator('.page-block').nth(3).getByRole('button', { name: 'Collapse Toggle list' })).toBeVisible();
+    await block.fill('Toggle item');
     await block.press('Enter');
 
     block = page.locator('.block-editor').nth(4);

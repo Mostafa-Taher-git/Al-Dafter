@@ -136,3 +136,9 @@ gallery-walkthrough frames (`help-galleries/frames/c145,c155,c165,c195,c215.png`
 1-frame-on-demand extraction for current-batch moments only). Desktop-only UI
 (side peek, Quick Find, Settings) has no public page → compare images exist only
 for center peek + confirm dialog (see B3-1 for what `/reference` shots would unblock).
+
+## Batch 4 (2026-12-03) — two help pages only
+
+Captured `notion.com/help/writing-and-editing-basics` and
+`notion.com/help/keyboard-shortcuts` (text + media lists; no video frames) —
+current-batch features only, per review rule 5. No other site study.

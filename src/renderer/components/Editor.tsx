@@ -123,6 +123,9 @@ export function Editor({
       if (event.key !== 'Escape') return;
       setSelectionTools(null);
       setFormatTypeOpen(false);
+      // Clear the DOM range too, or the next keyup re-captures it.
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) selection.removeAllRanges();
     };
     window.addEventListener('scroll', hide, true);
     document.addEventListener('keydown', onKeyDown);
@@ -319,6 +322,13 @@ export function Editor({
     setFormatTypeOpen(false);
     for (const id of ids) await action(id);
   };
+
+  // Backspace/Delete on a block-level selection (see block-editor-interactions.ts).
+  useEffect(() => {
+    const deleteSelection = (): void => { void runBulkAction(onDeleteBlock); };
+    document.addEventListener('al-dafter:delete-selection', deleteSelection);
+    return () => document.removeEventListener('al-dafter:delete-selection', deleteSelection);
+  }, [runBulkAction, onDeleteBlock]);
 
   const changeSelectedKind = async (kind: BlockKind): Promise<void> => {
     if (!selectionTools) return;

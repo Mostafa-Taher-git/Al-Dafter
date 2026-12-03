@@ -101,13 +101,21 @@ export const BLOCK_SHORTCUTS: Partial<Record<BlockKind, string>> = {
   heading1: '#', heading2: '##', heading3: '###', heading4: '####',
   bulleted: '-', numbered: '1.', checklist: '[]',
   toggleHeading1: '# >', toggleHeading2: '## >', toggleHeading3: '### >', toggleHeading4: '#### >',
-  quote: '>', divider: '---', code: '```',
+  toggle: '>', quote: '"', divider: '---', code: '```',
 };
 
-export type SlashItem = { kind: BlockKind; columnCount?: number } | { page: PageRecord } | { createPage: true } | { database: DatabaseViewType };
+export type SlashItem = { kind: BlockKind; columnCount?: number } | { page: PageRecord } | { createPage: true } | { database: DatabaseViewType } | { action: 'delete' | 'duplicate' };
+
+/** Help TEXT: /h1 /h2 /h3 jump straight to that heading. */
+export function slashKindAlias(query: string): BlockKind | null {
+  const aliases: Record<string, BlockKind> = { h1: 'heading1', h2: 'heading2', h3: 'heading3', h4: 'heading4' };
+  return aliases[query.toLowerCase()] ?? null;
+}
 
 export function slashItems(query: string, pages: PageRecord[], includeExtras: boolean): SlashItem[] {
   const normalized = query.toLowerCase();
+  const alias = slashKindAlias(normalized);
+  if (alias) return [{ kind: alias }];
   const kinds = BLOCK_GROUPS.flatMap((group) => group.kinds)
     .filter((kind) => kind !== 'columnList' && BLOCK_LABELS[kind].toLowerCase().includes(normalized));
   const databaseItems: SlashItem[] = [];
@@ -129,6 +137,8 @@ export function slashItems(query: string, pages: PageRecord[], includeExtras: bo
     if (!prioritizedDatabases && !prioritizedColumns) items.push(...kinds.map((kind) => ({ kind })));
     if ('page'.includes(normalized)) items.push({ createPage: true });
     items.push(...pages.filter((page) => !page.hiddenInTree && page.title.toLowerCase().includes(normalized)).slice(0, 5).map((page) => ({ page })));
+    if (normalized.length >= 3 && 'delete'.includes(normalized)) items.push({ action: 'delete' });
+    if (normalized.length >= 3 && 'duplicate'.includes(normalized)) items.push({ action: 'duplicate' });
     if (!prioritizedDatabases && !prioritizedColumns) items.push(...columnItems, ...databaseItems);
   } else {
     items.push(...kinds.map((kind) => ({ kind })));
@@ -370,7 +380,7 @@ export function BlockPlusIcon(): React.ReactElement {
 }
 
 export function BlockMenu({
-  block, query, selectedIndex, onKind, pages, onPage, onCreatePage, onCreateDatabase, style, footer,
+  block, query, selectedIndex, onKind, pages, onPage, onCreatePage, onCreateDatabase, onAction, style, footer,
   variant = 'slash', onColor, onClose, editedLabel, profileName, blockText,
 }: {
   block: BlockRecord;
@@ -380,6 +390,7 @@ export function BlockMenu({
   pages: PageRecord[];
   onPage: (page: PageRecord) => void;
   onCreatePage?: () => Promise<void>;
+  onAction?: (action: 'delete' | 'duplicate') => void;
   onCreateDatabase?: (type: DatabaseViewType) => void;
   style?: React.CSSProperties;
   footer?: React.ReactNode;
@@ -391,6 +402,13 @@ export function BlockMenu({
   blockText?: string;
 }): React.ReactElement {
   const [submenu, setSubmenu] = useState<'turn' | 'color' | null>(null);
+  // Help TEXT: typing /turn or /color in the slash menu opens that submenu.
+  useEffect(() => {
+    if (!query) return;
+    const q = query.toLowerCase();
+    if (q.startsWith('color') || q.startsWith('colour')) setSubmenu('color');
+    else if (q.startsWith('turn')) setSubmenu('turn');
+  }, [query]);
   const [actionQuery, setActionQuery] = useState('');
   const [submenuFocusRequest, setSubmenuFocusRequest] = useState(0);
   const pendingSubmenuFocus = useRef(false);
@@ -399,6 +417,7 @@ export function BlockMenu({
   const itemIndex = (predicate: (item: SlashItem) => boolean): number => items.findIndex(predicate);
   const pageItems = items.filter((item): item is { page: PageRecord } => 'page' in item);
   const databaseItems = items.filter((item): item is { database: DatabaseViewType } => 'database' in item);
+  const actionItems = items.filter((item): item is { action: 'delete' | 'duplicate' } => 'action' in item);
   const columnItems = items.filter((item): item is { kind: 'columnList'; columnCount: number } => 'kind' in item && item.kind === 'columnList' && typeof item.columnCount === 'number');
   // Opening a submenu by click moves focus into it (hover keeps focus in the search
   // field, matching Notion).
@@ -425,8 +444,43 @@ export function BlockMenu({
     </button>
   );
 
+  const allKinds = BLOCK_GROUPS.flatMap((group) => group.kinds);
+  const submenuPanel = (
+    <>
+      {submenu === 'turn' && (
+        <div ref={submenuRef} className="block-submenu block-turn-menu" role="menu" aria-label="Turn into">
+          <div className="block-menu-title block-submenu-title">
+            <button type="button" className="block-submenu-back" aria-label="Back to block actions" onMouseDown={(event) => event.preventDefault()} onClick={() => setSubmenu(null)}><ChevronLeft size={14} /></button>
+            Turn into
+          </div>
+          {allKinds.map((kind) => kindButton(kind, () => { setSubmenu(null); onKind(kind); }))}
+        </div>
+      )}
+      {submenu === 'color' && (
+        <div ref={submenuRef} className="block-submenu block-color-submenu" role="menu" aria-label="Color">
+          <div className="block-menu-title block-submenu-title">
+            <button type="button" className="block-submenu-back" aria-label="Back to block actions" onMouseDown={(event) => event.preventDefault()} onClick={() => setSubmenu(null)}><ChevronLeft size={14} /></button>
+            Color
+          </div>
+          <div className="block-color-grid">
+            {BLOCK_COLORS.map((color) => (
+              <button
+                type="button" role="menuitemradio" key={color} aria-label={`${color} block color`}
+                aria-checked={String(block.data.color ?? 'default') === color}
+                className={`block-color-swatch block-color-${color}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => { setSubmenu(null); onColor?.(color); }}
+              >
+                <span />{color === 'default' ? 'Default' : color}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   if (variant === 'action') {
-    const allKinds = BLOCK_GROUPS.flatMap((group) => group.kinds);
     const text = blockText ?? '';
     const words = text.trim() ? text.trim().split(/\s+/).length : 0;
     const needle = actionQuery.trim().toLowerCase();
@@ -478,36 +532,7 @@ export function BlockMenu({
             </div>
           </>
         )}
-        {submenu === 'turn' && (
-          <div ref={submenuRef} className="block-submenu block-turn-menu" role="menu" aria-label="Turn into">
-            <div className="block-menu-title block-submenu-title">
-              <button type="button" className="block-submenu-back" aria-label="Back to block actions" onMouseDown={(event) => event.preventDefault()} onClick={() => setSubmenu(null)}><ChevronLeft size={14} /></button>
-              Turn into
-            </div>
-            {allKinds.map((kind) => kindButton(kind, () => { setSubmenu(null); onKind(kind); }))}
-          </div>
-        )}
-        {submenu === 'color' && (
-          <div ref={submenuRef} className="block-submenu block-color-submenu" role="menu" aria-label="Color">
-            <div className="block-menu-title block-submenu-title">
-              <button type="button" className="block-submenu-back" aria-label="Back to block actions" onMouseDown={(event) => event.preventDefault()} onClick={() => setSubmenu(null)}><ChevronLeft size={14} /></button>
-              Color
-            </div>
-            <div className="block-color-grid">
-              {BLOCK_COLORS.map((color) => (
-                <button
-                  type="button" role="menuitemradio" key={color} aria-label={`${color} block color`}
-                  aria-checked={String(block.data.color ?? 'default') === color}
-                  className={`block-color-swatch block-color-${color}`}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => { setSubmenu(null); onColor?.(color); }}
-                >
-                  <span />{color === 'default' ? 'Default' : color}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {submenuPanel}
       </div>,
       document.body,
     );
@@ -545,7 +570,8 @@ export function BlockMenu({
         </div>
       )}
       {BLOCK_GROUPS.map((group) => {
-        const kinds = group.kinds.filter((kind) => BLOCK_LABELS[kind].toLowerCase().includes(query.toLowerCase()));
+        const alias = slashKindAlias(query);
+        const kinds = group.kinds.filter((kind) => BLOCK_LABELS[kind].toLowerCase().includes(query.toLowerCase()) || alias === kind);
         if (kinds.length === 0) return null;
         return (
           <div className="block-menu-group" key={group.label}>
@@ -594,6 +620,23 @@ export function BlockMenu({
             <button type="button" role="menuitem" key={database} aria-label={database === 'table' ? 'Table view' : 'Board view'} className={itemIndex((item) => 'database' in item && item.database === database) === selectedIndex ? 'is-selected' : ''} onMouseDown={(event) => event.preventDefault()} onClick={() => void onCreateDatabase?.(database)}>
               <span className="block-menu-icon"><Table2 size={14} /></span>
               <span className="block-menu-label">{database === 'table' ? 'Table view' : 'Board view'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {submenuPanel}
+      {actionItems.length > 0 && (
+        <div className="block-menu-group">
+          <div className="block-menu-title">Actions</div>
+          {actionItems.map(({ action }) => (
+            <button
+              type="button" role="menuitem" key={action}
+              aria-label={action === 'delete' ? 'Delete' : 'Duplicate'}
+              className={itemIndex((item) => 'action' in item && item.action === action) === selectedIndex ? 'is-selected' : ''}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => onAction?.(action)}
+            >
+              <span className="block-menu-icon">{action === 'delete' ? <Trash2 size={14} /> : <Copy size={14} />}</span>
+              <span className="block-menu-label">{action === 'delete' ? 'Delete' : 'Duplicate'}</span>
             </button>
           ))}
         </div>

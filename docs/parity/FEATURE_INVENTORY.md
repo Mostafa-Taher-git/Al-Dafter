@@ -569,3 +569,17 @@ Delete removes the column for everyone. [TEXT copy + VISION arrangement]
 active-descendant results, Escape closes. Settings: `min(82vh,720px)` modal, locks
 background + sidebar resizer, internal scroll. [REFERENCE, asserted in
 `shell.spec.ts` / `peek-parity.spec.ts`] → status: no change needed this batch.
+
+### 18. Typing & blocks (Batch 4, 2026-12-03)
+
+**Sources** — help/writing-and-editing-basics + help/keyboard-shortcuts (TEXT,
+captured under `.parity/site/help-*`); shipped E2E baseline.
+
+**How it works** — line-start markdown (`* - +`, `1. a. i.`, `[]`, `#`, `>`, `"`,
+`---`), inline `**b** *i* \`c\` ~s~` while typing, Enter/Shift+Enter/Backspace-merge/Tab,
+Esc/Ctrl+A block selection with Shift+arrows + delete-selection, Ctrl+Shift+0..8,
+slash `/h1`, `/turn`, `/color`, `/delete`, `/duplicate`. [behaviour, locked by
+`typing-parity.spec.ts` + `editor.spec.ts`]
+
+**Worked example** — implemented; spec card `docs/parity/specs/typing-blocks.md`
+(conflicts + not-implemented listed there).

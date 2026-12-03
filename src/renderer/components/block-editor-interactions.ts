@@ -4,7 +4,7 @@ import type {
 } from '../../shared/types.js';
 import { BLOCK_CLIPBOARD_MIME, htmlToBlockInputs, parseBlockClipboard, plainTextToBlockInputs } from '../clipboard.js';
 import type { uploadAsset } from '../assets';
-import { slashItems, wrapSelectionInMath } from './editor-shared.js';
+import { escapeHtml, slashItems, wrapSelectionInMath } from './editor-shared.js';
 
 /** The BlockEditor state/handlers the paste and keydown interactions need.
  * Extracted from BlockEditor.tsx (>60 KB split; behaviour-preserving). */
@@ -17,6 +17,7 @@ export interface InteractionContext {
   onFocusTitle: () => void;
   onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => Promise<string | null>;
   onDeleteBlock: (id: string) => Promise<void>;
+  onDuplicateBlock: (id: string) => Promise<void>;
   onError: (message: string) => void;
   columnListId?: string;
   columnId?: string;
@@ -42,6 +43,107 @@ export interface InteractionContext {
   setMentionQuery: React.Dispatch<React.SetStateAction<string | null>>;
   setMentionIndex: React.Dispatch<React.SetStateAction<number>>;
   setMentionPosition: React.Dispatch<React.SetStateAction<React.CSSProperties | undefined>>;
+}
+
+/** True only while the selection was made by the block-selection keyboard flows
+ * (esc / ctrl+a / shift+arrows). Playwright's fill() selects a whole block's text
+ * and presses Delete — that must keep deleting TEXT, not the block. */
+let blockSelectionActive = false;
+
+function applyRangeToSelection(range: Range): void {
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+/** Select the full contents of an element as a block-level DOM range. */
+export function selectBlockContents(element: HTMLElement): void {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  applyRangeToSelection(range);
+}
+
+function intersectingBlockEditors(range: Range): HTMLElement[] {
+  const root = document.querySelector('.page-blocks');
+  if (!root) return [];
+  return Array.from(root.querySelectorAll<HTMLElement>('.block-editor[contenteditable="true"]')).filter((editor) => {
+    try { return range.intersectsNode(editor); } catch { return false; }
+  });
+}
+
+function rangeFullyCovers(range: Range, element: HTMLElement): boolean {
+  const full = document.createRange();
+  full.selectNodeContents(element);
+  return range.compareBoundaryPoints(Range.START_TO_START, full) <= 0
+    && range.compareBoundaryPoints(Range.END_TO_END, full) >= 0;
+}
+
+function neighbourBlockEditor(element: HTMLElement, direction: -1 | 1): HTMLElement | null {
+  const wrap = element.closest('.page-block');
+  const sibling = direction === -1 ? wrap?.previousElementSibling : wrap?.nextElementSibling;
+  return sibling?.querySelector<HTMLElement>('.block-editor[contenteditable="true"]') ?? null;
+}
+
+/** Markdown style while typing (help TEXT): **bold**, *italic*, `code`, ~strike~
+ * convert when the closing marker is typed at the end of the block. */
+export function applyInlineMarkdown(editor: HTMLDivElement): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return false;
+  const node = selection.anchorNode;
+  if (!node || node.nodeType !== Node.TEXT_NODE || !editor.contains(node)) return false;
+  const text = node.textContent ?? '';
+  if (selection.anchorOffset !== text.length) return false;
+  let last: Node = node;
+  while (last.parentNode && last.parentNode !== editor) last = last.parentNode;
+  if (last.parentNode !== editor) return false;
+  let tail: Node | null = editor.lastChild;
+  while (tail && tail.nodeType === Node.ELEMENT_NODE && (tail as HTMLElement).tagName === 'BR') tail = tail.previousSibling;
+  if (tail !== last) return false;
+  const patterns: Array<{ re: RegExp; command: string; marker: number }> = [
+    { re: /\*\*([^*\n]+)\*\*$/, command: 'bold', marker: 2 },
+    { re: /`([^`\n]+)`$/, command: 'inlineCode', marker: 1 },
+    { re: /~([^~\n]+)~$/, command: 'strikeThrough', marker: 1 },
+    { re: /(?<!\*)\*([^\s*](?:[^*\n]*[^\s*])?)\*(?!\*)$/, command: 'italic', marker: 1 },
+  ];
+  for (const { re, command, marker } of patterns) {
+    const match = re.exec(text);
+    if (!match) continue;
+    const inner = match[1] ?? '';
+    if (!inner) continue;
+    // The prefix keeps its length in the new text, so inner starts at match.index
+    // after the markers are stripped (marker offsets only apply to the old text).
+    const oldInnerStart = match.index + marker;
+    node.textContent = text.slice(0, match.index) + inner + text.slice(oldInnerStart + inner.length + marker);
+    const range = document.createRange();
+    range.setStart(node, match.index);
+    range.setEnd(node, match.index + inner.length);
+    applyRangeToSelection(range);
+    if (command === 'inlineCode') {
+      document.execCommand('insertHTML', false, `<code>${escapeHtml(inner)}</code>`);
+    } else {
+      document.execCommand(command);
+    }
+    // Chromium continues the previous inline style when the caret sits at an
+    // inline-element boundary (typing lands back inside <b>/<i>). Anchor the caret
+    // after a zero-width space in a plain text node instead — a non-empty text
+    // node keeps its own (unstyled) continuation. The ZWSP is stripped from the
+    // content when the block is saved (see BlockEditor save()).
+    let suffix: Node | null = editor.lastChild;
+    while (suffix && suffix.nodeType === Node.ELEMENT_NODE && (suffix as HTMLElement).tagName === 'BR') suffix = suffix.previousSibling;
+    if (!(suffix && suffix.nodeType === Node.TEXT_NODE && (suffix.textContent ?? '').startsWith('\u200B'))) {
+      suffix = document.createTextNode('\u200B');
+      const trailingBr = editor.lastChild && editor.lastChild.nodeType === Node.ELEMENT_NODE && (editor.lastChild as HTMLElement).tagName === 'BR'
+        ? editor.lastChild : null;
+      if (trailingBr) editor.insertBefore(suffix, trailingBr);
+      else editor.appendChild(suffix);
+    }
+    const after = document.createRange();
+    after.setStart(suffix, 1);
+    after.collapse(true);
+    applyRangeToSelection(after);
+    return true;
+  }
+  return false;
 }
 
 export function createPasteHandler(ctx: InteractionContext): (event: React.ClipboardEvent<HTMLDivElement>) => void {
@@ -82,6 +184,7 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
     columnListId, columnId, scheduleSave, save, savePatch, saveData, moveBy, chooseKind, chooseDatabase,
     choosePage, chooseMention, chooseCreatedPage, slashQuery, slashIndex, setSlashQuery, setSlashIndex,
     setSlashPosition, mentionQuery, mentionIndex, setMentionQuery, setMentionIndex, setMentionPosition,
+    onDuplicateBlock,
   } = ctx;
     const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -132,11 +235,95 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
           if ('kind' in selected) void chooseKind(selected.kind, selected.columnCount);
           else if ('createPage' in selected) void chooseCreatedPage();
           else if ('database' in selected) chooseDatabase(selected.database);
-          else choosePage(selected.page);
+          else if ('action' in selected) {
+            setMenuFor(null);
+            setSlashQuery(null);
+            setSlashPosition(undefined);
+            if (selected.action === 'delete') void onDeleteBlock(block.id);
+            else void onDuplicateBlock(block.id);
+          } else choosePage(selected.page);
           return;
         }
       }
-      const shortcutFormat = (command: string): void => {
+      const menuOpen = menuFor === block.id;
+    if (!menuOpen && mentionQuery === null && slashQuery === null) {
+      // Help TEXT "Edit and move blocks": esc selects the current block (or clears
+      // the selection), ctrl+a selects the current block (again = the whole page),
+      // shift+up/down expands, arrows move the selection, backspace/delete removes it.
+      const selectionState = window.getSelection();
+      const selectionActive = Boolean(selectionState && !selectionState.isCollapsed && selectionState.rangeCount > 0);
+      if (!selectionActive) blockSelectionActive = false;
+      if (event.key === 'Escape' && editorRef.current) {
+        if (selectionActive) { blockSelectionActive = false; return; }
+        event.preventDefault();
+        event.stopPropagation();
+        selectBlockContents(editorRef.current);
+        blockSelectionActive = true;
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'a' && editorRef.current) {
+        event.preventDefault();
+        const coversCurrent = selectionActive && selectionState !== null
+          && rangeFullyCovers(selectionState.getRangeAt(0), editorRef.current);
+        if (coversCurrent) {
+          const pageBlocks = editorRef.current.closest<HTMLElement>('.page-blocks');
+          const editors = pageBlocks
+            ? Array.from(pageBlocks.querySelectorAll<HTMLElement>('.block-editor[contenteditable="true"]'))
+            : [];
+          if (editors.length > 0) {
+            const all = document.createRange();
+            all.setStart(editors[0]!, 0);
+            const lastEditor = editors.at(-1)!;
+            all.setEnd(lastEditor, lastEditor.childNodes.length);
+            applyRangeToSelection(all);
+          } else if (pageBlocks) {
+            selectBlockContents(pageBlocks);
+          }
+        } else {
+          selectBlockContents(editorRef.current);
+        }
+        blockSelectionActive = true;
+        return;
+      }
+      if (selectionActive && selectionState && selectionState.rangeCount > 0 && editorRef.current) {
+        const range = selectionState.getRangeAt(0);
+        const editors = intersectingBlockEditors(range);
+        if (editors.length > 0) {
+          const blockLevel = editors.every((editor) => rangeFullyCovers(range, editor));
+          if ((event.key === 'Backspace' || event.key === 'Delete') && blockLevel && blockSelectionActive) {
+            event.preventDefault();
+            document.dispatchEvent(new CustomEvent('al-dafter:delete-selection'));
+            return;
+          }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const direction = event.key === 'ArrowDown' ? 1 : -1;
+            const edge = direction === 1 ? editors.at(-1) : editors[0];
+            const target = edge ? neighbourBlockEditor(edge, direction) : null;
+            if (event.shiftKey) {
+              if (target && direction === 1) range.setEnd(target, target.childNodes.length);
+              else if (target && direction === -1) range.setStart(target, 0);
+              applyRangeToSelection(range);
+            } else if (target) {
+              selectBlockContents(target);
+            }
+            blockSelectionActive = true;
+            return;
+          }
+        }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && /^[0-8]$/.test(event.key)) {
+        event.preventDefault();
+        const kinds: Record<string, BlockKind> = {
+          '0': 'paragraph', '1': 'heading1', '2': 'heading2', '3': 'heading3', '4': 'checklist',
+          '5': 'bulleted', '6': 'numbered', '7': 'toggle', '8': 'code',
+        };
+        const kind = kinds[event.key];
+        if (kind) void chooseKind(kind);
+        return;
+      }
+    }
+    const shortcutFormat = (command: string): void => {
         const selection = window.getSelection();
         if (selection && !selection.isCollapsed && selection.rangeCount > 0) {
           document.dispatchEvent(new CustomEvent('al-dafter:format-selection', { detail: { command } }));
@@ -165,12 +352,12 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
       if (event.key === ' ' && !event.ctrlKey && !event.metaKey && block.kind !== 'code') {
         const value = editorRef.current?.textContent ?? '';
         const heading = /^(#{1,4})\s*(>)?$/.exec(value);
-        const shortcut = heading ? [`${heading[1]}${heading[2] ?? ''}`] : (/^[-*]$/.test(value) ? ['-'] : null) ?? (/^\d+[.)]$/.test(value) ? ['1.'] : null) ?? (/^\[(?: |x|X)\]$/.test(value) ? ['[]'] : null) ?? (/^>$/.test(value) ? ['>'] : null) ?? (/^"$/.test(value) ? ['"'] : null) ?? (/^---$/.test(value) ? ['---'] : null) ?? (/^```$/.test(value) ? ['```'] : null);
+        const shortcut = heading ? [`${heading[1]}${heading[2] ?? ''}`] : (/^[-*+]$/.test(value) ? ['-'] : null) ?? (/^(?:\d+[.)]|[aAiI]\.)$/.test(value) ? ['1.'] : null) ?? (/^\[(?:[ xX])?\]$/.test(value) ? ['[]'] : null) ?? (/^>$/.test(value) ? ['>'] : null) ?? (/^"$/.test(value) ? ['"'] : null) ?? (/^---$/.test(value) ? ['---'] : null) ?? (/^```$/.test(value) ? ['```'] : null);
         if (shortcut) {
           event.preventDefault();
           const token = shortcut[0] ?? '';
           const headingMatch = /^(#{1,4})(>)?$/.exec(token);
-          const kind: BlockKind = headingMatch ? `${headingMatch[2] ? 'toggleHeading' : 'heading'}${headingMatch[1]?.length ?? 1}` as BlockKind : token === '-' ? 'bulleted' : token === '1.' ? 'numbered' : token === '[]' ? 'checklist' : token === '>' || token === '"' ? 'quote' : token === '---' ? 'divider' : 'code';
+          const kind: BlockKind = headingMatch ? `${headingMatch[2] ? 'toggleHeading' : 'heading'}${headingMatch[1]?.length ?? 1}` as BlockKind : token === '-' ? 'bulleted' : token === '1.' ? 'numbered' : token === '[]' ? 'checklist' : token === '>' ? 'toggle' : token === '"' ? 'quote' : token === '---' ? 'divider' : 'code';
           if (editorRef.current) editorRef.current.innerHTML = '';
           chooseKind(kind);
           return;
@@ -219,6 +406,26 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
       }
       const selection = window.getSelection();
       const atStart = selection?.anchorOffset === 0;
+      if (event.key === 'Backspace' && atStart && !event.shiftKey && block.kind === 'paragraph'
+        && selection?.isCollapsed && editorRef.current) {
+        const current = editorRef.current;
+        const previous = current.closest('.page-block')?.previousElementSibling?.querySelector<HTMLElement>('[contenteditable="true"]');
+        if (previous) {
+          event.preventDefault();
+          previous.innerHTML = `${previous.innerHTML}${current.innerHTML}`;
+          void onDeleteBlock(block.id).then(() => {
+            const range = document.createRange();
+            range.selectNodeContents(previous);
+            range.collapse(false);
+            const merged = window.getSelection();
+            merged?.removeAllRanges();
+            merged?.addRange(range);
+            previous.focus();
+            previous.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          return;
+        }
+      }
       if (event.key === 'Backspace' && atStart && block.kind !== 'paragraph' && block.kind !== 'code') {
         event.preventDefault(); savePatch('paragraph'); return;
       }

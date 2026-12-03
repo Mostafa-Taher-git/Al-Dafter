@@ -149,3 +149,34 @@ asserts the main page title survives — the old locator encoded the pre-fix beh
 where a click navigated away from the page.
 
 Suite: `npm run verify` EXIT 0 · E2E **94/94** `--workers=1` · `security:audit` EXIT 0.
+
+---
+
+# Batch 4 — typing & blocks (ready for review)
+
+No compare PNGs: typing is keystroke-evidenced per the Batch-4 method note in
+NOTION_BENCHMARK ("AL-Dafter behavior is covered directly by E2E"). Sources:
+help/writing-and-editing-basics + help/keyboard-shortcuts captured 2026-12-03
+(TEXT; `.parity/site/help-writing`, `.parity/site/help-shortcuts`).
+
+| # | Item | Evidence |
+|---|---|---|
+| 1 | Line shortcuts: `+`, `a.`/`i.`, `[]` (no inner space), `"`→quote | TEXT (both help pages) |
+| 2 | `>` + space → **toggle list** (was: quote — deviation fixed) | TEXT ×2 pages; conflict logged B4-1; `editor.spec.ts` assertion updated (documented test change, not weakened) |
+| 3 | Inline `**bold** *italic* \`code\` ~strike~` convert at closing marker | TEXT; `<b>/<i>` tags are Chromium execCommand output |
+| 4 | Shift+Enter line break in-block | TEXT |
+| 5 | Backspace at paragraph start merges with previous block | Baseline ("works as simply as any word processor") |
+| 6 | Esc selects block / clears; Ctrl+A = block → page; Shift+Up/Down expands; arrows move; Backspace deletes selection | TEXT ("Edit and move blocks") — `typing-parity.spec.ts` |
+| 7 | Ctrl+Shift+0..8 block kinds (0–8; 9 not implemented) | TEXT (Windows/Linux mapping) |
+| 8 | Slash: `/h1..h4` aliases, `/turn` `/color` auto-submenu, `/delete` `/duplicate` actions | TEXT |
+| 9 | Paste plain/HTML/image/MIME (unchanged) | Shipped baseline; no help source for markdown-paste → no change (no guess) |
+| 10 | Undo/redo, Arabic RTL (unchanged) | Existing tests (`history.test.ts`, `v050` RTL) |
+
+Implementation notes (no numbers from vision anywhere): inline conversion anchors the
+caret with a ZWSP that is stripped in `saveBlock` (stored content stays clean);
+block-level Delete interception only fires for keyboard block selections so
+select-all+Delete keeps deleting text.
+
+Suite on Batch-4 commit: `npm run verify` EXIT 0 · E2E **101/101** `--workers=1` ·
+`security:audit` EXIT 0. New: `tests/e2e/typing-parity.spec.ts` (7 tests).
+Prerequisite commit `ba8ffc7`: BlockEditor >60KB split (MERGE_NOTES has line ranges).
