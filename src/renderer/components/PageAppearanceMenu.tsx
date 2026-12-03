@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ALargeSmall, ArrowLeftRight, Lock } from 'lucide-react';
+import { ALargeSmall, ArrowLeftRight, Link2, Lock, MessageSquare } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
 
 interface Props {
@@ -77,6 +77,12 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
       </button>
       <button type="button" className="appearance-row" role="switch" aria-checked={page.fullWidth} onClick={() => change({ fullWidth: !page.fullWidth })}>
         <ArrowLeftRight size={17} /><span>Full width</span><span className={`appearance-switch ${page.fullWidth ? 'is-on' : ''}`}><span /></span>
+      </button>
+      <button type="button" className="appearance-row" role="switch" aria-checked={page.pageDiscussions} aria-label="Page discussions" onClick={() => change({ pageDiscussions: !page.pageDiscussions })}>
+        <MessageSquare size={17} /><span>Page discussions</span><span className={`appearance-switch ${page.pageDiscussions ? 'is-on' : ''}`}><span /></span>
+      </button>
+      <button type="button" className="appearance-row" role="switch" aria-checked={page.showBacklinks} aria-label="Show backlinks" onClick={() => change({ showBacklinks: !page.showBacklinks })}>
+        <Link2 size={17} /><span>Show backlinks</span><span className={`appearance-switch ${page.showBacklinks ? 'is-on' : ''}`}><span /></span>
       </button>
       <button type="button" className="appearance-row" role="switch" aria-checked={page.locked} onClick={() => change({ locked: !page.locked })}>
         <Lock size={17} /><span>Lock page</span><span className={`appearance-switch ${page.locked ? 'is-on' : ''}`}><span /></span>

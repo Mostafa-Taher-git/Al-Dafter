@@ -180,3 +180,40 @@ select-all+Delete keeps deleting text.
 Suite on Batch-4 commit: `npm run verify` EXIT 0 · E2E **101/101** `--workers=1` ·
 `security:audit` EXIT 0. New: `tests/e2e/typing-parity.spec.ts` (7 tests).
 Prerequisite commit `ba8ffc7`: BlockEditor >60KB split (MERGE_NOTES has line ranges).
+
+---
+
+# Batch 5 — page chrome (ready for review)
+
+Sources: customize-and-style-your-content + comments-mentions-and-reminders
+(TEXT, captured 2026-12-03). No compare PNG: the help article's own figures are
+lazy-loaded demos — captured image list = nav/decor pixels only → menu pixel
+compare BLOCKED on a /reference screenshot (MISSING B5-1). Geometry for
+icons/covers stays covered by editor.spec (Batch-1 reference measurements).
+
+| # | Item | Evidence |
+|---|---|---|
+| 1 | Appearance & layout: font / small text / full width (shipped) | TEXT |
+| 2 | **Page discussions** switch (NEW, persisted page field `pageDiscussions`) | TEXT — hides `.page-comments` + comment buttons |
+| 3 | **Show backlinks** switch (NEW, `showBacklinks`) | TEXT (Customize page → Show backlinks) |
+| 4 | Icon picker: Emoji/Icon/Upload tabs, 🔀 shuffle, Remove | TEXT (shipped, verified) |
+| 5 | Cover menu: Gallery/Upload/Link + Remove | TEXT (shipped; Unsplash excluded offline → B5-2) |
+| 6 | Comments: reply/edit/delete/resolve/reopen + resolved badge | TEXT (shipped) |
+| 7 | **ctrl+shift+M** focuses the comment composer; inert when discussions off | TEXT |
+| 8 | @page mention = hyperlink + automatic backlink (not a subpage) | TEXT (shipped behaviour) |
+
+Schema: **v8 → v9** (`page_discussions`, `show_backlinks` INTEGER DEFAULT 1 on
+pages; DDL + addColumnIfMissing + snapshot upsert + crdt defaults true for
+legacy records). Version assertions in `vault.test.ts`/`p2p-vault.test.ts`
+updated 8→9 and `local-api` status constant to 9 — required by the migration,
+not a behaviour weakening.
+
+Prerequisite commits: `082068d` vault.ts >60KB split (MERGE_NOTES), then this
+Batch-5 commit. Suite on Batch-5 commit: `npm run verify` EXIT 0 · E2E
+**103/103** `--workers=1` (new `tests/e2e/page-chrome.spec.ts`, 2 tests) ·
+`security:audit` EXIT 0.
+
+Not implemented (logged in MISSING_REFERENCES B5-1…B5-6): ToC toggle effect
+unknown, inline-comment display styles (database layout), workspace emoji
+library (cloud), Unsplash (online), foreground text color + ctrl+shift+H
+(styling feature absent — own batch needed).

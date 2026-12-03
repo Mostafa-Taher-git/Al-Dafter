@@ -433,6 +433,22 @@ export function Editor({
     }, 0);
   };
 
+  // Help (customize page): ctrl+shift+M adds a comment to the selection.
+  useEffect(() => {
+    if (!detail.page.pageDiscussions) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!event.ctrlKey || !event.shiftKey || event.key.toLowerCase() !== 'm') return;
+      event.preventDefault();
+      setCommentsOpen(true);
+      window.setTimeout(() => {
+        document.querySelector('.page-comments')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelector<HTMLTextAreaElement>('.page-comments-composer textarea')?.focus();
+      }, 0);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [detail.page.pageDiscussions]);
+
   const coverPicker = coverMenu ? (
     <div className="cover-menu" role="dialog" aria-label="Page cover">
       <div className="cover-menu-tabs" role="tablist" aria-label="Cover source">
@@ -586,7 +602,7 @@ export function Editor({
           <div className="page-header-actions">
             {!detail.page.locked && !icon && <button type="button" className="add-icon-button" onClick={() => setIconMenu(true)}><span aria-hidden="true">☺</span>Add icon</button>}
             {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={() => setCoverMenu((open) => !open)}><Image size={15} />Add cover</button>}
-            <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />
+            {detail.page.showBacklinks && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />}
             {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} />Add comment</button>}
           </div>
           {!detail.page.cover && coverPicker}
@@ -627,7 +643,7 @@ export function Editor({
         </div>
       </header>
 
-      {!database && <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} />}
+      {!database && detail.page.pageDiscussions && <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} />}
 
       <div className="editor-body">
         {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek} />}
@@ -732,7 +748,7 @@ export function Editor({
               <button type="button" title="Delete selection" aria-label="Delete selection" onMouseDown={(event) => event.preventDefault()} onClick={() => void runBulkAction(onDeleteBlock)}><Trash2 size={15} /></button>
             </div>
             <div className="format-separator" />
-            <button type="button" className="format-comment" onMouseDown={(event) => event.preventDefault()} onClick={() => { setSelectionTools(null); focusComments(); }}><MessageSquare size={15} />Comment</button>
+            {detail.page.pageDiscussions && <button type="button" className="format-comment" onMouseDown={(event) => event.preventDefault()} onClick={() => { setSelectionTools(null); focusComments(); }}><MessageSquare size={15} />Comment</button>}
           </div>
         </div>
       )}

@@ -132,6 +132,8 @@ export function createServer(): McpServer {
       fontStyle: z.enum(['default', 'serif', 'mono']).optional(),
       smallText: z.boolean().optional(),
       fullWidth: z.boolean().optional(),
+      pageDiscussions: z.boolean().optional(),
+      showBacklinks: z.boolean().optional(),
       locked: z.boolean().optional(),
       expectedRevision: z.number().int().positive().optional(),
     }),

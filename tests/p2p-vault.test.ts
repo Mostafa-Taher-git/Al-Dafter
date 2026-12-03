@@ -42,7 +42,7 @@ describe('P2P SQLite bridge', () => {
     expect(target.isP2PInitialized('abcdefghijklmnopqrstuv')).toBe(false);
     target.markP2PInitialized('abcdefghijklmnopqrstuv');
     expect(target.isP2PInitialized('abcdefghijklmnopqrstuv')).toBe(true);
-    expect(target.status().schemaVersion).toBe(8);
+    expect(target.status().schemaVersion).toBe(9);
   });
 
   it('materializes Home customization into local settings through the workspace snapshot', () => {

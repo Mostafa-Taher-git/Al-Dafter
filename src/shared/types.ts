@@ -46,6 +46,10 @@ export interface PageRecord {
   smallText: boolean;
   fullWidth: boolean;
   locked: boolean;
+  /** Page discussions (comments) visible — help: Appearance & layout toggle. */
+  pageDiscussions: boolean;
+  /** Backlinks chip visible — help: Customize page "Show backlinks". */
+  showBacklinks: boolean;
   revision: number;
   createdAt: number;
   updatedAt: number;
@@ -112,6 +116,8 @@ export interface PagePatch {
   smallText?: boolean;
   fullWidth?: boolean;
   locked?: boolean;
+  pageDiscussions?: boolean;
+  showBacklinks?: boolean;
   expectedRevision?: number;
 }
 

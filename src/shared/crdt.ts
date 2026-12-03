@@ -59,6 +59,8 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
       parentId: typeof item.parentId === 'string' ? item.parentId : null, position: number(item.position),
       favorite: boolean(item.favorite), fontStyle: item.fontStyle === 'serif' || item.fontStyle === 'mono' ? item.fontStyle : 'default',
       smallText: boolean(item.smallText), fullWidth: boolean(item.fullWidth), locked: boolean(item.locked),
+      pageDiscussions: item.pageDiscussions === undefined || item.pageDiscussions === null ? true : boolean(item.pageDiscussions),
+      showBacklinks: item.showBacklinks === undefined || item.showBacklinks === null ? true : boolean(item.showBacklinks),
       revision: number(item.revision, 1), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
       trashedAt: typeof item.trashedAt === 'number' ? item.trashedAt : null, hiddenInTree: boolean(item.hiddenInTree),
     } satisfies PageRecord];
@@ -279,6 +281,8 @@ function pageFromMap(id: string, value: YMap): PageRecord | null {
     position: number(value.get('position')), favorite: boolean(value.get('favorite')),
     fontStyle: value.get('fontStyle') === 'serif' || value.get('fontStyle') === 'mono' ? value.get('fontStyle') as PageRecord['fontStyle'] : 'default',
     smallText: boolean(value.get('smallText')), fullWidth: boolean(value.get('fullWidth')), locked: boolean(value.get('locked')),
+    pageDiscussions: value.has('pageDiscussions') ? boolean(value.get('pageDiscussions')) : true,
+    showBacklinks: value.has('showBacklinks') ? boolean(value.get('showBacklinks')) : true,
     revision: number(value.get('revision'), 1), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
     trashedAt: typeof value.get('trashedAt') === 'number' ? value.get('trashedAt') as number : null,
     hiddenInTree: boolean(value.get('hiddenInTree')),

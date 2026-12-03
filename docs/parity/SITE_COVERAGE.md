@@ -142,3 +142,9 @@ for center peek + confirm dialog (see B3-1 for what `/reference` shots would unb
 Captured `notion.com/help/writing-and-editing-basics` and
 `notion.com/help/keyboard-shortcuts` (text + media lists; no video frames) —
 current-batch features only, per review rule 5. No other site study.
+
+## Batch 5 (2026-12-03) — two help pages only
+
+Captured `notion.com/help/customize-and-style-your-content` and
+`notion.com/help/comments-mentions-and-reminders` (text + media lists) —
+current-batch page-chrome features only, per review rule 5. No other site study.

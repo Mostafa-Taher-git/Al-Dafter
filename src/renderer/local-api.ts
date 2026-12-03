@@ -263,7 +263,7 @@ function createPageInside(draft: LocalState, input: { title: string; icon?: stri
     id: id(), title: input.title.trim(), icon: input.icon ?? 'file-text', cover: input.cover ?? null,
     coverPosition: input.coverPosition ?? null, parentId: input.parentId ?? null,
     position: nextPosition(draft.snapshot.pages.filter((item) => item.parentId === (input.parentId ?? null))),
-    favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, revision: 1,
+    favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, pageDiscussions: true, showBacklinks: true, revision: 1,
     createdAt: timestamp, updatedAt: timestamp, trashedAt: null, hiddenInTree: false,
   };
   draft.snapshot.pages.push(page);
@@ -301,7 +301,7 @@ function snippetFor(draft: LocalState, pageId: string): string {
 export const localApi: ALDafterApi = {
   status: async (): Promise<VaultStatus> => {
     await initializeLocalApi();
-    return { app: 'AL-Dafter', schemaVersion: 8, dataDir: 'IndexedDB', pageCount: state.snapshot.pages.filter((page) => page.trashedAt === null).length, blockCount: state.snapshot.blocks.length, changeVersion: state.changeVersion };
+    return { app: 'AL-Dafter', schemaVersion: 9, dataDir: 'IndexedDB', pageCount: state.snapshot.pages.filter((page) => page.trashedAt === null).length, blockCount: state.snapshot.blocks.length, changeVersion: state.changeVersion };
   },
   changeVersion: async () => { await initializeLocalApi(); return state.changeVersion; },
   integrity: async () => {

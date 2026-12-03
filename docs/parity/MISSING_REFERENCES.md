@@ -138,3 +138,39 @@ the owner can re-confirm with one `/reference` screenshot of Notion typing `> `.
 Help says the selection menu shows word/character counts. No reference for exact
 placement/format → not implemented; needs one `/reference` screenshot of a
 multi-block selection menu.
+
+## B5-1 — No /reference screenshot of Notion's ••• → Appearance & layout panel
+
+The customize-help article's figures are lazy-loaded/demo videos; the captured
+page's image list contains only nav/decor assets. Batch-5 toggle rows are
+therefore TEXT-evidenced only (menu membership from help copy) — no pixel
+compare possible. One /reference Desktop screenshot of the open Appearance &
+layout panel would enable the compare PNG.
+
+## B5-2 — Unsplash cover search (deliberate, offline)
+
+Help lists an Unsplash tab (online). AL-Dafter is offline-first → Gallery
+(bundled) + Upload + Link only. Owner decision if an online provider is wanted.
+
+## B5-3 — Table of contents toggle in Appearance
+
+Listed in help ("font, small text, full width, table of contents, …") but the
+article never describes what the toggle shows (floating outline? ToC block is
+already shipped as a block) → not implemented; needs /reference behaviour shot.
+
+## B5-4 — Inline comments display styles (Default / Minimal)
+
+Database-page layout module (help TEXT) — database layout customization is not
+in AL-Dafter's page menu → not implemented.
+
+## B5-5 — Custom emoji workspace library
+
+Help: upload icon → "Add to workspace Emoji library". Cloud/workspace feature →
+OWNER_DECISION (local-only app).
+
+## B5-6 — Foreground text color + ctrl+shift+H (repeat last color)
+
+customize doc TEXT: highlight menu "A" dropdown colors text; ctrl+shift+H repeats
+the last color. AL-Dafter's format toolbar has Bold/Italic/Underline/Strike/
+Highlight/Link only — no foreground color feature at all → shortcut has nothing
+to repeat. Feature-level gap (text styling batch), not a shortcut-only gap.

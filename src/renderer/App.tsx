@@ -1168,7 +1168,7 @@ export default function App(): React.ReactElement {
   });
 
   const focusPageComments = useCallback((): void => {
-    if (!detail) return;
+    if (!detail || !detail.page.pageDiscussions) return;
     setCommentsRequest({ pageId: detail.page.id, token: Date.now() });
   }, [detail]);
 
@@ -1244,6 +1244,8 @@ export default function App(): React.ReactElement {
           fontStyle: source.page.fontStyle,
           smallText: source.page.smallText,
           fullWidth: source.page.fullWidth,
+          pageDiscussions: source.page.pageDiscussions,
+          showBacklinks: source.page.showBacklinks,
           expectedRevision: duplicatedPage.revision,
         });
       }

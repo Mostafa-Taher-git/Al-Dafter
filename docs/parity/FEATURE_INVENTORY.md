@@ -583,3 +583,19 @@ slash `/h1`, `/turn`, `/color`, `/delete`, `/duplicate`. [behaviour, locked by
 
 **Worked example** — implemented; spec card `docs/parity/specs/typing-blocks.md`
 (conflicts + not-implemented listed there).
+
+### 19. Page chrome (Batch 5, 2026-12-03)
+
+**Sources** — help/customize-and-style-your-content + help/comments-mentions-and-
+reminders (TEXT, captured under `.parity/site/help-customize`, `help-comments`).
+
+**How it works** — ••• → Appearance & layout: font styles, small text, full width,
+**Page discussions** (NEW — hides the comments section, persisted), **Show
+backlinks** (NEW — hides the backlinks chip, persisted), Lock page. Icons
+(emoji/icon/upload tabs, shuffle, remove), covers (gallery/upload/link/remove),
+comments (reply/edit/delete/resolve), backlinks chip + popover, subpages via
+`/page` (mention ≠ subpage), ctrl+shift+M → comment composer. [behaviour, locked
+by `tests/e2e/page-chrome.spec.ts` + existing editor/v050 specs]
+
+**Worked example** — implemented; spec card `docs/parity/specs/page-chrome.md`
+(gaps B5-1…B5-6 listed there).
