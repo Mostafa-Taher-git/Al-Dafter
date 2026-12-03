@@ -2243,3 +2243,58 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
   border-radius: 9px; background: var(--hover); color: var(--muted);
   font-size: 11px; line-height: 16px; vertical-align: middle;
 }
+
+/* ── A→Z Letter F: Find in page / Freeze columns / Feed view ─────────────── */
+/* Find in page (help/search#search-in-a-page). Highlight colors are standard
+   browser-find utility colors, not part of any measured Notion palette. */
+.find-bar {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  z-index: 120; display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--panel-raised); box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}
+.find-bar input {
+  width: 230px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg); color: var(--text); font-size: 13px; outline: none;
+}
+.find-bar input:focus { border-color: var(--muted); }
+.find-count { min-width: 44px; color: var(--muted); font-size: 12px; text-align: center; }
+.find-bar button {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.find-bar button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.find-bar button:disabled { opacity: 0.4; cursor: default; }
+::highlight(al-dafter-find) { background: rgba(255, 213, 0, 0.4); color: inherit; }
+::highlight(al-dafter-find-current) { background: rgba(255, 149, 0, 0.65); color: inherit; }
+
+/* Freeze columns (help/views-filters-and-sorts#freeze-column). */
+.data-table th.is-frozen, .data-table td.is-frozen { position: sticky; z-index: 3; }
+.data-table th.is-frozen { z-index: 5; background: var(--bg); box-shadow: 1px 0 0 var(--line); }
+.data-table td.is-frozen { background: var(--bg); box-shadow: 1px 0 0 var(--line); }
+.property-freeze-actions { margin-top: 6px; }
+.property-freeze-actions button {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px;
+  background: transparent; color: var(--text); font-size: 12px; text-align: left; cursor: pointer;
+}
+.property-freeze-actions button:hover { background: var(--hover); }
+
+/* Feed view (help/feeds): linear stacked cards. */
+.feed-view { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 24px; }
+.feed-card {
+  position: relative; display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel-raised); cursor: pointer;
+}
+.feed-card:hover { border-color: var(--line-strong); }
+.feed-card-header { display: flex; align-items: center; gap: 10px; }
+.feed-card-title { font-size: 16px; font-weight: 600; color: var(--text); }
+.feed-card-properties { display: flex; flex-direction: column; gap: 4px; }
+.feed-card-property { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.feed-card-property-name { min-width: 120px; color: var(--muted); font-size: 12px; }
+.feed-new-card {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px; border: 1px dashed var(--line); border-radius: 10px;
+  background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;
+}
+.feed-new-card:hover { background: var(--hover); color: var(--text); }

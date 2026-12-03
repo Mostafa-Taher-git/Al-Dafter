@@ -376,3 +376,24 @@ SHIPPED: dark mode/themes, database properties/search/tables/templates/view oper
 | E9 | Edit pages | SHIPPED (B9) | Bulk Editor. |
 | E10 | Edit property | EXCLUDED (AI) | Automation action. |
 | E11 | Export restrictions | ENTERPRISE | |
+
+## Letter F (16 features) — status (batch 14)
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| F1 | Favorites | SHIPPED | Sidebar Favorites section + page menu "Add/Remove from Favorites"; e2e `editor-save.spec`, `shell.spec:345`. |
+| F2 | Feed view | GAP-CLOSED (Batch 14) | New `feed` view type (help/feeds): Add view → Feed renders linear stacked cards (icon, title, visible properties); View settings → **Property visibility** checkboxes (per-view `visibleColumns`); wired through types/CRDT/vault/MCP enums. e2e `letter-f.spec` 3/3. |
+| F3 | Figma embed | SHIPPED (generic embed) | Embed block accepts any URL incl. Figma (help/writing-and-editing-basics#types-of-content); `editor.spec` Web embed URL. |
+| F4 | File and image chat | EXCLUDED (AI) | Notion Agent. |
+| F5 | File uploads | SHIPPED | Image/audio/file blocks + filesMedia column; `editor.spec` image caption/align/size. |
+| F6 | Find in page | GAP-CLOSED (Batch 14) | help/search: cmd/ctrl+F opens the find window; query input + `N/M` count (aria-live) + Previous/Next match + Escape closes; matches painted via CSS Custom Highlight API (no DOM mutation), current match scrolled into view. e2e `letter-f.spec`. |
+| F7 | Form builder | OWNER F-Q1 | help-forms captured; local forms family = product-area scope (with C-Q1 conditional logic). |
+| F8 | Form customization | OWNER F-Q1 | |
+| F9 | Form notifications | OWNER F-Q1 | Response alerts also touch the excluded cloud-notification family (E2). |
+| F10 | Form questions | OWNER F-Q1 | |
+| F11 | Forms on sites | EXTERNAL + F-Q1 | Public hosting = Notion Sites family (EXTERNAL). |
+| F12 | Formula | QUESTION (D-Q1 restated) | Formula column exists but `readOnlyCellValue` still shows the `options[0]` placeholder. D-Q1 (formula engine scope: Formulas 2.0 `let`/`lets`, dot notation, prop(), rich outputs — help/formulas captured) remains open; not implemented this batch (same handling as charts/buttons OWNER family). |
+| F13 | Formula editor | QUESTION (D-Q1) | Autocomplete/function help follows the engine decision. |
+| F14 | Freeze columns | GAP-CLOSED (Batch 14) | help/views-filters-and-sorts#freeze-column: column name → **Freeze up to column** / **Unfreeze column** (table views); frozen prefix sticks to the left edge while scrolling (`position: sticky`, per-column left offsets from live widths, row/conditional tint preserved under frozen cells). e2e `letter-f.spec`. |
+| F15 | Full-page database | SHIPPED | Database pages render the full DatabaseView as the page body (App.tsx). |
+| F16 | Full-width pages | SHIPPED | Appearance menu → Full width switch; `editor.spec:197`. |

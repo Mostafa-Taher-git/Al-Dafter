@@ -33,7 +33,7 @@ export const BLOCK_KINDS = new Set<BlockKind>([
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
   'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList', 'breadcrumb', 'page',
 ]);
-export const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']);
+export const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed']);
 export const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
   'text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email',
   'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy',

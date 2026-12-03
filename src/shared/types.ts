@@ -123,7 +123,7 @@ export interface PagePatch {
 
 export type CellValue = string | number | boolean | null;
 
-export type DatabaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar' | 'timeline';
+export type DatabaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar' | 'timeline' | 'feed';
 
 export type DatabaseFilterOperator =
   | 'is' | 'isNot' | 'contains' | 'doesNotContain' | 'startsWith' | 'endsWith'

@@ -27,6 +27,7 @@ import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, sl
 import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
 import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
+import { FindInPageBar } from './FindInPage.js';
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
@@ -602,6 +603,7 @@ export function Editor({
 
   return (
     <article className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'} ${icon ? 'has-icon' : ''} ${database ? 'has-database' : ''}`} onPointerDown={handleCanvasPointerDown}>
+      <FindInPageBar />
       {detail.page.cover && (
         <section className={`page-cover ${repositioning ? 'is-repositioning' : ''}`} aria-label="Page cover">
           <div

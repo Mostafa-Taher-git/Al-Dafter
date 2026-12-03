@@ -10,7 +10,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import type { FilterOperator } from './database-shared';
 
 export function PropertyEditor({
-  draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName,
+  draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName, freeze,
 }: {
   draft: DatabaseColumn;
   onChange: (column: DatabaseColumn) => void;
@@ -20,6 +20,8 @@ export function PropertyEditor({
   position: { left: number; top: number };
   canDelete: boolean;
   databaseName?: string;
+  /** A→Z "Freeze columns" (help/views-filters-and-sorts#freeze-column) — table only. */
+  freeze?: { frozen: boolean; onFreeze: () => void; onUnfreeze: () => void };
 }): React.ReactElement {
   const [optionDraft, setOptionDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -62,6 +64,13 @@ export function PropertyEditor({
         </div>
       )}
       {!READ_ONLY_PROPERTY_TYPES.has(draft.type) && <label>Width<input type="number" min={80} max={600} value={draft.width ?? columnWidth(draft)} onChange={(event) => onChange({ ...draft, width: Math.max(80, Math.min(600, Number(event.target.value) || 80)) })} aria-label="Property width" /></label>}
+      {freeze && draft.id ? (
+        <div className="property-freeze-actions">
+          {freeze.frozen
+            ? <button type="button" onClick={freeze.onUnfreeze}>Unfreeze column</button>
+            : <button type="button" onClick={freeze.onFreeze}>Freeze up to column</button>}
+        </div>
+      ) : null}
       <div className="property-editor-actions">
         {canDelete && <button type="button" className="danger-menu-item" onClick={() => setConfirmDelete(true)}>Delete property</button>}
         <button type="button" className="primary-button" disabled={!draft.name.trim()} onClick={onSave}>Save</button>

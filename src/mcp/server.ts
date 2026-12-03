@@ -256,7 +256,7 @@ export function createServer(): McpServer {
       description: z.string().max(5_000).optional(),
       icon: z.string().max(80).optional(),
       pageId: z.string().nullable().optional(),
-      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']).default('table'),
+      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed']).default('table'),
       viewConfig: z.record(z.string(), z.unknown()).default({}),
       columns: z.array(z.object({
         id: z.string().min(1),
@@ -287,7 +287,7 @@ export function createServer(): McpServer {
     description: 'Switch a local database between table, board, gallery, list, calendar, and timeline views.',
     inputSchema: z.object({
       databaseId: z.string().min(1),
-      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline']),
+      viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed']),
       viewConfig: z.record(z.string(), z.unknown()).default({}),
     }),
     annotations: write,

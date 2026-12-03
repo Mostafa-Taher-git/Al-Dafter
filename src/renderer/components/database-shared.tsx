@@ -1,6 +1,6 @@
 import {
   ArrowUpRight, CalendarDays, CaseSensitive, Circle, CircleDot, Clock, Columns3, GalleryHorizontal,
-  Hash, Link, List, Mail, MapPin, MousePointer, Paperclip, Phone, Sigma, SquareCheck, Table2, User,
+  Hash, Link, List, Newspaper, Mail, MapPin, MousePointer, Paperclip, Phone, Sigma, SquareCheck, Table2, User,
 } from 'lucide-react';
 import { evaluateFilterGroup, flattenFilterRules, normalizeFilterGroup, normalizeSorts } from '../../shared/database-query.js';
 import type {
@@ -28,6 +28,7 @@ export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
   list: <List size={14} />,
   calendar: <CalendarDays size={14} />,
   timeline: <CalendarDays size={14} />,
+  feed: <Newspaper size={14} />,
 };
 
 export const PROPERTY_TYPES: DatabaseColumn['type'][] = [
@@ -106,7 +107,7 @@ export function viewLabel(database: DatabaseDetail['database'], type: DatabaseVi
   if (database.name === 'Notes & drafts') return 'Important notes';
   if (database.name === 'Studue Web') return 'All courses';
   if (database.name === 'Graphic Design') return 'All tasks';
-  return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
+  return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : type === 'feed' ? 'Feed' : 'Table';
 }
 
 export function normalizeFilters(value: unknown): DatabaseFilterRule[] {
@@ -165,7 +166,7 @@ export function normalizeViews(database: DatabaseDetail['database']): SavedDatab
     const views = stored.views.flatMap((item, index) => {
       if (!item || typeof item !== 'object') return [];
       const value = item as Partial<SavedDatabaseView>;
-      if (!['table', 'board', 'gallery', 'list', 'calendar', 'timeline'].includes(String(value.type))) return [];
+      if (!['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed'].includes(String(value.type))) return [];
       const type = value.type as DatabaseViewType;
       const filters = normalizeFilters(value.filters);
       const filterGroup = normalizeFilterGroup(value.filterGroup ?? { id: 'root', mode: 'and', rules: filters, groups: [] });

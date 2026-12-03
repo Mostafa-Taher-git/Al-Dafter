@@ -84,7 +84,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
     return [{
       id: item.id, name: text(item.name), description: text(item.description), icon: text(item.icon),
       pageId: typeof item.pageId === 'string' && pageIds.has(item.pageId) ? item.pageId : null,
-      viewType: item.viewType === 'board' || item.viewType === 'gallery' || item.viewType === 'list' || item.viewType === 'calendar' || item.viewType === 'timeline' ? item.viewType : 'table',
+      viewType: item.viewType === 'board' || item.viewType === 'gallery' || item.viewType === 'list' || item.viewType === 'calendar' || item.viewType === 'timeline' || item.viewType === 'feed' ? item.viewType : 'table',
       viewConfig: record(item.viewConfig) ? item.viewConfig : {}, position: number(item.position), columns,
       createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
     } satisfies DatabaseRecord];
@@ -311,7 +311,7 @@ function databaseFromMap(id: string, value: YMap): DatabaseRecord | null {
   return {
     id, name: text(value.get('name')), description: text(value.get('description')), icon: text(value.get('icon')),
     pageId: typeof value.get('pageId') === 'string' ? value.get('pageId') as string : null,
-    viewType: value.get('viewType') === 'board' || value.get('viewType') === 'gallery' || value.get('viewType') === 'list' || value.get('viewType') === 'calendar' || value.get('viewType') === 'timeline' ? value.get('viewType') as DatabaseRecord['viewType'] : 'table',
+    viewType: value.get('viewType') === 'board' || value.get('viewType') === 'gallery' || value.get('viewType') === 'list' || value.get('viewType') === 'calendar' || value.get('viewType') === 'timeline' || value.get('viewType') === 'feed' ? value.get('viewType') as DatabaseRecord['viewType'] : 'table',
     viewConfig: record(value.get('viewConfig')) ? value.get('viewConfig') as Record<string, unknown> : {}, position: number(value.get('position')),
     columns: order.flatMap((columnId) => {
       const column = columns?.get(columnId);

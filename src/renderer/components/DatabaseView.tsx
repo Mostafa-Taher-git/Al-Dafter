@@ -586,8 +586,29 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     dateColumnId?: string; endDateColumnId?: string; showWeekends?: boolean; peekMode?: string; showTable?: boolean;
     aggregations?: Record<string, DatabaseAggregation>; template?: DatabaseRowTemplate;
     conditionalColors?: ConditionalColorRule[];
+    /** A→Z Freeze columns: last column id of the frozen prefix (table views). */
+    frozenUpTo?: string;
+    /** A→Z Feed view: property visibility (feed cards). */
+    visibleColumns?: string[];
   };
   const conditionalColors = Array.isArray(config.conditionalColors) ? config.conditionalColors : [];
+  // A→Z Freeze columns (help/views-filters-and-sorts#freeze-column): freeze the
+  // contiguous prefix of columns up to and including the chosen column.
+  const frozenUpToId = viewType === 'table' && typeof config.frozenUpTo === 'string' ? config.frozenUpTo : '';
+  const frozenIndex = frozenUpToId ? database.columns.findIndex((column) => column.id === frozenUpToId) : -1;
+  const frozenIds = new Set(frozenIndex >= 0 ? database.columns.slice(0, frozenIndex + 1).map((column) => column.id) : []);
+  const frozenLeft = new Map<string, number>();
+  {
+    let offset = 0;
+    for (const column of database.columns) {
+      if (!frozenIds.has(column.id)) break;
+      frozenLeft.set(column.id, offset);
+      offset += columnWidths[column.id] ?? columnWidth(column);
+    }
+  }
+  // A→Z Feed view: property visibility (default = all properties visible).
+  const feedVisibleColumns = database.columns.filter((column) => column.id !== titleColumn?.id
+    && (!Array.isArray(config.visibleColumns) || config.visibleColumns.includes(column.id)));
   const subitemFiltersActive = activeViewFilters.length > 0 || hideCompleted;
   const showSubitemCount = subitems.enabled && !CARD_VIEWS.has(viewType)
     && (activeView?.filterGroup ?? filterGroupFromRules(activeView?.filters ?? [])) !== undefined
@@ -803,10 +824,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <div className="database-popover view-menu" role="dialog" aria-label="Add a new view">
                 <div className="popover-title">Add a new view</div>
                 <div className="view-menu-grid">
-                  {(['table', 'board', 'gallery', 'list', 'calendar', 'timeline'] as DatabaseViewType[]).map((type) => (
+                  {(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed'] as DatabaseViewType[]).map((type) => (
                     <button type="button" key={type} className="view-menu-item" onClick={() => void addView(type)} aria-label={`Add ${type} view`}>
                       <span className="view-menu-icon">{VIEW_ICONS[type]}</span>
-                      <span>{type === 'table' ? 'Table' : type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : 'Timeline'}</span>
+                      <span>{type === 'table' ? 'Table' : type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Feed'}</span>
                     </button>
                   ))}
                 </div>
@@ -978,6 +999,28 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 );
               })}
               <button type="button" className="view-menu-secondary" onClick={addConditionalColor}><Plus size={14} />New color setting</button>
+              {viewType === 'feed' ? (
+                <>
+                  <div className="menu-separator" />
+                  <div className="color-popover-heading">Property visibility</div>
+                  {database.columns.filter((column) => column.id !== titleColumn?.id).map((column) => (
+                    <label key={column.id} className="popover-check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Show property ${column.name}`}
+                        checked={feedVisibleColumns.some((item) => item.id === column.id)}
+                        onChange={(event) => {
+                          const visible = event.target.checked
+                            ? [...(Array.isArray(config.visibleColumns) ? config.visibleColumns : database.columns.map((item) => item.id)), column.id]
+                            : (Array.isArray(config.visibleColumns) ? config.visibleColumns : database.columns.map((item) => item.id)).filter((id) => id !== column.id);
+                          updateConfig({ visibleColumns: visible });
+                        }}
+                      />
+                      {column.name}
+                    </label>
+                  ))}
+                </>
+              ) : null}
             </div>
           )}
           {filterOpen && (
@@ -1142,6 +1185,44 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             );
           })}
           <button type="button" className="gallery-new-card" onClick={() => void addRow()}><Plus size={14} /><span>New page</span></button>
+        </div>
+      )}
+
+      {viewType === 'feed' && (
+        <div className="feed-view">
+          {rows.map((row) => (
+            <article
+              key={row.id}
+              className="feed-card"
+              data-row-id={row.id}
+              style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest('input, select, button')) return;
+                openRow(row);
+              }}
+            >
+              <div className="feed-card-header">
+                <PageIcon name={row.icon ?? '📄'} size={26} />
+                <span className="feed-card-title">{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
+                {renderRowActions(row)}
+              </div>
+              {feedVisibleColumns.length > 0 ? (
+                <div className="feed-card-properties">
+                  {feedVisibleColumns.map((column) => {
+                    const value = String(row.cells[column.id] ?? '');
+                    if (!value) return null;
+                    return (
+                      <span key={column.id} className="feed-card-property">
+                        <span className="feed-card-property-name">{column.name}</span>
+                        <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} compact readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </article>
+          ))}
+          <button type="button" className="feed-new-card" onClick={() => void addRow()}><Plus size={14} /><span>New page</span></button>
         </div>
       )}
 
@@ -1315,7 +1396,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 />
               </th>
               {database.columns.map((column) => (
-                <th key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }}>
+                <th
+                  key={column.id}
+                  className={frozenIds.has(column.id) ? 'is-frozen' : undefined}
+                  style={{
+                    width: columnWidths[column.id] ?? columnWidth(column),
+                    ...(frozenLeft.has(column.id) ? { left: frozenLeft.get(column.id)! } : {}),
+                  }}
+                >
                   <button type="button" className="database-property" onClick={(event) => openPropertyEditor(column, event.currentTarget)}>
                     <span className="database-property-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text}</span>
                     <span className="database-property-name">{column.name}</span>
@@ -1360,12 +1448,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                         <td
                           key={column.id}
                           data-column-id={column.id}
-                          className={column.id === 'title' ? 'title-cell' : `col-${column.type}`}
+                          className={`${column.id === 'title' ? 'title-cell' : `col-${column.type}`}${frozenIds.has(column.id) ? ' is-frozen' : ''}`}
                           style={{
                             ...(conditionalCellColors.get(`${row.id}:${column.id}`) ? { backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) } : {}),
                             ...(column.id === titleColumn?.id && subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
                               ? { paddingLeft: `${12 + (subitemMeta.get(row.id)?.depth ?? 0) * 22}px` }
                               : {}),
+                            ...(frozenIds.has(column.id) ? {
+                              left: frozenLeft.get(column.id)!,
+                              backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) ?? conditionalRowColors.get(row.id) ?? 'var(--bg)',
+                            } : {}),
                           }}
                           tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
                           onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
@@ -1466,6 +1558,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           draft={propertyDraft} onChange={setPropertyDraft} position={propertyPosition}
           canDelete={Boolean(propertyDraft.id) && database.columns.length > 1}
           databaseName={database.name}
+          freeze={viewType === 'table' && propertyDraft.id ? {
+            frozen: frozenIds.has(propertyDraft.id),
+            onFreeze: () => { updateConfig({ frozenUpTo: propertyDraft.id }); setPropertyDraft(null); },
+            onUnfreeze: () => { updateConfig({ frozenUpTo: undefined }); setPropertyDraft(null); },
+          } : undefined}
           onSave={() => void commitProperty()} onDelete={() => void deleteProperty()} onClose={() => setPropertyDraft(null)}
         />
       )}

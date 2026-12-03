@@ -713,3 +713,24 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | Sub-items | Implemented | subitems.ts, dependencies.spec 3/3 + subitems.test 12/12; display/filter/advanced settings, nesting + badge + cascade delete |
 | Dependencies | Implemented | shift modes (overlap/maintain/never) + avoid weekends, row dependency picker, automatic date shifting |
 
+## §28 — A→Z sweep, Letter F (batch 14)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Favorites | Shipped | sidebar section, page menu; editor-save/shell specs |
+| Feed view | Implemented | feed view type + stacked cards + Property visibility; letter-f.spec 3/3 |
+| Figma embed | Shipped (generic embed) | editor.spec |
+| File and image chat | Out (AI) | |
+| File uploads | Shipped | image/audio/file blocks; editor.spec |
+| Find in page | Implemented | Ctrl/Cmd+F bar, count, next/prev, CSS highlights; letter-f.spec |
+| Form builder | Owner F-Q1 | help-forms captured |
+| Form customization | Owner F-Q1 | |
+| Form notifications | Owner F-Q1 | |
+| Form questions | Owner F-Q1 | |
+| Forms on sites | External + F-Q1 | Notion Sites |
+| Formula | Question D-Q1 | placeholder; engine scope open |
+| Formula editor | Question D-Q1 | |
+| Freeze columns | Implemented | Freeze up to column / Unfreeze; sticky prefix; letter-f.spec |
+| Full-page database | Shipped | App database pages |
+| Full-width pages | Shipped | appearance switch; editor.spec:197 |
+
