@@ -84,3 +84,25 @@ gallery CSS block (`.gallery-view`, `.gallery-card`, `.gallery-new-card`,
 - `BlockEditor.tsx` is now 56,643 bytes. Behaviour-preserving: suite 0/94/0 on the
   split commit itself. Re-apply future keyboard/paste changes in
   `block-editor-interactions.ts`, not in `BlockEditor.tsx`.
+
+## 2026-12-03 — vault.ts split (>60KB rule, Batch 5 prerequisite)
+
+- **Old:** `src/shared/data/vault.ts` (88,034 bytes) — one file held row types,
+  normalizers, mappers, migration, settings/meta accessors and the `Vault` class.
+- **New (behaviour-preserving moves):**
+  - `src/shared/data/vault-helpers.ts` (~23.7 KB): row interfaces (PageRow, BlockRow,
+    AssetRow, …), `VaultError`, `DatabaseRowAppearance`, mappers (`mapPage` …),
+    normalizers (`normalizeBlockData`, `normalizeDatabaseColumns`, …), asset hash
+    helpers, `SCHEMA_VERSION`, plus extracted pure functions
+    `readAppMeta/writeAppMeta`, `readSetting/writeSetting/mergeSettingValues`,
+    `readVaultStatus` (former `Vault` method bodies verbatim, `this.db` → param).
+  - `src/shared/data/vault-migrate.ts` (~8.7 KB): former private methods
+    `migrate`, `addColumnIfMissing`, `backfillRowPages` → `runVaultMigration(host)`
+    with a structural `VaultMigrationHost` (db / transaction / createPageInside /
+    seedWorkspace). Call sites unchanged: `Vault.migrate()` is now a thin wrapper.
+  - `vault.ts` keeps the `Vault` class + wrappers, now 59,429 bytes (<60 KB).
+- Public API unchanged: `export { SCHEMA_VERSION, VaultError }` +
+  `export type { DatabaseRowAppearance }` still resolve from `vault.ts`.
+- Suite on the split commit itself: verify 0, E2E 101/101, security:audit 0.
+  Re-apply future schema changes in `vault-migrate.ts` (version bump in
+  `vault-helpers.ts`) and row/normalizer changes in `vault-helpers.ts`.
