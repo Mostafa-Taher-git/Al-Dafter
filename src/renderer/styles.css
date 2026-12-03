@@ -2082,3 +2082,26 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
   .meetings-layout { grid-template-columns: minmax(0, 1fr); }
   .meetings-header h1 { font-size: 32px; line-height: 38.4px; }
 }
+
+/* ---- Color panel (selection toolbar "A" — help TEXT: text + background colors) ---- */
+.format-color-a { font-size: 15px; font-weight: 600; line-height: 1; }
+.color-panel {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 95;
+  min-width: 232px; padding: 10px 12px 12px;
+  background: var(--panel-raised); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: rgb(0 0 0 / 35%) 0 12px 28px -8px, rgb(0 0 0 / 18%) 0 4px 10px -4px;
+}
+.color-panel.is-up { top: auto; bottom: calc(100% + 8px); }
+.color-panel-section + .color-panel-section { margin-top: 10px; }
+.color-panel-title { font-size: 11px; color: #9b9893; margin-bottom: 6px; letter-spacing: 0.02em; }
+.color-panel-grid { display: grid; grid-template-columns: repeat(5, minmax(34px, 1fr)); gap: 6px; }
+.color-swatch {
+  height: 30px; min-width: 34px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--line); padding: 0;
+}
+.color-swatch:hover { border-color: var(--line-strong); }
+.color-swatch-text {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--hover); font-size: 14px; font-weight: 600;
+}
+:root[data-theme='light'] .color-swatch-text { background: #f1f1ef; }

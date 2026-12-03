@@ -134,12 +134,14 @@ typing moment). Implemented per help TEXT and `editor.spec.ts` updated — flagg
 the owner can re-confirm with one `/reference` screenshot of Notion typing `> `.
 
 ## B4-2 — Selection word-count menu (low priority)
+RESOLVED (Batch 7): shipped BlockMenu footer + REFERENCE screenshot `image-search/notion-word-count-character-count-select-1.webp` (21notion) confirms the `N words, M characters` format — see specs/text-colors.md §D.
 
 Help says the selection menu shows word/character counts. No reference for exact
 placement/format → not implemented; needs one `/reference` screenshot of a
 multi-block selection menu.
 
 ## B5-1 — No /reference screenshot of Notion's ••• → Appearance & layout panel
+RESOLVED (Batch 7): REFERENCE screenshot `image-search/notion-page-menu-appearance-and-layout-s-3.png` (reddit r/Notion) shows the panel rows — ours match (specs/text-colors.md §E).
 
 The customize-help article's figures are lazy-loaded/demo videos; the captured
 page's image list contains only nav/decor assets. Batch-5 toggle rows are
@@ -153,6 +155,7 @@ Help lists an Unsplash tab (online). AL-Dafter is offline-first → Gallery
 (bundled) + Upload + Link only. Owner decision if an online provider is wanted.
 
 ## B5-3 — Table of contents toggle in Appearance
+RESOLVED (Batch 7): ToC is a slash BLOCK in Notion (`image-search/notion-appearance-and-layout-menu-screen-1.png`, notiontour) — AL-Dafter ships `toc`; no Appearance toggle needed.
 
 Listed in help ("font, small text, full width, table of contents, …") but the
 article never describes what the toggle shows (floating outline? ToC block is

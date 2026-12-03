@@ -154,3 +154,12 @@ current-batch page-chrome features only, per review rule 5. No other site study.
 Captured `notion.com/help/create-a-database` (text + media list) for the
 board/list/calendar view sweep; `:emoji` line taken from the already-captured
 customize page (Batch 5). No other site study (review rule 5).
+
+## Batch 7 (2026-12-03) — web reference screenshots (user-directed)
+
+No help-page captures; instead the user directed sourcing Notion screenshots from
+the web for the blocked references. Images saved under `/home/user/image-search/`
+(sources in specs/text-colors.md): color schemes figure (palette), selection-toolbar
+color panel figure, appearance-panel crop (reddit), word-count menu (21notion),
+table-of-content slash entry (notiontour). All measured/structure-read by script
+or used as structural REFERENCE — no VISION-ONLY measurements.

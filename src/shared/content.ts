@@ -5,7 +5,7 @@ import sanitizeHtml from 'sanitize-html';
 const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del', 'a',
   'ul', 'ol', 'li', 'pre', 'code', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'hr',
-  'mark', 'sub', 'sup', 'kbd', 'details', 'summary', 'span',
+  'mark', 'sub', 'sup', 'kbd', 'details', 'summary', 'span', 'font',
   'math', 'semantics', 'mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace',
   'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mtable', 'mtr', 'mtd',
   'mover', 'munder', 'munderover', 'menclose', 'mstyle', 'mpadded', 'mphantom',
@@ -27,12 +27,18 @@ export function sanitizeContent(html: string): string {
     allowedAttributes: {
       '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'encoding', 'xmlns'],
       a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id'],
+      font: ['color'],
     },
     allowedStyles: { '*': SAFE_STYLES },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowProtocolRelative: false,
     transformTags: {
       a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }),
+      font: (tagName, attribs) => {
+        const color = attribs.color;
+        const safe: Record<string, string> = color && /^#[0-9a-fA-F]{6}$/.test(color) ? { color: color.toLowerCase() } : {};
+        return { tagName, attribs: safe };
+      },
     },
   });
 }

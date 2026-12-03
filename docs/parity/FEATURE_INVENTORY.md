@@ -620,3 +620,21 @@ help/customize-and-style-your-content (`:emoji` line), help/galleries (Batch 2).
   QUESTIONS B6-Q1 (no guessing).
 
 **Worked example** — implemented; evidence in REVIEW Batch 6.
+
+### 21. Text/background colors + reference resolutions (Batch 7, 2026-12-03)
+
+**Sources** — web REFERENCE screenshots (user-directed): color-schemes figure
+(palette, PIL-measured), selection-toolbar color panel figure (structure),
+appearance-panel crop, word-count menu, ToC slash entry — URLs and method in
+`docs/parity/specs/text-colors.md`; help TEXT (customize doc) for the "A" dropdown
+and `ctrl+shift+H`.
+
+**How it works** — selection toolbar **Color (A)** opens a panel with Recently
+used / Text color (9 measured hues, theme-aware) / Background color (9 measured);
+text → `<font color>`, background → `background-color` spans (sanitizer
+allow-lists hex `font[color]`); `ctrl+shift+H` repeats the last color on the
+selection. Word-count footer, Appearance rows, ToC block: confirmed by reference
+images (previously shipped) — B4-2/B5-1/B5-3/B6-Q1 closed. [behaviour, locked by
+`tests/e2e/color-parity.spec.ts` + `v050.spec.ts`]
+
+**Worked example** — implemented; spec card `docs/parity/specs/text-colors.md`.

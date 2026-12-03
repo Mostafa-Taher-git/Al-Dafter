@@ -24,6 +24,7 @@ import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
 import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
 import { BlockEditor } from './BlockEditor.js';
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
@@ -62,6 +63,8 @@ export function Editor({
   const coverAssetUrl = useAssetUrl(detail.page.cover);
   const [selectionTools, setSelectionTools] = useState<{ left: number; top: number; element: HTMLElement; blockIds: string[]; range: Range } | null>(null);
   const [formatTypeOpen, setFormatTypeOpen] = useState(false);
+  const [colorPanelOpen, setColorPanelOpen] = useState(false);
+  const [recentColors, setRecentColors] = useState<AppliedColor[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [hasLocalContent, setHasLocalContent] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -244,6 +247,12 @@ export function Editor({
         for (const id of ids) await onDeleteBlock(id);
       })();
     }
+  };
+
+  const applyColor = (command: 'foreColor' | 'hiliteColor', hex: string): void => {
+    format(command, hex);
+    setLastAppliedColor({ command, hex });
+    setRecentColors((prev) => [{ command, hex }, ...prev.filter((entry) => !(entry.command === command && entry.hex === hex))].slice(0, 5));
   };
 
   const format = (command: string, value?: string): void => {
@@ -733,6 +742,56 @@ export function Editor({
             )}
             <div className="format-separator" />
             <div className="format-row">
+              <button type="button" title="Color" aria-label="Color" aria-expanded={colorPanelOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => setColorPanelOpen((open) => !open)}>
+                <span className="format-color-a" aria-hidden="true">A</span>
+              </button>
+              {colorPanelOpen && (
+                <div
+                  ref={(element) => {
+                    if (!element) return;
+                    const toolbar = element.closest('.format-toolbar');
+                    if (!toolbar) return;
+                    const room = window.innerHeight - toolbar.getBoundingClientRect().bottom;
+                    element.classList.toggle('is-up', room < element.offsetHeight + 16);
+                  }}
+                  className="color-panel" role="dialog" aria-label="Color" onMouseDown={(event) => event.preventDefault()}
+                >
+                  {recentColors.length > 0 && (
+                    <div className="color-panel-section">
+                      <div className="color-panel-title">Recently used</div>
+                      <div className="color-panel-grid">
+                        {recentColors.map((entry, index) => (
+                          <button key={`${entry.command}-${entry.hex}-${index}`} type="button" className={`color-swatch${entry.command === 'foreColor' ? ' color-swatch-text' : ''}`} aria-label={`Recent ${entry.hex}`} style={entry.command === 'foreColor' ? { color: entry.hex } : { backgroundColor: entry.hex }} onClick={() => applyColor(entry.command, entry.hex)}>
+                            {entry.command === 'foreColor' ? 'A' : ''}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="color-panel-section">
+                    <div className="color-panel-title">Text color</div>
+                    <div className="color-panel-grid">
+                      {TEXT_COLORS.map((color) => {
+                        const hex = currentThemeHex(color);
+                        return (
+                          <button key={color.name} type="button" className="color-swatch color-swatch-text" aria-label={`Text ${color.name}`} title={color.name} style={{ color: hex }} onClick={() => applyColor('foreColor', hex)}>A</button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="color-panel-section">
+                    <div className="color-panel-title">Background color</div>
+                    <div className="color-panel-grid">
+                      {TEXT_BACKGROUNDS.map((color) => {
+                        const hex = currentThemeHex(color);
+                        return (
+                          <button key={color.name} type="button" className="color-swatch" aria-label={`Background ${color.name}`} title={color.name} style={{ backgroundColor: hex }} onClick={() => applyColor('hiliteColor', hex)} />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
               <button type="button" title="Bold" aria-label="Bold" onMouseDown={(event) => event.preventDefault()} onClick={() => format('bold')}><Bold size={15} /></button>
               <button type="button" title="Italic" aria-label="Italic" onMouseDown={(event) => event.preventDefault()} onClick={() => format('italic')}><Italic size={15} /></button>
               <button type="button" title="Underline" aria-label="Underline" onMouseDown={(event) => event.preventDefault()} onClick={() => format('underline')}><Underline size={15} /></button>

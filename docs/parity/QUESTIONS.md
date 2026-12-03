@@ -31,3 +31,10 @@ but no foreground text color. The exact text-color RGB values were never measure
 **Needed:** one `/reference` screenshot of Notion's open "A" color dropdown
 (light theme, any page with text selected) — ideally with a swatch hovered so the
 tooltip/name shows. Then implement foreColor + ctrl+shift+H in a follow-up.
+
+### B6-Q1 — ANSWERED (Batch 7)
+
+Palette obtained from a web REFERENCE figure (user direction: "Notion screenshot
+you can get from the web") — measured by script, see
+`docs/parity/specs/text-colors.md` §A and `image-search/notion-color-palette-measured.json`.
+Foreground text color + ctrl+shift+H are now implemented.

@@ -6,6 +6,7 @@ import { BLOCK_CLIPBOARD_MIME, htmlToBlockInputs, parseBlockClipboard, plainText
 import type { uploadAsset } from '../assets';
 import { escapeHtml, slashItems, wrapSelectionInMath } from './editor-shared.js';
 import { emojiMatches } from './emoji-shortcodes.js';
+import { getLastAppliedColor } from './text-colors.js';
 
 /** The BlockEditor state/handlers the paste and keydown interactions need.
  * Extracted from BlockEditor.tsx (>60 KB split; behaviour-preserving). */
@@ -192,6 +193,18 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         event.preventDefault();
         void moveBy(event.key === 'ArrowUp' ? -1 : 1);
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'h') {
+        // Help TEXT: ctrl+shift+H repeats the last color used from the color panel.
+        const last = getLastAppliedColor();
+        const selection = window.getSelection();
+        const inside = Boolean(editorRef.current && selection?.anchorNode && editorRef.current.contains(selection.anchorNode));
+        if (last && inside && selection && !selection.isCollapsed) {
+          event.preventDefault();
+          document.execCommand(last.command, false, last.hex);
+          scheduleSave();
+        }
         return;
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'e') {

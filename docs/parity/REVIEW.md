@@ -241,3 +241,30 @@ workspace emoji library (B5-5), Unsplash (B5-2), paste-markdown (no source).
 
 Suite on Batch-6 commit: `npm run verify` EXIT 0 · E2E **104/104**
 `--workers=1` (typing-parity 8) · `security:audit` EXIT 0.
+
+---
+
+# Batch 7 — text colors, ctrl+shift+H, reference-blocked items resolved (ready for review)
+
+User direction: source the missing Notion screenshots from the web (they had
+provided access earlier). Four reference gaps closed with saved images + script
+measurement (sources and method in `docs/parity/specs/text-colors.md`).
+
+| # | Item | Evidence |
+|---|---|---|
+| 1 | Text/background color palette (9 hues × light/dark, text+bg) | **REFERENCE image measured by PIL** (`image-search/notion-color-palette-measured.json`; source URL in spec §A) — no VISION-ONLY values |
+| 2 | Selection toolbar **A** color panel: Recently used / Text color / Background color, flips when near viewport edge | REFERENCE structure image (selection-toolbar figure) + help TEXT ("A dropdown") |
+| 3 | `ctrl+shift+H` repeats last applied color | help TEXT (customize doc) |
+| 4 | `<font color="#hex">` persistence: sanitizer allows hex-only `font[color]` | implementation + reload test |
+| 5 | Word-count menu footer `N words, M characters` | REFERENCE screenshot (21notion block-word-count) confirms the already-shipped BlockMenu footer (`v050.spec.ts` lock) — B4-2 resolved |
+| 6 | Appearance panel rows (font tiles + Small text/Full width/Lock page) match ours | REFERENCE screenshot (reddit crop) — B5-1 resolved; our extra rows are help-TEXT-backed (Batch 5) |
+| 7 | Table of contents = slash block ("Show an outline of your page") | REFERENCE screenshot (notiontour) — B5-3 resolved; `toc` block already shipped |
+
+Compare PNG: `out/compare/batch7-colors.png` (reference panel | ours) — ready for
+review, not marked verified.
+
+Suite on Batch-7 commit: `npm run verify` EXIT 0 · E2E **106/106**
+`--workers=1` (new `tests/e2e/color-parity.spec.ts`, 2 tests) · `security:audit` EXIT 0.
+Environment note: a workspace reset during this batch wiped `node_modules`,
+Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chromium`
++ Electron reinstall; packages rebuilt from git (see package READMEs).
