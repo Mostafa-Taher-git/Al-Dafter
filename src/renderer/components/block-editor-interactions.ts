@@ -5,6 +5,7 @@ import type {
 import { BLOCK_CLIPBOARD_MIME, htmlToBlockInputs, parseBlockClipboard, plainTextToBlockInputs } from '../clipboard.js';
 import type { uploadAsset } from '../assets';
 import { escapeHtml, slashItems, wrapSelectionInMath } from './editor-shared.js';
+import { emojiMatches } from './emoji-shortcodes.js';
 
 /** The BlockEditor state/handlers the paste and keydown interactions need.
  * Extracted from BlockEditor.tsx (>60 KB split; behaviour-preserving). */
@@ -30,6 +31,7 @@ export interface InteractionContext {
   chooseDatabase: (type: DatabaseViewType) => void;
   choosePage: (page: PageRecord) => void;
   chooseMention: (page: PageRecord) => void;
+  chooseEmoji: (glyph: string) => void;
   chooseCreatedPage: () => Promise<void>;
   insertClipboardBlocks: (inputs: Array<NewBlockInput & { afterId?: string | null }>) => Promise<void>;
   uploadAsset: typeof import('../assets').uploadAsset;
@@ -182,7 +184,7 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
   const {
     block, pages, editorRef, menuFor, setMenuFor, onFocusTitle, onInsert, onDeleteBlock, onError,
     columnListId, columnId, scheduleSave, save, savePatch, saveData, moveBy, chooseKind, chooseDatabase,
-    choosePage, chooseMention, chooseCreatedPage, slashQuery, slashIndex, setSlashQuery, setSlashIndex,
+    choosePage, chooseMention, chooseEmoji, chooseCreatedPage, slashQuery, slashIndex, setSlashQuery, setSlashIndex,
     setSlashPosition, mentionQuery, mentionIndex, setMentionQuery, setMentionIndex, setMentionPosition,
     onDuplicateBlock,
   } = ctx;
@@ -198,8 +200,10 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
         return;
       }
       if (mentionQuery !== null) {
-        const matches = pages.filter((page) => !page.hiddenInTree && !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8);
-        const count = matches.length + 1;
+        const isEmoji = mentionQuery.startsWith(':');
+        const emojiList = isEmoji ? emojiMatches(mentionQuery.slice(1)) : [];
+        const matches = isEmoji ? [] : pages.filter((page) => !page.hiddenInTree && !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8);
+        const count = isEmoji ? emojiList.length : matches.length + 1;
         if (event.key === 'Escape') {
           event.preventDefault(); setMentionQuery(null); setMentionPosition(undefined); return;
         }
@@ -210,7 +214,10 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
         }
         if (event.key === 'Enter') {
           event.preventDefault();
-          if (mentionIndex === 0) void chooseCreatedPage();
+          if (isEmoji) {
+            const glyph = emojiList[mentionIndex];
+            if (glyph) chooseEmoji(glyph);
+          } else if (mentionIndex === 0) void chooseCreatedPage();
           else {
             const page = matches[mentionIndex - 1];
             if (page) chooseMention(page);

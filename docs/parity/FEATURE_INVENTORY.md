@@ -599,3 +599,24 @@ by `tests/e2e/page-chrome.spec.ts` + existing editor/v050 specs]
 
 **Worked example** — implemented; spec card `docs/parity/specs/page-chrome.md`
 (gaps B5-1…B5-6 listed there).
+
+### 20. Batch 6 — sidebar/shell + database views sweep + :emoji (2026-12-03)
+
+**Sources** — help/create-a-database (TEXT, `.parity/site/help-create-db`),
+help/customize-and-style-your-content (`:emoji` line), help/galleries (Batch 2).
+
+**How it works**
+- **Database views** (board/list/gallery/calendar/timeline + table): create via
+  `/database` or `+` next to the view name; per-view filters/sorts/grouping;
+  property editor; row → page OPEN (side/center/full); templates. [behaviour,
+  14 tests in `tests/e2e/database.spec.ts` + gallery track tests from Batch 2]
+- **Sidebar/shell**: tree, favorites, trash, Quick Find, settings, RTL, collapse
+  — covered by `shell.spec.ts` + `v050.spec.ts` (no new TEXT-backed gaps found
+  this batch; D8 multi-tab strip remains untouched by owner instruction).
+- **Inline `:emoji`** (NEW): `:name` autocomplete inserts the glyph
+  (`emoji-shortcodes.ts`; help examples `:fire` `:clapping` tested in
+  `typing-parity.spec.ts`).
+- **Foreground text color + ctrl+shift+H**: BLOCKED on palette reference →
+  QUESTIONS B6-Q1 (no guessing).
+
+**Worked example** — implemented; evidence in REVIEW Batch 6.

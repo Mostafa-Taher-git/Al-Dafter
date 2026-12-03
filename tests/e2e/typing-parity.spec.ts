@@ -210,3 +210,28 @@ test('slash commands: /h1 alias, /turn submenu, /delete action (help TEXT)', asy
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('inline :emoji autocomplete inserts the emoji (help TEXT)', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  const launched = await launch(dataDir);
+  try {
+    const { page } = launched;
+    await page.locator('.editor-title').press('Enter');
+    const block = page.locator('.block-editor').first();
+    await block.fill('go :fire');
+    await expect(page.getByRole('listbox', { name: 'Emoji' })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(block).toContainText('go 🔥');
+    await page.keyboard.type(' and :clapping');
+    await expect(page.getByRole('listbox', { name: 'Emoji' })).toBeVisible();
+    await page.keyboard.press('Enter');
+    const text = await block.evaluate((el) => el.textContent ?? '');
+    expect(text).toBe('go 🔥 and 👏');
+    // "Note:" style colons do not open the menu (word boundary required)
+    await page.keyboard.type(' Note: done');
+    await expect(page.getByRole('listbox', { name: 'Emoji' })).toHaveCount(0);
+  } finally {
+    await launched.app?.close();
+    try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+});

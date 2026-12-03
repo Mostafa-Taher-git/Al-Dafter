@@ -22,6 +22,7 @@ import { BLOCK_CLIPBOARD_MIME, htmlToBlockInputs, parseBlockClipboard, plainText
 import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
+import { emojiLabel, emojiMatches } from './emoji-shortcodes.js';
 
 export const BLOCK_LABELS: Record<BlockKind, string> = {
   paragraph: 'Text',
@@ -329,7 +330,7 @@ export function wrapSelectionInMath(editor: HTMLElement): boolean {
   return true;
 }
 
-export function mentionTriggerAtCaret(editor: HTMLElement): { range: Range; query: string; kind: '@' | '[[' } | null {
+export function mentionTriggerAtCaret(editor: HTMLElement): { range: Range; query: string; kind: '@' | '[[' | ':' } | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
   const node = selection.anchorNode;
@@ -337,13 +338,16 @@ export function mentionTriggerAtCaret(editor: HTMLElement): { range: Range; quer
   const before = node.textContent?.slice(0, selection.anchorOffset) ?? '';
   const bracket = /\[\[([^\[\]\n]*)$/.exec(before);
   const at = /(?:^|\s)@([^\s@]*)$/.exec(before);
-  const match = bracket ?? at;
+  // Help TEXT: "Type : followed by the name of the emoji you want, like :fire".
+  // Require a word boundary before ':' so "Note: text" never opens the menu.
+  const colon = /(?:^|[\s(])\:([a-zA-Z0-9_+\-]{0,24})$/.exec(before);
+  const match = bracket ?? at ?? colon;
   if (!match) return null;
   const start = selection.anchorOffset - match[0].length + (bracket ? 0 : 1);
   const range = document.createRange();
   range.setStart(node, start);
   range.setEnd(node, selection.anchorOffset);
-  return { range, query: (match[1] ?? '').trim(), kind: bracket ? '[[' : '@' };
+  return { range, query: (match[1] ?? '').trim(), kind: bracket ? '[[' : at ? '@' : ':' };
 }
 
 export function textBoundary(editor: HTMLElement, end: boolean): { node: Node; offset: number } {
@@ -646,6 +650,28 @@ export function BlockMenu({
       <button type="button" role="menuitem" className="block-menu-close" onMouseDown={(event) => event.preventDefault()} onClick={() => onClose?.()}>
         <span className="block-menu-label">Close menu</span><kbd>esc</kbd>
       </button>
+    </div>
+  );
+  return createPortal(menu, document.body);
+}
+
+export function EmojiMenu({ query, selectedIndex, onSelect, style }: {
+  query: string;
+  selectedIndex: number;
+  onSelect: (glyph: string) => void;
+  style?: React.CSSProperties;
+}): React.ReactElement {
+  const matches = emojiMatches(query);
+  const menu = (
+    <div className="block-menu mention-menu is-slash emoji-menu" style={style} role="listbox" aria-label="Emoji">
+      <div className="block-menu-title">Emoji</div>
+      {matches.map((glyph, index) => (
+        <button type="button" role="option" aria-selected={selectedIndex === index} className={selectedIndex === index ? 'is-selected' : ''} key={`${glyph}:${index}`} onMouseDown={(event) => event.preventDefault()} onClick={() => onSelect(glyph)}>
+          <span className="block-menu-icon emoji-menu-glyph">{glyph}</span>
+          <span className="block-menu-label">{emojiLabel(glyph)}</span>
+        </button>
+      ))}
+      {matches.length === 0 && <p className="block-menu-empty">No matching emoji</p>}
     </div>
   );
   return createPortal(menu, document.body);

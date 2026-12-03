@@ -24,7 +24,7 @@ import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
 import { applyInlineMarkdown, createKeyDownHandler, createPasteHandler, InteractionContext } from './block-editor-interactions.js';
-import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, EmojiMenu, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 
 let draggedBlockId: string | null = null;
 export function BlockEditor({
@@ -328,7 +328,7 @@ export function BlockEditor({
     convertInlineMathAtCaret(editor);
     const trigger = mentionTriggerAtCaret(editor);
     if (trigger) {
-      setMentionQuery(trigger.query);
+      setMentionQuery(trigger.kind === ':' ? `:${trigger.query}` : trigger.query);
       setMentionIndex(0);
       const caretRect = trigger.range.getBoundingClientRect();
       const editorRect = editor.getBoundingClientRect();
@@ -453,6 +453,16 @@ export function BlockEditor({
     savePatch(undefined, undefined, editor.innerHTML);
   };
 
+  const chooseEmoji = (glyph: string): void => {
+    const editor = editorRef.current;
+    const trigger = editor ? mentionTriggerAtCaret(editor) : null;
+    if (!editor || !trigger || trigger.kind !== ':') return;
+    insertHtmlAtRange(trigger.range, glyph);
+    setMentionQuery(null);
+    setMentionPosition(undefined);
+    savePatch(undefined, undefined, editor.innerHTML);
+  };
+
   const chooseMention = (page: PageRecord): void => {
     const editor = editorRef.current;
     const trigger = editor ? mentionTriggerAtCaret(editor) : null;
@@ -466,7 +476,7 @@ export function BlockEditor({
   const chooseCreatedPage = async (): Promise<void> => {
     const page = await onCreatePage();
     if (!page) return;
-    if (mentionQuery !== null) { chooseMention(page); return; }
+    if (mentionQuery !== null && !mentionQuery.startsWith(':')) { chooseMention(page); return; }
     // Section 0.5: a subpage is a normal inline `page` block (drag-reorderable like any block).
     if (editorRef.current) editorRef.current.innerHTML = '';
     setSlashQuery(null);
@@ -602,7 +612,7 @@ export function BlockEditor({
     block, pages, editorRef, menuFor, setMenuFor, onFocusTitle, onInsert, onDeleteBlock, onError,
     columnListId, columnId, scheduleSave, save, savePatch, saveData, moveBy, chooseKind, chooseDatabase,
     choosePage, chooseMention, chooseCreatedPage, uploadAsset, slashQuery, slashIndex, setSlashQuery,
-    setSlashIndex, setSlashPosition, mentionQuery, mentionIndex, setMentionQuery, setMentionIndex,
+    setSlashIndex, setSlashPosition, mentionQuery, mentionIndex, setMentionQuery, setMentionIndex, chooseEmoji,
     setMentionPosition, insertClipboardBlocks, onDuplicateBlock,
   };
   const onPaste = createPasteHandler(interactionCtx);
@@ -996,9 +1006,11 @@ export function BlockEditor({
         </div>
       ) : specialContent ?? editor}
 
-      {mentionQuery !== null && (
+      {mentionQuery !== null && (mentionQuery.startsWith(':') ? (
+        <EmojiMenu query={mentionQuery.slice(1)} selectedIndex={mentionIndex} onSelect={chooseEmoji} style={mentionPosition} />
+      ) : (
         <MentionMenu pages={pages} query={mentionQuery} selectedIndex={mentionIndex} onSelect={chooseMention} onCreatePage={chooseCreatedPage} style={mentionPosition} />
-      )}
+      ))}
       {menuFor === block.id && (
         <BlockMenu
           block={block} query={slashQuery ?? ''} selectedIndex={slashIndex} onKind={chooseKind} pages={pages} onPage={choosePage}

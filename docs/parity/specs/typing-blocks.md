@@ -84,3 +84,11 @@ Ctrl+Z/Y (Phase-2 tests + `tests/history.test.ts`), Arabic RTL (`v050.spec.ts` R
 `tests/e2e/typing-parity.spec.ts` (7 tests) + updated `tests/e2e/editor.spec.ts`
 (`>` now asserts toggle). No compare PNGs: typing is keystroke-evidenced (per Batch-4
 method note in NOTION_BENCHMARK — "AL-Dafter behavior is covered directly by E2E").
+
+## I. Inline `:emoji` shorthand (Batch 6, help TEXT — customize doc)
+
+"Type `:` followed by the name of the emoji you want, like `:fire` for 🔥."
+Implemented: word-boundary `:` trigger (never fires after "Note:"), searchable
+shortcode menu (curated map in `emoji-shortcodes.ts`, help examples `:fire`,
+`:clapping` verified), Enter/click inserts the glyph and removes the `:query`.
+Custom emoji upload = workspace library → B5-5 (OWNER_DECISION).

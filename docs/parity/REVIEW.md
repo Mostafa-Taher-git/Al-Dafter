@@ -217,3 +217,27 @@ Not implemented (logged in MISSING_REFERENCES B5-1…B5-6): ToC toggle effect
 unknown, inline-comment display styles (database layout), workspace emoji
 library (cloud), Unsplash (online), foreground text color + ctrl+shift+H
 (styling feature absent — own batch needed).
+
+---
+
+# Batch 6 — sidebar/shell + database views sweep + :emoji (ready for review)
+
+Sources: help/create-a-database (TEXT, captured 2026-12-03) + customize doc
+(`:emoji` line) + galleries (Batch 2). No compare PNG: this batch's changes are
+behavioural (autocomplete menu has no Notion screenshot — help figures are lazy
+demos); database view geometry remains covered by Batch-1/2 reference tests.
+
+| # | Item | Evidence |
+|---|---|---|
+| 1 | Views: table/board/list/gallery/calendar/timeline; `+` add view; per-view filters/sorts; grouping; row OPEN; property editor; templates | TEXT (create-a-database) — 14 `database.spec.ts` tests already lock this; no gaps found |
+| 2 | Sidebar/shell (tree, favorites, trash, Quick Find, settings, RTL, collapse) | Existing shell/v050 suites; no new TEXT-backed gap this batch; D8 strip untouched (owner) |
+| 3 | **Inline `:emoji`** — `:name` menu inserts glyph; word boundary so "Note:" never triggers | TEXT (customize: ":fire for 🔥"); new `typing-parity.spec.ts` test verifies `:fire`→🔥, `:clapping`→👏, boundary case |
+| 4 | Foreground text color + ctrl+shift+H | TEXT but **no palette reference** → BLOCKED, question B6-Q1 (no VISION-ONLY colours) |
+| 5 | Build with AI / template gallery online / person mentions | AI excluded; cloud = OWNER_DECISION (standing rules) |
+
+Not implemented this batch (unchanged, logged): Ctrl+Shift+9, selection word
+count (B4-2), ToC toggle (B5-3), inline-comment display styles (B5-4),
+workspace emoji library (B5-5), Unsplash (B5-2), paste-markdown (no source).
+
+Suite on Batch-6 commit: `npm run verify` EXIT 0 · E2E **104/104**
+`--workers=1` (typing-parity 8) · `security:audit` EXIT 0.

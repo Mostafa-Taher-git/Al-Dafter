@@ -20,3 +20,14 @@ states that public `notion.site` pages and `NOTION_BENCHMARK.md` measurements ca
   per target). Inline database rows/cards open side/center peek over the page exactly
   like full-page databases; `tests/e2e/peek-parity.spec.ts` locks the behaviour.
   No action needed from you.
+
+## B6-Q1 (2026-12-03) — Foreground text colors: palette reference needed
+
+Help (customize-and-style-your-content, TEXT) says the selection menu's "A"
+dropdown colors inline text (gray/brown/orange/yellow/green/blue/purple/pink/red)
+and `ctrl+shift+H` repeats the last color. AL-Dafter ships background highlight
+but no foreground text color. The exact text-color RGB values were never measured
+(NOTION_BENCHMARK has no text-color palette; VISION-ONLY guesses are forbidden).
+**Needed:** one `/reference` screenshot of Notion's open "A" color dropdown
+(light theme, any page with text selected) — ideally with a swatch hovered so the
+tooltip/name shows. Then implement foreColor + ctrl+shift+H in a follow-up.

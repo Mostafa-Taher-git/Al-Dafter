@@ -148,3 +148,9 @@ current-batch features only, per review rule 5. No other site study.
 Captured `notion.com/help/customize-and-style-your-content` and
 `notion.com/help/comments-mentions-and-reminders` (text + media lists) —
 current-batch page-chrome features only, per review rule 5. No other site study.
+
+## Batch 6 (2026-12-03) — one help page
+
+Captured `notion.com/help/create-a-database` (text + media list) for the
+board/list/calendar view sweep; `:emoji` line taken from the already-captured
+customize page (Batch 5). No other site study (review rule 5).

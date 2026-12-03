@@ -168,9 +168,10 @@ in AL-Dafter's page menu → not implemented.
 Help: upload icon → "Add to workspace Emoji library". Cloud/workspace feature →
 OWNER_DECISION (local-only app).
 
-## B5-6 — Foreground text color + ctrl+shift+H (repeat last color)
+## B5-6 — Foreground text color + ctrl+shift+H (repeat last color) — see B6-Q1
 
 customize doc TEXT: highlight menu "A" dropdown colors text; ctrl+shift+H repeats
 the last color. AL-Dafter's format toolbar has Bold/Italic/Underline/Strike/
 Highlight/Link only — no foreground color feature at all → shortcut has nothing
-to repeat. Feature-level gap (text styling batch), not a shortcut-only gap.
+to repeat. Exact palette never measured → question B6-Q1 in QUESTIONS.md
+(needs one /reference screenshot of the open "A" dropdown).
