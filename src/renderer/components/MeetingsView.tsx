@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
+import { weekStartsOnMonday } from '../settings-snapshot';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -12,7 +13,8 @@ function dayKey(date: Date): string {
 function monthGrid(month: Date): Date[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const start = new Date(first);
-  start.setDate(1 - first.getDay());
+  const weekdayIndex = weekStartsOnMonday() ? (first.getDay() + 6) % 7 : first.getDay();
+  start.setDate(1 - weekdayIndex);
   return Array.from({ length: 42 }, (_, index) => {
     const day = new Date(start);
     day.setDate(start.getDate() + index);
@@ -66,7 +68,7 @@ export function MeetingsView({ pages, onOpenPage, onNewMeeting }: {
             <strong>{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</strong>
             <button type="button" className="icon-button small" aria-label="Next month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}><ChevronRight size={15} /></button>
           </div>
-          <div className="meetings-weekdays">{WEEKDAYS.map((day) => <span key={day}>{day}</span>)}</div>
+          <div className="meetings-weekdays">{(weekStartsOnMonday() ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : WEEKDAYS).map((day) => <span key={day}>{day}</span>)}</div>
           <div className="meetings-days">
             {grid.map((day) => {
               const key = dayKey(day);

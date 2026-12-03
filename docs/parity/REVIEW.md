@@ -268,3 +268,14 @@ Suite on Batch-7 commit: `npm run verify` EXIT 0 · E2E **106/106**
 Environment note: a workspace reset during this batch wiped `node_modules`,
 Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chromium`
 + Electron reinstall; packages rebuilt from git (see package READMEs).
+
+## Batch 8 — A→Z sweep, Letter A (2026-12-02)
+
+- **Corpus:** all-features page mined → 326 A→Z features (`AZ_AUDIT.md`), classified; page-media conflict documented (null thumbnails, no video → help-page screenshots as reference).
+- **Letter A gaps closed (help/account-settings TEXT):**
+  1. Appearance **Use system setting** (third option; follows `prefers-color-scheme` live; Ctrl+Shift+L flips to explicit theme) — `settings-snapshot.ts` resolve + App matchMedia effect.
+  2. **Start week on Monday** toggle → date picker + database calendar + meetings grids rotate (`calendarDays` startOnMonday param, weekday headers).
+  3. **Profile photo** — local upload (asset store, like workspace icon) shown in Settings profile row, settings nav identity, and every comment/preview avatar via `ProfileAvatar`.
+- **E2E:** `appearance-week.spec.ts` 3/3 (system theme dark/light emulation; picker Su→Mo with computed first-cell date; photo upload/change/remove + nav avatar).
+- **Blocked/questions:** A-Q1 page media, A-Q2 high-contrast palette, A-Q3 time zone, A-Q4 startup restore.
+- **AI/external/enterprise features in A** excluded per classification (AZ_AUDIT.md).

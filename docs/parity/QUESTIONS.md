@@ -38,3 +38,10 @@ Palette obtained from a web REFERENCE figure (user direction: "Notion screenshot
 you can get from the web") — measured by script, see
 `docs/parity/specs/text-colors.md` §A and `image-search/notion-color-palette-measured.json`.
 Foreground text color + ctrl+shift+H are now implemented.
+
+## A→Z sweep — Letter A questions (2026-12-02)
+
+- **A-Q1 — all-features page media.** The page as we fetch it serves `thumbnail: null` for all 326 features, no images and no video (experiment `marketing_all_features_dollywood`); web search found no A→Z video. If you have the direct video URL (or a region where the thumbnails render), send it — until then per-feature screenshots come from the linked help pages (AZ_AUDIT.md).
+- **A-Q2 — High contrast mode** (help/account-settings#turn-on-high-contrast-mode): the option (system / standard / high) is fully specified in TEXT but Notion's high-contrast palette values are not — the help page images are unrelated (invites + illustration). Need a screenshot of Notion's high-contrast mode or a `/reference` entry; blocked until then (never invent colors).
+- **A-Q3 — Time zone:** help allows setting time zone manually or auto-updating. AL-Dafter timestamps use the OS zone automatically. Is a manual time-zone override wanted (low value offline) or is OS-zone correct?
+- **A-Q4 — Startup:** help offers "Continue where you left off" vs "Your default page". AL-Dafter has the default-page option (Custom landing page). Is session restore (re-open last tabs) wanted as an addition?

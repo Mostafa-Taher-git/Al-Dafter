@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AtSign, Check, Link, MoreHorizontal, Reply, Send, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
+import { ProfileAvatar } from './ProfileAvatar';
 
 function commentTime(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -104,7 +105,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
 
   const renderComment = (comment: PageComment, nested = false): React.ReactElement => (
     <article className={`page-comment ${nested ? 'is-reply' : ''} ${comment.resolved ? 'is-resolved' : ''}`} key={comment.id}>
-      <span className="profile-avatar small">{profileName.trim().charAt(0).toUpperCase() || 'M'}</span>
+      <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
       <div className="page-comment-body">
         <div className="page-comment-meta"><strong dir="auto">{profileName}</strong><time>{commentTime(comment.updatedAt)}</time>{comment.resolved && <span className="comment-resolved"><Check size={11} />Resolved</span>}</div>
         {editingId === comment.id ? (
@@ -129,7 +130,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     <section className="page-comments" aria-label="Page comments">
       {roots.map((comment) => renderComment(comment))}
       <div className="page-comments-composer">
-        <span className="profile-avatar small">{profileName.trim().charAt(0).toUpperCase() || 'M'}</span>
+        <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
         <div><textarea ref={composerRef} value={draft} placeholder="Add a comment…" aria-label="Add a comment" dir="auto" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }} /><div className="page-comment-composer-footer"><button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button><button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button><button type="button" className="comment-save" aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><Send size={14} /></button></div></div>
       </div>
     </section>

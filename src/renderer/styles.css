@@ -1545,6 +1545,10 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .theme-preview { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 4px; }
 .theme-preview.light { background: #f7f7f5; color: #37352f; }
 .theme-preview.dark { background: #252525; color: #e6e6e6; }
+.theme-preview.system { background: linear-gradient(135deg, #f7f7f5 0 50%, #252525 50% 100%); color: #37352f; }
+.profile-photo { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.profile-photo img.profile-avatar { object-fit: cover; }
+.profile-photo-actions { display: flex; gap: 10px; }
 .workspace-icon-row { display: flex; align-items: center; gap: 12px; margin: 17px 0 15px; }
 .workspace-icon-preview { display: grid; place-items: center; width: 45px; height: 45px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font-size: 25px; }
 .workspace-icon-row > div { display: flex; flex-direction: column; gap: 2px; }

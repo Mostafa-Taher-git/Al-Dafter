@@ -273,7 +273,11 @@ export interface HomeSettings {
 
 export interface AppSettings {
   language: 'ar' | 'en';
-  theme: 'light' | 'dark';
+  theme: 'light' | 'dark' | 'system';
+  /** A→Z "Start week on Monday" (help/account-settings#start-your-calendar-week-on-monday). */
+  weekStartsOnMonday?: boolean;
+  /** A→Z profile photo (help/account-settings#change-your-profile-photo) — local asset reference. */
+  profileAvatar?: string;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
   profileName: string;

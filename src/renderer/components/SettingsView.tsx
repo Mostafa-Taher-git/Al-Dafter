@@ -7,8 +7,9 @@ import {
   Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
-import { uploadAsset } from '../assets';
+import { AssetImage, uploadAsset } from '../assets';
 import { PageIcon } from './PageIcon';
+import { ProfileAvatar } from './ProfileAvatar';
 import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
 import logo from '../assets/al-dafter-logo.png';
 import type {
@@ -250,7 +251,7 @@ function SidebarPreview({ tabs, name, icon, groups }: { tabs: SidebarTabId[]; na
         {groups.map((group) => <div className="sidebar-preview-pages" key={group.id}><span>📁 {group.name}</span></div>)}
         {tabs.length === 0 && <span className="sidebar-preview-empty">No tabs selected</span>}
       </div>
-      <div className="sidebar-preview-footer"><span className="profile-avatar tiny">{initials(name)}</span><span>Local profile</span><Settings2 size={11} /></div>
+      <div className="sidebar-preview-footer"><ProfileAvatar size="tiny" letter={initials(name)} /><span>Local profile</span><Settings2 size={11} /></div>
     </div>
   );
 }
@@ -472,6 +473,22 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
       .finally(() => setWorkspaceIconSaving(false));
   };
 
+  // A→Z Account settings — profile photo (help/account-settings#change-your-profile-photo):
+  // a local image stored with the workspace; no account or cloud upload.
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const uploadProfileAvatar = (file: File): void => {
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP image.'); return; }
+    setAvatarSaving(true);
+    void uploadAsset(file, { maxDimension: 256, mime: 'image/webp', quality: 0.9 })
+      .then(async (reference) => {
+        const saved = await onSettings({ profileAvatar: reference });
+        if (saved) onNotice('Profile photo updated.');
+      })
+      .catch((error) => onError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setAvatarSaving(false));
+  };
+
   const saveGroups = async (updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => {
     const saved = await onSidebarGroupsChange(updater);
     if (saved) onNotice('Sidebar sections updated.');
@@ -612,7 +629,16 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           <>
             <SettingsGroup title="Your profile" description="This name is stored locally and appears in your workspace. AL-Dafter does not require an account, email, or password.">
               <div className="profile-settings-row">
-                <span className="profile-avatar large">{initials(profileName)}</span>
+                <div className="profile-photo">
+                  {settings.profileAvatar
+                    ? <AssetImage reference={settings.profileAvatar} className="profile-avatar large" alt="" />
+                    : <span className="profile-avatar large">{initials(profileName)}</span>}
+                  <div className="profile-photo-actions">
+                    <button type="button" className="text-button small" disabled={avatarSaving} onClick={() => avatarInputRef.current?.click()}>{settings.profileAvatar ? 'Change photo' : 'Add photo'}</button>
+                    {settings.profileAvatar && <button type="button" className="text-button small danger-text" disabled={avatarSaving} onClick={() => void onSettings({ profileAvatar: '' })}>Remove</button>}
+                  </div>
+                  <input ref={avatarInputRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Choose profile photo" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) uploadProfileAvatar(file); }} />
+                </div>
                 <label htmlFor="local-profile-name">Preferred name<input id="local-profile-name" value={profileName} onChange={(event) => { profileDirtyRef.current = true; setProfileName(event.target.value); }} onBlur={() => void saveProfile()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} dir="auto" autoComplete="off" /></label>
               </div>
             </SettingsGroup>
@@ -628,11 +654,15 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
               <div className="theme-options large">
                 <button type="button" aria-pressed={settings.theme === 'light'} className={settings.theme === 'light' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'light' })}><span className="theme-preview light"><Sun size={16} /></span><span>Light</span>{settings.theme === 'light' && <Check size={14} />}</button>
                 <button type="button" aria-pressed={settings.theme === 'dark'} className={settings.theme === 'dark' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'dark' })}><span className="theme-preview dark"><Moon size={16} /></span><span>Dark</span>{settings.theme === 'dark' && <Check size={14} />}</button>
+                <button type="button" aria-pressed={settings.theme === 'system'} className={settings.theme === 'system' ? 'is-active' : ''} onClick={() => void onSettings({ theme: 'system' })}><span className="theme-preview system"><Monitor size={16} /></span><span>System</span>{settings.theme === 'system' && <Check size={14} />}</button>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Language & region">
               <SettingRow title="Interface direction" description="Choose left-to-right or right-to-left layout for the whole interface. Typed content keeps its own reading direction.">
                 <select value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></select>
+              </SettingRow>
+              <SettingRow title="Start week on Monday" description="Date pickers and calendar views begin the week on Monday instead of Sunday.">
+                <ToggleSwitch checked={settings.weekStartsOnMonday === true} onChange={() => void onSettings({ weekStartsOnMonday: !(settings.weekStartsOnMonday === true) })} label="Start week on Monday" />
               </SettingRow>
             </SettingsGroup>
           </>
@@ -789,7 +819,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
         <div className="settings-modal-body">
           {mobileNavOpen && <button type="button" className="settings-nav-backdrop" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)} />}
           <aside id="settings-navigation" className={`settings-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Settings navigation" inert={isMobile && !mobileNavOpen ? true : undefined}>
-            <div className="settings-nav-profile"><span className="profile-avatar">{initials(profileName)}</span><div><strong dir="auto">{profileName || 'Local user'}</strong><span>Local profile</span></div><button type="button" className="icon-button small settings-nav-close" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)}><ArrowLeft size={17} /></button></div>
+            <div className="settings-nav-profile"><ProfileAvatar letter={initials(profileName)} /><div><strong dir="auto">{profileName || 'Local user'}</strong><span>Local profile</span></div><button type="button" className="icon-button small settings-nav-close" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)}><ArrowLeft size={17} /></button></div>
             <label className="settings-search"><Search size={15} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings" />{query && <button type="button" aria-label="Clear settings search" onClick={() => setQuery('')}><X size={13} /></button>}</label>
             <nav className="settings-nav-links">
               {(['Local', 'Workspace', 'Connections'] as const).map((group) => {

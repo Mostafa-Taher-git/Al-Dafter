@@ -17,6 +17,7 @@ import { PageIcon } from './PageIcon';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
 import { CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, calendarDays, columnWidth, dateKey, normalizeViews, readOnlyCellValue } from './database-shared';
+import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
 
 interface Props {
@@ -385,7 +386,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const calendarDateColumn = database.columns.find((column) => column.id === config.dateColumnId && column.type === 'date')
     ?? database.columns.find((column) => column.type === 'date');
   const showWeekends = config.showWeekends !== false;
-  const visibleCalendarDays = calendarDays(calendarMonth, showWeekends);
+  const visibleCalendarDays = calendarDays(calendarMonth, showWeekends, weekStartsOnMonday());
   const calendarRowsByDate = new Map<string, DatabaseRowRecord[]>();
   for (const row of rows) {
     const value = calendarDateColumn ? String(row.cells[calendarDateColumn.id] ?? '') : '';
@@ -711,7 +712,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             </div>
           </div>
           <div className={`calendar-weekdays ${showWeekends ? '' : 'hide-weekends'}`}>
-            {(showWeekends ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).map((day) => <span key={day}>{day}</span>)}
+            {(showWeekends
+              ? (weekStartsOnMonday() ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+              : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).map((day) => <span key={day}>{day}</span>)}
           </div>
           <div className={`calendar-grid ${showWeekends ? '' : 'hide-weekends'}`}>
             {visibleCalendarDays.map((day) => {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CellValue, DatabaseColumn } from '../../shared/types.js';
 import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass } from './database-shared';
+import { weekStartsOnMonday } from '../settings-snapshot';
 
 /** Notion-style option picker: clean pill badge (no native `<select>` arrows) + popover + option creation. */
 function StatusSelect({
@@ -139,8 +140,8 @@ function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string)
             <button type="button" aria-label="Next month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(-90deg)' }} /></button>
           </span>
           <span className="date-cell-grid" role="grid">
-            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => <span key={day} className="date-cell-weekday">{day}</span>)}
-            {calendarDays(month, true).map((day) => {
+            {(weekStartsOnMonday() ? ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']).map((day) => <span key={day} className="date-cell-weekday">{day}</span>)}
+            {calendarDays(month, true, weekStartsOnMonday()).map((day) => {
               const key = dateKey(day);
               return <button type="button" key={key} className={`date-cell-day ${day.getMonth() !== month.getMonth() ? 'is-outside' : ''} ${key === selectedKey ? 'is-selected' : ''} ${key === dateKey(new Date()) ? 'is-today' : ''}`} onClick={() => { onSave(key); setOpen(false); }}>{day.getDate()}</button>;
             })}

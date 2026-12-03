@@ -638,3 +638,19 @@ images (previously shipped) — B4-2/B5-1/B5-3/B6-Q1 closed. [behaviour, locked 
 `tests/e2e/color-parity.spec.ts` + `v050.spec.ts`]
 
 **Worked example** — implemented; spec card `docs/parity/specs/text-colors.md`.
+
+## §22 — A→Z sweep, Letter A (batch 8)
+
+| # | Feature | Note | Reference | Status |
+|---|---------|------|-----------|--------|
+| 1 | Account settings — profile photo | Local asset upload → ProfileAvatar everywhere | help/account-settings#change-your-profile-photo | **SHIPPED** (e2e appearance-week) |
+| 2 | Account settings — Use system setting | theme `system` + prefers-color-scheme listener; Ctrl+Shift+L → explicit | help/account-settings#customize-appearance-on-desktop | **SHIPPED** (e2e) |
+| 3 | Account settings — Start week on Monday | picker/calendar/meetings grids + weekday headers | help/account-settings#start-your-calendar-week-on-monday | **SHIPPED** (e2e) |
+| 4 | Account settings — high contrast / time zone / startup | palette missing (A-Q2) / scope (A-Q3/Q4) | help page | BLOCKED/QUESTION |
+| 5 | Account settings — cloud account items | email, password, 2FA, passkeys, delete account, sessions, analytics opt-out | help page | EXCLUDED (local-by-design, documented in settings) |
+| 6 | Agent*/AI* (24 features in A) | | | EXCLUDED-AI |
+| 7 | API / rate limits / webhooks | local API + MCP shipped; cloud API external | | SHIPPED-LOCAL / EXTERNAL |
+| 8 | Archive pages | trash + restore | | SHIPPED |
+| 9 | Audit log / Automation conditions / Availability / Anonymous responses / Asana importer | enterprise, owner, external, import scopes | | ENTERPRISE/OWNER/EXTERNAL/IMPORT |
+
+Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z pending per-letter processing).

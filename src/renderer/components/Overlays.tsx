@@ -9,6 +9,7 @@ import { pageToHtml, pageToMarkdown } from '../page-format';
 export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
+import { ProfileAvatar } from './ProfileAvatar';
 
 function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -148,7 +149,7 @@ export function SearchDialog({
                 <div className="search-preview-body">
                   <PageIcon name={selected.page.icon || 'file-text'} size={42} />
                   <h2 dir="auto">{selected.page.title || 'Untitled'}</h2>
-                  <div className="preview-meta"><span className="profile-avatar tiny">{profileName.charAt(0).toUpperCase()}</span><span dir="auto">{profileName}</span><span>·</span><span>{new Date(selected.page.updatedAt).toLocaleDateString()}</span></div>
+                  <div className="preview-meta"><ProfileAvatar size="tiny" letter={profileName.charAt(0).toUpperCase()} /><span dir="auto">{profileName}</span><span>·</span><span>{new Date(selected.page.updatedAt).toLocaleDateString()}</span></div>
                   <p dir="auto">{selected.snippet}</p>
                   <span className="preview-private"><LockIcon />Private</span>
                 </div>

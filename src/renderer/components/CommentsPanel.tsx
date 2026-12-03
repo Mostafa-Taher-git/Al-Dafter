@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, MoreHorizontal, Send, Trash2, X } from 'lucide-react';
 import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
+import { ProfileAvatar } from './ProfileAvatar';
 
 function commentTime(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -93,7 +94,7 @@ export function CommentsPanel({
         )}
         {comments.map((comment) => (
           <article className="comment-item" key={comment.id}>
-            <span className="profile-avatar small">{profileName.trim().charAt(0).toUpperCase() || 'M'}</span>
+            <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
             <div className="comment-content">
               <div className="comment-meta"><strong dir="auto">{profileName}</strong><time>{commentTime(comment.updatedAt)}</time></div>
               {editingId === comment.id ? (

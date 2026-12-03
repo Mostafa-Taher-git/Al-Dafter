@@ -63,10 +63,12 @@ export function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function calendarDays(month: Date, showWeekends: boolean): Date[] {
+export function calendarDays(month: Date, showWeekends: boolean, startOnMonday = false): Date[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const start = new Date(first);
-  start.setDate(1 - first.getDay());
+  // Offset back to the first day of the containing week (Sunday or Monday start).
+  const weekdayIndex = startOnMonday ? (first.getDay() + 6) % 7 : first.getDay();
+  start.setDate(1 - weekdayIndex);
   const days = Array.from({ length: 42 }, (_, index) => {
     const day = new Date(start);
     day.setDate(start.getDate() + index);

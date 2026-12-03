@@ -17,6 +17,7 @@ import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './compo
 import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
+import { resolvedTheme, syncSettingsSnapshot } from './settings-snapshot';
 import './styles.css';
 
 export default function App(): React.ReactElement {
@@ -539,10 +540,20 @@ export default function App(): React.ReactElement {
   }, [openPage, recordHistory, showError]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
+    syncSettingsSnapshot(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = (): void => {
+      document.documentElement.dataset.theme = resolvedTheme(settings.theme);
+    };
+    applyTheme();
+    colorScheme.addEventListener('change', applyTheme);
     document.documentElement.lang = settings.language;
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
     document.title = 'AL-Dafter';
+    return () => colorScheme.removeEventListener('change', applyTheme);
   }, [settings.language, settings.theme]);
 
   useEffect(() => {
@@ -673,7 +684,8 @@ export default function App(): React.ReactElement {
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
         event.preventDefault();
-        void updateSettings({ theme: settingsRef.current.theme === 'dark' ? 'light' : 'dark' });
+        const current = settingsRef.current.theme === 'system' ? resolvedTheme('system') : settingsRef.current.theme;
+        void updateSettings({ theme: current === 'dark' ? 'light' : 'dark' });
       }
       if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
         event.preventDefault();

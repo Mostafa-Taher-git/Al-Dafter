@@ -1,0 +1,350 @@
+# A→Z Feature Audit — notion.com/product/all-features (326 features)
+
+Reference corpus: `.parity/site/all-features-az/entries-raw.json` (326 {name, href, description} captured A→Z from the live page) + `entries-classified.json` (auto class).
+Statuses are filled per letter as the sweep proceeds: SHIPPED (implemented + tested) / SHIPPED-LOCAL (local equivalent) / GAP (built this batch) / BLOCKED (missing reference — see QUESTIONS) / EXCLUDED-AI / EXTERNAL / ENTERPRISE / OWNER / IMPORT.
+
+## Page-media conflict (documented, do not guess)
+
+Our fetch of the all-features page returns **`thumbnail: null` for all 326 features**, zero ctfassets media URLs, zero `<video>/<iframe>` nodes, and the network log shows only sentry + etClient — **no screenshots and no video are served to us** (experiment flag `marketing_all_features_dollywood` present). web_search found no dedicated A→Z video. Per-feature screenshots therefore come from each entry's linked **help page** (capture pipeline: `.parity/capture-help-text.mjs`); if the user has the video URL, log it in QUESTIONS A-Q1.
+
+## Letter A (38 features) — status
+
+| # | Feature | Class | Status | Evidence / note |
+|---|---------|-------|--------|-----------------|
+| 1 | [Account settings](https://www.notion.com/help/account-settings) | CORE_CANDIDATE | SHIPPED-B8 | Profile photo, Use-system setting, Start-week-Monday, preferred name; cloud account items excluded by local design |
+| 2 | [Action item extraction](https://www.notion.com/product/notetaker) | CORE_CANDIDATE | EXCLUDED-AI | Notetaker AI |
+| 3 | [Add page](https://www.notion.com/help/create-your-first-page#create-a-page) | CORE_CANDIDATE | SHIPPED | Sidebar New page (e2e) |
+| 4 | [Advanced filters](https://www.notion.com/help/guides/using-advanced-database-filters) | CORE_CANDIDATE | SHIPPED | Nested AND/OR filters (database.spec) |
+| 5 | [Agent connected-app actions](https://www.notion.com/help/category/notion-ai-connectors) | AI | EXCLUDED-AI | AI feature |
+| 6 | [Agent instructions](https://www.notion.com/help/instructions-for-notion-agent) | AI | EXCLUDED-AI | AI feature |
+| 7 | [Agent knowledge](https://www.notion.com/help/custom-agents-sharing-and-permissions#what-your-custom-agent-can-access) | AI | EXCLUDED-AI | AI feature |
+| 8 | [Agent MCP tools](https://www.notion.com/help/connect-mcp-servers-to-your-notion-agent) | AI | EXCLUDED-AI | AI feature |
+| 9 | [Agent Orchestration](https://www.notion.com/help/use-claude-agents-in-notion) | AI | EXCLUDED-AI | AI feature |
+| 10 | [Agent permissions](https://www.notion.com/help/custom-agents-sharing-and-permissions) | AI | EXCLUDED-AI | AI feature |
+| 11 | [Agent run history](https://www.notion.com/help/audit-log#filter-your-audit-log) | AI | EXCLUDED-AI | AI feature |
+| 12 | [Agent sharing and templates](https://www.notion.com/help/custom-agents-sharing-and-permissions#duplicate-a-custom-agent) | AI | EXCLUDED-AI | AI feature |
+| 13 | [Agent templates](https://www.notion.com/custom-agent-templates) | AI | EXCLUDED-AI | AI feature |
+| 14 | [Agent triggers](https://www.notion.com/help/custom-agents) | AI | EXCLUDED-AI | AI feature |
+| 15 | [AI Autofill](https://www.notion.com/help/database-automations) | AI | EXCLUDED-AI | AI feature |
+| 16 | [AI chat history](https://www.notion.com/help/notion-agent#chat-history) | AI | EXCLUDED-AI | AI feature |
+| 17 | [AI connectors](https://www.notion.com/help/notion-ai-connectors) | AI | EXCLUDED-AI | AI feature |
+| 18 | [AI custom instructions](https://www.notion.com/help/instructions-for-notion-agent) | AI | EXCLUDED-AI | AI feature |
+| 19 | [AI editing](https://www.notion.com/help/notion-ai-faqs) | AI | EXCLUDED-AI | AI feature |
+| 20 | [AI image generation/editing](https://www.notion.com/help/create-and-edit-images-with-notion-ai) | AI | EXCLUDED-AI | AI feature |
+| 21 | [AI meeting summaries](https://www.notion.com/help/ai-meeting-notes) | AI | EXCLUDED-AI | AI feature |
+| 22 | [AI memory and personalization](https://www.notion.com/help/notion-agent#personalize-your-agent) | AI | EXCLUDED-AI | AI feature |
+| 23 | [AI model selection](https://www.notion.com/help/notion-agent#how-to-work-with-your-agent) | AI | EXCLUDED-AI | AI feature |
+| 24 | [AI properties](https://www.notion.com/help/autofill#autofill) | AI | EXCLUDED-AI | AI feature |
+| 25 | [AI Q&A](https://www.notion.com/help/enterprise-search) | AI | EXCLUDED-AI | AI feature |
+| 26 | [AI translation](https://www.notion.com/help/notion-ai-faqs#notion-ai-inline) | AI | EXCLUDED-AI | AI feature |
+| 27 | [AI web search](https://www.notion.com/help/notion-ai-faqs#notion-ai-settings) | AI | EXCLUDED-AI | AI feature |
+| 28 | [AI writing](https://www.notion.com/help/guides/notion-ai-for-docs) | AI | EXCLUDED-AI | AI feature |
+| 29 | [Anonymous and named responses](https://www.notion.com/help/forms#share-your-form) | PRODUCT_AREA | OWNER | Forms need hosting — cloud feature |
+| 30 | [API](https://www.notion.com/help/guides/connect-tools-to-notion-api) | API_DEV | SHIPPED-LOCAL | Local API + MCP window.alDafter (cloud public API = external) |
+| 31 | [API rate limits](https://developers.notion.com/reference/request-limits) | API_DEV | EXTERNAL | Cloud API |
+| 32 | [API webhooks](https://developers.notion.com/reference/webhooks) | API_DEV | EXTERNAL | Cloud API |
+| 33 | [Archive pages](https://www.notion.com/help/archive-pages) | CORE_CANDIDATE | SHIPPED | Trash + restore (e2e) |
+| 34 | [Asana importer](https://www.notion.com/help/guides/import-projects-asana-connected-work) | IMPORT_EXPORT | IMPORT | Importer scope — see B4 import work; Asana-specific mapping not built |
+| 35 | [Audit log](https://www.notion.com/help/audit-log) | ENTERPRISE_ADMIN | ENTERPRISE | Workspace admin console |
+| 36 | [Automation conditions](https://www.notion.com/help/database-automations#database-automation-triggers) | AI | OWNER | Database automations engine — scope decision needed |
+| 37 | [Availability sharing](https://www.notion.com/help/availability-blocking-and-time-zones) | PRODUCT_AREA | EXTERNAL | Notion Calendar / Cal.com |
+
+Letter A count in corpus: 37.
+
+## Letters B–Z (pending)
+
+Process per letter: (1) capture each feature's help page text+images; (2) curate status against the app; (3) implement quick TEXT-backed gaps + e2e; (4) contact sheet of letter help screenshots presented to the user; (5) fold into the next batch package.
+
+| Feature | Class | Status | Evidence / note |
+|---------|-------|--------|-----------------|
+| Backlinks | CORE_CANDIDATE | — | |
+| Backups | IMPORT_EXPORT | — | |
+| Bar charts | PRODUCT_AREA | — | |
+| Basic blocks | CORE_CANDIDATE | — | |
+| Block action | CORE_CANDIDATE | — | |
+| Block drag and drop | CORE_CANDIDATE | — | |
+| Block styling | CORE_CANDIDATE | — | |
+| Board view | CORE_CANDIDATE | — | |
+| Booking links | PRODUCT_AREA | — | |
+| Breadcrumb | CORE_CANDIDATE | — | |
+| Bulk Editor | CORE_CANDIDATE | — | |
+| Button actions | PRODUCT_AREA | — | |
+| Button block | PRODUCT_AREA | — | |
+| Button property | CORE_CANDIDATE | — | |
+| Button trigger | PRODUCT_AREA | — | |
+| Calculations | CORE_CANDIDATE | — | |
+| Calendar command menu | EXTERNAL_CALENDAR | — | |
+| Calendar mobile apps | EXTERNAL_CALENDAR | — | |
+| Calendar view | CORE_CANDIDATE | — | |
+| Chart axes and colors | PRODUCT_AREA | — | |
+| Chart view | PRODUCT_AREA | — | |
+| Closed access | ENTERPRISE_ADMIN | — | |
+| Code blocks | CORE_CANDIDATE | — | |
+| Column | CORE_CANDIDATE | — | |
+| Column-based permissions | CORE_CANDIDATE | — | |
+| Comment resolution | CORE_CANDIDATE | — | |
+| Comments | CORE_CANDIDATE | — | |
+| Conditional color | CORE_CANDIDATE | — | |
+| Conditional form logic | PRODUCT_AREA | — | |
+| Confluence importer | IMPORT_EXPORT | — | |
+| Connection allowlist | ENTERPRISE_ADMIN | — | |
+| Connections | PRODUCT_AREA | — | |
+| Connections management | CORE_CANDIDATE | — | |
+| Consultants | PRODUCT_AREA | — | |
+| Content ownership transfer | ENTERPRISE_ADMIN | — | |
+| Contrast support | CORE_CANDIDATE | — | |
+| Copy link to block | CORE_CANDIDATE | — | |
+| Creation controls | ENTERPRISE_ADMIN | — | |
+| Credit management | AI | — | |
+| CSV importer | IMPORT_EXPORT | — | |
+| Custom Agents | AI | — | |
+| Custom domains | EXTERNAL_SITES | — | |
+| Custom emoji uploads | CORE_CANDIDATE | — | |
+| Custom HTML block | CORE_CANDIDATE | — | |
+| Dark mode and themes | CORE_CANDIDATE | — | |
+| Dashboard view | PRODUCT_AREA | — | |
+| Dashboard widgets | PRODUCT_AREA | — | |
+| Data loss prevention | ENTERPRISE_ADMIN | — | |
+| Data residency | ENTERPRISE_ADMIN | — | |
+| Data retention | ENTERPRISE_ADMIN | — | |
+| Database automations | CORE_CANDIDATE | — | |
+| Database events | EXTERNAL_CALENDAR | — | |
+| Database export to CSV | IMPORT_EXPORT | — | |
+| Database performance optimization | CORE_CANDIDATE | — | |
+| Database properties | CORE_CANDIDATE | — | |
+| Database search | CORE_CANDIDATE | — | |
+| Database sync | CORE_CANDIDATE | — | |
+| Database tables | CORE_CANDIDATE | — | |
+| Database templates | CORE_CANDIDATE | — | |
+| Database view operators | CORE_CANDIDATE | — | |
+| Default enrollment | ENTERPRISE_ADMIN | — | |
+| Define variables | CORE_CANDIDATE | — | |
+| Dependencies | CORE_CANDIDATE | — | |
+| Desktop apps | EXTERNAL_DESKTOP | — | |
+| Desktop tabs | EXTERNAL_DESKTOP | — | |
+| Developer Mode | CORE_CANDIDATE | — | |
+| Domain management | EXTERNAL_SITES | — | |
+| Donut charts | PRODUCT_AREA | — | |
+| Duplicate page | CORE_CANDIDATE | — | |
+| Duplicate public pages | CORE_CANDIDATE | — | |
+| Duplicate view | CORE_CANDIDATE | — | |
+| Edit pages | CORE_CANDIDATE | — | |
+| Edit property | AI | — | |
+| Email notifications | CORE_CANDIDATE | — | |
+| Embeds | CORE_CANDIDATE | — | |
+| Emoji reactions | CORE_CANDIDATE | — | |
+| Enterprise key management | ENTERPRISE_ADMIN | — | |
+| Enterprise search | AI | — | |
+| Equation block | CORE_CANDIDATE | — | |
+| Event notifications | EXTERNAL_CALENDAR | — | |
+| Evernote importer | IMPORT_EXPORT | — | |
+| Export restrictions | IMPORT_EXPORT | — | |
+| Favorites | CORE_CANDIDATE | — | |
+| Feed view | CORE_CANDIDATE | — | |
+| Figma embed | CORE_CANDIDATE | — | |
+| File and image chat | AI | — | |
+| File uploads | CORE_CANDIDATE | — | |
+| Find in page | CORE_CANDIDATE | — | |
+| Form builder | PRODUCT_AREA | — | |
+| Form customization | PRODUCT_AREA | — | |
+| Form notifications | CORE_CANDIDATE | — | |
+| Form questions | PRODUCT_AREA | — | |
+| Forms on sites | PRODUCT_AREA | — | |
+| Formula | PRODUCT_AREA | — | |
+| Formula editor | PRODUCT_AREA | — | |
+| Freeze columns | CORE_CANDIDATE | — | |
+| Full-page database | CORE_CANDIDATE | — | |
+| Full-width pages | CORE_CANDIDATE | — | |
+| Gallery view | CORE_CANDIDATE | — | |
+| Generic embed block | CORE_CANDIDATE | — | |
+| Google Docs importer | IMPORT_EXPORT | — | |
+| Google Drive embed | CORE_CANDIDATE | — | |
+| Guest | CORE_CANDIDATE | — | |
+| Guest invites | CORE_CANDIDATE | — | |
+| Guest management controls | CORE_CANDIDATE | — | |
+| Help | CORE_CANDIDATE | — | |
+| HIPAA compliance | ENTERPRISE_ADMIN | — | |
+| HTML import | IMPORT_EXPORT | — | |
+| Icon picker | CORE_CANDIDATE | — | |
+| Image editing and captions | CORE_CANDIDATE | — | |
+| Inbox | CORE_CANDIDATE | — | |
+| Inbox management with Notion Agent | AI | — | |
+| Inline comments | CORE_CANDIDATE | — | |
+| Inline database | CORE_CANDIDATE | — | |
+| Insert blocks | CORE_CANDIDATE | — | |
+| Integration directory | PRODUCT_AREA | — | |
+| Internal integrations | API_DEV | — | |
+| Invite controls | ENTERPRISE_ADMIN | — | |
+| IP address restrictions | CORE_CANDIDATE | — | |
+| Keyboard shortcuts | CORE_CANDIDATE | — | |
+| Legal hold | CORE_CANDIDATE | — | |
+| Library | CORE_CANDIDATE | — | |
+| Line charts | PRODUCT_AREA | — | |
+| Link previews | CORE_CANDIDATE | — | |
+| Link to page block | CORE_CANDIDATE | — | |
+| Linked view of data source | CORE_CANDIDATE | — | |
+| List view | CORE_CANDIDATE | — | |
+| Live collaboration | CORE_CANDIDATE | — | |
+| Live database data | CORE_CANDIDATE | — | |
+| Localization | CORE_CANDIDATE | — | |
+| Locked views | CORE_CANDIDATE | — | |
+| Locking | CORE_CANDIDATE | — | |
+| Login methods | CORE_CANDIDATE | — | |
+| Loom embed | CORE_CANDIDATE | — | |
+| Map embed | CORE_CANDIDATE | — | |
+| Map view | CORE_CANDIDATE | — | |
+| Markdown import | IMPORT_EXPORT | — | |
+| Markdown shortcuts | CORE_CANDIDATE | — | |
+| MCP | CORE_CANDIDATE | — | |
+| MCP connections | API_DEV | — | |
+| Media blocks | CORE_CANDIDATE | — | |
+| Meeting audio recording | CORE_CANDIDATE | — | |
+| Meeting detection notifications | CORE_CANDIDATE | — | |
+| Meeting transcription | AI | — | |
+| Members | CORE_CANDIDATE | — | |
+| Mentions | CORE_CANDIDATE | — | |
+| Mermaid | CORE_CANDIDATE | — | |
+| MFA enforcement | CORE_CANDIDATE | — | |
+| Miro embed | CORE_CANDIDATE | — | |
+| Mobile apps | CORE_CANDIDATE | — | |
+| Mobile push notifications | CORE_CANDIDATE | — | |
+| Mobile share extension | CORE_CANDIDATE | — | |
+| Mobile widgets | CORE_CANDIDATE | — | |
+| Monday.com importer | IMPORT_EXPORT | — | |
+| Move page | CORE_CANDIDATE | — | |
+| Multi-block selection | CORE_CANDIDATE | — | |
+| Multi-source databases | CORE_CANDIDATE | — | |
+| Multiple calendars | CORE_CANDIDATE | — | |
+| Navigation | CORE_CANDIDATE | — | |
+| Nested pages | CORE_CANDIDATE | — | |
+| Network control | CORE_CANDIDATE | — | |
+| No training on your data | AI | — | |
+| Notification settings | CORE_CANDIDATE | — | |
+| Notifications | CORE_CANDIDATE | — | |
+| Notion Agent | AI | — | |
+| Notion Agents app | AI | — | |
+| Notion Calendar | EXTERNAL_CALENDAR | — | |
+| Notion CLI | CORE_CANDIDATE | — | |
+| Notion Sites | EXTERNAL_SITES | — | |
+| Number charts | PRODUCT_AREA | — | |
+| Number format options | CORE_CANDIDATE | — | |
+| OAuth for public integrations | API_DEV | — | |
+| Offline access | CORE_CANDIDATE | — | |
+| Open access | CORE_CANDIDATE | — | |
+| Open page, form, or URL | PRODUCT_AREA | — | |
+| Open pages in preview mode | CORE_CANDIDATE | — | |
+| Owners | ENTERPRISE_ADMIN | — | |
+| Page added trigger | AI | — | |
+| Page analytics | CORE_CANDIDATE | — | |
+| Page cover | CORE_CANDIDATE | — | |
+| Page export | IMPORT_EXPORT | — | |
+| Page font options | CORE_CANDIDATE | — | |
+| Page icons and covers customization | CORE_CANDIDATE | — | |
+| Page layout | CORE_CANDIDATE | — | |
+| Page links | CORE_CANDIDATE | — | |
+| Page management | ENTERPRISE_ADMIN | — | |
+| Page permission defaults | CORE_CANDIDATE | — | |
+| Page verification | CORE_CANDIDATE | — | |
+| Participant identification | CORE_CANDIDATE | — | |
+| Permissions | CORE_CANDIDATE | — | |
+| Presence indicators | CORE_CANDIDATE | — | |
+| Presentation mode | CORE_CANDIDATE | — | |
+| Private access | ENTERPRISE_ADMIN | — | |
+| Profile | CORE_CANDIDATE | — | |
+| Property defaults | CORE_CANDIDATE | — | |
+| Property edited trigger | AI | — | |
+| Property visibility | CORE_CANDIDATE | — | |
+| Public integrations | API_DEV | — | |
+| Public page publishing | CORE_CANDIDATE | — | |
+| Public sharing restrictions | CORE_CANDIDATE | — | |
+| Quick capture | CORE_CANDIDATE | — | |
+| Quick filters | CORE_CANDIDATE | — | |
+| Quick find | CORE_CANDIDATE | — | |
+| Quip importer | IMPORT_EXPORT | — | |
+| Recent pages | CORE_CANDIDATE | — | |
+| Recurring templates | CORE_CANDIDATE | — | |
+| Relation | CORE_CANDIDATE | — | |
+| Reminders | CORE_CANDIDATE | — | |
+| Remove Notion branding | CORE_CANDIDATE | — | |
+| Request access | CORE_CANDIDATE | — | |
+| Required questions | PRODUCT_AREA | — | |
+| Response database | CORE_CANDIDATE | — | |
+| Restricted member | CORE_CANDIDATE | — | |
+| Rich text formatting | CORE_CANDIDATE | — | |
+| Role-based access | ENTERPRISE_ADMIN | — | |
+| Rollup | CORE_CANDIDATE | — | |
+| Row page templates | CORE_CANDIDATE | — | |
+| SAML SSO | ENTERPRISE_ADMIN | — | |
+| Scheduled trigger | AI | — | |
+| Scheduling | PRODUCT_AREA | — | |
+| SCIM API | ENTERPRISE_ADMIN | — | |
+| SDK | API_DEV | — | |
+| Search engine indexing | CORE_CANDIDATE | — | |
+| Search filters | CORE_CANDIDATE | — | |
+| Searchable meeting notes | AI | — | |
+| Seat and billing management | CORE_CANDIDATE | — | |
+| Security and compliance | ENTERPRISE_ADMIN | — | |
+| Send email | AI | — | |
+| Send notification | AI | — | |
+| Send Slack notification | AI | — | |
+| SEO settings | CORE_CANDIDATE | — | |
+| Session and device management | CORE_CANDIDATE | — | |
+| Share links | CORE_CANDIDATE | — | |
+| Shareable forms | PRODUCT_AREA | — | |
+| Sharing permissions | ENTERPRISE_ADMIN | — | |
+| Show confirmation | CORE_CANDIDATE | — | |
+| Sidebar | CORE_CANDIDATE | — | |
+| Sidebar edit controls | ENTERPRISE_ADMIN | — | |
+| Sidebar sections | CORE_CANDIDATE | — | |
+| Site analytics | CORE_CANDIDATE | — | |
+| Site themes and styling | CORE_CANDIDATE | — | |
+| Skill templates | CORE_CANDIDATE | — | |
+| Skills | CORE_CANDIDATE | — | |
+| Slash commands | CORE_CANDIDATE | — | |
+| Small text | CORE_CANDIDATE | — | |
+| Sprints | CORE_CANDIDATE | — | |
+| Stacked and grouped charts | PRODUCT_AREA | — | |
+| Sub-grouping | CORE_CANDIDATE | — | |
+| Sub-items | CORE_CANDIDATE | — | |
+| Suggested edits | CORE_CANDIDATE | — | |
+| Synced block updates | CORE_CANDIDATE | — | |
+| Synced blocks | CORE_CANDIDATE | — | |
+| Tabbed view | CORE_CANDIDATE | — | |
+| Table | CORE_CANDIDATE | — | |
+| Table of contents | CORE_CANDIDATE | — | |
+| Table view | CORE_CANDIDATE | — | |
+| Tabs | CORE_CANDIDATE | — | |
+| Teamspaces | ENTERPRISE_ADMIN | — | |
+| Template buttons | PRODUCT_AREA | — | |
+| Template gallery | CORE_CANDIDATE | — | |
+| Template marketplace | CORE_CANDIDATE | — | |
+| Templates | CORE_CANDIDATE | — | |
+| Time zone support | CORE_CANDIDATE | — | |
+| Timeline view | CORE_CANDIDATE | — | |
+| Transcription summary | AI | — | |
+| Trash and restore | CORE_CANDIDATE | — | |
+| Trello importer | IMPORT_EXPORT | — | |
+| Turn into | CORE_CANDIDATE | — | |
+| Two-step verification | CORE_CANDIDATE | — | |
+| Two-way relations | CORE_CANDIDATE | — | |
+| Typeform embed | CORE_CANDIDATE | — | |
+| User Group | CORE_CANDIDATE | — | |
+| Version history | CORE_CANDIDATE | — | |
+| Video meeting join | CORE_CANDIDATE | — | |
+| View controls | CORE_CANDIDATE | — | |
+| Web bookmark | CORE_CANDIDATE | — | |
+| Web Clipper | CORE_CANDIDATE | — | |
+| Webhook actions | CORE_CANDIDATE | — | |
+| Wiki | CORE_CANDIDATE | — | |
+| Word importer | IMPORT_EXPORT | — | |
+| Workers | CORE_CANDIDATE | — | |
+| Workspace analytics | CORE_CANDIDATE | — | |
+| Workspace directory | CORE_CANDIDATE | — | |
+| Workspace export | IMPORT_EXPORT | — | |
+| Workspace search | CORE_CANDIDATE | — | |
+| Workspace settings | CORE_CANDIDATE | — | |
+| Workspace switcher | CORE_CANDIDATE | — | |
+| Wrap cell content | CORE_CANDIDATE | — | |
+| ZIP/universal importer | IMPORT_EXPORT | — | |
+
+Remaining features: 289. Total: 326.
