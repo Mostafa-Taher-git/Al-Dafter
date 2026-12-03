@@ -746,3 +746,11 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | Guest invites | Out (cloud) | |
 | Guest management controls | Out (cloud) | workspace admin |
 
+## §30 — A→Z sweep, Letter H (batch 16)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Help | Shipped | sidebar Help and shortcuts menu; shell.spec:165 |
+| HIPAA compliance | Enterprise | |
+| HTML import | Shipped | Settings → Import html; settings.spec HTML import test |
+

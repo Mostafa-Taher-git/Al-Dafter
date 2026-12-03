@@ -335,3 +335,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - **Letter G audit** (7 features): **no code gaps** — Gallery view (gallery-parity.spec, B2) and Generic embed block (editor.spec) already shipped; Google Drive embed = generic embed; Google Docs importer → IMPORT family (Settings → Import supports txt/md/html/csv; .doc/.docx/pdf deferred — same queue as Evernote E8 toward the Z universal importer); Guest ×3 → EXCLUDED (cloud workspace membership — local single-user app).
 - **Evidence:** existing specs only; verify 0 (97/97) + E2E 122/122 + audit 0 reconfirmed at package time. Sheet: az-letter-g-help.png (help-galleries capture + video frames).
 
+## Batch 16 — A→Z sweep, Letter H (2026-12-03)
+
+- **Letter H audit** (3 features): Help = SHIPPED (sidebar Help and shortcuts menu, shell.spec); HIPAA = ENTERPRISE; HTML import = SHIPPED — Settings → Import .html/.htm via `htmlToPageBlocks` (code existed; added e2e `settings.spec` "imports HTML files as pages": title + heading + paragraph blocks round-trip).
+- **Evidence:** new settings.spec test 1/1; typecheck 0; full verify/E2E/audit at package time (123 E2E expected). Sheet: az-letter-h-help.png (help-shortcuts capture).
+

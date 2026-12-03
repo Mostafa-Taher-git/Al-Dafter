@@ -61,6 +61,36 @@ test('imports CSV identifiers without losing leading zeros or large integers', a
   }
 });
 
+test('imports HTML files as pages (A→Z Letter H — HTML import)', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByLabel('Choose files to import').setInputFiles({
+      name: 'letter-h.html', mimeType: 'text/html',
+      buffer: Buffer.from('<html><head><title>HTML import page</title></head><body><h1>Section one</h1><p>Imported paragraph.</p></body></html>', 'utf8'),
+    });
+    await expect(page.locator('.toast.notice')).toContainText('Import finished');
+    const imported = await page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const page = pages.find((item) => item.title === 'HTML import page' || item.title.includes('letter-h'));
+      if (!page) return null;
+      const detail = await window.alDafter.pages.get(page.id);
+      return { title: page.title, blocks: detail.blocks.map((block) => block.content).join(' | ') };
+    });
+    expect(imported?.title).toBe('HTML import page');
+    expect(imported?.blocks).toContain('Section one');
+    expect(imported?.blocks).toContain('Imported paragraph');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
 test('restores a failed profile draft and allows a successful retry', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;

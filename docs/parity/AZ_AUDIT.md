@@ -409,3 +409,11 @@ SHIPPED: dark mode/themes, database properties/search/tables/templates/view oper
 | G5 | Guest | EXCLUDED (cloud) | Guest = cloud workspace membership; local single-user app has no guests. |
 | G6 | Guest invites | EXCLUDED (cloud) | |
 | G7 | Guest management controls | EXCLUDED (cloud) | Workspace admin controls. |
+
+## Letter H (3 features) — status (batch 16)
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| H1 | Help | SHIPPED | Sidebar "Help and shortcuts" menu (CircleHelp → docs/shortcuts menu); `shell.spec.ts:165,208`. |
+| H2 | HIPAA compliance | ENTERPRISE | Workspace admin compliance configuration. |
+| H3 | HTML import | SHIPPED | Settings → Import accepts .html/.htm → `htmlToPageBlocks` page import; e2e `settings.spec` "imports HTML files as pages" (batch 16). |
