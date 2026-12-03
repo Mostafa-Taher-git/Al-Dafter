@@ -237,7 +237,12 @@ test('renders the reference board and gallery databases', async () => {
     await expect(page.locator('.board-column')).toHaveCount(4);
     await expect(page.locator('.board-card')).toHaveCount(5);
     await page.locator('.board-card').first().click({ position: { x: 8, y: 8 } });
-    await expect(page.locator('.editor-title')).toHaveValue('Game ideas backlog');
+    // Batch 3: board cards open Side Peek over the page — both editors stay mounted
+    // (main keeps the page, peek holds the card). Scope the assertion to the peek.
+    await expect(page.locator('.page-peek.side-peek .editor-title')).toHaveValue('Game ideas backlog');
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.page-peek')).toBeHidden();
     await page.locator('.page-tree-row').filter({ hasText: 'Notes & drafts' }).locator('.tree-page-link').click();
     await expect(page.locator('.database-view').getByRole('tab')).toHaveCount(1);
     await page.getByRole('button', { name: 'Add view', exact: true }).click();

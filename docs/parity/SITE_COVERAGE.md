@@ -127,3 +127,12 @@ real features. Result: **322 features**.
 
 Letters J, X, Y have no entries on the page. Raw per-letter anchors (before the 3-link
 removal) are in `.parity/site/all-features/az-count.json`.
+
+## Batch 3 (2026-12-03) — no new site study
+
+Per review rule 5, Batch 3 studied only what the components needed: the
+`/reference`-era benchmark lines (peek/Quick Find/settings) and already-captured
+gallery-walkthrough frames (`help-galleries/frames/c145,c155,c165,c195,c215.png`,
+1-frame-on-demand extraction for current-batch moments only). Desktop-only UI
+(side peek, Quick Find, Settings) has no public page → compare images exist only
+for center peek + confirm dialog (see B3-1 for what `/reference` shots would unblock).

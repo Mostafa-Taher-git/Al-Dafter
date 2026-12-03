@@ -1,0 +1,146 @@
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openSettings, seedSprint5Database } from './helpers.js';
+import type { ElectronApplication } from './helpers.js';
+
+// Batch 3 — modals & peeks. Evidence: docs/parity/specs/peeks-modals.md
+// REFERENCE = /reference-era benchmark measurements (side 50% + 12px resizer, center
+// 975x649 r12 backdrop rgba(15,15,15,.8), Quick Find 1006x700 r20, settings
+// min(82vh,720px)). Confirm dialog geometry/colour = PROVISIONAL (B3-1).
+
+test('side peek opens over the open page — both editors stay mounted (substrate fix)', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.page-tree-row').filter({ hasText: 'Notes & drafts' }).locator('.tree-page-link').click();
+    await expect(page.locator('.board-column')).toHaveCount(4);
+
+    await page.locator('.board-card').first().click({ position: { x: 8, y: 8 } });
+    const peek = page.locator('.page-peek.side-peek');
+    await expect(peek).toBeVisible();
+    await expect(peek).toHaveAttribute('aria-label', 'Side Peek');
+
+    // page + peek coexist: main keeps the page, peek holds the card
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
+    await expect(peek.locator('.editor-title')).toHaveValue('Game ideas backlog');
+
+    // shell + geometry (REFERENCE): sidebar hidden, 50% split, 12px resizer
+    await expect(page.locator('.app-shell')).toHaveClass(/has-side-peek/);
+    await expect(page.locator('.sidebar')).toBeHidden();
+    const shellBox = await page.locator('.app-shell').boundingBox();
+    const peekBox = await peek.boundingBox();
+    expect(peekBox?.width).toBeCloseTo((shellBox?.width ?? 0) / 2, 0);
+    expect((await page.locator('.peek-resizer').boundingBox())?.width).toBeCloseTo(12, 0);
+
+    // peek edits never touch the main editor
+    await peek.locator('.editor-title').fill('Renamed in peek');
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
+
+    await page.keyboard.press('Escape');
+    await expect(peek).toBeHidden();
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
+    await expect(page.locator('.sidebar')).toBeVisible();
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('center peek geometry over the page (REFERENCE) with edit isolation', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.page-tree-row').filter({ hasText: 'Studue Web' }).locator('.tree-page-link').click();
+    await expect(page.locator('.gallery-card')).toHaveCount(3);
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Studue Web');
+
+    await page.locator('.gallery-card').first().click({ position: { x: 160, y: 16 } });
+    const center = page.locator('.center-peek');
+    await expect(center).toBeVisible();
+    const box = await center.boundingBox();
+    expect(box?.width).toBeCloseTo(975, 0);
+    expect(box?.height).toBeCloseTo(649, 0);
+    expect(await center.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('12px');
+    expect(await page.locator('.center-peek-backdrop').evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toBe('rgba(15, 15, 15, 0.8)');
+
+    // page behind stays live
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Studue Web');
+    await center.locator('.editor-title').fill('Calculus I edited');
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Studue Web');
+
+    await page.keyboard.press('Escape');
+    await expect(center).toBeHidden();
+    await expect(page.locator('.main-pane .editor-title')).toHaveValue('Studue Web');
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Delete property shows the confirm dialog (copy per walkthrough; geometry PROVISIONAL)', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await seedSprint5Database(page);
+    await page.locator('.database-row').filter({ hasText: 'Sprint 5 DB' }).click();
+    await expect(page.locator('.data-table')).toBeVisible();
+
+    const headersBefore = await page.locator('.data-table th').count();
+    await page.locator('.data-table th .database-property').filter({ hasText: 'Status' }).click();
+    await expect(page.getByRole('dialog', { name: 'Property settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Delete property' }).click();
+
+    const confirm = page.getByRole('alertdialog');
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText('Delete this property for everyone on Sprint 5 DB?');
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(confirm.getByRole('button', { name: 'Delete' })).toBeVisible();
+
+    // Cancel keeps the property
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await expect(page.locator('.data-table th')).toHaveCount(headersBefore);
+
+    // Delete removes it (mutation is async — assert with retry)
+    await page.locator('.data-table th .database-property').filter({ hasText: 'Status' }).click();
+    await page.getByRole('button', { name: 'Delete property' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('alertdialog')).toBeHidden();
+    await expect(page.locator('.data-table th')).toHaveCount(headersBefore - 1);
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+  test(`settings shell height min(82vh,720px) at ${viewport.width}x${viewport.height}`, async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+    let app: ElectronApplication | undefined;
+    try {
+      const launched = await launch(dataDir);
+      app = launched.app;
+      const page = launched.page;
+      await page.setViewportSize(viewport);
+      await openSettings(page);
+      const modal = page.locator('.settings-modal');
+      await expect(modal).toBeVisible();
+      const expected = Math.min(Math.round(viewport.height * 0.82), 720);
+      expect((await modal.boundingBox())?.height).toBeCloseTo(expected, 0);
+    } finally {
+      await app?.close();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+}

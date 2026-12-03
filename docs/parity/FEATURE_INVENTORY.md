@@ -527,3 +527,45 @@ cover ratio, light ring colour remain `BLOCKED` — `MISSING_REFERENCES.md` B2-1
 - **Batch 4:** typing/shortcuts (keyboard-shortcuts help article pending).
 - **Batch 5:** page chrome (cover/icon/properties/comments/gutter…).
 - **Batch 6:** sidebar+shell polish, board/list/calendar, remaining offline features.
+
+---
+
+## Batch 3 — modals & peeks
+
+### 15. Side/Center peek over an open page (substrate)
+
+**Sources** — NOTION_BENCHMARK.md L460–461 (REFERENCE: 50 %/575.5 split, 12 px
+separator, sidebar collapse; center 975×649 @88,72, r12, backdrop `rgba(15,15,15,.8)`);
+gallery walkthrough frames `c145/c155/c165.png` (VISION: peek sits over the page,
+page behind stays visible); help FAQ "Open pages in" (TEXT).
+
+**How it works** — clicking a table row / board card / gallery card opens the row's
+page in the configured peek (default: gallery center, others side) **without
+navigating away**: both editors stay mounted, edits in the peek save to the peeked
+page only, Escape closes the peek, "Open in full page" navigates. [behaviour, locked
+by `peek-parity.spec.ts`]
+
+**Worked example** — implemented (Batch 3): `detail`/`peekDetail` split +
+`bindEditorHandlers(target)`. Compare: `/out/compare/batch3-center-peek.png`.
+
+### 16. Delete-property confirm dialog
+
+**Sources** — walkthrough t=195 s frame `c195.png` (VISION arrangement; TEXT copy).
+
+**How it works** — Property settings → Delete property → centered alertdialog:
+`Delete this property for everyone on <database name>?`, stacked full-width buttons,
+pale-red Delete on top, bordered Cancel below; Cancel/Escape/backdrop-click aborts,
+Delete removes the column for everyone. [TEXT copy + VISION arrangement]
+
+**Worked example** — implemented (Batch 3): `ConfirmDialog.tsx`, wired in
+`database-filters.tsx`; geometry/colour PROVISIONAL → B3-1. Compare:
+`/out/compare/batch3-confirm.png`.
+
+### 17. Quick Find (Ctrl+K) and Settings shell — verified this batch
+
+**Sources** — NOTION_BENCHMARK L508/520/531 + L742 (REFERENCE).
+
+**How it works** — Quick Find: 1006×700 r20 dialog, focused combobox, arrow-key
+active-descendant results, Escape closes. Settings: `min(82vh,720px)` modal, locks
+background + sidebar resizer, internal scroll. [REFERENCE, asserted in
+`shell.spec.ts` / `peek-parity.spec.ts`] → status: no change needed this batch.

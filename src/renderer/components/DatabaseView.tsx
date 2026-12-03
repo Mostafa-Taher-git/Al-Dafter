@@ -906,6 +906,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         <PropertyEditor
           draft={propertyDraft} onChange={setPropertyDraft} position={propertyPosition}
           canDelete={Boolean(propertyDraft.id) && database.columns.length > 1}
+          databaseName={database.name}
           onSave={() => void commitProperty()} onDelete={() => void deleteProperty()} onClose={() => setPropertyDraft(null)}
         />
       )}

@@ -1428,6 +1428,17 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
   background: rgb(0 0 0 / 48%);
   backdrop-filter: blur(2px);
 }
+/* Confirm dialog — Batch 3. Geometry/colour PROVISIONAL (no reference source; B3-1). */
+.confirm-dialog-backdrop { position: fixed; z-index: 220; inset: 0; display: grid; place-items: center; background: rgb(15 15 15 / 60%); }
+.confirm-dialog { width: min(440px, calc(100vw - 32px)); padding: 24px; border-radius: 12px; background: var(--panel-raised); box-shadow: rgb(56 56 54) 0 0 0 1px, rgb(25 25 25 / 8%) 0 4px 12px -2px; }
+.confirm-dialog-text { margin: 0 0 20px; color: var(--text); font-size: 15px; line-height: 1.45; text-align: center; }
+/* VISION (walkthrough t=195): buttons stacked full-width, Delete on top with a pale
+   danger tint, Cancel below bordered. Colours derived from app tokens (PROVISIONAL). */
+.confirm-dialog-actions { display: flex; flex-direction: column; gap: 8px; }
+.confirm-dialog-actions .secondary-button, .confirm-dialog-confirm { width: 100%; min-height: 34px; justify-content: center; font-size: 14px; }
+.confirm-dialog-confirm { display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 0; border-radius: 6px; background: rgb(225 98 89 / 14%); color: var(--danger); cursor: pointer; }
+.confirm-dialog-confirm:hover { background: rgb(225 98 89 / 22%); }
+
 .settings-modal {
   display: flex;
   flex-direction: column;

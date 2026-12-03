@@ -116,3 +116,36 @@ Tests: `tests/e2e/gallery-parity.spec.ts` (3) — 1440×900 + 1280×800 geometry
 (321 track, r10, dark ring, 3/2 columns, 40px slot + padding + fs14, read-only stacked
 props, center peek open/Escape) + light hairline. Suite: `npm run verify` EXIT 0 ·
 E2E **89/89** `--workers=1` · `security:audit` EXIT 0 (Node 24.23.0).
+
+---
+
+# Batch 3 — modals & peeks (ready for review)
+
+Compare images (owner decides): `/out/compare/batch3-center-peek.png` (Notion walkthrough
+t=145 s vs AL-Dafter center peek, light) and `/out/compare/batch3-confirm.png`
+(walkthrough t=195 s vs AL-Dafter delete-property confirm, light). Side peek, Quick Find
+and Settings have **no reference image** (B3-1) — their geometry is test-asserted from
+the `/reference`-era benchmark instead.
+
+| # | Item | Evidence |
+|---|---|---|
+| 1 | Peek substrate: open page + peeked page coexist (`detail` vs `peekDetail`, per-target handler binding, peek-aware undo/redo refresh) | Behaviour parity (Notion never replaces the page under a peek) — regression-locked by `peek-parity.spec.ts` |
+| 2 | Inline DB rows/cards open side/center peek over the page (resolves B2-Q1) | Behaviour + REFERENCE (gallery center default) |
+| 3 | Side peek: 50 % split, 12 px resizer, sidebar hidden | REFERENCE (benchmark L460) — asserted |
+| 4 | Center peek: 975×649, r12, backdrop `rgba(15,15,15,.8)`, shadow per benchmark | REFERENCE (benchmark L461) — asserted + compare PNG |
+| 5 | Confirm dialog copy `Delete this property for everyone on <database>?` | TEXT (walkthrough) |
+| 6 | Confirm dialog structure: text centered, stacked full-width buttons, Delete on top with pale danger tint, Cancel below | VISION (walkthrough t=195) — arrangement only; **colours/width/opacity PROVISIONAL (B3-1)** |
+| 7 | Quick Find 1006×700 r20, 16 px input, activedescendant | REFERENCE — already asserted in `shell.spec.ts` |
+| 8 | Settings shell `min(82vh,720px)` | REFERENCE — asserted at both viewports in `peek-parity.spec.ts` |
+
+VISION-ONLY notes (walkthrough frames): confirm-dialog arrangement/alignment, center
+peek "opens over the page" look, layout panel listing `Open pages in → Center peek`.
+**No number in `styles.css` comes from a frame** — confirm-dialog numeric values are
+flagged PROVISIONAL and listed in MISSING_REFERENCES **B3-1**.
+
+Test updates (documented, not weakened): `database.spec.ts` board-card assertion now
+scopes to `.page-peek.side-peek .editor-title` (value unchanged) and additionally
+asserts the main page title survives — the old locator encoded the pre-fix behaviour
+where a click navigated away from the page.
+
+Suite: `npm run verify` EXIT 0 · E2E **94/94** `--workers=1` · `security:audit` EXIT 0.

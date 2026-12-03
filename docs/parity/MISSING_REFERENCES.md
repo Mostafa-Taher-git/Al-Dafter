@@ -104,3 +104,23 @@ gallery → center peek default. Everything else below is blocked on a source:
 How to unblock: `/reference` Desktop screenshots of a Gallery view (edit mode,
 dark+light, all three card sizes) or a public gallery page URL whose DOM can be
 measured by script at both viewports.
+
+## B3-1 — Modals/peeks states with no trustworthy source (2026-12-03)
+
+Peek/Quick Find/settings numbers come from the `/reference`-era benchmark (implemented
++ tested). The following have **no measurable source** (Desktop-only UI; no public page,
+no `/reference` images present):
+
+1. **Confirm dialog geometry** — card width (440 px is PROVISIONAL), padding, radius,
+   backdrop opacity (60 % dark is PROVISIONAL; walkthrough shows a dim but the exact
+   value is unseeable), button height/radius, pale-danger tint alpha (derived from the
+   app `--danger` token + its existing 14 % tint pattern — not a Notion measurement).
+   Unblock: `/reference` screenshot of Notion's "Delete this property for everyone…"
+   dialog, dark + light.
+2. **Board-view default peek mode** — gallery=center (REFERENCE), table/timeline=side
+   (REFERENCE); Notion's board card default is unsourced → AL-Dafter keeps its shipped
+   side default. Unblock: one `/reference` screenshot of a Notion board card click.
+3. **Side peek / Quick Find / Settings reference images for side-by-side compare** —
+   geometry is test-asserted from the benchmark; no image exists to compose a compare.
+   Unblock: `/reference` screenshots of Side Peek (page open), Quick Find (Ctrl+K),
+   Settings shell, dark + light.

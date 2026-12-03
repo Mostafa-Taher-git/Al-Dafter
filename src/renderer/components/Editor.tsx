@@ -28,7 +28,7 @@ import { BlockEditor } from './BlockEditor.js';
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
-  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onError, onDatabaseChanged,
+  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onOpenPeek, onError, onDatabaseChanged,
 }: EditorProps): React.ReactElement {
   const [title, setTitle] = useState(detail.page.title);
   const [icon, setIcon] = useState(detail.page.icon);
@@ -620,7 +620,7 @@ export function Editor({
       {!database && <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} />}
 
       <div className="editor-body">
-        {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} />}
+        {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek} />}
         {(!database || renderedBlocks.length > 0) && (
           <div
             className="page-blocks" ref={blocksRef} onMouseUp={captureSelection} onKeyUp={captureSelection}

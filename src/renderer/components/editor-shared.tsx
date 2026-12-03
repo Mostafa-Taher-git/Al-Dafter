@@ -258,6 +258,7 @@ export interface EditorProps {
   commentsRequest: { pageId: string; token: number } | null;
   onCommentCountChange: (count: number) => void;
   onOpenPage: (id: string) => void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
   onError: (message: string) => void;
   onDatabaseChanged: () => Promise<void>;
 }

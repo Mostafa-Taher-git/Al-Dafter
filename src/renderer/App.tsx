@@ -27,6 +27,7 @@ export default function App(): React.ReactElement {
   const [detail, setDetail] = useState<PageDetail | null>(null);
   const [view, setView] = useState<View>(null);
   const [peek, setPeek] = useState<{ pageId: string; mode: 'side' | 'center' } | null>(null);
+  const [peekDetail, setPeekDetail] = useState<PageDetail | null>(null);
   const [peekWidth, setPeekWidth] = useState(50);
   const peekResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 'home', kind: 'home' }]);
@@ -73,12 +74,31 @@ export default function App(): React.ReactElement {
   const saveDepthRef = useRef(0);
   const detailRef = useRef<PageDetail | null>(null);
   detailRef.current = detail;
+  const peekRef = useRef<{ pageId: string; mode: 'side' | 'center' } | null>(null);
+  peekRef.current = peek;
+  const peekRequestRef = useRef(0);
   const operationHistoryRef = useRef(new OperationHistory());
   const [historyVersion, setHistoryVersion] = useState(0);
   const historyApplyingRef = useRef(false);
 
   const showError = useCallback((message: string): void => setToast({ kind: 'error', text: message }), []);
   const showNotice = useCallback((message: string): void => setToast({ kind: 'notice', text: message }), []);
+
+  // Detail routing: a peeked page updates `peekDetail`, the open page updates `detail`.
+  const applyFreshDetail = useCallback((fresh: PageDetail): void => {
+    const pageId = fresh.page.id;
+    if (peekRef.current?.pageId === pageId) { setPeekDetail(fresh); return; }
+    if (activePageIdRef.current === pageId) setDetail(fresh);
+  }, []);
+  const applyDetailPatch = useCallback((pageId: string, patch: (current: PageDetail) => PageDetail): void => {
+    if (peekRef.current?.pageId === pageId) {
+      setPeekDetail((current) => current?.page.id === pageId ? patch(current) : current);
+      return;
+    }
+    if (activePageIdRef.current === pageId) setDetail((current) => current?.page.id === pageId ? patch(current) : current);
+  }, []);
+  const isDetailTargetActive = useCallback((pageId: string): boolean =>
+    peekRef.current?.pageId === pageId || activePageIdRef.current === pageId, []);
   useEffect(() => {
     const apply = (status: Awaited<ReturnType<typeof api.updates.status>>): void => {
       if (status.downloaded && status.version) setUpdateReady(status.version);
@@ -143,14 +163,14 @@ export default function App(): React.ReactElement {
   }, [bumpOperationHistory]);
 
   const refreshActiveDetail = useCallback(async (pageId: string): Promise<void> => {
-    if (activePageIdRef.current !== pageId) return;
+    if (!isDetailTargetActive(pageId)) return;
     try {
       const fresh = await api.pages.get(pageId);
-      if (activePageIdRef.current === pageId) setDetail(fresh);
+      applyFreshDetail(fresh);
     } catch {
       // The page may have been closed or trashed by another operation.
     }
-  }, []);
+  }, [applyFreshDetail, isDetailTargetActive]);
 
   const restoreBlockSnapshot = useCallback(async (id: string, snapshot: Pick<BlockRecord, 'kind' | 'content' | 'checked' | 'data'>): Promise<void> => {
     const latest = await api.blocks.get(id);
@@ -328,6 +348,8 @@ export default function App(): React.ReactElement {
 
   const openPage = useCallback(async (id: string, historyToken?: number): Promise<void> => {
     setPeek(null);
+    setPeekDetail(null);
+    peekRequestRef.current += 1;
     addTab('page', id);
     const request = ++pageRequestRef.current;
     activePageIdRef.current = id;
@@ -359,32 +381,25 @@ export default function App(): React.ReactElement {
   const openPeek = useCallback(async (id: string, mode: 'side' | 'center' = 'side'): Promise<void> => {
     setPeek({ pageId: id, mode });
     if (mode === 'side') setPeekWidth(50);
-    const request = ++pageRequestRef.current;
-    activePageIdRef.current = id;
-    setDetail(null);
-    changeEditorDirty(false);
-    setFocusTitleId(null);
+    const request = ++peekRequestRef.current;
+    setPeekDetail(null);
     try {
       const nextDetail = await api.pages.get(id);
-      if (request !== pageRequestRef.current) return;
+      if (request !== peekRequestRef.current) return;
       setEditorEpoch((value) => value + 1);
-      setDetail(nextDetail);
+      setPeekDetail(nextDetail);
     } catch (error) {
-      if (request !== pageRequestRef.current) return;
+      if (request !== peekRequestRef.current) return;
       setPeek(null);
-      activePageIdRef.current = null;
-      setDetail(null);
       showError(error instanceof Error ? error.message : String(error));
     }
-  }, [changeEditorDirty, showError]);
+  }, [showError]);
 
   const closePeek = useCallback((): void => {
     setPeek(null);
-    pageRequestRef.current += 1;
-    activePageIdRef.current = null;
-    setDetail(null);
-    changeEditorDirty(false);
-  }, [changeEditorDirty]);
+    setPeekDetail(null);
+    peekRequestRef.current += 1;
+  }, []);
 
   useEffect(() => {
     if (!peek) return;
@@ -395,6 +410,8 @@ export default function App(): React.ReactElement {
 
   const openDatabase = useCallback((id: string): void => {
     setPeek(null);
+    setPeekDetail(null);
+    peekRequestRef.current += 1;
     addTab('database', id);
     recordHistory('database', id);
     pageRequestRef.current += 1;
@@ -407,6 +424,8 @@ export default function App(): React.ReactElement {
 
   const openSpecial = useCallback((kind: SpecialView): void => {
     setPeek(null);
+    setPeekDetail(null);
+    peekRequestRef.current += 1;
     if (kind !== 'settings') {
       addTab(kind, kind);
       recordHistory(kind, kind);
@@ -744,23 +763,18 @@ export default function App(): React.ReactElement {
     });
   };
 
-  const saveTitle = async (title: string, icon: string): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const saveTitle = async (target: PageDetail, title: string, icon: string): Promise<void> => {
+    const pageId = target.page.id;
     beginSave();
     try {
       const page = await mutatePage(pageId, (current) => api.pages.update(pageId, {
         title, icon, expectedRevision: current.revision,
       }));
-      if (activePageIdRef.current === pageId) {
-        setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
-      }
+      applyDetailPatch(pageId, (current) => ({ ...current, page }));
       await refreshPages(false);
     } catch (error) {
-      if (activePageIdRef.current === pageId) {
-        setDetail(await api.pages.get(pageId));
-        setEditorEpoch((value) => value + 1);
-      }
+      applyFreshDetail(await api.pages.get(pageId));
+      if (isDetailTargetActive(pageId)) setEditorEpoch((value) => value + 1);
       showError(error instanceof Error ? error.message : String(error));
       throw error;
     } finally {
@@ -768,17 +782,14 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const saveCover = async (cover: string | null, coverPosition: string | null): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const saveCover = async (target: PageDetail, cover: string | null, coverPosition: string | null): Promise<void> => {
+    const pageId = target.page.id;
     beginSave();
     try {
       const page = await mutatePage(pageId, (current) => api.pages.update(pageId, {
         cover, coverPosition, expectedRevision: current.revision,
       }));
-      if (activePageIdRef.current === pageId) {
-        setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
-      }
+      applyDetailPatch(pageId, (current) => ({ ...current, page }));
       await refreshPages(false);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -905,16 +916,13 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const insertBlock = async (afterId: string | null, kind: BlockKind = 'paragraph', data?: Record<string, unknown>): Promise<string | null> => {
-    if (!detail) return null;
-    const pageId = detail.page.id;
+  const insertBlock = async (target: PageDetail, afterId: string | null, kind: BlockKind = 'paragraph', data?: Record<string, unknown>): Promise<string | null> => {
+    const pageId = target.page.id;
     try {
       const [block] = await api.blocks.insert(pageId, [{ kind, content: '', data, afterId }]);
       const fresh = await api.pages.get(pageId);
-      if (activePageIdRef.current === pageId) {
-        setDetail(fresh);
-        setFocusBlockId(block?.id ?? null);
-      }
+      applyFreshDetail(fresh);
+        if (isDetailTargetActive(pageId)) setFocusBlockId(block?.id ?? null);
       await refreshPages(false);
       if (block) {
         const inserted = block;
@@ -936,16 +944,13 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const insertBlocks = async (blocks: NewBlockInput[]): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const insertBlocks = async (target: PageDetail, blocks: NewBlockInput[]): Promise<void> => {
+    const pageId = target.page.id;
     try {
       const inserted = await api.blocks.insert(pageId, blocks);
       const fresh = await api.pages.get(pageId);
-      if (activePageIdRef.current === pageId) {
-        setDetail(fresh);
-        setFocusBlockId(inserted[0]?.id ?? null);
-      }
+      applyFreshDetail(fresh);
+        if (isDetailTargetActive(pageId)) setFocusBlockId(inserted[0]?.id ?? null);
       await refreshPages(false);
       const insertedIds = inserted.map((block) => block.id);
       recordOperation({
@@ -963,10 +968,9 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const createChildPage = async (): Promise<PageRecord | null> => {
-    if (!detail) return null;
+  const createChildPage = async (target: PageDetail): Promise<PageRecord | null> => {
     try {
-      const created = await api.pages.create({ title: '', icon: '', parentId: detail.page.id });
+      const created = await api.pages.create({ title: '', icon: '', parentId: target.page.id });
       await refreshPages(false);
       return created.page;
     } catch (error) {
@@ -975,12 +979,11 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const createPageDatabase = async (viewType: DatabaseViewType = 'table'): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const createPageDatabase = async (target: PageDetail, viewType: DatabaseViewType = 'table'): Promise<void> => {
+    const pageId = target.page.id;
     try {
       await api.databases.create({
-        name: !detail.page.title || detail.page.title === 'Untitled' ? 'Untitled database' : detail.page.title,
+        name: !target.page.title || target.page.title === 'Untitled' ? 'Untitled database' : target.page.title,
         description: '',
         icon: '📊',
         pageId,
@@ -1001,11 +1004,11 @@ export default function App(): React.ReactElement {
   };
 
   const saveBlock = async (
+    target: PageDetail,
     id: string, content: string, kind?: BlockKind, checked?: boolean, expectedRevision?: number,
     data?: Record<string, unknown>,
   ): Promise<number> => {
-    if (!detail) return 0;
-    const pageId = detail.page.id;
+    const pageId = target.page.id;
     beginSave();
     try {
       const before = await api.blocks.get(id);
@@ -1023,7 +1026,7 @@ export default function App(): React.ReactElement {
       });
       try {
         const fresh = await api.pages.get(pageId);
-        if (activePageIdRef.current === pageId) setDetail(fresh);
+        applyFreshDetail(fresh);
       } catch (error) {
         showNotice(`Saved locally. The page preview will refresh on the next poll: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -1036,9 +1039,8 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const moveBlock = async (id: string, afterId: string | null, options?: BlockMoveOptions): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const moveBlock = async (target: PageDetail, id: string, afterId: string | null, options?: BlockMoveOptions): Promise<void> => {
+    const pageId = target.page.id;
     try {
       document.dispatchEvent(new Event('al-dafter:flush-blocks'));
       let moveOptions = options;
@@ -1055,7 +1057,7 @@ export default function App(): React.ReactElement {
       }
       await api.blocks.move(id, afterId, moveOptions);
       const fresh = await api.pages.get(pageId);
-      if (activePageIdRef.current === pageId) setDetail(fresh);
+      applyFreshDetail(fresh);
       recordOperation({
         undo: async () => {
           const latest = await api.blocks.get(id);
@@ -1073,16 +1075,15 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const deleteBlock = async (id: string): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const deleteBlock = async (target: PageDetail, id: string): Promise<void> => {
+    const pageId = target.page.id;
     try {
       const before = await api.blocks.get(id);
-      const index = detail.blocks.findIndex((block) => block.id === id);
-      const previousId = index > 0 ? detail.blocks[index - 1]?.id ?? null : null;
+      const index = target.blocks.findIndex((block) => block.id === id);
+      const previousId = index > 0 ? target.blocks[index - 1]?.id ?? null : null;
       await api.blocks.delete(id);
       const fresh = await api.pages.get(pageId);
-      if (activePageIdRef.current === pageId) setDetail(fresh);
+      applyFreshDetail(fresh);
       let restoredId: string | null = null;
       recordOperation({
         undo: async () => {
@@ -1106,9 +1107,8 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const duplicateBlock = async (id: string): Promise<void> => {
-    if (!detail) return;
-    const pageId = detail.page.id;
+  const duplicateBlock = async (target: PageDetail, id: string): Promise<void> => {
+    const pageId = target.page.id;
     try {
       document.dispatchEvent(new Event('al-dafter:flush-blocks'));
       const freshSource = await api.pages.get(pageId);
@@ -1122,10 +1122,8 @@ export default function App(): React.ReactElement {
         afterId: source.id,
       }]);
       const fresh = await api.pages.get(pageId);
-      if (activePageIdRef.current === pageId) {
-        setDetail(fresh);
-        setFocusBlockId(duplicate?.id ?? null);
-      }
+      applyFreshDetail(fresh);
+        if (isDetailTargetActive(pageId)) setFocusBlockId(duplicate?.id ?? null);
       await refreshPages(false);
       if (duplicate) {
         const duplicated = duplicate;
@@ -1150,6 +1148,21 @@ export default function App(): React.ReactElement {
       showError(error instanceof Error ? error.message : String(error));
     }
   };
+
+  // Editor callbacks bound to the page they edit: the open page (detail) or a peeked page (peekDetail).
+  const bindEditorHandlers = (target: PageDetail | null) => ({
+    onTitleSave: (title: string, icon: string) => (target ? saveTitle(target, title, icon) : Promise.resolve()),
+    onCoverSave: (cover: string | null, coverPosition: string | null) => (target ? saveCover(target, cover, coverPosition) : Promise.resolve()),
+    onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => (target ? insertBlock(target, afterId, kind, data) : Promise.resolve(null)),
+    onInsertBlocks: (blocks: NewBlockInput[]) => (target ? insertBlocks(target, blocks) : Promise.resolve()),
+    onCreateChildPage: () => (target ? createChildPage(target) : Promise.resolve(null)),
+    onCreateDatabase: (viewType?: DatabaseViewType) => (target ? createPageDatabase(target, viewType) : Promise.resolve()),
+    onSaveBlock: (id: string, content: string, kind?: BlockKind, checked?: boolean, expectedRevision?: number, data?: Record<string, unknown>) =>
+      (target ? saveBlock(target, id, content, kind, checked, expectedRevision, data) : Promise.resolve(0)),
+    onMoveBlock: (id: string, afterId: string | null, options?: BlockMoveOptions) => (target ? moveBlock(target, id, afterId, options) : Promise.resolve()),
+    onDeleteBlock: (id: string) => (target ? deleteBlock(target, id) : Promise.resolve()),
+    onDuplicateBlock: (id: string) => (target ? duplicateBlock(target, id) : Promise.resolve()),
+  });
 
   const focusPageComments = useCallback((): void => {
     if (!detail) return;
@@ -1288,6 +1301,9 @@ export default function App(): React.ReactElement {
   const pageDatabase = detail
     ? databases.find((database) => database.pageId === detail.page.id) ?? null
     : null;
+  const peekDatabase = peekDetail
+    ? databases.find((database) => database.pageId === peekDetail.page.id) ?? null
+    : null;
   const currentTitle = view?.kind === 'page'
     ? detail?.page.title ?? 'Page'
     : view?.kind === 'database'
@@ -1333,11 +1349,10 @@ export default function App(): React.ReactElement {
           detail={detail} pages={pages} profileName={settings.profileName} database={pageDatabase} saving={saving}
           focusTitle={focusTitleId === detail.page.id} focusBlockId={focusBlockId}
           onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
-          onTitleSave={saveTitle} onCoverSave={saveCover}
-          onInsert={insertBlock} onInsertBlocks={insertBlocks} onCreateChildPage={createChildPage} onCreateDatabase={createPageDatabase}
-          onSaveBlock={saveBlock} onRecordEdit={recordBlockEdit} onMoveBlock={moveBlock} onDeleteBlock={deleteBlock} onDuplicateBlock={duplicateBlock}
+          {...bindEditorHandlers(detail)}
+          onRecordEdit={recordBlockEdit}
           commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
-          onOpenPage={(id) => void openPage(id)} onError={showError}
+          onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode) => void openPeek(id, mode)} onError={showError}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
         />
       );
@@ -1409,17 +1424,16 @@ export default function App(): React.ReactElement {
         </span>
       </header>
       <div className="peek-content">
-        {detail?.page.id === peek.pageId ? (
+        {peekDetail?.page.id === peek.pageId ? (
           <Editor
-            key={`peek-${detail.page.id}-${editorEpoch}`}
-            detail={detail} pages={pages} profileName={settings.profileName} database={pageDatabase} saving={saving}
+            key={`peek-${peekDetail.page.id}-${editorEpoch}`}
+            detail={peekDetail} pages={pages} profileName={settings.profileName} database={peekDatabase} saving={saving}
             focusTitle={false} focusBlockId={focusBlockId}
             onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
-            onTitleSave={saveTitle} onCoverSave={saveCover}
-            onInsert={insertBlock} onInsertBlocks={insertBlocks} onCreateChildPage={createChildPage} onCreateDatabase={createPageDatabase}
-            onSaveBlock={saveBlock} onRecordEdit={recordBlockEdit} onMoveBlock={moveBlock} onDeleteBlock={deleteBlock} onDuplicateBlock={duplicateBlock}
+            {...bindEditorHandlers(peekDetail)}
+            onRecordEdit={recordBlockEdit}
             commentsRequest={null} onCommentCountChange={setCommentCount}
-            onOpenPage={(id) => void openPage(id)} onError={showError}
+            onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode) => void openPeek(id, mode)} onError={showError}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
           />
         ) : <div className="view-loading">Opening page…</div>}

@@ -6,10 +6,11 @@ import {
   FILTER_OPERATOR_LABELS, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES,
   columnWidth, filterOperators,
 } from './database-shared';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { FilterOperator } from './database-shared';
 
 export function PropertyEditor({
-  draft, onChange, onSave, onDelete, onClose, position, canDelete,
+  draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName,
 }: {
   draft: DatabaseColumn;
   onChange: (column: DatabaseColumn) => void;
@@ -18,8 +19,10 @@ export function PropertyEditor({
   onClose: () => void;
   position: { left: number; top: number };
   canDelete: boolean;
+  databaseName?: string;
 }): React.ReactElement {
   const [optionDraft, setOptionDraft] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = editorRef.current;
@@ -39,6 +42,7 @@ export function PropertyEditor({
     setOptionDraft('');
   };
   return createPortal(
+    <>
     <div ref={editorRef} className="property-editor" role="dialog" aria-label="Property settings" style={position}>
       <div className="property-editor-title">{draft.id ? 'Edit property' : 'New property'}</div>
       <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
@@ -59,11 +63,19 @@ export function PropertyEditor({
       )}
       {!READ_ONLY_PROPERTY_TYPES.has(draft.type) && <label>Width<input type="number" min={80} max={600} value={draft.width ?? columnWidth(draft)} onChange={(event) => onChange({ ...draft, width: Math.max(80, Math.min(600, Number(event.target.value) || 80)) })} aria-label="Property width" /></label>}
       <div className="property-editor-actions">
-        {canDelete && <button type="button" className="danger-menu-item" onClick={onDelete}>Delete property</button>}
+        {canDelete && <button type="button" className="danger-menu-item" onClick={() => setConfirmDelete(true)}>Delete property</button>}
         <button type="button" className="primary-button" disabled={!draft.name.trim()} onClick={onSave}>Save</button>
       </div>
       <button type="button" className="property-editor-close" aria-label="Close property settings" onClick={onClose}><X size={14} /></button>
-    </div>,
+    </div>
+    {confirmDelete && (
+      <ConfirmDialog
+        title={`Delete this property for everyone on ${databaseName?.trim() || 'this database'}?`}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => { setConfirmDelete(false); onDelete(); }}
+      />
+    )}
+    </>,
     document.body,
   );
 }
