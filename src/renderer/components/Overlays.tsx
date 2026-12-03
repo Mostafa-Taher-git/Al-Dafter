@@ -11,7 +11,7 @@ import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../sh
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 
-function downloadFile(name: string, content: string, type: string): void {
+export function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -20,7 +20,7 @@ function downloadFile(name: string, content: string, type: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function safeFileName(title: string): string {
+export function safeFileName(title: string): string {
   return (title.trim() || 'Untitled').replace(/[<>:"/\\|?*]/g, '-').slice(0, 80);
 }
 

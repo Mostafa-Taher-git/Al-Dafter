@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, Check, ChevronDown, Columns3, Copy, FileText, Filter, List,
-  MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
+  Download, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -14,9 +14,10 @@ import type {
 } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
+import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
-import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, type ConditionalColorRule } from './database-shared';
+import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, type ConditionalColorRule } from './database-shared';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
@@ -223,6 +224,27 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     await load(true);
     await onChanged();
     if (failures > 0) onError(`${failures} row(s) could not be updated — reload and try again.`);
+  };
+
+  // A→Z "Database export to CSV" (help/export-your-content#export-as-markdown-&-csv):
+  // export the current view's rows and columns as a CSV file.
+  const exportViewCsv = (): void => {
+    downloadFile(`${safeFileName(database.name)}.csv`, buildViewCsv(database.columns, rows), 'text/csv');
+    setToolbarPopover(null);
+  };
+
+  // A→Z "Duplicate view" (help/views-filters-and-sorts): copy a view with its settings.
+  const duplicateView = async (): Promise<void> => {
+    if (!activeView) return;
+    await flushPendingFilters();
+    const currentViews = viewsRef.current;
+    const source = currentViews.find((item) => item.id === activeView.id) ?? activeView;
+    const copy = { ...source, id: `view-${crypto.randomUUID()}`, name: `${source.name} copy`, config: { ...source.config } };
+    const nextViews = [...currentViews, copy];
+    setViews(nextViews);
+    viewsRef.current = nextViews;
+    setToolbarPopover(null);
+    await persistViews(nextViews, copy.id);
   };
 
   const mutateColumns = async (updater: (columns: DatabaseColumn[]) => DatabaseColumn[]): Promise<boolean> => {
@@ -577,6 +599,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 </div>
                 <div className="menu-separator" />
                 <button type="button" className="view-menu-secondary" disabled title="Local single-source database"><Plus size={14} />New data source</button>
+                <button type="button" className="view-menu-secondary" onClick={() => void duplicateView()}><Copy size={14} />Duplicate current view</button>
               </div>
             )}
           </div>
@@ -599,6 +622,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             <div className="database-popover more-popover">
               <button type="button" onClick={() => { setHideCompleted((value) => !value); setToolbarPopover(null); }}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); setToolbarPopover(null); }}><X size={14} />Clear filters</button>
+              <button type="button" onClick={exportViewCsv}><Download size={14} />Export view as CSV</button>
               <div className="menu-separator" />
               <button type="button" disabled={rows.length === 0} onClick={() => {
                 const first = rows[0];

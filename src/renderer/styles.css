@@ -979,6 +979,9 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .database-popover button > svg:last-child:not(:first-child) { margin-left: auto; color: var(--blue); }
 .filter-popover { width: min(290px, calc(100vw - 40px)); }
 .sort-popover { width: min(290px, calc(100vw - 40px)); }
+/* Developer Mode bar (A→Z help/turn-on-developer-mode…) */
+.dev-bar { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 40px); padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 25%); font-size: 12px; color: var(--muted); }
+.dev-bar code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 11px; }
 /* Conditional color (A→Z help/database-properties#conditional-color) */
 .color-popover { width: min(360px, calc(100vw - 40px)); }
 .color-popover-heading { padding: 2px 10px 6px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }

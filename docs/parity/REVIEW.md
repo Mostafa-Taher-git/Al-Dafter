@@ -295,3 +295,12 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - Toolbar popovers now close on Escape (was click-again only).
 - **E2E:** conditional-color.spec 1/1 (row tint, property tint, persistence, delete) — titles-in-input locator pitfall documented (row lookup by data-row-id, not hasText).
 - Help captures: database-properties, views-filters-and-sorts, comments-mentions-and-reminders (+ letter-C contact sheet).
+
+## Batch 11 — A→Z sweep, Letter D (2026-12-02)
+
+- **Letter D audit** (27 features): 9 shipped/local, 3 gaps closed, dependencies planned batch 12, D-Q1 formula question, dashboards/automations owner (B-Q1 family), external/enterprise excluded as tabled.
+- **Database export to CSV** (help/export-your-content): database More → "Export view as CSV" → `buildViewCsv(columns, rows)` (header + RFC-style quoting) via shared downloadFile; unit-tested (tests/csv-export.test.ts 3/3) + e2e wiring.
+- **Duplicate view** (help/views-filters-and-sorts): Add view popover → "Duplicate current view" copies id/name/config, persists, switches to the copy (e2e).
+- **Developer Mode** (help/turn-on-developer-mode): Settings → General → toggle (local per-device setting); bottom **developer bar** shows the current page ID with Copy (toast); block actions menu gains **Copy block ID** when on (e2e).
+- **Dependencies/sub-items** captured (help/tasks-and-dependencies) — full feature (enable settings, display options, date shifting, avoid weekends) scheduled as batch 12.
+- Help captures: export-your-content, tasks-and-dependencies, developer-mode, new-formulas (+ letter-D contact sheet).

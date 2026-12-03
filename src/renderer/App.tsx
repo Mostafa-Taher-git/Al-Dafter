@@ -1555,6 +1555,13 @@ export default function App(): React.ReactElement {
         notificationsEnabled={settings.notificationsEnabled}
       />
       <span className="schema-note" title={`Schema ${status?.schemaVersion ?? 1}`} />
+      {settings.developerMode && detail && (
+        <div className="dev-bar" role="status" aria-label="Developer bar">
+          <span>Page ID</span>
+          <code>{detail.page.id}</code>
+          <button type="button" className="text-button" onClick={() => { void navigator.clipboard.writeText(detail.page.id).catch(() => undefined); showNotice('Page ID copied.'); }}>Copy</button>
+        </div>
+      )}
     </div>
   );
 }

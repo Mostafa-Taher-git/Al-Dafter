@@ -356,3 +356,7 @@ Backlinks/Backups/Basic blocks/Block action/Block drag&drop/Block styling/Board 
 ## Letter C (29 features) — status (batch 10)
 
 SHIPPED: Calculations, Calendar view, Code blocks, Column, Comment resolution, Comments, Copy link to block, CSV importer, Custom emoji uploads (+ Connections management SHIPPED-LOCAL). GAP CLOSED: Conditional color (View settings → rules → row/property tint from measured palette, e2e). BLOCKED: Contrast (A-Q2). OWNER: charts (B-Q1), forms logic, Custom HTML block (C-Q1). EXTERNAL/ENTERPRISE/IMPORT/AI: as tabled.
+
+## Letter D (27 features) — status (batch 11)
+
+SHIPPED: dark mode/themes, database properties/search/tables/templates/view operators/performance-local, duplicate page. GAP CLOSED: Database export to CSV, Developer Mode, Duplicate view. GAP-PLANNED: Dependencies + sub-items (batch 12). QUESTION: Define variables (D-Q1 formula engine). OWNER: dashboards ×2, automations, donut (B-Q1 family). EXTERNAL/ENTERPRISE: as tabled.

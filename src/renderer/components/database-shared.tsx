@@ -60,6 +60,17 @@ export function readOnlyCellValue(column: DatabaseColumn, row: DatabaseRowRecord
   return '—';
 }
 
+/** A→Z "Database export to CSV" (help/export-your-content): current view rows → CSV text. */
+export function buildViewCsv(columns: DatabaseColumn[], rows: DatabaseRowRecord[]): string {
+  const escape = (value: unknown): string => {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const lines = [columns.map((column) => escape(column.name)).join(',')];
+  for (const row of rows) lines.push(columns.map((column) => escape(row.cells[column.id])).join(','));
+  return lines.join('\n');
+}
+
 export function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }

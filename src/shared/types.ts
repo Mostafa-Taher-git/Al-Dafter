@@ -278,6 +278,8 @@ export interface AppSettings {
   weekStartsOnMonday?: boolean;
   /** A→Z profile photo (help/account-settings#change-your-profile-photo) — local asset reference. */
   profileAvatar?: string;
+  /** A→Z Developer Mode (help/turn-on-developer-mode…) — local ID tools setting. */
+  developerMode?: boolean;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
   profileName: string;

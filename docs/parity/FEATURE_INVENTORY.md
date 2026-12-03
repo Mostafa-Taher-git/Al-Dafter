@@ -675,3 +675,17 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | 4 | Charts ×2, forms logic, Custom HTML block | scope questions B-Q1 / C-Q1 | help/charts, releases | OWNER |
 | 5 | Calendar app ×2, domains, connections marketplace, consultants | separate products | | EXTERNAL |
 | 6 | Teamspaces ×4, Confluence import, AI ×2 | | | ENTERPRISE/IMPORT/AI |
+
+## §25 — A→Z sweep, Letter D (batch 11)
+
+| # | Feature | Note | Reference | Status |
+|---|---------|------|-----------|--------|
+| 1 | Database export to CSV | More → Export view as CSV; buildViewCsv unit + e2e wiring | help/export-your-content | **SHIPPED** (csv-export.test + dev-csv e2e) |
+| 2 | Duplicate view | Add view → Duplicate current view (config copy, persisted) | help/views-filters-and-sorts | **SHIPPED** (e2e) |
+| 3 | Developer Mode | settings toggle + page-ID dev bar + Copy block ID | help/turn-on-developer-mode | **SHIPPED** (e2e) |
+| 4 | Dependencies + sub-items | full capture; sizable feature (enable/display/date-shift) | help/tasks-and-dependencies | GAP-PLANNED batch 12 |
+| 5 | Define variables (formulas) | engine scope question | help/new-formulas | QUESTION D-Q1 |
+| 6 | Dark mode, properties, search, tables, templates, view operators, perf, duplicate page | pre-existing | various | SHIPPED |
+| 7 | Dashboards ×2, automations, donut | B-Q1 family | | OWNER |
+| 8 | Calendar events, sync, desktop ×2, domains, public pages | separate products | | EXTERNAL |
+| 9 | DLP/residency/retention/enrollment | | | ENTERPRISE |

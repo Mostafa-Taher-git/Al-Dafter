@@ -50,3 +50,5 @@ Foreground text color + ctrl+shift+H are now implemented.
 - **B-Q2 — Button features** (help/buttons: button block, actions, property, trigger): Notion buttons run workspace automations. Is a local button feature in scope (what actions?), or excluded?
 
 - **C-Q1 — Custom HTML block** (notion.com/releases/2026-07-01): interactive HTML blocks embedded in pages. In scope? (Needs a sanitization policy + reference screenshots of the block chrome.)
+
+- **D-Q1 — Formula engine scope.** Formula columns currently display a placeholder (`readOnlyCellValue` → options[0]). Notion formulas include `prop()`, dot notation, `let`/`lets` variables, and a large function library (help/guides/new-formulas-whats-changed). Do you want (a) a practical subset now (arithmetic, comparisons, `if`, `prop`, `let`), (b) full parity as its own later batch, or (c) leave formulas out of scope?

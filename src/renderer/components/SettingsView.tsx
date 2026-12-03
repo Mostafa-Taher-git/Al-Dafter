@@ -692,6 +692,11 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                   {!workspaceIcon.startsWith('data:image/') && <label htmlFor="workspace-icon">Icon<input id="workspace-icon" value={workspaceIcon} onChange={(event) => { workspaceIconDirtyRef.current = true; setWorkspaceIcon(event.target.value); }} onBlur={() => void saveWorkspaceIcon()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} maxLength={16} /></label>}
                 </div>
               </SettingsGroup>
+              <SettingsGroup title="Developer Mode" description="Local ID tools: show the developer bar with the current page ID and copy IDs from the block menu (help/turn-on-developer-mode).">
+                <SettingRow title="Turn on Developer Mode" description="A separate setting per device, like Notion's.">
+                  <ToggleSwitch checked={settings.developerMode === true} onChange={() => void onSettings({ developerMode: !(settings.developerMode === true) })} label="Turn on Developer Mode" />
+                </SettingRow>
+              </SettingsGroup>
               <SettingsGroup title="Custom landing page" description="Choose the first page you see when AL-Dafter opens.">
                 <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><select id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</select><small>Used when no page link is open.</small></label>
                 <div className="settings-info-card"><BookOpen size={18} /><div><strong>Start where you left off</strong><p>Pick a page, or keep Home as your default.</p></div></div>

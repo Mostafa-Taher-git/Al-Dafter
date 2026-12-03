@@ -9,15 +9,17 @@ export interface SettingsSnapshot {
   theme: AppSettings['theme'];
   weekStartsOnMonday: boolean;
   profileAvatar: string;
+  developerMode: boolean;
 }
 
-let snapshot: SettingsSnapshot = { theme: 'dark', weekStartsOnMonday: false, profileAvatar: '' };
+let snapshot: SettingsSnapshot = { theme: 'dark', weekStartsOnMonday: false, profileAvatar: '', developerMode: false };
 
 export function syncSettingsSnapshot(settings: AppSettings): void {
   snapshot = {
     theme: settings.theme,
     weekStartsOnMonday: settings.weekStartsOnMonday === true,
     profileAvatar: settings.profileAvatar ?? '',
+    developerMode: settings.developerMode === true,
   };
 }
 

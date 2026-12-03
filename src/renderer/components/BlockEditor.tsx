@@ -13,6 +13,7 @@ import type {
   BlockKind, BlockMoveOptions, BlockRecord, BacklinkRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord, WhiteboardData,
 } from '../../shared/types.js';
 import { coverUrl, isCoverGradient, PageIcon } from './PageIcon';
+import { settingsSnapshot } from '../settings-snapshot';
 import { IconPicker } from './IconPicker';
 import { AssetImage, uploadAsset, useAssetUrl } from '../assets';
 import { DatabaseView } from './DatabaseView';
@@ -658,6 +659,9 @@ export function BlockEditor({
       )}
       {block.kind === 'syncedBlock' && <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void copySyncedReference()}><Copy size={15} />Copy reference</button>}
       <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void navigator.clipboard.writeText(`#block=${block.id}`).catch(() => undefined); }}><Link size={15} />Copy link</button>
+      {settingsSnapshot().developerMode && (
+        <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void navigator.clipboard.writeText(block.id).catch(() => undefined); }}><Copy size={15} />Copy block ID</button>
+      )}
       <button type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => { setMenuFor(null); void onDuplicateBlock(block.id); }}><Copy size={15} />Duplicate</button>
       <button type="button" role="menuitem" disabled={columnMoveTargets.length === 0} onMouseDown={(event) => event.preventDefault()} onClick={() => setColumnMoveOpen((open) => !open)}><Columns3 size={15} />Move to<ChevronDown size={12} /></button>
       {columnMoveOpen && (
