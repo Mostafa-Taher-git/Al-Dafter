@@ -50,6 +50,7 @@ const api: ALDafterApi = {
     update: (id, content) => ipcRenderer.invoke('comments:update', { id, content }),
     resolve: (id, resolved) => ipcRenderer.invoke('comments:resolve', { id, resolved }),
     delete: (id) => ipcRenderer.invoke('comments:delete', id),
+    toggleReaction: (commentId, emoji, user) => ipcRenderer.invoke('comments:toggle-reaction', { commentId, emoji, user }),
   },
   settings: {
     get: (key, fallback) => ipcRenderer.invoke('settings:get', { key, fallback }),

@@ -3,6 +3,7 @@ import { AtSign, Check, Link, MoreHorizontal, Reply, Send, Trash2 } from 'lucide
 import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
+import { CommentReactions } from './Reactions';
 
 function commentTime(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -86,6 +87,13 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };
 
+  const toggleReaction = async (commentId: string, emoji: string): Promise<void> => {
+    try {
+      const updated = await api.comments.toggleReaction(commentId, emoji, profileName);
+      setComments((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+  };
+
   const remove = async (id: string): Promise<void> => {
     try {
       await api.comments.delete(id);
@@ -115,6 +123,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
         {replyTo === comment.id && (
           <div className="page-comment-reply"><textarea autoFocus value={replyDraft} aria-label="Write a reply" placeholder="Reply…" dir="auto" onChange={(event) => setReplyDraft(event.target.value)} /><div><button type="button" className="text-button" onClick={() => { setReplyTo(null); setReplyDraft(''); }}>Cancel</button><button type="button" className="comment-save" disabled={!replyDraft.trim() || sending} aria-label="Send reply" onClick={() => void add(replyDraft, comment.id)}><Send size={14} /></button></div></div>
         )}
+        {editingId !== comment.id && <CommentReactions comment={comment} onToggle={(emoji) => void toggleReaction(comment.id, emoji)} />}
         {editingId !== comment.id && (
           <div className="page-comment-actions">
             <div className="topbar-popover-wrap"><button type="button" className="icon-button small" aria-label="Comment actions" onClick={() => setMenuId(menuId === comment.id ? null : comment.id)}><MoreHorizontal size={15} /></button>{menuId === comment.id && <div className="topbar-popover comment-menu">{!nested && <button type="button" onClick={() => { setReplyTo(comment.id); setMenuId(null); }}><Reply size={14} />Reply</button>}<button type="button" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>{!nested && <button type="button" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}<button type="button" className="danger-menu-item" onClick={() => void remove(comment.id)}><Trash2 size={14} />Delete</button></div>}</div>

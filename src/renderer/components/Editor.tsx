@@ -25,6 +25,7 @@ import { WhiteboardView } from './WhiteboardView';
 
 import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
+import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
@@ -64,6 +65,8 @@ export function Editor({
   const [selectionTools, setSelectionTools] = useState<{ left: number; top: number; element: HTMLElement; blockIds: string[]; range: Range } | null>(null);
   const [formatTypeOpen, setFormatTypeOpen] = useState(false);
   const [colorPanelOpen, setColorPanelOpen] = useState(false);
+  const [reactionPanelOpen, setReactionPanelOpen] = useState(false);
+  const [reactionContext, setReactionContext] = useState<{ blockIds: string[]; quote: string } | null>(null);
   const [recentColors, setRecentColors] = useState<AppliedColor[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [hasLocalContent, setHasLocalContent] = useState(false);
@@ -247,6 +250,38 @@ export function Editor({
         for (const id of ids) await onDeleteBlock(id);
       })();
     }
+  };
+
+  // A→Z inline reactions (help/comments-mentions-and-reminders#reactions):
+  // highlight text → 🙂 in the selection menu → toggle emoji on the blocks.
+  const applyReaction = (emoji: string): void => {
+    if (!reactionContext) return;
+    const { quote, blockIds } = reactionContext;
+    setReactionPanelOpen(false);
+    setReactionContext(null);
+    void (async () => {
+      for (const blockId of blockIds) {
+        try {
+          const latest = await api.blocks.get(blockId);
+          const current = Array.isArray(latest.data.reactions)
+            ? (latest.data.reactions as Array<{ emoji: string; quote?: string; users: string[] }>)
+            : [];
+          const found = current.find((item) => item.emoji === emoji);
+          let next: typeof current;
+          if (found) {
+            const users = found.users.includes(profileName) ? found.users.filter((name) => name !== profileName) : [...found.users, profileName];
+            next = users.length > 0
+              ? current.map((item) => item.emoji === emoji ? { ...item, users } : item)
+              : current.filter((item) => item.emoji !== emoji);
+          } else {
+            next = [...current, { emoji, quote, users: [profileName] }];
+          }
+          await onSaveBlock(blockId, latest.content, latest.kind, latest.checked, latest.revision, { ...latest.data, reactions: next });
+        } catch (error) {
+          onError(error instanceof Error ? error.message : String(error));
+        }
+      }
+    })();
   };
 
   const applyColor = (command: 'foreColor' | 'hiliteColor', hex: string): void => {
@@ -797,6 +832,17 @@ export function Editor({
               <button type="button" title="Underline" aria-label="Underline" onMouseDown={(event) => event.preventDefault()} onClick={() => format('underline')}><Underline size={15} /></button>
               <button type="button" title="Strikethrough" aria-label="Strikethrough" onMouseDown={(event) => event.preventDefault()} onClick={() => format('strikeThrough')}><Strikethrough size={15} /></button>
               <button type="button" title="Clear format" aria-label="Clear format" onMouseDown={(event) => event.preventDefault()} onClick={() => format('removeFormat')}><X size={15} /></button>
+              <div className="format-separator" />
+              <span className="format-reaction-wrap" onMouseDown={(event) => event.preventDefault()}>
+                <button
+                  type="button" title="Add reaction" aria-label="Add reaction" aria-expanded={reactionPanelOpen}
+                  onClick={() => {
+                    if (selectionTools) setReactionContext({ blockIds: [...selectionTools.blockIds], quote: selectionTools.range.toString().slice(0, 160) });
+                    setReactionPanelOpen((open) => !open);
+                  }}
+                >🙂</button>
+                {reactionPanelOpen && <ReactionPicker label="Add inline reaction" onPick={applyReaction} />}
+              </span>
             </div>
             <div className="format-separator" />
             <div className="format-row">

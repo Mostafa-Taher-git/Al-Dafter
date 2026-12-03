@@ -979,6 +979,20 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .database-popover button > svg:last-child:not(:first-child) { margin-left: auto; color: var(--blue); }
 .filter-popover { width: min(290px, calc(100vw - 40px)); }
 .sort-popover { width: min(290px, calc(100vw - 40px)); }
+/* Emoji reactions (A→Z help/comments-mentions-and-reminders#reactions) */
+.comment-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.reaction-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel); font-size: 12px; line-height: 1.6; cursor: pointer; }
+.reaction-chip:hover { border-color: var(--blue); }
+.reaction-chip .reaction-count { font-size: 10px; color: var(--muted); }
+.reaction-add-wrap { position: relative; display: inline-flex; }
+.reaction-add { padding: 1px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-size: 12px; cursor: pointer; opacity: 0; transition: opacity 120ms ease; }
+.page-comment:hover .reaction-add, .comment-item:hover .reaction-add, .reaction-add[aria-expanded='true'] { opacity: 1; }
+.reaction-picker { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: grid; grid-template-columns: repeat(6, 34px); gap: 2px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 25%); }
+.reaction-picker button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px; background: transparent; font-size: 16px; line-height: 1; cursor: pointer; display: grid; place-items: center; overflow: hidden; }
+.reaction-picker button:hover { background: rgb(125 122 117 / 18%); }
+.format-reaction-wrap { position: relative; display: inline-flex; }
+.format-reaction-wrap > button { font-size: 14px; line-height: 1; }
+.inline-reactions { display: inline-flex; gap: 4px; margin-inline-start: 6px; vertical-align: middle; }
 /* Developer Mode bar (A→Z help/turn-on-developer-mode…) */
 .dev-bar { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 40px); padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 25%); font-size: 12px; color: var(--muted); }
 .dev-bar code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 11px; }

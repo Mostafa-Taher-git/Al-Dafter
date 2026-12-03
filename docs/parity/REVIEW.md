@@ -304,3 +304,12 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - **Developer Mode** (help/turn-on-developer-mode): Settings → General → toggle (local per-device setting); bottom **developer bar** shows the current page ID with Copy (toast); block actions menu gains **Copy block ID** when on (e2e).
 - **Dependencies/sub-items** captured (help/tasks-and-dependencies) — full feature (enable settings, display options, date shifting, avoid weekends) scheduled as batch 12.
 - Help captures: export-your-content, tasks-and-dependencies, developer-mode, new-formulas (+ letter-D contact sheet).
+
+## Batch 12 — A→Z sweep, Letter E (emoji reactions) (2026-12-03)
+
+- **Letter E audit** (11 features): 1 gap closed (emoji reactions), 3 shipped earlier (embeds, equation, edit pages), rest excluded/enterprise/external/import as tabled.
+- **Emoji reactions** (help/comments-mentions-and-reminders): comment chips (hover → 🙂 → picker → count chips, click toggles, per-user) + inline chips (select text → format toolbar 🙂 → chips below block with selection quote). 12-emoji picker set (Notion's list unpublished — documented).
+- **Persistence:** SQLite schema v10 — `comments.reactions` JSON column (fresh CREATE + `addColumnIfMissing`) and block `data.reactions` whitelisted in `normalizeBlockData` (**without it the vault silently stripped the key** — same bug class as batch 10 `appliedColor`); IPC `comments:toggle-reaction` + preload bridge; local-api mirror for web.
+- **Fixed along the way:** emoji picker cells overlapped (fixed 34px grid); picker mousedown collapsed the live selection (context captured at panel open + mousedown preventDefault); Reset-7 junk file (name with quotes/backslashes/newline) broke `security:audit` — removed from index and disk.
+- **Evidence:** tests/e2e/reactions.spec.ts 2/2; verify 0 (typecheck + 85/85 + build); **E2E 116/116** (--workers=1); security:audit 0. Contact sheet: az-letter-e-help.png (8 help images). Note: /home/user/out was found wiped — batch-12 package rebuilt fresh; earlier batch packages lost to the reset.
+

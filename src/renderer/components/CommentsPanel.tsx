@@ -3,6 +3,7 @@ import { Check, MoreHorizontal, Send, Trash2, X } from 'lucide-react';
 import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
+import { CommentReactions } from './Reactions';
 
 function commentTime(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -68,6 +69,13 @@ export function CommentsPanel({
     }
   };
 
+  const toggleReaction = async (commentId: string, emoji: string): Promise<void> => {
+    try {
+      const updated = await api.comments.toggleReaction(commentId, emoji, profileName);
+      setComments((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+  };
+
   const remove = async (id: string): Promise<void> => {
     try {
       await api.comments.delete(id);
@@ -108,6 +116,7 @@ export function CommentsPanel({
               ) : (
                 <p dir="auto">{comment.content}</p>
               )}
+              {editingId !== comment.id && <CommentReactions comment={comment} onToggle={(emoji) => void toggleReaction(comment.id, emoji)} />}
               {editingId !== comment.id && (
                 <div className="comment-actions">
                   <button type="button" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); }}>Edit</button>

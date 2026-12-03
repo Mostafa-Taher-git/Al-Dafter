@@ -207,6 +207,8 @@ export interface PageComment {
   parentId: string | null;
   content: string;
   resolved: boolean;
+  /** A→Z emoji reactions (help/comments-mentions-and-reminders#reactions). */
+  reactions?: Array<{ emoji: string; users: string[] }>;
   createdAt: number;
   updatedAt: number;
 }

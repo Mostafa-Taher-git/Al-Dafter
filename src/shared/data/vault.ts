@@ -900,6 +900,27 @@ export class Vault {
     });
   }
 
+  toggleCommentReaction(id: string, emoji: string, user: string): PageComment {
+    return this.transaction(() => {
+      const current = this.getComment(id);
+      const existing = current.reactions ?? [];
+      const found = existing.find((item) => item.emoji === emoji);
+      let reactions: NonNullable<PageComment['reactions']>;
+      if (found) {
+        const users = found.users.includes(user) ? found.users.filter((name) => name !== user) : [...found.users, user];
+        reactions = users.length > 0
+          ? existing.map((item) => item.emoji === emoji ? { ...item, users } : item)
+          : existing.filter((item) => item.emoji !== emoji);
+      } else {
+        reactions = [...existing, { emoji, users: [user] }];
+      }
+      const now = Date.now();
+      this.db.prepare('UPDATE comments SET reactions = ?, updated_at = ? WHERE id = ?')
+        .run(reactions.length > 0 ? JSON.stringify(reactions) : null, now, id);
+      return this.getComment(id);
+    });
+  }
+
   deleteComment(id: string): void {
     const result = this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
     if (result.changes !== 1) throw new VaultError('not_found', `Comment ${id} was not found.`);

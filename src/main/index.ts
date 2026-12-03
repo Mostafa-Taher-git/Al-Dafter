@@ -287,6 +287,7 @@ function registerIpc(): void {
   ipcMain.handle('comments:update', (_event, payload: { id: string; content: string }) => requireVault().updateComment(payload.id, payload.content));
   ipcMain.handle('comments:resolve', (_event, payload: { id: string; resolved: boolean }) => requireVault().setCommentResolved(payload.id, payload.resolved));
   ipcMain.handle('comments:delete', (_event, id: string) => requireVault().deleteComment(id));
+  ipcMain.handle('comments:toggle-reaction', (_event, payload: { commentId: string; emoji: string; user: string }) => requireVault().toggleCommentReaction(payload.commentId, payload.emoji, payload.user));
 
   ipcMain.handle('settings:get', (_event, payload: { key: string; fallback: unknown }) => requireVault().getSetting(payload.key, payload.fallback));
   ipcMain.handle('settings:set', (_event, payload: { key: string; value: unknown }) => requireVault().setSetting(payload.key, payload.value));

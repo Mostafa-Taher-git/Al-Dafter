@@ -360,3 +360,19 @@ SHIPPED: Calculations, Calendar view, Code blocks, Column, Comment resolution, C
 ## Letter D (27 features) — status (batch 11)
 
 SHIPPED: dark mode/themes, database properties/search/tables/templates/view operators/performance-local, duplicate page. GAP CLOSED: Database export to CSV, Developer Mode, Duplicate view. GAP-PLANNED: Dependencies + sub-items (batch 12). QUESTION: Define variables (D-Q1 formula engine). OWNER: dashboards ×2, automations, donut (B-Q1 family). EXTERNAL/ENTERPRISE: as tabled.
+
+## Letter E (11 features) — status (batch 12)
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| E1 | Emoji reactions | GAP-CLOSED (Batch 12) | `.parity/site/help-comments/` (text + 8 CDN images downloaded to image-search/az-help/letter-e). Comment: hover → 🙂 → 12-emoji picker → chips, toggle, per-user. Inline: select text → toolbar 🙂 → chips under block (quote title). Schema v10: `comments.reactions` JSON + block `data.reactions` whitelisted in `normalizeBlockData` (B10 appliedColor-class bug: vault stripped unknown keys). IPC `comments:toggle-reaction` + preload; local-api mirror; `Reactions.tsx`. Picker set: 👍❤️😄🎉🚀👀✅🙏😂😮😢🔥 (Notion's published list not captured — documented). E2E reactions.spec 2/2. |
+| E2 | Email notifications | EXCLUDED (local-only) | Cloud. |
+| E3 | Embeds | SHIPPED (B6) | `editor.spec.ts` Web embed URL. |
+| E4 | Enterprise key management | ENTERPRISE | |
+| E5 | Enterprise search | EXCLUDED (AI/cloud) | |
+| E6 | Equation block | SHIPPED (B5) | `editor.spec.ts` Equation expression. |
+| E7 | Event notifications | EXTERNAL | Notion Calendar. |
+| E8 | Evernote importer | IMPORT | Next importer. |
+| E9 | Edit pages | SHIPPED (B9) | Bulk Editor. |
+| E10 | Edit property | EXCLUDED (AI) | Automation action. |
+| E11 | Export restrictions | ENTERPRISE | |

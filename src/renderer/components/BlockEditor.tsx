@@ -1009,6 +1009,30 @@ export function BlockEditor({
           <div className="code-block-content">{editor}</div>
         </div>
       ) : specialContent ?? editor}
+      {(() => {
+        const reactions = Array.isArray(block.data.reactions)
+          ? (block.data.reactions as Array<{ emoji: string; quote?: string; users: string[] }>)
+          : [];
+        if (reactions.length === 0) return null;
+        return (
+          <span className="inline-reactions" contentEditable={false}>
+            {reactions.map((reaction) => (
+              <button
+                key={reaction.emoji} type="button" className="reaction-chip" title={reaction.quote ?? ''} aria-label={`Inline reaction ${reaction.emoji}`}
+                onClick={() => {
+                  const users = reaction.users.includes(profileName) ? reaction.users.filter((name) => name !== profileName) : [...reaction.users, profileName];
+                  const next = users.length > 0
+                    ? reactions.map((item) => item.emoji === reaction.emoji ? { ...item, users } : item)
+                    : reactions.filter((item) => item.emoji !== reaction.emoji);
+                  void saveData({ ...block.data, reactions: next });
+                }}
+              >
+                <span>{reaction.emoji}</span>{reaction.users.length > 1 && <span className="reaction-count">{reaction.users.length}</span>}
+              </button>
+            ))}
+          </span>
+        );
+      })()}
 
       {mentionQuery !== null && (mentionQuery.startsWith(':') ? (
         <EmojiMenu query={mentionQuery.slice(1)} selectedIndex={mentionIndex} onSelect={chooseEmoji} style={mentionPosition} />

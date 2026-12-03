@@ -689,3 +689,20 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | 7 | Dashboards ×2, automations, donut | B-Q1 family | | OWNER |
 | 8 | Calendar events, sync, desktop ×2, domains, public pages | separate products | | EXTERNAL |
 | 9 | DLP/residency/retention/enrollment | | | ENTERPRISE |
+
+## §26 — A→Z sweep, Letter E (batch 12)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Emoji reactions | Implemented | Reactions.tsx, reactions.spec 2/2, schema v10, normalizeBlockData whitelist |
+| Email notifications | Out (local-only) | cloud |
+| Embeds | Shipped B6 | editor.spec |
+| Enterprise key management | Out (enterprise) | |
+| Enterprise search | Out (AI/cloud) | |
+| Equation block | Shipped B5 | editor.spec |
+| Event notifications | External | Notion Calendar |
+| Evernote importer | Import | |
+| Edit pages | Shipped B9 | Bulk Editor |
+| Edit property | Out (AI) | automation action |
+| Export restrictions | Out (enterprise) | |
+

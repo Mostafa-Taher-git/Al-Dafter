@@ -518,6 +518,24 @@ export const localApi: ALDafterApi = {
       comment.updatedAt = now();
       return clone(comment);
     }),
+    toggleReaction: async (commentId: string, emoji: string, user: string) => mutate((draft) => {
+      const comment = draft.snapshot.comments.find((item) => item.id === commentId);
+      if (!comment) throw new Error('Comment not found.');
+      const existing = comment.reactions ?? [];
+      const found = existing.find((item) => item.emoji === emoji);
+      let reactions: NonNullable<PageComment['reactions']>;
+      if (found) {
+        const users = found.users.includes(user) ? found.users.filter((name) => name !== user) : [...found.users, user];
+        reactions = users.length > 0
+          ? existing.map((item) => item.emoji === emoji ? { ...item, users } : item)
+          : existing.filter((item) => item.emoji !== emoji);
+      } else {
+        reactions = [...existing, { emoji, users: [user] }];
+      }
+      comment.reactions = reactions;
+      comment.updatedAt = now();
+      return clone(comment);
+    }),
     resolve: async (commentId, resolved) => mutate((draft) => {
       const comment = draft.snapshot.comments.find((item) => item.id === commentId);
       if (!comment) throw new Error('Comment not found.');
