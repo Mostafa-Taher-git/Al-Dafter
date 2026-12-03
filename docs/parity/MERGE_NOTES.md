@@ -69,3 +69,18 @@ If your local agent split App.tsx differently, re-apply the Batch 2 edits by sym
 gallery CSS block (`.gallery-view`, `.gallery-card`, `.gallery-new-card`,
 `.gallery-prop`), `DatabaseView` gallery JSX + `openRow` default-mode line.
 
+
+## 2026-12-03 — BlockEditor.tsx split (>60 KB rule, Batch 4 prerequisite)
+
+- **Old:** `src/renderer/components/BlockEditor.tsx` (64,824 bytes).
+  Paste + keydown handlers lived at **lines 586–756** (`onPaste` 586–609,
+  `onKeyDown` 610–756) inside the `BlockEditor` component; `moveBy` followed at 758.
+- **New:** handlers moved **verbatim** (plus 2-space indent) into
+  `src/renderer/components/block-editor-interactions.ts` as
+  `createPasteHandler(ctx)` / `createKeyDownHandler(ctx)` with the
+  `InteractionContext` interface (the ~30 closure members the handlers used).
+  `BlockEditor.tsx` builds `interactionCtx` right after `moveBy` and keeps
+  `const onPaste/onKeyDown = create*(interactionCtx)` — JSX call sites unchanged.
+- `BlockEditor.tsx` is now 56,643 bytes. Behaviour-preserving: suite 0/94/0 on the
+  split commit itself. Re-apply future keyboard/paste changes in
+  `block-editor-interactions.ts`, not in `BlockEditor.tsx`.
