@@ -51,6 +51,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
   const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
+  // A→Z "Bulk edit multiple rows" (help/tables#bulk-edit-multiple-rows): select
+  // rows with checkboxes, then edit one property across the whole selection.
+  const [bulkSelected, setBulkSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [bulkPropertyId, setBulkPropertyId] = useState('');
+  const [bulkValue, setBulkValue] = useState('');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const resizeRef = useRef<{ id: string; startX: number; startWidth: number; width: number } | null>(null);
   const requestRef = useRef(0);
@@ -92,6 +97,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   }, [databaseId, onError]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    setBulkSelected(new Set());
+    setBulkPropertyId('');
+    setBulkValue('');
+  }, [databaseId, activeViewId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -158,6 +169,50 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       await load(true).catch(() => undefined);
       return false;
     }
+  };
+
+  // Bulk edit (A→Z): helpers for row selection + applying one property to many rows.
+  const toggleBulkRow = (rowId: string): void => setBulkSelected((current) => {
+    const next = new Set(current);
+    if (next.has(rowId)) next.delete(rowId); else next.add(rowId);
+    return next;
+  });
+  const toggleBulkAll = (): void => setBulkSelected((current) => {
+    const all = rows.length > 0 && rows.every((row) => current.has(row.id));
+    return all ? new Set() : new Set(rows.map((row) => row.id));
+  });
+  const setBulkProperty = (columnId: string): void => {
+    setBulkPropertyId(columnId);
+    const column = database.columns.find((item) => item.id === columnId);
+    setBulkValue(column?.type === 'checkbox' ? 'false' : '');
+  };
+  const applyBulkEdit = async (): Promise<void> => {
+    if (!bulkColumn || bulkSelected.size === 0) return;
+    const value: CellValue = bulkColumn.type === 'checkbox'
+      ? bulkValue === 'true'
+      : bulkColumn.type === 'number'
+        ? (bulkValue === '' ? null : Number(bulkValue))
+        : bulkValue;
+    if (bulkColumn.type === 'number' && value !== null && Number.isNaN(Number(value))) { onError('Enter a number for this property.'); return; }
+    let failures = 0;
+    try {
+      const latestDetail = await api.databases.get(databaseId);
+      for (const row of latestDetail.rows) {
+        if (!bulkSelected.has(row.id)) continue;
+        try {
+          await api.databaseRows.update(row.id, { ...row.cells, [bulkColumn.id]: value }, row.revision);
+        } catch { failures += 1; }
+      }
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    setBulkSelected(new Set());
+    setBulkPropertyId('');
+    setBulkValue('');
+    await load(true);
+    await onChanged();
+    if (failures > 0) onError(`${failures} row(s) could not be updated — reload and try again.`);
   };
 
   const mutateColumns = async (updater: (columns: DatabaseColumn[]) => DatabaseColumn[]): Promise<boolean> => {
@@ -365,6 +420,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   if (!detail) return <div className="empty-state"><h2>Database not found</h2><p>This view may have been removed.</p></div>;
 
   const database = detail.database;
+  const bulkColumn = database.columns.find((column) => column.id === bulkPropertyId) ?? null;
   const activeView = views.find((item) => item.id === activeViewId) ?? views[0];
   const viewType = activeView?.type ?? database.viewType;
   const activeFilterGroup = activeView?.filterGroup ?? filterGroupFromRules(activeView?.filters ?? []);
@@ -806,9 +862,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
       {viewType === 'table' && (
         <div className="table-scroll">
-          <table className="data-table" style={{ width: database.columns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 40 }}>
-            <colgroup>{database.columns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}<col style={{ width: 40 }} /></colgroup>
+          <table className="data-table" style={{ width: database.columns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 68 }}>
+            <colgroup><col className="table-select-col" style={{ width: 28 }} />{database.columns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}<col style={{ width: 40 }} /></colgroup>
             <thead><tr>
+              <th className="table-select-cell">
+                <input
+                  type="checkbox" aria-label="Select all rows"
+                  checked={rows.length > 0 && rows.every((row) => bulkSelected.has(row.id))}
+                  ref={(element) => { if (element) element.indeterminate = rows.length > 0 && rows.some((row) => bulkSelected.has(row.id)) && !rows.every((row) => bulkSelected.has(row.id)); }}
+                  onChange={toggleBulkAll}
+                />
+              </th>
               {database.columns.map((column) => (
                 <th key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }}>
                   <button type="button" className="database-property" onClick={(event) => openPropertyEditor(column, event.currentTarget)}>
@@ -831,16 +895,24 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             </tr></thead>
             <tbody>
               {tableGroups.map((group) => (
-                <FragmentRows key={group.key} groupLabel={group.label} columnCount={database.columns.length + 1}>
+                <FragmentRows key={group.key} groupLabel={group.label} columnCount={database.columns.length + 2}>
                   {group.rows.map((row) => (
                     <tr
                       key={row.id}
                       data-row-id={row.id}
+                      className={bulkSelected.has(row.id) ? 'is-bulk-selected' : ''}
                       onClick={(event) => {
                         if ((event.target as HTMLElement).closest('input, select, button')) return;
                         openRow(row);
                       }}
                     >
+                      <td className="table-select-cell" onClick={(event) => event.stopPropagation()}>
+                        <input
+                          type="checkbox" aria-label={`Select row ${String(row.cells[titleColumn?.id ?? 'title'] ?? '').slice(0, 40) || 'Untitled'}`}
+                          checked={bulkSelected.has(row.id)}
+                          onChange={() => toggleBulkRow(row.id)}
+                        />
+                      </td>
                       {database.columns.map((column, columnIndex) => (
                         <td
                           key={column.id}
@@ -880,10 +952,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   ))}
                 </FragmentRows>
               ))}
-              <tr className="table-new-row"><td colSpan={database.columns.length + 1}><button type="button" onClick={() => void addRow()}><Plus size={14} />New page</button></td></tr>
+              <tr className="table-new-row"><td colSpan={database.columns.length + 2}><button type="button" onClick={() => void addRow()}><Plus size={14} />New page</button></td></tr>
             </tbody>
             <tfoot>
               <tr>
+                <td className="footer-select" aria-hidden="true" />
                 {database.columns.map((column) => {
                   const aggregation = config.aggregations?.[column.id];
                   return (
@@ -902,6 +975,29 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               </tr>
             </tfoot>
           </table>
+          {bulkSelected.size > 0 && (
+            <div className="bulk-edit-bar" role="toolbar" aria-label="Bulk edit selected rows">
+              <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
+              <select aria-label="Bulk edit property" value={bulkPropertyId} onChange={(event) => setBulkProperty(event.target.value)}>
+                <option value="">Edit property…</option>
+                {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type)).map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+              </select>
+              {bulkColumn && (bulkColumn.type === 'select' || bulkColumn.type === 'status') ? (
+                <select aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                  <option value="">Empty</option>
+                  {(bulkColumn.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              ) : bulkColumn?.type === 'checkbox' ? (
+                <select aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></select>
+              ) : bulkColumn?.type === 'date' ? (
+                <input type="date" aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} />
+              ) : bulkColumn ? (
+                <input aria-label="Bulk edit value" placeholder="New value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} />
+              ) : null}
+              <button type="button" className="bulk-edit-apply" disabled={!bulkColumn} onClick={() => void applyBulkEdit()}>Apply</button>
+              <button type="button" className="text-button" onClick={() => { setBulkSelected(new Set()); setBulkPropertyId(''); setBulkValue(''); }}>Clear</button>
+            </div>
+          )}
           {rows.length === 0 && <div className="table-empty-message">No rows match the current filters.</div>}
         </div>
       )}

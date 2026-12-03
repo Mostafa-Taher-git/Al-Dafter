@@ -654,3 +654,13 @@ images (previously shipped) — B4-2/B5-1/B5-3/B6-Q1 closed. [behaviour, locked 
 | 9 | Audit log / Automation conditions / Availability / Anonymous responses / Asana importer | enterprise, owner, external, import scopes | | ENTERPRISE/OWNER/EXTERNAL/IMPORT |
 
 Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z pending per-letter processing).
+
+## §23 — A→Z sweep, Letter B (batch 9)
+
+| # | Feature | Note | Reference | Status |
+|---|---------|------|-----------|--------|
+| 1 | Bulk Editor | checkbox multi-select + select-all + bulk property bar (text/number/status/select/date/checkbox) | help/tables#bulk-edit-multiple-rows | **SHIPPED** (e2e bulk-edit.spec) |
+| 2 | Backlinks / Basic blocks / Block action / Block DnD / Block styling / Board / Breadcrumb | pre-existing | various help pages | SHIPPED (evidence in AZ_AUDIT) |
+| 3 | Backups | local backup button (api.backup) | help/back-up-your-data | SHIPPED-LOCAL |
+| 4 | Bar charts; Button actions/block/property/trigger | scope questions B-Q1/B-Q2 | help/charts, help/buttons | OWNER |
+| 5 | Booking links | separate product | help/availability… | EXTERNAL |

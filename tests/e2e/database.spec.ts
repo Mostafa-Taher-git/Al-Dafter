@@ -361,10 +361,10 @@ test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline 
     await page.getByLabel('Aggregate Score', { exact: true }).selectOption('sum');
     await expect(page.locator('.aggregation-value')).toHaveText('10');
 
-    const firstCell = page.locator('.data-table tbody tr[data-row-id] td').first();
+    const firstCell = page.locator('.data-table tbody tr[data-row-id] td.title-cell').first();
     await firstCell.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.locator('.data-table tbody tr[data-row-id] td').nth(1)).toBeFocused();
+    await expect(page.locator('.data-table tbody tr[data-row-id] td[data-column-id="status"]').first()).toBeFocused();
 
     await page.getByRole('button', { name: 'Sort rows', exact: true }).click();
     await page.getByRole('button', { name: 'Add sort', exact: true }).click();

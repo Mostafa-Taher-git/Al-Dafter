@@ -45,3 +45,6 @@ Foreground text color + ctrl+shift+H are now implemented.
 - **A-Q2 — High contrast mode** (help/account-settings#turn-on-high-contrast-mode): the option (system / standard / high) is fully specified in TEXT but Notion's high-contrast palette values are not — the help page images are unrelated (invites + illustration). Need a screenshot of Notion's high-contrast mode or a `/reference` entry; blocked until then (never invent colors).
 - **A-Q3 — Time zone:** help allows setting time zone manually or auto-updating. AL-Dafter timestamps use the OS zone automatically. Is a manual time-zone override wanted (low value offline) or is OS-zone correct?
 - **A-Q4 — Startup:** help offers "Continue where you left off" vs "Your default page". AL-Dafter has the default-page option (Custom landing page). Is session restore (re-open last tabs) wanted as an addition?
+
+- **B-Q1 — Bar charts** (help/charts): Notion charts are a paid product area. Is charting in AL-Dafter scope (which chart types?), or excluded like Calendar?
+- **B-Q2 — Button features** (help/buttons: button block, actions, property, trigger): Notion buttons run workspace automations. Is a local button feature in scope (what actions?), or excluded?

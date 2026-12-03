@@ -348,3 +348,7 @@ Process per letter: (1) capture each feature's help page text+images; (2) curate
 | ZIP/universal importer | IMPORT_EXPORT | — | |
 
 Remaining features: 289. Total: 326.
+
+## Letter B (15 features) — status (batch 9)
+
+Backlinks/Backups/Basic blocks/Block action/Block drag&drop/Block styling/Board view/Breadcrumb = SHIPPED (existing e2e). Bulk Editor = GAP CLOSED (checkbox multi-select + property bar, e2e bulk-edit.spec). Bar charts + Button family = OWNER questions B-Q1/B-Q2. Booking links = EXTERNAL.

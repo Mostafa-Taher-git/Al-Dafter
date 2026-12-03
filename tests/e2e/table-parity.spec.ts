@@ -23,7 +23,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       await expect(page.locator('.data-table')).toBeVisible();
 
       // --- header (DOM) ---
-      const header = page.locator('.data-table th').first();
+      const header = page.locator('.data-table th:has(.database-property)').first();
       expect(await header.evaluate((el) => getComputedStyle(el).height)).toBe('36px');
       expect(await header.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe(CHIP_DARK);
       expect(await header.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('1px');
@@ -43,7 +43,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       // --- rows/cells (DOM + PIXEL reference) ---
       const firstRow = page.locator('.data-table tbody tr[data-row-id]').first();
       expect((await firstRow.boundingBox())?.height).toBeCloseTo(38, 0);
-      const firstCell = firstRow.locator('td').first();
+      const firstCell = firstRow.locator('td.title-cell');
       expect(await firstCell.evaluate((el) => getComputedStyle(el).height)).toBe('38px');
       expect(await firstCell.evaluate((el) => getComputedStyle(el).borderRightColor)).toBe(CHIP_DARK);
       expect(await firstCell.evaluate((el) => getComputedStyle(el).borderBottomColor)).toBe(CHIP_DARK);
@@ -113,7 +113,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       await expect(page.getByRole('region', { name: 'Side Peek' })).toHaveCount(0);
 
       // --- footer Calculate (DOM + PIXEL reference) ---
-      const footerCell = page.locator('.data-table tfoot td').first();
+      const footerCell = page.locator('.data-table tfoot td.footer-calc').first();
       expect(await footerCell.evaluate((el) => getComputedStyle(el).height)).toBe('36px');
       expect(await footerCell.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
       const aggregate = page.getByLabel('Aggregate Score', { exact: true });
@@ -135,8 +135,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       const statusAggregate = page.getByLabel('Aggregate Status', { exact: true });
       await statusAggregate.focus();
       await page.keyboard.press('ArrowDown');
-      await expect(page.locator('.data-table tfoot td').nth(1).locator('.calc-label')).toBeVisible();
-      await expect(page.locator('.data-table tfoot td').nth(1).locator('.calc-label')).toHaveText(/^Count/i);
+      await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toBeVisible();
+      await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toHaveText(/^Count/i);
 
       // empty footer cells show no label (reference: 5 labels for 7 columns)
       await expect(footerCell.locator('.calc-label')).toHaveCount(0);
@@ -166,7 +166,7 @@ test('table view parity geometry in light theme', async () => {
     await databaseRow.click();
     await expect(page.locator('.data-table')).toBeVisible();
 
-    const firstCell = page.locator('.data-table tbody tr[data-row-id] td').first();
+    const firstCell = page.locator('.data-table tbody tr[data-row-id] td.title-cell').first();
     expect(await firstCell.evaluate((el) => getComputedStyle(el).borderRightColor)).toBe(CHIP_LIGHT);
 
     const titleCell = page.locator('.data-table tbody tr[data-row-id] .title-cell').first();
@@ -175,12 +175,12 @@ test('table view parity geometry in light theme', async () => {
     await expect(openPill).toBeVisible();
     expect(await openPill.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
 
-    await page.locator('.data-table th').first().hover();
-    await expect.poll(() => page.locator('.data-table th').first().locator('.database-property').evaluate((el) => getComputedStyle(el).backgroundColor))
+    await page.locator('.data-table th:has(.database-property)').first().hover();
+    await expect.poll(() => page.locator('.data-table th:has(.database-property)').first().locator('.database-property').evaluate((el) => getComputedStyle(el).backgroundColor))
       .toContain('0.05');
 
     await page.getByLabel('Aggregate Status', { exact: true }).selectOption('countAll');
-    const label = page.locator('.data-table tfoot td').nth(1).locator('.calc-label');
+    const label = page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label');
     await expect(label).toBeVisible();
     expect(await label.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(161, 158, 153)');
     expect(await label.locator('.calc-value').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(125, 122, 117)');

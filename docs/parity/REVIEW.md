@@ -279,3 +279,11 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - **E2E:** `appearance-week.spec.ts` 3/3 (system theme dark/light emulation; picker Su→Mo with computed first-cell date; photo upload/change/remove + nav avatar).
 - **Blocked/questions:** A-Q1 page media, A-Q2 high-contrast palette, A-Q3 time zone, A-Q4 startup restore.
 - **AI/external/enterprise features in A** excluded per classification (AZ_AUDIT.md).
+
+## Batch 9 — A→Z sweep, Letter B (2026-12-02)
+
+- **Letter B audit** (15 features, AZ_AUDIT.md): 8 SHIPPED with evidence, 1 external, 4+1 owner questions (B-Q1 charts, B-Q2 buttons), **1 gap closed**.
+- **Bulk Editor** per help/tables#bulk-edit-multiple-rows: row checkboxes (hover-reveal, header select-all with indeterminate), selected-row highlight, sticky **bulk-edit bar** (property picker → typed value editor → Apply writes every selected row via databaseRows.update with per-row revision; Clear dismisses). Structure follows the help TEXT; no reference screenshot exists for the menu chrome (geometry logged, not invented).
+- Table structure gained a select column: table-parity/database specs retargeted to `.title-cell` / `.footer-calc` / `th:has(.database-property)` selectors (content cells, same geometry assertions).
+- **E2E:** bulk-edit.spec 1/1; database+table-parity 18/18 together.
+- Help captures: tables, boards, back-up-your-data, block-basics, writing-basics (+ letter-B contact sheet from their ctfassets images).
