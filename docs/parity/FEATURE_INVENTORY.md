@@ -875,3 +875,11 @@ groups). Details: AZ_AUDIT Letter U.
 **Version history → View controls** (3 features, V index 1–3): View controls =
 SHIPPED prior; Version history = OWNER; Video meeting join = EXTERNAL.
 Details: AZ_AUDIT Letter V.
+
+## §45 — A→Z sweep, Letter W (batch 31)
+
+**Web bookmark → Wrap cell content** (13 features, W index 1–13): SHIPPED-LOCAL
+= web bookmark, wiki, workspace search; SHIPPED prior = workspace settings;
+ENTERPRISE = workspace directory; EXTERNAL = Web Clipper; EXCLUDED = webhooks,
+workers, analytics, workspace switcher; IMPORT = Word importer; OWNER =
+workspace export, wrap cell content. Details: AZ_AUDIT Letter W.

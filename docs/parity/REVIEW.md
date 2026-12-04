@@ -417,3 +417,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 
 - **Letter V audit (3 features):** documentation-only — View controls = SHIPPED prior (filters/sorts/group/layout toolbar), Version history = OWNER (revisions exist, snapshot timeline open), Video meeting join = EXTERNAL (meeting providers). Table in AZ_AUDIT Letter V.
 - **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.
+
+## Batch 31 — A→Z sweep, Letter W (2026-12-02)
+
+- **Letter W audit (13 features — Web bookmark → Wrap cell content):** documentation-only batch, table in AZ_AUDIT Letter W. SHIPPED prior = workspace settings; SHIPPED-LOCAL = web bookmark (visual cards), wiki (the notebook is the wiki), workspace search (Ctrl+K full-text + filters). ENTERPRISE = workspace directory. EXTERNAL = Web Clipper. EXCLUDED = webhook actions, workers, workspace analytics (no telemetry), workspace switcher (one vault = one workspace). IMPORT = Word importer (importer family). OWNER = workspace export (single-page export ships), wrap cell content (needs cell-render redesign).
+- **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.

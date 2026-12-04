@@ -732,3 +732,24 @@ filter `name[0]`, V index 1–3 of 3).
 | V1 | Version history | OWNER | block/page revisions exist (optimistic revisions) but there is no snapshot timeline UI — open design (snapshot engine + compare/restore) |
 | V2 | Video meeting join | EXTERNAL | one-click join needs a meeting provider (Meet/Zoom/Teams); local Meetings events store notes only |
 | V3 | View controls | SHIPPED (prior) | per-view filters, sorts, grouping, layout type, peek mode, properties, aggregations — the whole view toolbar |
+
+## Letter W (13 features) — status (batch 31)
+
+**W = Web bookmark → Wrap cell content** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, W index 1–13 of 13).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| W1 | Web bookmark | SHIPPED-LOCAL | bookmark block: paste URL → visual card (title/domain); no cloud unfurl service |
+| W2 | Web Clipper | EXTERNAL | browser extension clipping to a hosted workspace |
+| W3 | Webhook actions | EXCLUDED | automation HTTP actions (D) |
+| W4 | Wiki | SHIPPED-LOCAL | the notebook itself is the wiki: tree, backlinks, full-text search; “verified docs database” product = cloud concept |
+| W5 | Word importer | IMPORT | `.docx` import — importer family (txt/md/html/csv/zip ship; PDF/Word explicitly “not available yet” in local mode) |
+| W6 | Workers | EXCLUDED | background user-code runtime (cloud functions class, D) |
+| W7 | Workspace analytics | EXCLUDED | no telemetry by design (= P2) |
+| W8 | Workspace directory | ENTERPRISE | teamspaces owner/member directory |
+| W9 | Workspace export | OWNER | single-page Markdown/PDF export ships; workspace-wide export = open (needs a zip writer) |
+| W10 | Workspace search | SHIPPED-LOCAL | Ctrl+K full-text search over pages + block content with Title-only/Favorites filters; database/comment-scoped search not separately indexed |
+| W11 | Workspace settings | SHIPPED (prior) | the whole Settings app (profile, preferences, sidebar, import, MCP, emoji, sync, updates, notifications) |
+| W12 | Workspace switcher | EXCLUDED | one local workspace per vault by design; the workspace menu opens settings |
+| W13 | Wrap cell content | OWNER | table cells are single-line inputs — a wrap display mode needs a cell-render redesign |
