@@ -2355,3 +2355,11 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
   background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;
 }
 .feed-new-card:hover { background: var(--hover); color: var(--text); }
+
+
+/* Letter L — Loom embeds (Notion: Web embed renders Loom share links inline). */
+.embed-block-preview.embed-loom { display: block; padding: 0; overflow: hidden; }
+.embed-iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #0d0d0d; border-radius: 8px; }
+
+/* Letter L — locked database views. */
+.view-locked-notice { margin: 6px 0; font-size: 13px; color: var(--text-2, #6b6b6b); }

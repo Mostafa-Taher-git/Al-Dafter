@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, Check, ChevronDown, Columns3, Copy, CornerDownRight, FileText, Filter, Link2, List,
-  Download, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
+  Download, Lock, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -450,6 +450,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     await persistViews(viewsRef.current, id);
   };
 
+  const activeViewLocked = (): boolean => viewsRef.current.find((view) => view.id === activeViewIdRef.current)?.locked === true;
+
+  const setActiveViewLocked = (locked: boolean): void => {
+    const viewId = activeViewIdRef.current;
+    if (!viewId) return;
+    const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, locked } : view);
+    void persistViews(nextViews, viewId);
+  };
+
   const updateFilters = (nextFilters: DatabaseFilterRule[]): void => {
     updateFilterGroup(filterGroupFromRules(nextFilters));
   };
@@ -457,6 +466,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const updateFilterGroup = (nextGroup: DatabaseFilterGroup): void => {
     const viewId = activeViewIdRef.current;
     if (!viewId) return;
+    if (activeViewLocked()) { onError('This view is locked.'); return; }
     const nextViews = viewsRef.current.map((view) => view.id === viewId
       ? { ...view, filterGroup: nextGroup, filters: flattenFilterRules(nextGroup) }
       : view);
@@ -472,6 +482,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const updateSorts = (nextSorts: DatabaseSort[]): void => {
     const viewId = activeViewIdRef.current;
     if (!viewId) return;
+    if (activeViewLocked()) { onError('This view is locked.'); return; }
     const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, sorts: nextSorts } : view);
     viewsRef.current = nextViews;
     setViews(nextViews);
@@ -505,6 +516,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const updateConfig = (patch: Record<string, unknown>): void => {
     const viewId = activeViewIdRef.current;
     if (!viewId) return;
+    if (activeViewLocked()) { onError('This view is locked.'); return; }
     const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, config: { ...view.config, ...patch } } : view);
     viewsRef.current = nextViews;
     setViews(nextViews);
@@ -826,8 +838,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 className={`view-tab ${view.id === activeViewId ? 'is-active' : ''}`}
                 role="tab" aria-selected={view.id === activeViewId}
                 onClick={() => void switchView(view.id)}
+                title={view.locked ? `${view.name} (locked)` : view.name}
               >
-                {VIEW_ICONS[view.type]}<span>{view.name}</span>
+                {VIEW_ICONS[view.type]}<span>{view.name}</span>{view.locked && <Lock size={11} aria-label="Locked view" />}
               </button>
             ))}
           </div>
@@ -847,6 +860,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <div className="menu-separator" />
                 <button type="button" className="view-menu-secondary" disabled title="Local single-source database"><Plus size={14} />New data source</button>
                 <button type="button" className="view-menu-secondary" onClick={() => void duplicateView()}><Copy size={14} />Duplicate current view</button>
+                <button type="button" className="view-menu-secondary" aria-label={activeView?.locked ? 'Unlock current view' : 'Lock current view'} onClick={() => { setActiveViewLocked(!activeView?.locked); setToolbarPopover(null); }}><Lock size={14} />{activeView?.locked ? 'Unlock current view' : 'Lock current view'}</button>
               </div>
             )}
           </div>
@@ -1039,15 +1053,31 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {filterOpen && (
             <div className="database-popover filter-popover">
               <div className="popover-title">Filter</div>
+              {activeView?.locked ? (
+                <>
+                  <p className="view-locked-notice" role="status">This view is locked.</p>
+                  <button type="button" onClick={() => setActiveViewLocked(false)}><Lock size={14} />Unlock view</button>
+                </>
+              ) : (
+                <>
               <button type="button" onClick={() => setHideCompleted((value) => !value)}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
               <FilterGroupEditor group={activeFilterGroup} columns={database.columns} onChange={updateFilterGroup} />
               <div className="menu-separator" />
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); }}><X size={14} />Clear filters</button>
+                </>
+              )}
             </div>
           )}
           {sortOpen && (
             <div className="database-popover sort-popover">
               <div className="popover-title">Sort</div>
+              {activeView?.locked ? (
+                <>
+                  <p className="view-locked-notice" role="status">This view is locked.</p>
+                  <button type="button" onClick={() => setActiveViewLocked(false)}><Lock size={14} />Unlock view</button>
+                </>
+              ) : (
+                <>
               {activeSorts.map((sort) => (
                 <div className="sort-rule" key={sort.id}>
                   <select aria-label="Sort property" value={sort.columnId} onChange={(event) => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, columnId: event.target.value } : item))}>
@@ -1058,6 +1088,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 </div>
               ))}
               <button type="button" onClick={() => updateSorts([...activeSorts, { id: `sort-${crypto.randomUUID()}`, columnId: titleColumn?.id ?? database.columns[0]?.id ?? 'title', direction: 'asc' }])}><Plus size={14} />Add sort</button>
+                </>
+              )}
             </div>
           )}
           {groupOpen && (

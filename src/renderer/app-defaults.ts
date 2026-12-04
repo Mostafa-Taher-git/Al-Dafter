@@ -1,8 +1,8 @@
 import type { AppSettings } from '../shared/types.js';
 
-export type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'settings';
+export type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'library' | 'settings';
 export type View = { kind: 'page'; id: string } | { kind: 'database'; id: string } | { kind: SpecialView } | null;
-export type TabKind = 'page' | 'database' | 'home' | 'favorites' | 'trash' | 'graph' | 'meetings';
+export type TabKind = 'page' | 'database' | 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'library';
 export interface WorkspaceTab { id: string; kind: TabKind }
 export interface NavigationHistory { entries: string[]; index: number }
 export interface Toast { kind: 'error' | 'notice'; text: string }

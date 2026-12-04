@@ -265,7 +265,7 @@ export function ShareDialog({
 export function PageListView({
   kind, pages, onOpenPage, onRestore, onDelete, onEmptyTrash, onClose,
 }: {
-  kind: 'favorites' | 'trash';
+  kind: 'favorites' | 'trash' | 'library';
   pages: PageRecord[];
   onOpenPage: (id: string) => void;
   onRestore: (id: string) => Promise<void>;
@@ -310,14 +310,20 @@ export function PageListView({
     return () => { cancelled = true; };
   }, [kind, selectedId]);
 
-  if (kind === 'favorites') {
+  if (kind === 'favorites' || kind === 'library') {
+    const isLibrary = kind === 'library';
+    const needle = query.trim().toLowerCase();
+    const shown = isLibrary && needle ? pages.filter((page) => (page.title || 'Untitled').toLowerCase().includes(needle)) : pages;
     return (
-      <section className="list-view">
-        <header className="view-header"><span className="view-large-icon">⭐</span><h1>Favorites</h1><p>Pages you want to keep close.</p></header>
-        {pages.length === 0 ? (
-          <div className="empty-state"><span className="empty-state-icon"><Star size={27} /></span><h2>No favorites yet</h2><p>Use the star in the top bar to add a page.</p></div>
+      <section className="list-view" aria-label={isLibrary ? 'Library' : 'Favorite pages'}>
+        <header className="view-header"><span className="view-large-icon">{isLibrary ? '📚' : '⭐'}</span><h1>{isLibrary ? 'Library' : 'Favorites'}</h1><p>{isLibrary ? 'All of your pages in one place.' : 'Pages you want to keep close.'}</p></header>
+        {isLibrary && (
+          <div className="trash-toolbar"><label className="trash-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages" aria-label="Search library" /></label></div>
+        )}
+        {shown.length === 0 ? (
+          <div className="empty-state"><span className="empty-state-icon">{isLibrary ? <Star size={27} /> : <Star size={27} />}</span><h2>{isLibrary ? (query.trim() ? 'No pages match' : 'No pages yet') : 'No favorites yet'}</h2><p>{isLibrary ? (query.trim() ? 'Try a different search.' : 'Create a page from the sidebar.') : 'Use the star in the top bar to add a page.'}</p></div>
         ) : (
-          <div className="page-list">{pages.map((page) => (
+          <div className="page-list">{shown.map((page) => (
             <div key={page.id} className="page-list-row"><button type="button" className="page-list-open" onClick={() => onOpenPage(page.id)}><PageIcon name={page.icon} size={20} /><span dir="auto">{page.title || 'Untitled'}</span><small>{new Date(page.updatedAt).toLocaleDateString()}</small></button></div>
           ))}</div>
         )}

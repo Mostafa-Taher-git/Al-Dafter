@@ -1418,7 +1418,8 @@ export default function App(): React.ReactElement {
         : view?.kind === 'favorites' ? 'Favorites'
           : view?.kind === 'trash' ? 'Trash'
             : view?.kind === 'meetings' ? 'Meetings'
-              : view?.kind === 'graph' ? 'Graph' : 'Home';
+              : view?.kind === 'graph' ? 'Graph'
+                : view?.kind === 'library' ? 'Library' : 'Home';
 
   const currentWordCount = useMemo(() => {
     if (!detail) return 0;
@@ -1442,6 +1443,7 @@ export default function App(): React.ReactElement {
       favorites: { title: 'Favorites', icon: 'star' },
       trash: { title: 'Trash', icon: 'trash-2' },
       meetings: { title: 'Meetings', icon: 'calendar-days' },
+      library: { title: 'Library', icon: 'book-open' },
     };
     return { key: `${tab.kind}:${tab.id}`, ...labels[tab.kind], active };
   });
@@ -1473,10 +1475,10 @@ export default function App(): React.ReactElement {
     if (view?.kind === 'meetings') {
       return <MeetingsView pages={pages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />;
     }
-    if (view?.kind === 'favorites' || view?.kind === 'trash') {
+    if (view?.kind === 'favorites' || view?.kind === 'trash' || view?.kind === 'library') {
       return (
         <PageListView
-          kind={view.kind} pages={view.kind === 'favorites' ? favoritePages : trashedPages}
+          kind={view.kind} pages={view.kind === 'trash' ? trashedPages : view.kind === 'library' ? pages : favoritePages}
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
           onDelete={deletePage} onEmptyTrash={emptyTrash}
           onClose={() => { if (pages[0]) void openPage(pages[0].id); else setView({ kind: 'home' }); }}
@@ -1559,7 +1561,7 @@ export default function App(): React.ReactElement {
 
   const activeSpecial = settingsOpen
     ? 'settings'
-    : view && ['home', 'favorites', 'trash', 'graph', 'meetings', 'settings'].includes(view.kind)
+    : view && ['home', 'favorites', 'trash', 'graph', 'meetings', 'library', 'settings'].includes(view.kind)
       ? view.kind as SpecialView : null;
 
   return (
@@ -1583,7 +1585,7 @@ export default function App(): React.ReactElement {
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
-        onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenPage={(id) => void openPage(id)}
+        onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenLibrary={() => openSpecial('library')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
         onAddGroup={addSidebarGroup}

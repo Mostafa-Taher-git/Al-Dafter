@@ -32,13 +32,14 @@ test('sidebar top: logo, inbox, compose, search pill, Home|Graph|Meetings row', 
     await expect(search).not.toContainText('or ask');
     await expect(search).toContainText('Ctrl K');
     const nav = page.locator('.sidebar-nav');
-    for (const label of ['Home', 'Graph', 'Meetings']) {
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
       await expect(nav.getByRole('button', { name: label, exact: true })).toBeVisible();
     }
     const boxes = await nav.locator('button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
-    expect(boxes).toHaveLength(3);
+    expect(boxes).toHaveLength(4);
     expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
     expect(boxes[2]!.x).toBeGreaterThan(boxes[1]!.x);
+    expect(boxes[3]!.x).toBeGreaterThan(boxes[2]!.x);
     expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
     // Icon-only until hover: the hovered/active label expands, and a shortcut tooltip appears.
     const meetings = nav.getByRole('button', { name: 'Meetings', exact: true });

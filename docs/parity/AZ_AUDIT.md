@@ -489,3 +489,25 @@ implementation of the help text as an Electron/Chromium desktop binding set.
 zoom persistence (runtime only); ctrl+shift+9/page kind (no page block);
 "Add new page in…" destination picker (OWNER); OS-level browser tab strip
 (D8-adjacent, untouched); @person mentions (single-user app).
+
+## Letter L (14 features) — status (batch 20)
+
+**L = Legal hold → Loom embed** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, L index 1–14 of 14).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| L1 | Legal hold | EXCLUDED | cloud/admin retention policy — local vault has no legal-hold concept (D-class) |
+| L2 | Library | **SHIPPED (20)** | new sidebar special view (`openSpecial('library')`): every non-trashed page in one list with client-side title search, page rows open the editor; joins Home/Graph/Meetings in `.sidebar-nav` |
+| L3 | Line charts | OWNER | charts family = open question B-Q1 (no chart engine) |
+| L4 | Link previews | SHIPPED-LOCAL (prior) + **SHIPPED (20)** | Web embed block: any http(s) URL renders a preview card (prior); Loom share links now render as inline `loom.com/embed` iframes (20) |
+| L5 | Link to page block | SHIPPED (prior) | inline page block + `#page=` mentions (`Link to page` slash item) |
+| L6 | Linked view of data source | OWNER | single-source local databases (documented D-design); cross-page linked views would need multi-source plumbing |
+| L7 | List view | SHIPPED (prior) | database view type `list` + Library page rows |
+| L8 | Live collaboration | EXCLUDED | multi-user (D-class, zero-login vault) |
+| L9 | Live database data | SHIPPED (prior) | row mutations stream to every open view of the same database (live query invalidation) |
+| L10 | Localization | OWNER | UI copy is EN; app is fully AR/RTL-capable (v050 RTL suite) but a second UI locale is a product decision |
+| L11 | Locked views | **SHIPPED (20)** | per-view `locked` flag persisted in viewConfig: Filter/Sort/Group popovers show “This view is locked.” with an Unlock action, `updateFilters`/`updateSorts`/`updateConfig` guard with a toast, lock toggle in the Add-view menu, lock badge on the view tab |
+| L12 | Locking | SHIPPED (prior) | page-level lock (page menu + Topbar switch) |
+| L13 | Login methods | EXCLUDED | zero-login local vault (D-class) |
+| L14 | Loom embed | **SHIPPED (20)** | `loomEmbedUrl()` parses `loom.com/share/{id}` / `loom.com/embed/{id}` → `<iframe src="https://www.loom.com/embed/{id}">`; non-Loom URLs keep the generic preview |

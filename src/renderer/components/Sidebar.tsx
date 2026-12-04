@@ -18,7 +18,7 @@ interface Props {
   databases: DatabaseRecord[];
   currentPageId: string | null;
   currentDatabaseId: string | null;
-  special: 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'settings' | null;
+  special: 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'library' | 'settings' | null;
   collapsed: boolean;
   mobileOpen: boolean;
   peekOpen: boolean;
@@ -35,6 +35,7 @@ interface Props {
   onOpenHome: () => void;
   onOpenGraph: () => void;
   onOpenMeetings: () => void;
+  onOpenLibrary: () => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
   onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
@@ -391,7 +392,7 @@ function SidebarFooter({
 export function Sidebar({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
-  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenPage, onOpenDatabase, onOpenSettings,
+  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
   onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
 }: Props): React.ReactElement {
@@ -661,6 +662,9 @@ export function Sidebar({
         </button>
         <button type="button" className={special === 'graph' ? 'is-active' : ''} onClick={onOpenGraph} data-tooltip="Graph  Alt+2" aria-label="Graph">
           <Network size={16} strokeWidth={1.8} /><span>Graph</span>
+        </button>
+        <button type="button" className={special === 'library' ? 'is-active' : ''} onClick={onOpenLibrary} data-tooltip="Library" aria-label="Library">
+          <BookOpen size={16} /><span>Library</span>
         </button>
         <button type="button" className={special === 'meetings' ? 'is-active' : ''} onClick={onOpenMeetings} data-tooltip="Meetings  Alt+3" aria-label="Meetings">
           <CalendarDays size={16} strokeWidth={1.8} /><span>Meetings</span>

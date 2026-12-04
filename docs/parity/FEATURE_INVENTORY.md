@@ -780,3 +780,14 @@ No features (0 entries begin with **J** in the 326-feature list). Docs-only merg
 text implemented as the local Electron binding set; see AZ_AUDIT Letter K for the
 item-by-item table (19 new bindings this batch, exclusions: new window, OS emoji
 picker, zoom persistence, page-kind 9, destination picker, browser tab strip).
+
+## §34 — A→Z sweep, Letter L (batch 20)
+
+**Legal hold → Loom embed** (14 features, all-features L index 1–14): Library
+special view, per-view locking (filters/sorts/config frozen until unlocked), and
+Loom share links embedding as inline iframes — new this batch; EXCLUDED =
+Legal hold / Login methods / Live collaboration (cloud, admin, multi-user,
+zero-login vault); OWNER = Line charts (B-Q1), Linked view of data source
+(single-source design), Localization (EN UI, AR/RTL-ready); SHIPPED prior =
+Link previews, Link to page block, List view, Live database data, Locking
+(page lock). Details: AZ_AUDIT Letter L.

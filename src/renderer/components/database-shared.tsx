@@ -19,6 +19,7 @@ export interface SavedDatabaseView {
   filters?: DatabaseFilterRule[];
   filterGroup?: DatabaseFilterGroup;
   sorts?: DatabaseSort[];
+  locked?: boolean;
 }
 
 export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
@@ -178,6 +179,7 @@ export function normalizeViews(database: DatabaseDetail['database']): SavedDatab
         filters: flattenFilterRules(filterGroup),
         filterGroup,
         sorts: normalizeSorts(value.sorts),
+        locked: value.locked === true,
       }];
     });
     if (views.length > 0) return views;

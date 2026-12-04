@@ -310,6 +310,14 @@ export function AudioBlock({ data, onChange, onError }: { data: JsonObject; onCh
   );
 }
 
+const LOOM_SHARE = /^https?:\/\/(?:www\.)?loom\.com\/(?:share|embed)\/([A-Za-z0-9_-]+)/;
+
+/** Loom share links embed as https://www.loom.com/embed/{id}. */
+export function loomEmbedUrl(url: string): string | null {
+  const match = url.trim().match(LOOM_SHARE);
+  return match ? `https://www.loom.com/embed/${match[1]}` : null;
+}
+
 export function EmbedBlock({ data, onChange }: { data: JsonObject; onChange: (data: JsonObject) => void }): React.ReactElement {
   const value = objectData(data);
   const url = text(value.url);
@@ -320,7 +328,13 @@ export function EmbedBlock({ data, onChange }: { data: JsonObject; onChange: (da
   return (
     <div className="embed-block">
       <div className="embed-block-input"><Globe2 size={17} /><input ref={urlRef} value={urlDraft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setUrlDraft(event.target.value); onChange({ ...value, url: event.target.value }); }} /></div>
-      {valid && <div className="embed-block-preview"><Globe2 size={24} /><div><strong>{urlDraft}</strong><span>Web embed preview</span></div><button type="button" className="secondary-button" onClick={() => void api.openExternal(urlDraft)}><ExternalLink size={14} />Open</button></div>}
+      {valid && (loomEmbedUrl(urlDraft) ? (
+        <div className="embed-block-preview embed-loom">
+          <iframe className="embed-iframe" src={loomEmbedUrl(urlDraft) as string} title="Loom recording" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+        </div>
+      ) : (
+        <div className="embed-block-preview"><Globe2 size={24} /><div><strong>{urlDraft}</strong><span>Web embed preview</span></div><button type="button" className="secondary-button" onClick={() => void api.openExternal(urlDraft)}><ExternalLink size={14} />Open</button></div>
+      ))}
     </div>
   );
 }
