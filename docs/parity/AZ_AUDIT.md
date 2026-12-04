@@ -642,3 +642,46 @@ filter `name[0]`, R index 1–13 of 13).
 | R11 | Role-based access | ENTERPRISE | RBAC policy |
 | R12 | Rollup | OWNER | rollup type exists (read-only cell) but summarizing related records depends on the relation engine (R3) |
 | R13 | Row page templates | SHIPPED (prior) | “Save first row as template” / New from template (view `config.template`) |
+
+## Letter S (35 features) — status (batch 27)
+
+**S = SAML SSO → Synced blocks** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, S index 1–35 of 35).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| S1 | SAML SSO | ENTERPRISE | identity-provider federation |
+| S2 | Scheduled trigger | EXCLUDED | automation/AI class (D) |
+| S3 | Scheduling | EXTERNAL | availability/blocking/time-zones booking (calendar product); local Meetings calendar ships without booking |
+| S4 | SCIM API | ENTERPRISE | user provisioning |
+| S5 | SDK | EXTERNAL | official client SDKs (local MCP server is the shipped integration surface) |
+| S6 | Search engine indexing | EXTERNAL | robots/indexing for published Sites |
+| S7 | Search filters | SHIPPED-LOCAL | Search dialog filterbar: Title only / Favorites toggles + provenance chips (source/person/date narrowing beyond local content = cloud) |
+| S8 | Searchable meeting notes | EXCLUDED | AI semantic search (D); plain full-text search over note pages ships |
+| S9 | Seat and billing management | ENTERPRISE | billing |
+| S10 | Security and compliance | ENTERPRISE | admin compliance tooling |
+| S11 | Send email | EXCLUDED | automation action (D) |
+| S12 | Send notification | EXCLUDED | automation action (D) — in-app notifications ship (N6) |
+| S13 | Send Slack notification | EXCLUDED | automation action (D) |
+| S14 | SEO settings | EXTERNAL | Sites SEO (meta/robots) |
+| S15 | Session and device management | EXCLUDED | “end active sessions” presupposes logins — zero-login vault (D); P2P pairing is the device story |
+| S16 | Share links | EXCLUDED | access-level link sharing needs hosting + accounts (D); local equivalents = copy page URL (Letter K) + P2P pairing links |
+| S17 | Shareable forms | EXTERNAL | Notion Forms product |
+| S18 | Sharing permissions | ENTERPRISE | permission policy |
+| S19 | Show confirmation | EXCLUDED | the help page is an **automation** confirm-step (automatically-generate-blocks-pages-with); destructive-action confirmations (trash/delete) ship as UI |
+| S20 | Sidebar | SHIPPED (prior) | the app shell sidebar |
+| S21 | Sidebar edit controls | ENTERPRISE | who may edit the teamspace sidebar |
+| S22 | Sidebar sections | SHIPPED (prior) | Favorites / Recents / groups / Private + Settings→Sidebar toggles |
+| S23 | Site analytics | EXTERNAL | Sites traffic analytics |
+| S24 | Site themes and styling | EXTERNAL | Sites theme product |
+| S25 | Skill templates | EXCLUDED | agent skills (AI class) |
+| S26 | Skills | EXCLUDED | agent skills (AI class) |
+| S27 | Slash commands | SHIPPED (prior) | `/` command menu (all block types, /turn, /color) |
+| S28 | Small text | SHIPPED (prior) | PageAppearanceMenu small-text switch |
+| S29 | Sprints | OWNER | sprint cycles in task databases — open product decision |
+| S30 | Stacked and grouped charts | OWNER | charts family = B-Q1 |
+| S31 | Sub-grouping | OWNER | group-within-group rendering — open design (single groupBy ships) |
+| S32 | Sub-items | SHIPPED (prior) | sub-items module: nesting, counts, collapse, tree depth |
+| S33 | Suggested edits | EXCLUDED | suggestion flow needs collaborators (D) |
+| S34 | Synced block updates | SHIPPED (prior) | vault propagates edits to every reference (cycle-safe root resolution, `tests/vault.test.ts`) |
+| S35 | Synced blocks | SHIPPED (prior) | `syncedBlock` kind: original + “Copy reference” instances, “Synced content” status, detach-on-source-delete |

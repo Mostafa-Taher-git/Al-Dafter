@@ -844,3 +844,13 @@ page templates; SHIPPED-LOCAL = remove Notion branding; EXCLUDED = recurring
 templates, reminders, request access; ENTERPRISE = restricted member,
 role-based access; EXTERNAL = required questions, response database (Forms);
 OWNER = relation, rollup (need the relation engine). Details: AZ_AUDIT Letter R.
+
+## §41 — A→Z sweep, Letter S (batch 27)
+
+**SAML SSO → Synced blocks** (35 features, S index 1–35): synced blocks +
+updates confirmed SHIPPED (vault engine + new e2e), search filters
+SHIPPED-LOCAL, sidebar/sections/slash/small-text/sub-items SHIPPED prior;
+ENTERPRISE = SAML/SCIM/billing/compliance/sharing/sidebar-admin; EXTERNAL =
+scheduling, SDK, Sites family, forms; EXCLUDED = automation triggers/actions,
+AI search/skills, session+share links, suggested edits, Show confirmation;
+OWNER = sprints, charts (B-Q1), sub-grouping. Details: AZ_AUDIT Letter S.
