@@ -829,3 +829,9 @@ private access; EXCLUDED = analytics, verification, participants, presence,
 permissions, automation triggers; ENTERPRISE = page management, permission
 defaults, public sharing restrictions; EXTERNAL = integrations + publishing;
 OWNER = presentation mode. Details: AZ_AUDIT Letter P.
+
+## §39 — A→Z sweep, Letter Q (batch 25)
+
+**Quick capture → Quip importer** (4 features, Q index 1–4): Quick capture =
+SHIPPED-LOCAL (Ctrl+N + Inbox), Quick find = SHIPPED prior, Quick filters =
+OWNER (saved filter chips), Quip importer = IMPORT. Details: AZ_AUDIT Letter Q.

@@ -609,3 +609,15 @@ filter `name[0]`, P index 1–23 of 23).
 | P21 | Public integrations | EXTERNAL | integration platform (API class) |
 | P22 | Public page publishing | EXTERNAL | publish-to-web service |
 | P23 | Public sharing restrictions | ENTERPRISE | admin policy on public sharing |
+
+## Letter Q (4 features) — status (batch 25)
+
+**Q = Quick capture → Quip importer** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, Q index 1–4 of 4).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| Q1 | Quick capture | SHIPPED-LOCAL | fast note entry = Ctrl/Cmd+N new page + Inbox feed + slash/task blocks (help/guides/quick-notes equivalent); no cloud capture inbox |
+| Q2 | Quick filters | OWNER | one-click saved filter chips above a view (help/views-filters-and-sorts) — open design (filter popover + Hide-completed ship today; per-view saved chips would follow the P20 visibility pattern) |
+| Q3 | Quick find | SHIPPED (prior) | Search / Quick Find (cmd+K/cmd+P) — Letter K audit |
+| Q4 | Quip importer | IMPORT | importer family — queued with the Z ZIP importer |
