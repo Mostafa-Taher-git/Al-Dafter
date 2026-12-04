@@ -1,8 +1,8 @@
 {
   "name": "al-dafter",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
-  "description": "AL-Dafter \u2014 a private, local-first writing workspace with MCP agent access.",
+  "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "AL-Dafter",
   "license": "UNLICENSED",
   "type": "module",

@@ -952,8 +952,7 @@ test('Phase 2 shows canonical backlinks and a searchable read-only Trash preview
     await page.evaluate(async (id) => { await window.alDafter.pages.trash(id); }, ids.target);
     await page.reload();
     await page.waitForSelector('.app-shell');
-    await page.getByRole('button', { name: 'Quick actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Trash', exact: true }).click();
+    await page.locator('.sidebar-footer-link', { hasText: 'Trash' }).click();
     await page.getByRole('textbox', { name: 'Search pages in Trash' }).fill('Lifecycle target');
     await expect(page.locator('.trash-row')).toContainText('Lifecycle target');
     await expect(page.locator('.trash-preview')).toContainText('Trashed preview content');

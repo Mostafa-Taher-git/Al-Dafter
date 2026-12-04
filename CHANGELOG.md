@@ -1,5 +1,19 @@
 # AL-Dafter Changelog
 
+## [0.7.0] - 2026-12-04
+
+### A-to-Z Notion feature sweep (merged from the cloud workspace)
+
+- 90-commit sweep covering all 326 entries on Notion's all-features index: Library view, locked views, Loom/Maps/Miro/Typeform embeds, number formats, property defaults and per-view visibility, recent pages, synced blocks, ZIP/universal importer, sub-items, reactions, find-in-page, CSV export, bulk edit, dependencies, gallery/table/peek/typing parity and the A–Z audit documents.
+- 151 E2E tests across the merged suites; 98 unit tests.
+
+### Owner corrections
+
+- **Fluid page width**: header, body and blocks use `width: 100%` with a responsive `max-width` (1000px standard) and fixed 56px gutters; the Full width switch expands to the full viewport and persists per page. The rigid 720px column rule is removed.
+- **Notion-style sidebar footer**: icon-only workspace switcher plus `Templates`, `Import`, `Trash`, `Help` and a Settings gear. The old hardcoded `Mostafa Taher ⌄ ? 2x2` footer is gone.
+- **Sidebar header buttons**: Inbox and New page keep `flex: 0 0 29px`, never clip in peek/RTL/narrow states; the peek Inbox popover is viewport-anchored and closes on Escape.
+- `AGENTS.md` now documents these corrections so they cannot regress.
+
 ## [0.6.2] - 2026-12-02
 
 ### Sidebar fix

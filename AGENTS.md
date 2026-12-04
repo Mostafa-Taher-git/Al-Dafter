@@ -98,6 +98,23 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
+### Layout and chrome (owner-corrected rules)
+
+- **Page width is fluid, never a rigid 720px box.** The header and body use `width: 100%`
+  with a responsive `max-width` (`min(100%, 1000px)` standard mode) and responsive
+  horizontal padding, so the column grows and shrinks smoothly with the window at every
+  desktop, tablet and mobile width without clipping or horizontal scroll. `720px` is a
+  Notion measurement, not a layout constant; do not reintroduce it as a fixed column.
+- **Full width is per page and persisted.** The `•••` → Appearance & layout → Full width
+  switch must expand header, body, blocks and media to the full available viewport width
+  and restore standard width when turned off.
+- **The sidebar footer mirrors Notion's clean footer**, not a hardcoded personal string:
+  `Templates`, `Import`, `Trash`, `Help`, plus a Settings gear. Do not add the old
+  `Mostafa Taher ⌄ ? 2x2` footer rule back.
+- **Sidebar header buttons never shrink or clip.** Inbox and New page are `flex: 0 0 29px`
+  in the header and stay visible/clickable in expanded, collapsed/peek, RTL and narrow
+  states; the Inbox popover is viewport-anchored in peek mode and closes on Escape.
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.

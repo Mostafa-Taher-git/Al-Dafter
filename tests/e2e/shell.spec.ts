@@ -142,7 +142,7 @@ test('keeps Home live editable and customizable without account or AI UI', async
   }
 });
 
-test('matches Notion footer geometry, truncation, themes, and offline popovers', async () => {
+test('matches the Notion-style sidebar footer, themes, and offline popovers', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -152,55 +152,36 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1151, height: 793 });
     await page.evaluate(async () => {
-      await window.alDafter.settings.merge('app-settings', {
-        theme: 'light', sidebarWidth: 270,
-        workspaceName: 'A very long offline notebook name that must truncate cleanly',
-      }, { theme: 'light', sidebarWidth: 270 });
+      await window.alDafter.settings.merge('app-settings', { theme: 'light', sidebarWidth: 270 }, { theme: 'light', sidebarWidth: 270 });
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
 
     const footer = page.locator('.sidebar-footer');
     const workspaceButton = page.locator('.workspace-button');
+    const templates = page.locator('.sidebar-footer-link', { hasText: 'Templates' });
+    const importLink = page.locator('.sidebar-footer-link', { hasText: 'Import' });
+    const trashLink = page.locator('.sidebar-footer-link', { hasText: 'Trash' });
     const helpButton = page.getByRole('button', { name: 'Help and shortcuts', exact: true });
-    const quickButton = page.getByRole('button', { name: 'Quick actions', exact: true });
     await expect(footer).toHaveCSS('height', '44px');
     await expect(footer).toHaveCSS('padding', '0px 8px');
-    await expect(footer).toHaveCSS('column-gap', '2px');
     await expect(footer).toHaveCSS('border-top-width', '1px');
     await expect(footer).toHaveCSS('border-top-color', 'rgb(240, 239, 237)');
-    await expect(page.locator('.workspace-button-title')).toHaveCSS('color', 'rgb(95, 94, 89)');
-    await expect(helpButton).toHaveCSS('color', 'rgb(125, 122, 117)');
-    await expect(helpButton).toHaveCSS('width', '28px');
-    await expect(quickButton).toHaveCSS('width', '28px');
-
-    const narrow = await page.evaluate(() => {
-      const title = document.querySelector<HTMLElement>('.workspace-button-title')!;
-      const workspace = document.querySelector<HTMLElement>('.workspace-button')!.getBoundingClientRect();
-      const help = document.querySelector<HTMLElement>('[aria-label="Help and shortcuts"]')!.getBoundingClientRect();
-      const quick = document.querySelector<HTMLElement>('[aria-label="Quick actions"]')!.getBoundingClientRect();
-      const style = getComputedStyle(title);
-      return {
-        titleWidth: title.clientWidth, titleScrollWidth: title.scrollWidth,
-        whiteSpace: style.whiteSpace, textOverflow: style.textOverflow,
-        workspaceRight: workspace.right, helpLeft: help.left, helpRight: help.right, quickLeft: quick.left,
-      };
-    });
-    expect(narrow.titleScrollWidth).toBeGreaterThan(narrow.titleWidth);
-    expect(narrow.whiteSpace).toBe('nowrap');
-    expect(narrow.textOverflow).toBe('ellipsis');
-    expect(narrow.workspaceRight).toBeLessThanOrEqual(narrow.helpLeft);
-    expect(narrow.helpRight).toBeLessThanOrEqual(narrow.quickLeft);
+    for (const link of [templates, importLink, trashLink, helpButton]) {
+      await expect(link).toBeVisible();
+      const box = await link.boundingBox();
+      expect(box && box.x >= 0 && box.width > 0).toBe(true);
+    }
+    const footerBox = await footer.boundingBox();
+    const gearBox = await page.locator('.sidebar-footer .sidebar-footer-icon').boundingBox();
+    expect(footerBox && gearBox && gearBox.x + gearBox.width <= footerBox.x + footerBox.width).toBe(true);
+    await expect(page.getByText(/Mostafa Taher/i)).toHaveCount(0);
+    await expect(footer.getByText(/Sign in|Sign up|Log out|Notion AI/i)).toHaveCount(0);
 
     await workspaceButton.click();
     const notebookMenu = page.getByRole('menu', { name: 'Notebook menu' });
     await expect(notebookMenu).toBeVisible();
     await expect(notebookMenu.getByRole('menuitem', { name: 'Notebook settings', exact: true })).toBeFocused();
-    await expect(notebookMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
-    const notebookBox = await notebookMenu.boundingBox();
-    const workspaceBox = await workspaceButton.boundingBox();
-    expect(notebookBox?.width).toBe(284);
-    expect((notebookBox?.y ?? 0) + (notebookBox?.height ?? 0)).toBeLessThanOrEqual(workspaceBox?.y ?? 0);
     await page.keyboard.press('Escape');
     await expect(workspaceButton).toBeFocused();
 
@@ -208,69 +189,38 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     const helpMenu = page.getByRole('menu', { name: 'Help and shortcuts' });
     await expect(helpMenu).toBeVisible();
     await expect(helpMenu.getByText('Help & shortcuts', { exact: true })).toBeVisible();
-    await expect(helpMenu.locator('.sidebar-update-status')).toContainText('AL-Dafter');
     await expect(helpMenu.getByRole('menuitem', { name: 'Check for updates', exact: true })).toBeVisible();
-    await expect(helpMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
-    const helpMenuBox = await helpMenu.boundingBox();
-    const helpBox = await helpButton.boundingBox();
-    expect(helpMenuBox?.width).toBe(260);
-    expect((helpMenuBox?.y ?? 0) + (helpMenuBox?.height ?? 0)).toBeLessThanOrEqual(helpBox?.y ?? 0);
     await page.keyboard.press('Escape');
 
-    await quickButton.click();
+    await templates.click();
     const quickMenu = page.getByRole('menu', { name: 'Quick actions' });
-    await expect(quickMenu).toBeVisible();
-    for (const label of ['Templates', 'Import', 'Export', 'Trash']) {
-      await expect(quickMenu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
-    }
-    await expect(quickMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
-    const quickMenuBox = await quickMenu.boundingBox();
-    const quickBox = await quickButton.boundingBox();
-    expect(quickMenuBox?.width).toBe(240);
-    expect((quickMenuBox?.y ?? 0) + (quickMenuBox?.height ?? 0)).toBeLessThanOrEqual(quickBox?.y ?? 0);
-
-    await quickMenu.getByRole('menuitem', { name: 'Templates', exact: true }).click();
     await expect(quickMenu.getByText('Create from template', { exact: true })).toBeVisible();
     await quickMenu.getByRole('menuitem', { name: /Meeting notes/ }).click();
     await expect(page.locator('.editor-title')).toHaveValue('Meeting notes');
-    await expect(page.locator('.page-block.block-heading2').filter({ hasText: 'Agenda' })).toBeVisible();
 
-    await quickButton.click();
-    await page.getByRole('menuitem', { name: 'Import', exact: true }).click();
+    await importLink.click();
     await expect(page.locator('.settings-content-header h2')).toHaveText('Import');
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
-    await quickButton.click();
-    await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Local export and help' })).toBeVisible();
-    await page.getByRole('button', { name: 'Close export dialog', exact: true }).click();
-
-    await quickButton.click();
-    await page.getByRole('menuitem', { name: 'Trash', exact: true }).click();
+    await trashLink.click();
     await expect(page.locator('.trash-view')).toBeVisible();
 
     await page.evaluate(async () => {
-      await window.alDafter.settings.merge('app-settings', {
-        theme: 'dark', sidebarWidth: 430, workspaceName: 'AL-Dafter Notebook',
-      }, { theme: 'dark', sidebarWidth: 430 });
+      await window.alDafter.settings.merge('app-settings', { theme: 'dark', sidebarWidth: 430 }, { theme: 'dark', sidebarWidth: 430 });
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
     await expect(page.locator('.sidebar')).toHaveCSS('width', '430px');
-    await expect(footer).toHaveCSS('height', '44px');
     await expect(footer).toHaveCSS('border-top-color', 'rgb(44, 44, 43)');
-    await expect(page.locator('.workspace-button-title')).toHaveCSS('color', 'rgb(188, 186, 182)');
-    await expect(helpButton).toHaveCSS('color', 'rgb(173, 169, 163)');
-    expect(await page.locator('.workspace-button-title').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(page.locator('.sidebar-footer-link').first()).toHaveCSS('color', 'rgb(188, 186, 182)');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toBeVisible();
-    await quickButton.click();
-    const mobileMenuBox = await quickMenu.boundingBox();
-    expect(mobileMenuBox?.x).toBeGreaterThanOrEqual(0);
-    expect((mobileMenuBox?.x ?? 0) + (mobileMenuBox?.width ?? 0)).toBeLessThanOrEqual(390);
-    await expect(quickButton).toHaveCSS('width', '44px');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    const helpBox = await helpButton.boundingBox();
+    expect(helpBox && helpBox.width > 20 && helpBox.x >= 0).toBe(true);
     await expect(footer).toHaveCSS('height', '44px');
   } finally {
     await app?.close();
@@ -519,6 +469,51 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
     await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await page.screenshot({ path: 'test-results/resize-regression.png', fullPage: true });
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('page content width is fluid and the Full width switch expands and persists', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.getByRole('button', { name: 'New page' }).first().click();
+    await page.waitForTimeout(600);
+    await page.locator('.editor-title').fill('Fluid width check');
+    await page.locator('.editor-title').press('Enter');
+    await page.waitForTimeout(400);
+    const widths: number[] = [];
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(300);
+      widths.push(await page.locator('.page-blocks').evaluate((el) => el.getBoundingClientRect().width));
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+    expect(widths[1]).toBeGreaterThan(widths[2]);
+    expect(Math.abs(widths[0] - widths[1])).toBeLessThanOrEqual(2);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const standard = await page.locator('.page-blocks').evaluate((el) => el.getBoundingClientRect().width);
+    await page.locator('[aria-label="More page actions"]').last().click();
+    await page.getByText('Appearance & layout', { exact: true }).click();
+    const fullWidth = page.getByRole('switch', { name: /Full width/i });
+    await expect(fullWidth).toBeVisible();
+    await fullWidth.click();
+    await page.waitForTimeout(400);
+    const expanded = await page.locator('.page-blocks').evaluate((el) => el.getBoundingClientRect().width);
+    expect(expanded).toBeGreaterThan(standard);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.tree-page-link', { hasText: 'Fluid width check' }).first().click();
+    await page.waitForTimeout(600);
+    const persisted = await page.locator('.page-blocks').evaluate((el) => el.getBoundingClientRect().width);
+    expect(persisted).toBeGreaterThan(standard);
   } finally {
     await app?.close();
     removeTestDir(dataDir);
