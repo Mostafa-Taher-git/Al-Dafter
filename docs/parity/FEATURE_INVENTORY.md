@@ -811,3 +811,11 @@ Notifications, Notification settings; SHIPPED-LOCAL = No training on your data;
 EXTERNAL = Navigation (Sites header), Notion Calendar, Notion CLI, Notion Sites;
 ENTERPRISE = Network control; EXCLUDED = Notion Agent / Agents app; OWNER =
 Number charts (B-Q1). Details: AZ_AUDIT Letter N.
+
+## §37 — A→Z sweep, Letter O (batch 23)
+
+**OAuth for public integrations → Owners** (6 features, O index 1–6): all
+documentation decisions — SHIPPED-LOCAL = Offline access (local vault) and
+Open page/form/URL (internal links + openExternal), SHIPPED prior = preview
+modes (side/center peek), EXTERNAL = OAuth integrations, ENTERPRISE = Open
+access + Owners. Details: AZ_AUDIT Letter O.

@@ -564,3 +564,17 @@ filter `name[0]`, N index 1–13 of 13).
 | N11 | Notion Sites | EXTERNAL | site publishing service |
 | N12 | Number charts | OWNER | charts family = B-Q1 |
 | N13 | Number format options | **SHIPPED (22)** | per-number-property Format select (Number / Percent / Currency USD) in Property settings; formatted display (`1234.5%`, `$1,234.5`) when idle, raw numeric editing on focus; `format` persisted through `normalizeDatabaseColumns` |
+
+## Letter O (6 features) — status (batch 23)
+
+**O = OAuth for public integrations → Owners** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, O index 1–6 of 6).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| O1 | OAuth for public integrations | EXTERNAL | authorize apps on a user's behalf — cloud integration registry (API class) |
+| O2 | Offline access | SHIPPED-LOCAL | the vault **is** the offline copy: pages, databases, media, and settings are local files; editing needs no network; P2P sync is optional |
+| O3 | Open access | ENTERPRISE | “let anyone in the workspace join a teamspace” — multi-user sharing policy (D-class) |
+| O4 | Open page, form, or URL | SHIPPED-LOCAL | internal `#page=` navigation everywhere + `api.openExternal` for http(s) URLs (embed Open button, links) — no cloud “forms” product |
+| O5 | Open pages in preview mode | SHIPPED (prior) | side peek / center peek / full page (peek-parity suite) |
+| O6 | Owners | ENTERPRISE | teamspace owner lists — admin/cloud class |
