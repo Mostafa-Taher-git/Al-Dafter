@@ -712,3 +712,12 @@ filter `name[0]`, T index 1–19 of 19).
 | T17 | Two-step verification | EXCLUDED | zero-login vault (D) — consistent with L13/S15 |
 | T18 | Two-way relations | OWNER | depends on the relation engine (R3/R12) |
 | T19 | Typeform embed | **SHIPPED (28)** | Web embed: `form.typeform.com/to/{id}` renders as an inline iframe; other URLs keep the generic preview |
+
+## Letter U (1 feature) — status (batch 29)
+
+**U = User Group** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, U index 1 of 1).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| U1 | User Group | ENTERPRISE | groups of users for permissions and mentions — multi-user directory (D-class) |

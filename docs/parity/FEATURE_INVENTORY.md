@@ -864,3 +864,8 @@ template gallery, device-timezone scheduling; ENTERPRISE = teamspaces;
 EXTERNAL = marketplace; EXCLUDED = transcription summary, two-step
 verification; OWNER = tabs block, template buttons, two-way relations;
 IMPORT = Trello importer. Details: AZ_AUDIT Letter T.
+
+## §43 — A→Z sweep, Letter U (batch 29)
+
+**User Group** (1 feature, U index 1): ENTERPRISE (multi-user permission
+groups). Details: AZ_AUDIT Letter U.

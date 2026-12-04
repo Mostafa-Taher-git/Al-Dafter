@@ -11,6 +11,7 @@ import { AssetImage, uploadAsset } from '../assets';
 import { PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
+import { readZipEntries } from '../zip-import';
 import logo from '../assets/al-dafter-logo.png';
 import type {
   AgentAccessConfig, AppSettings, BackupResult, CellValue, DatabaseColumn,
@@ -77,7 +78,7 @@ const SIDEBAR_PRESETS: Array<{ id: string; label: string; tabs: SidebarTabId[] }
 ];
 
 const MCP_CLIENTS = ['Claude', 'Codex', 'Cursor', 'Gemini', 'Devin', 'Figma'];
-const TEXT_IMPORT_ACCEPT = '.txt,.md,.markdown,.html,.htm,.csv,.tsv,text/plain,text/markdown,text/html,text/csv';
+const TEXT_IMPORT_ACCEPT = '.txt,.md,.markdown,.html,.htm,.csv,.tsv,.zip,text/plain,text/markdown,text/html,text/csv,application/zip';
 const ALL_IMPORT_ACCEPT = TEXT_IMPORT_ACCEPT;
 
 function messageOf(error: unknown): string {
@@ -176,6 +177,30 @@ async function importOne(file: File): Promise<ImportResult> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (extension === 'pdf' || extension === 'doc' || extension === 'docx') {
     throw new Error(`${file.name}: PDF and Word import are not available in local mode yet.`);
+  }
+  if (extension === 'zip') {
+    if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} is larger than the 50 MB ZIP import limit.`);
+    const entries = await readZipEntries(file);
+    let created = 0;
+    for (const entry of entries) {
+      const base = entry.name.split('/').pop() ?? entry.name;
+      if (!base || base.startsWith('.') || entry.name.includes('__MACOSX')) continue;
+      const entryExtension = base.split('.').pop()?.toLowerCase() ?? '';
+      if (!['md', 'markdown', 'txt', 'html', 'htm'].includes(entryExtension)) continue;
+      const text = new TextDecoder().decode(entry.data);
+      const parsed = entryExtension === 'html' || entryExtension === 'htm'
+        ? htmlToPageBlocks(text)
+        : { title: '', blocks: markdownToBlocks(text) };
+      await api.pages.import({
+        title: parsed.title || base.replace(/\.[^.]+$/, ''),
+        icon: entryExtension === 'html' || entryExtension === 'htm' ? '🌐' : entryExtension === 'md' || entryExtension === 'markdown' ? '📝' : '📄',
+        parentId: null,
+        blocks: parsed.blocks,
+      });
+      created += 1;
+    }
+    if (created === 0) throw new Error(`${file.name}: no importable text files found in the ZIP.`);
+    return { kind: 'page', name: file.name, count: created };
   }
   if (!['txt', 'md', 'markdown', 'html', 'htm', 'csv', 'tsv'].includes(extension)) {
     throw new Error(`${file.name} is not a supported import file.`);
@@ -760,7 +785,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
             <SettingsGroup title="Import files" description="Add files from your computer. Nothing is uploaded to a cloud service.">
               <div className="import-ready-badge"><Check size={13} />Local import ready</div>
               <div className={`import-dropzone ${dragging ? 'is-dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); if (!importing) setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { const related = event.relatedTarget; if (!(related instanceof Node) || !event.currentTarget.contains(related)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); if (!importing) void importFiles(Array.from(event.dataTransfer.files)); }}>
-                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Text, Markdown, HTML, or CSV</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? 'Importing…' : 'Choose files'}</button>
+                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Text, Markdown, HTML, CSV, or ZIP</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? 'Importing…' : 'Choose files'}</button>
               </div>
               <input ref={fileInputRef} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to import" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importFiles(files); }} />
               <div className="import-format-grid">
@@ -768,11 +793,12 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                 <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>HTML</strong><small>Headings, lists, and quotes</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>CSV</strong><small>A new table database</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled title="PDF import is not available in local mode yet"><FileText size={20} /><span><strong>PDF</strong><small>Not available yet</small></span></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>ZIP</strong><small>Packaged Markdown and text pages</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled title="Word import is not available in local mode yet"><BookOpen size={20} /><span><strong>Word</strong><small>Not available yet</small></span></button>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Before you import">
-              <div className="settings-info-card"><FolderInput size={18} /><div><strong>Imports are added, not merged</strong><p>Text, Markdown, and HTML create new pages. CSV creates a new database. PDF and Word import are not available yet.</p></div></div>
+              <div className="settings-info-card"><FolderInput size={18} /><div><strong>Imports are added, not merged</strong><p>Text, Markdown, HTML, and ZIP contents create new pages. CSV creates a new database. PDF and Word import are not available yet.</p></div></div>
             </SettingsGroup>
           </>
         );

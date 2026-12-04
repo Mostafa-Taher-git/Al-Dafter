@@ -407,3 +407,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 
 - **Letter T audit (19 features — Tabbed view → Typeform embed):** table in AZ_AUDIT Letter T. New this batch: **Typeform embeds** — `form.typeform.com/to/{id}` URLs render as inline iframes in Web embed (provider chain now loom → map → miro → typeform → video → generic). SHIPPED prior: view tabs, table block, TOC, table/timeline views, templates (page + row), turn into, trash/restore. SHIPPED-LOCAL: template gallery (built-in picker), time zone support (device tz). ENTERPRISE = teamspaces. EXTERNAL = template marketplace. EXCLUDED = transcription summary (AI), two-step verification (zero-login). OWNER = tabs block, template buttons, two-way relations (relation engine). IMPORT = Trello importer.
 - **Evidence:** typecheck 0/0, build 0, vitest **98/98**, E2E **150/150** (149 prior + 1 letter-t), security:audit 0.
+
+## Batch 29 — A→Z sweep, Letter U (2026-12-02)
+
+- **Letter U audit (1 feature):** documentation-only — User Group = ENTERPRISE (multi-user group/permission directory; D-class). Table in AZ_AUDIT Letter U.
+- **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.
