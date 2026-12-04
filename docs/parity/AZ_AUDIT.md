@@ -685,3 +685,30 @@ filter `name[0]`, S index 1–35 of 35).
 | S33 | Suggested edits | EXCLUDED | suggestion flow needs collaborators (D) |
 | S34 | Synced block updates | SHIPPED (prior) | vault propagates edits to every reference (cycle-safe root resolution, `tests/vault.test.ts`) |
 | S35 | Synced blocks | SHIPPED (prior) | `syncedBlock` kind: original + “Copy reference” instances, “Synced content” status, detach-on-source-delete |
+
+## Letter T (19 features) — status (batch 28)
+
+**T = Tabbed view → Typeform embed** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, T index 1–19 of 19).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| T1 | Tabbed view | SHIPPED (prior) | database view tabs (switch table/board/gallery/…) |
+| T2 | Table | SHIPPED (prior) | table block (simple grid) |
+| T3 | Table of contents | SHIPPED (prior) | `toc` block (Advanced slash group) |
+| T4 | Table view | SHIPPED (prior) | database table view |
+| T5 | Tabs | OWNER | page-content tabbed sections (tabs block) — open design |
+| T6 | Teamspaces | ENTERPRISE | shared team containers with permissions |
+| T7 | Template buttons | OWNER | button blocks that insert reusable block sets — open design (db button column type exists, read-only) |
+| T8 | Template gallery | SHIPPED-LOCAL | built-in new-page template picker (TEMPLATES); cloud install gallery = T9/EXTERNAL |
+| T9 | Template marketplace | EXTERNAL | marketplace of pre-built solutions/experts |
+| T10 | Templates | SHIPPED (prior) | page templates + database row templates (config.template) |
+| T11 | Time zone support | SHIPPED-LOCAL | everything schedules in the device time zone; multi-timezone display is open |
+| T12 | Timeline view | SHIPPED (prior) | database timeline view |
+| T13 | Transcription summary | EXCLUDED | AI class (D) |
+| T14 | Trash and restore | SHIPPED (prior) | Trash view, restore, empty-trash with confirm |
+| T15 | Trello importer | IMPORT | importer family — queued with the Z ZIP importer |
+| T16 | Turn into | SHIPPED (prior) | `/turn` menu (convert block types) |
+| T17 | Two-step verification | EXCLUDED | zero-login vault (D) — consistent with L13/S15 |
+| T18 | Two-way relations | OWNER | depends on the relation engine (R3/R12) |
+| T19 | Typeform embed | **SHIPPED (28)** | Web embed: `form.typeform.com/to/{id}` renders as an inline iframe; other URLs keep the generic preview |

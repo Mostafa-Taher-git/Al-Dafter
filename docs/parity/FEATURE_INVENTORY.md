@@ -854,3 +854,13 @@ ENTERPRISE = SAML/SCIM/billing/compliance/sharing/sidebar-admin; EXTERNAL =
 scheduling, SDK, Sites family, forms; EXCLUDED = automation triggers/actions,
 AI search/skills, session+share links, suggested edits, Show confirmation;
 OWNER = sprints, charts (B-Q1), sub-grouping. Details: AZ_AUDIT Letter S.
+
+## §42 — A→Z sweep, Letter T (batch 28)
+
+**Tabbed view → Typeform embed** (19 features, T index 1–19): Typeform embeds
+shipped (iframe provider); SHIPPED prior = view tabs, table block, TOC,
+table/timeline views, templates, turn into, trash/restore; SHIPPED-LOCAL =
+template gallery, device-timezone scheduling; ENTERPRISE = teamspaces;
+EXTERNAL = marketplace; EXCLUDED = transcription summary, two-step
+verification; OWNER = tabs block, template buttons, two-way relations;
+IMPORT = Trello importer. Details: AZ_AUDIT Letter T.

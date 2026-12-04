@@ -340,6 +340,12 @@ export function miroEmbedUrl(url: string): string | null {
   return match ? `https://miro.com/app/live-embed/${match[1]}` : null;
 }
 
+/** Typeform links embed as an iframe of the form URL itself. */
+export function typeformEmbedUrl(url: string): string | null {
+  const trimmed = url.trim();
+  return /^https?:\/\/form\.typeform\.com\/to\/[A-Za-z0-9]+/.test(trimmed) ? trimmed : null;
+}
+
 export function EmbedBlock({ data, onChange }: { data: JsonObject; onChange: (data: JsonObject) => void }): React.ReactElement {
   const value = objectData(data);
   const url = text(value.url);
@@ -361,6 +367,10 @@ export function EmbedBlock({ data, onChange }: { data: JsonObject; onChange: (da
       ) : miroEmbedUrl(urlDraft) ? (
         <div className="embed-block-preview embed-loom">
           <iframe className="embed-iframe" src={miroEmbedUrl(urlDraft) as string} title="Miro board" allow="fullscreen" allowFullScreen />
+        </div>
+      ) : typeformEmbedUrl(urlDraft) ? (
+        <div className="embed-block-preview embed-loom">
+          <iframe className="embed-iframe" src={typeformEmbedUrl(urlDraft) as string} title="Typeform survey" allow="fullscreen; encrypted-media" allowFullScreen />
         </div>
       ) : (
         <div className="embed-block-preview"><Globe2 size={24} /><div><strong>{urlDraft}</strong><span>Web embed preview</span></div><button type="button" className="secondary-button" onClick={() => void api.openExternal(urlDraft)}><ExternalLink size={14} />Open</button></div>
