@@ -46,7 +46,7 @@ const api: ALDafterApi = {
   },
   comments: {
     list: (pageId) => ipcRenderer.invoke('comments:list', pageId),
-    add: (pageId, content, parentId = null) => ipcRenderer.invoke('comments:add', { pageId, content, parentId }),
+    add: (pageId, content, parentId = null, anchor = null) => ipcRenderer.invoke('comments:add', { pageId, content, parentId, anchor }),
     update: (id, content) => ipcRenderer.invoke('comments:update', { id, content }),
     resolve: (id, resolved) => ipcRenderer.invoke('comments:resolve', { id, resolved }),
     delete: (id) => ipcRenderer.invoke('comments:delete', id),

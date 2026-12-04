@@ -109,6 +109,7 @@ export interface VaultMigrationHost {
           content TEXT NOT NULL,
           resolved INTEGER NOT NULL DEFAULT 0,
           reactions TEXT,
+          anchor_json TEXT,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL
         );
@@ -158,6 +159,7 @@ export interface VaultMigrationHost {
       addColumnIfMissing(vault.db, 'comments', 'parent_id', 'TEXT REFERENCES comments(id) ON DELETE CASCADE');
       addColumnIfMissing(vault.db, 'comments', 'resolved', 'INTEGER NOT NULL DEFAULT 0');
       addColumnIfMissing(vault.db, 'comments', 'reactions', 'TEXT');
+      addColumnIfMissing(vault.db, 'comments', 'anchor_json', 'TEXT');
       vault.db.exec('CREATE INDEX IF NOT EXISTS idx_databases_page ON databases(page_id)');
       vault.db.exec('CREATE INDEX IF NOT EXISTS idx_database_rows_page ON database_rows(page_id)');
       backfillRowPages(vault);

@@ -505,9 +505,9 @@ export const localApi: ALDafterApi = {
   },
   comments: {
     list: async (pageId) => { await initializeLocalApi(); return clone(state.snapshot.comments.filter((comment) => comment.pageId === pageId)); },
-    add: async (pageId, content, parentId = null) => mutate((draft) => {
+    add: async (pageId, content, parentId = null, anchor = null) => mutate((draft) => {
       const timestamp = now();
-      const comment: PageComment = { id: id(), pageId, parentId, content: sanitizeContent(content), resolved: false, createdAt: timestamp, updatedAt: timestamp };
+      const comment: PageComment = { id: id(), pageId, parentId, content: sanitizeContent(content), resolved: false, createdAt: timestamp, updatedAt: timestamp, anchor: anchor && typeof anchor.blockId === 'string' && anchor.blockId && typeof anchor.text === 'string' && anchor.text ? { blockId: anchor.blockId.slice(0, 200), text: anchor.text.slice(0, 2000) } : undefined };
       draft.snapshot.comments.push(comment);
       return clone(comment);
     }),

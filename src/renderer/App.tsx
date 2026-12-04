@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
 import type {
-  AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus,
-} from '../shared/types.js';
+  AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { Editor } from './components/Editor';
@@ -560,6 +559,40 @@ export default function App(): React.ReactElement {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), toast.kind === 'error' ? 6000 : 3200);
     return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // A→Z Inbox feed (help/updates-and-notifications#inbox): every local notice
+  // or error is appended to the persisted Inbox list. The write is silent —
+  // surfacing a failure as a toast would loop (toast → inbox → error → toast).
+  const inboxPushRef = useRef<Promise<void>>(Promise.resolve());
+  const inboxSeenRef = useRef<Toast | null>(null);
+  useEffect(() => {
+    if (!toast || inboxSeenRef.current === toast) return;
+    inboxSeenRef.current = toast;
+    const item: InboxItem = {
+      id: `inbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      text: toast.text,
+      kind: toast.kind,
+      read: false,
+      archived: false,
+      createdAt: Date.now(),
+    };
+    // Chain behind every queued settings update so a concurrent archive/read
+    // toggle and this push cannot overwrite each other.
+    const run = settingsMutationRef.current.then(async (): Promise<void> => {
+      try {
+        const current = settingsRef.current.inboxItems ?? [];
+        const next = [item, ...current].slice(0, 100);
+        const saved = await api.settings.merge<AppSettings>('app-settings', { inboxItems: next }, DEFAULT_SETTINGS);
+        const merged = { ...DEFAULT_SETTINGS, ...saved };
+        settingsRef.current = merged;
+        setSettings(merged);
+      } catch {
+        // Inbox is best-effort; keep the last known settings.
+      }
+    });
+    settingsMutationRef.current = run.then(() => undefined, () => undefined);
+    inboxPushRef.current = run;
   }, [toast]);
 
   const updateSettingsValue = useCallback(async (compute: (current: AppSettings) => Partial<AppSettings>): Promise<boolean> => {
@@ -1502,6 +1535,8 @@ export default function App(): React.ReactElement {
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
         onDuplicatePage={duplicatePage} onMovePage={movePage} onRenamePage={renamePage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
+        inboxItems={settings.inboxItems ?? []}
+        onInboxItemsChange={(updater) => updateSettings((current) => ({ inboxItems: updater(current.inboxItems ?? []) }))}
       />
       {mobileSidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close sidebar" onClick={closeMobileSidebar} />}
 

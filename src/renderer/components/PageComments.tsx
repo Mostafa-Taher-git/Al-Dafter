@@ -1,9 +1,60 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, Check, Link, MoreHorizontal, Reply, Send, Trash2 } from 'lucide-react';
+import { AtSign, Check, Link, MoreHorizontal, Reply, Send, Trash2, X } from 'lucide-react';
 import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
 import { CommentReactions } from './Reactions';
+
+// A→Z inline comments (help/comments-mentions-and-reminders#comments): a
+// comment made on selected text stores the anchor (block + quoted text) and the
+// quoted passage is painted with the CSS Custom Highlight API — no DOM spans,
+// because BlockEditor writes innerHTML back on every keystroke.
+const ANCHOR_HIGHLIGHT = 'al-dafter-comment';
+
+interface HighlightHost {
+  highlights?: Map<string, unknown>;
+}
+interface HighlightCtor {
+  new (...ranges: Range[]): unknown;
+}
+
+function clearAnchorHighlights(): void {
+  (CSS as unknown as HighlightHost).highlights?.delete(ANCHOR_HIGHLIGHT);
+}
+
+function findAnchorRange(blockId: string, quote: string): Range | null {
+  const block = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"]`);
+  const root = block?.querySelector<HTMLElement>('.block-editor[contenteditable="true"]') ?? block;
+  if (!root || !quote) return null;
+  // The live editor leaves \u200B typing markers in the DOM that saveBlock
+  // strips from stored content — skip them while building the haystack so the
+  // quoted text still matches before and after a reload.
+  const cleanQuote = quote.replace(/\u200B/g, '');
+  if (!cleanQuote) return null;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const map: Array<{ node: Text; offset: number }> = [];
+  let haystack = '';
+  let node = walker.nextNode();
+  while (node) {
+    const text = node as Text;
+    const value = text.nodeValue ?? '';
+    for (let index = 0; index < value.length; index += 1) {
+      if (value[index] === '\u200B') continue;
+      haystack += value[index];
+      map.push({ node: text, offset: index });
+    }
+    node = walker.nextNode();
+  }
+  const at = haystack.indexOf(cleanQuote);
+  if (at < 0) return null;
+  const start = map[at];
+  const end = map[at + cleanQuote.length - 1];
+  if (!start || !end) return null;
+  const range = document.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset + 1);
+  return range;
+}
 
 function commentTime(timestamp: number): string {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -13,12 +64,14 @@ function commentTime(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export function PageComments({ pageId, profileName, open, onError, onCountChange }: {
+export function PageComments({ pageId, profileName, open, onError, onCountChange, pendingAnchor, onClearPendingAnchor }: {
   pageId: string;
   profileName: string;
   open: boolean;
   onError: (message: string) => void;
   onCountChange: (count: number) => void;
+  pendingAnchor?: { blockId: string; text: string } | null;
+  onClearPendingAnchor?: () => void;
 }): React.ReactElement | null {
   const [comments, setComments] = useState<PageComment[]>([]);
   const [draft, setDraft] = useState('');
@@ -40,6 +93,57 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     return () => window.clearInterval(timer);
   }, [load]);
   useEffect(() => { onCountChange(comments.length); }, [comments.length, onCountChange]);
+
+  // Paint anchored (unresolved) comments over their quoted text. Re-paints on
+  // comment loads and whenever the editor rewrites block HTML (local mutations).
+  useEffect(() => {
+    const paint = (): void => {
+      const host = CSS as unknown as HighlightHost;
+      const ctor = (window as unknown as { Highlight?: HighlightCtor }).Highlight;
+      if (!host.highlights || !ctor) return;
+      const ranges: Range[] = [];
+      for (const comment of comments) {
+        if (comment.resolved || comment.parentId !== null || !comment.anchor) continue;
+        const range = findAnchorRange(comment.anchor.blockId, comment.anchor.text);
+        if (range) ranges.push(range);
+      }
+      if (ranges.length > 0) host.highlights.set(ANCHOR_HIGHLIGHT, new ctor(...ranges));
+      else host.highlights.delete(ANCHOR_HIGHLIGHT);
+    };
+    paint();
+    const onMutation = (): void => paint();
+    document.addEventListener('al-dafter:local-mutation', onMutation);
+    document.addEventListener('al-dafter:p2p-synced', onMutation);
+    return () => {
+      document.removeEventListener('al-dafter:local-mutation', onMutation);
+      document.removeEventListener('al-dafter:p2p-synced', onMutation);
+      clearAnchorHighlights();
+    };
+  }, [comments]);
+
+  // Click a highlighted passage → jump to its thread (caretRangeFromPoint, so
+  // no DOM mutation of the editor either).
+  useEffect(() => {
+    const onClick = (event: MouseEvent): void => {
+      const caret = (document as unknown as { caretRangeFromPoint?: (x: number, y: number) => Range | null }).caretRangeFromPoint?.(event.clientX, event.clientY);
+      if (!caret) return;
+      for (const comment of comments) {
+        if (comment.resolved || comment.parentId !== null || !comment.anchor) continue;
+        const range = findAnchorRange(comment.anchor.blockId, comment.anchor.text);
+        if (!range) continue;
+        try {
+          if (!range.isPointInRange(caret.startContainer, caret.startOffset)) continue;
+        } catch { continue; }
+        const thread = document.querySelector<HTMLElement>(`[data-comment-id="${comment.id}"]`);
+        thread?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        thread?.classList.add('is-flashing');
+        window.setTimeout(() => thread?.classList.remove('is-flashing'), 1200);
+        break;
+      }
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, [comments]);
   useEffect(() => {
     if (!open) return;
     const frame = window.requestAnimationFrame(() => composerRef.current?.focus());
@@ -61,10 +165,15 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     if (!normalized || sending) return;
     setSending(true);
     try {
-      const comment = await api.comments.add(pageId, normalized, parentId);
+      const anchor = parentId ? null : pendingAnchor ?? null;
+      const comment = await api.comments.add(pageId, normalized, parentId, anchor);
       setComments((current) => [...current, comment]);
       if (parentId) { setReplyDraft(''); setReplyTo(null); }
-      else { setDraft(''); composerRef.current?.focus(); }
+      else {
+        setDraft('');
+        if (anchor) onClearPendingAnchor?.();
+        composerRef.current?.focus();
+      }
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
     finally { setSending(false); }
   };
@@ -112,10 +221,11 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   };
 
   const renderComment = (comment: PageComment, nested = false): React.ReactElement => (
-    <article className={`page-comment ${nested ? 'is-reply' : ''} ${comment.resolved ? 'is-resolved' : ''}`} key={comment.id}>
+    <article className={`page-comment ${nested ? 'is-reply' : ''} ${comment.resolved ? 'is-resolved' : ''}`} key={comment.id} data-comment-id={comment.id}>
       <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
       <div className="page-comment-body">
         <div className="page-comment-meta"><strong dir="auto">{profileName}</strong><time>{commentTime(comment.updatedAt)}</time>{comment.resolved && <span className="comment-resolved"><Check size={11} />Resolved</span>}</div>
+        {comment.anchor && <button type="button" className="comment-anchor-quote" title="Highlighted in the page" onClick={() => { const range = findAnchorRange(comment.anchor!.blockId, comment.anchor!.text); range?.getBoundingClientRect(); document.querySelector<HTMLElement>(`[data-block-id="${comment.anchor!.blockId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>“{comment.anchor.text}”</button>}
         {editingId === comment.id ? (
           <div className="page-comment-edit"><textarea autoFocus value={editingText} aria-label="Edit comment" dir="auto" onChange={(event) => setEditingText(event.target.value)} /><div><button type="button" className="text-button" onClick={() => setEditingId(null)}>Cancel</button><button type="button" className="comment-save" aria-label="Save comment" onClick={() => void saveEdit(comment)}><Check size={14} /></button></div></div>
         ) : <p dir="auto">{comment.content}</p>}
@@ -140,7 +250,14 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       {roots.map((comment) => renderComment(comment))}
       <div className="page-comments-composer">
         <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
-        <div><textarea ref={composerRef} value={draft} placeholder="Add a comment…" aria-label="Add a comment" dir="auto" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }} /><div className="page-comment-composer-footer"><button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button><button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button><button type="button" className="comment-save" aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><Send size={14} /></button></div></div>
+        <div>
+        {pendingAnchor && (
+          <div className="comment-anchor-chip" data-testid="comment-anchor-chip">
+            <span title={pendingAnchor.text}>Commenting on: “{pendingAnchor.text.length > 80 ? `${pendingAnchor.text.slice(0, 80)}…` : pendingAnchor.text}”</span>
+            <button type="button" aria-label="Clear comment anchor" onClick={() => onClearPendingAnchor?.()}><X size={12} /></button>
+          </div>
+        )}
+        <textarea ref={composerRef} value={draft} placeholder="Add a comment…" aria-label="Add a comment" dir="auto" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }} /><div className="page-comment-composer-footer"><button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button><button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button><button type="button" className="comment-save" aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><Send size={14} /></button></div></div>
       </div>
     </section>
   );

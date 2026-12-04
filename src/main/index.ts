@@ -283,7 +283,7 @@ function registerIpc(): void {
   ipcMain.handle('databaseRows:delete', (_event, id: string) => requireVault().deleteDatabaseRow(id));
 
   ipcMain.handle('comments:list', (_event, pageId: string) => requireVault().listComments(pageId));
-  ipcMain.handle('comments:add', (_event, payload: { pageId: string; content: string; parentId?: string | null }) => requireVault().addComment(payload.pageId, payload.content, payload.parentId ?? null));
+  ipcMain.handle('comments:add', (_event, payload: { pageId: string; content: string; parentId?: string | null; anchor?: { blockId: string; text: string } | null }) => requireVault().addComment(payload.pageId, payload.content, payload.parentId ?? null, payload.anchor ?? null));
   ipcMain.handle('comments:update', (_event, payload: { id: string; content: string }) => requireVault().updateComment(payload.id, payload.content));
   ipcMain.handle('comments:resolve', (_event, payload: { id: string; resolved: boolean }) => requireVault().setCommentResolved(payload.id, payload.resolved));
   ipcMain.handle('comments:delete', (_event, id: string) => requireVault().deleteComment(id));

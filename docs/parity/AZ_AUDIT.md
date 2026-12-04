@@ -417,3 +417,19 @@ SHIPPED: dark mode/themes, database properties/search/tables/templates/view oper
 | H1 | Help | SHIPPED | Sidebar "Help and shortcuts" menu (CircleHelp → docs/shortcuts menu); `shell.spec.ts:165,208`. |
 | H2 | HIPAA compliance | ENTERPRISE | Workspace admin compliance configuration. |
 | H3 | HTML import | SHIPPED | Settings → Import accepts .html/.htm → `htmlToPageBlocks` page import; e2e `settings.spec` "imports HTML files as pages" (batch 16). |
+
+## Letter I (11 features) — status (batch 17)
+
+| # | Feature | Status | Notes |
+|---|---|---|---|
+| I1 | Icon picker | SHIPPED | `IconPicker.tsx`; editor.spec:97-127; v050:125 (pre-existing, reconfirmed). |
+| I2 | Image editing and captions | SHIPPED | help/images-files-and-media: ••• menu = Crop image / Alt text / Download image + Mask row (None/Circle/Rounded); crop = drag rect → Save (canvas bake, schema keeps full asset); Alt text → hover ALT badge (`data-alt` + `img[alt]`); caption input; align/size toolbar. **Implementation note:** Notion nests Mask inside the Crop dialog (shapes icon top-left + Save) — Al-Dafter exposes Mask as a menu row with immediate apply (same three outcomes: none/circle/rounded); recorded as a UX difference, not a spec gap. e2e `letter-i.spec.ts` "crop, alt text, and circle mask persist". |
+| I3 | Inbox | SHIPPED-LOCAL | help/updates-and-notifications#inbox: page-update toasts ("Page duplicated." etc.) now also push into a sidebar Inbox popover (`.inbox-popover`) — filter Unread only / Archived / All, mark read/unread, archive + Restore, bulk Archive read/all, unread badge (`.inbox-unread-count`), Escape closes; cap 100 items in `AppSettings.inboxItems`; grouped per help = page/thread (item carries pageId). Desktop push timing + Notion Agent row = EXCLUDED-AI. e2e `letter-i.spec.ts` "the sidebar Inbox collects page-update toasts…". |
+| I4 | Inbox management with Notion Agent | EXCLUDED-AI | Notion Agent = AI product surface. |
+| I5 | Inline comments | SHIPPED | Format toolbar Comment (selection → anchor `{blockId, text}`) + Ctrl+Shift+M; anchor_json column (schema v11) threads through api → preload → main → vault (200/2000 caps); quoted passage painted with CSS Custom Highlight `::highlight(al-dafter-comment)` (no DOM spans — BlockEditor writes innerHTML back); click highlighted text → flash + scroll-to thread; ZWSP hardened (findAnchorRange skips `\u200B`; capture strips at both sites); replies one level deep (pre-existing). e2e `letter-i.spec.ts` "comments anchor to a selection…". |
+| I6 | Inline database | SHIPPED | `.database-view.is-embedded` (DatabaseView.tsx:798); get-started "Database" shortcut + existing inline conversion (pre-existing, reconfirmed via e2e). |
+| I7 | Insert blocks | OWNER | help/category/automations — get-started shortcuts (New page → Templates / Database) are the local stand-in; automation-class insert flows = OWNER product area. e2e `letter-i.spec.ts` "get-started shortcuts insert a template…". |
+| I8 | Integration directory | EXCLUDED | notion.com/connections = cloud directory of third-party integrations. |
+| I9 | Internal integrations | SHIPPED-LOCAL | Local API-key connections surface (pre-existing; API surface documented in batch-12). |
+| I10 | Invite controls | ENTERPRISE | help/workspace-settings#workspace-security — cloud workspace member invites. |
+| I11 | IP address restrictions | ENTERPRISE | Workspace/network admin policy. |

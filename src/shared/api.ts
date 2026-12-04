@@ -68,7 +68,7 @@ export interface ALDafterApi {
   };
   comments: {
     list(pageId: string): Promise<PageComment[]>;
-    add(pageId: string, content: string, parentId?: string | null): Promise<PageComment>;
+    add(pageId: string, content: string, parentId?: string | null, anchor?: { blockId: string; text: string } | null): Promise<PageComment>;
     update(id: string, content: string): Promise<PageComment>;
     resolve(id: string, resolved: boolean): Promise<PageComment>;
     toggleReaction(commentId: string, emoji: string, user: string): Promise<PageComment>;

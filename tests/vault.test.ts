@@ -157,7 +157,7 @@ describe('Vault', () => {
   it('seeds the reference workspace with covers, board, gallery, and media blocks', () => {
     const vault = openVault();
     const pages = vault.listPages();
-    expect(vault.status().schemaVersion).toBe(10);
+    expect(vault.status().schemaVersion).toBe(11);
     expect(pages.filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(REFERENCE_TITLES);
     expect(pages.filter((page) => !page.hiddenInTree).every((page) => /\p{Extended_Pictographic}/u.test(page.icon))).toBe(true);
 
@@ -224,7 +224,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir);
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(10);
+    expect(vault.status().schemaVersion).toBe(11);
     expect(vault.listPages().filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(['Legacy page']);
     expect(vault.getPage('legacy-page').blocks[0]?.content).toContain('Keep this');
     expect(vault.getPage('legacy-page').page.cover).toBeNull();
@@ -245,7 +245,7 @@ describe('Vault', () => {
     expect(columnNames(vault, 'pages')).toEqual(expect.arrayContaining(['cover', 'cover_position']));
     expect(columnNames(vault, 'databases')).toEqual(expect.arrayContaining(['page_id', 'view_type', 'view_config_json']));
     expect(columnNames(vault, 'database_rows')).toEqual(expect.arrayContaining(['cover', 'icon']));
-    expect(columnNames(vault, 'comments')).toEqual(['id', 'page_id', 'parent_id', 'content', 'resolved', 'reactions', 'created_at', 'updated_at']);
+    expect(columnNames(vault, 'comments')).toEqual(['id', 'page_id', 'parent_id', 'content', 'resolved', 'reactions', 'anchor_json', 'created_at', 'updated_at']);
     expect(columnNames(vault, 'app_meta')).toEqual(['key', 'value']);
     expect(inspect(vault, 'PRAGMA foreign_key_check')).toEqual([]);
     expect(vault.integrityCheck()).toBe('ok');
@@ -273,7 +273,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir, { populate: false });
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(10);
+    expect(vault.status().schemaVersion).toBe(11);
     expect(vault.listPages()).toEqual([]);
     expect(vault.listDatabases()).toEqual([]);
     expect(vault.getAppMeta('reference_workspace')).toBeNull();
@@ -387,6 +387,20 @@ describe('Vault', () => {
     expect(vault.integrityCheck()).toBe('ok');
   });
 
+  it('anchors inline comments to a selection (A→Z Letter I)', () => {
+    const vault = openVault();
+    const page = vault.createPage({ title: 'Anchored comments' });
+    const [block] = vault.insertBlocks(page.page.id, [{ kind: 'paragraph', content: '<p>Anchor this sentence</p>' }]);
+    const anchored = vault.addComment(page.page.id, 'Inline note', null, { blockId: block!.id, text: 'Anchor this sentence' });
+    expect(anchored.anchor).toEqual({ blockId: block!.id, text: 'Anchor this sentence' });
+    expect(vault.listComments(page.page.id)[0]?.anchor).toEqual(anchored.anchor);
+    // Invalid anchors fall back to a page-level comment instead of failing.
+    const plain = vault.addComment(page.page.id, 'No anchor', null, null);
+    expect(plain.anchor).toBeUndefined();
+    expect(() => vault.addComment('missing-page', 'x', null, { blockId: 'b', text: 't' })).toThrow(/not found/);
+    expect(vault.integrityCheck()).toBe('ok');
+  });
+
   it('enforces page lock in Vault mutations while allowing explicit unlock', () => {
     const vault = openVault();
     const page = vault.createPage({ title: 'Locked vault page' });
@@ -494,12 +508,12 @@ describe('Vault', () => {
       { kind: 'toggleHeading1', content: '<p>Details</p>', data: { collapsed: true } },
       { kind: 'callout', content: '<p>Note</p>', data: { icon: '⚠️' } },
       { kind: 'code', content: 'const value = 1;', data: { language: 'JavaScript', wrap: true } },
-      { kind: 'image', data: { url: 'data:image/png;base64,AA==', align: 'right', width: 50 } },
+      { kind: 'image', data: { url: 'data:image/png;base64,AA==', align: 'right', width: 50, alt: 'A test image', mask: 'circle' } },
     ]);
     expect(toggle?.data.collapsed).toBe(true);
     expect(callout?.data.icon).toBe('⚠️');
     expect(code?.data).toMatchObject({ language: 'JavaScript', wrap: true });
-    expect(image?.data).toMatchObject({ align: 'right', width: 50 });
+    expect(image?.data).toMatchObject({ align: 'right', width: 50, alt: 'A test image', mask: 'circle' });
   });
 
   it('propagates synced-block edits across pages and makes references independent when the source is deleted', () => {
@@ -771,7 +785,7 @@ describe('Vault', () => {
     v3.close();
 
     const migrated = openVault(dir);
-    expect(migrated.status().schemaVersion).toBe(10);
+    expect(migrated.status().schemaVersion).toBe(11);
     expect(migrated.getPage(page.page.id).page.title).toBe('Keep during migration');
     expect(columnNames(migrated, 'sync_docs')).toEqual(['room_id', 'state', 'updated_at']);
     const state = new Uint8Array([9, 8, 7]);

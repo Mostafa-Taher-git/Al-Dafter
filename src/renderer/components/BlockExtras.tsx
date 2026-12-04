@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, ExternalLink, FileDown, Globe2, ImagePlus, Maximize2, Play, Plus, Trash2, Upload, Volume2, X } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Crop, Download, ExternalLink, FileDown, Globe2, ImagePlus, Maximize2, MoreHorizontal, Play, Plus, Shapes, Trash2, Type, Upload, Volume2, X } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { api } from '../api';
 import { uploadAsset, useAssetUrl } from '../assets';
@@ -71,6 +71,106 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
   const [linkDraft, setLinkDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const captionRef = useRef<HTMLInputElement>(null);
+  const alt = text(value.alt);
+  const mask = value.mask === 'circle' || value.mask === 'rounded' ? value.mask : 'none';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cropMode, setCropMode] = useState(false);
+  const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [altOpen, setAltOpen] = useState(false);
+  const [altDraft, setAltDraft] = useState(alt);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: MouseEvent): void => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent): void => { if (event.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape); };
+  }, [menuOpen]);
+  const maskStyle = mask === 'circle' ? { clipPath: 'circle(50% at 50% 50%)' }
+    : mask === 'rounded' ? { clipPath: 'inset(0 round 14px)' } : undefined;
+  const startCrop = (): void => { setMenuOpen(false); setCropRect(null); setCropMode(true); };
+  const saveCrop = (): Promise<void> => {
+    if (!resolvedUrl) { setCropMode(false); return Promise.resolve(); }
+    const rect = cropRect ?? { x: 0, y: 0, w: 100, h: 100 };
+    return (async (): Promise<void> => {
+      try {
+        const image = new Image();
+        if (resolvedUrl.startsWith('data:')) {
+          image.src = resolvedUrl;
+        } else {
+          try {
+            const blob = await (await fetch(resolvedUrl)).blob();
+            image.src = URL.createObjectURL(blob);
+          } catch {
+            image.src = resolvedUrl;
+          }
+        }
+        await image.decode();
+        const sx = image.naturalWidth * rect.x / 100;
+        const sy = image.naturalHeight * rect.y / 100;
+        const sw = Math.max(1, image.naturalWidth * rect.w / 100);
+        const sh = Math.max(1, image.naturalHeight * rect.h / 100);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(sw);
+        canvas.height = Math.round(sh);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Image processing is not available on this device.');
+        context.drawImage(image, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((result) => result ? resolve(result) : reject(new Error('The image could not be processed.')), 'image/webp', 0.92);
+        });
+        const reference = await uploadAsset(new File([blob], 'crop.webp', { type: 'image/webp' }));
+        onChange({ ...value, url: reference });
+      } catch (error) {
+        onError(error instanceof Error ? error.message : String(error));
+      } finally {
+        setCropMode(false);
+        setCropRect(null);
+      }
+    })();
+  };
+  // Pointer events (not mouse): the editor article calls preventDefault() on
+  // pointerdown for canvas clicks, which suppresses the compatibility
+  // mousedown/mousemove/mouseup stream the crop drag used to rely on.
+  const onCropPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const stage = event.currentTarget;
+    const box = stage.getBoundingClientRect();
+    const startX = ((event.clientX - box.left) / box.width) * 100;
+    const startY = ((event.clientY - box.top) / box.height) * 100;
+    const move = (moveEvent: PointerEvent): void => {
+      const endX = Math.max(0, Math.min(100, ((moveEvent.clientX - box.left) / box.width) * 100));
+      const endY = Math.max(0, Math.min(100, ((moveEvent.clientY - box.top) / box.height) * 100));
+      setCropRect({
+        x: Math.min(startX, endX),
+        y: Math.min(startY, endY),
+        w: Math.max(1, Math.abs(endX - startX)),
+        h: Math.max(1, Math.abs(endY - startY)),
+      });
+    };
+    const up = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  const downloadImage = (): void => {
+    setMenuOpen(false);
+    if (!resolvedUrl) return;
+    const anchor = document.createElement('a');
+    anchor.href = resolvedUrl;
+    anchor.download = 'image.webp';
+    anchor.click();
+  };
+  const saveAlt = (): void => {
+    onChange({ ...value, alt: altDraft.trim() });
+    setAltOpen(false);
+  };
   useEffect(() => { if (document.activeElement !== captionRef.current) setCaptionDraft(caption); }, [caption]);
   const upload = (file: File): void => {
     if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP image.'); return; }
@@ -86,14 +186,61 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
   };
   return (
     <div className={`image-block align-${align}`}>
-      {resolvedUrl ? <img src={resolvedUrl} alt={caption || 'Block image'} style={{ width: `${width}%` }} /> : (
+      {resolvedUrl && (
+        <img
+          src={resolvedUrl}
+          alt={alt || caption || 'Block image'}
+          title={alt || undefined}
+          style={{ width: `${width}%`, ...maskStyle, ...(cropMode ? { opacity: 0.3 } : {}) }}
+          data-mask={mask !== 'none' ? mask : undefined}
+        />
+      )}
+      {resolvedUrl && alt && !cropMode && (
+        <span
+          className="image-alt-badge"
+          title={alt}
+          data-testid="image-alt-badge"
+          style={{
+            width: `${width}%`,
+            left: 0,
+            right: 0,
+            marginInline: align === 'left' ? 'auto 0' : align === 'right' ? '0 auto' : 'auto',
+          }}
+        >ALT</span>
+      )}
+      {resolvedUrl && cropMode && (
+        <div
+          className="image-crop-stage"
+          role="presentation"
+          data-testid="image-crop-stage"
+          style={{
+            width: `${width}%`,
+            left: 0,
+            right: 0,
+            marginInline: align === 'left' ? 'auto 0' : align === 'right' ? '0 auto' : 'auto',
+          }}
+          onPointerDown={onCropPointerDown}
+        >
+          {cropRect && (
+            <div
+              className="image-crop-rect"
+              style={{ left: `${cropRect.x}%`, top: `${cropRect.y}%`, width: `${cropRect.w}%`, height: `${cropRect.h}%` }}
+            />
+          )}
+          <div className="image-crop-actions" onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>
+            <button type="button" aria-label="Cancel crop" onClick={() => { setCropMode(false); setCropRect(null); }}>Cancel</button>
+            <button type="button" aria-label="Save crop" onClick={() => void saveCrop()}>Save</button>
+          </div>
+        </div>
+      )}
+      {!resolvedUrl && (
         <div className="image-block-empty">
           <button type="button" onClick={() => inputRef.current?.click()}><ImagePlus size={24} /><span>Upload an image</span></button>
           <div className="image-block-link"><input value={linkDraft} onChange={(event) => setLinkDraft(event.target.value)} placeholder="Paste an image link…" aria-label="Image URL" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') applyLink(); }} /><button type="button" className="secondary-button" onClick={applyLink}>Apply</button></div>
         </div>
       )}
       <input ref={inputRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Upload block image" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) upload(file); }} />
-      {url && (
+      {url && !cropMode && (
         <div className="image-block-toolbar" role="toolbar" aria-label="Image layout">
           <button type="button" aria-label="Align image left" aria-pressed={align === 'left'} onClick={() => onChange({ ...value, align: 'left' })}><AlignLeft size={14} /></button>
           <button type="button" aria-label="Align image center" aria-pressed={align === 'center'} onClick={() => onChange({ ...value, align: 'center' })}><AlignCenter size={14} /></button>
@@ -102,9 +249,39 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
           <button type="button" aria-label="Image size small" aria-pressed={width === 50} onClick={() => onChange({ ...value, width: 50 })}>50%</button>
           <button type="button" aria-label="Image size medium" aria-pressed={width === 75} onClick={() => onChange({ ...value, width: 75 })}>75%</button>
           <button type="button" aria-label="Image size full" aria-pressed={width === 100} onClick={() => onChange({ ...value, width: 100 })}><Maximize2 size={14} /></button>
+          <span />
+          <div className="image-block-more" ref={menuRef}>
+            <button type="button" aria-label="More image actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><MoreHorizontal size={14} /></button>
+            {menuOpen && (
+              <div className="image-block-menu" role="menu" aria-label="Image actions">
+                <button type="button" role="menuitem" data-testid="menu-crop-image" onClick={startCrop}><Crop size={13} />Crop image</button>
+                <button type="button" role="menuitem" data-testid="menu-alt-text" onClick={() => { setMenuOpen(false); setAltDraft(alt); setAltOpen(true); }}><Type size={13} />Alt text</button>
+                <button type="button" role="menuitem" data-testid="menu-download-image" onClick={downloadImage}><Download size={13} />Download image</button>
+                <div className="image-block-menu-row" role="group" aria-label="Mask shape">
+                  <button type="button" role="menuitem" aria-label="Mask none" aria-pressed={mask === 'none'} onClick={() => { onChange({ ...value, mask: 'none' }); setMenuOpen(false); }}><Shapes size={13} />None</button>
+                  <button type="button" role="menuitem" aria-label="Mask circle" aria-pressed={mask === 'circle'} onClick={() => { onChange({ ...value, mask: 'circle' }); setMenuOpen(false); }}>Circle</button>
+                  <button type="button" role="menuitem" aria-label="Mask rounded" aria-pressed={mask === 'rounded'} onClick={() => { onChange({ ...value, mask: 'rounded' }); setMenuOpen(false); }}>Rounded</button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
-      <div className="image-block-caption"><input ref={captionRef} value={captionDraft} placeholder="Write a caption…" aria-label="Image caption" dir="auto" onChange={(event) => { setCaptionDraft(event.target.value); onChange({ ...value, caption: event.target.value }); }} />{url && <button type="button" className="icon-button small" aria-label="Remove block image" onClick={() => onChange({ ...value, url: '', caption: captionDraft })}><Trash2 size={14} /></button>}</div>
+      {altOpen && (
+        <div className="image-alt-editor" role="group" aria-label="Alt text">
+          <input
+            aria-label="Image alt text"
+            value={altDraft}
+            placeholder="Describe this image for screen readers…"
+            dir="auto"
+            autoFocus
+            onChange={(event) => setAltDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') saveAlt(); if (event.key === 'Escape') setAltOpen(false); }}
+          />
+          <button type="button" aria-label="Save alt text" onClick={saveAlt}>Save</button>
+        </div>
+      )}
+      {!cropMode && <div className="image-block-caption"><input ref={captionRef} value={captionDraft} placeholder="Write a caption…" aria-label="Image caption" dir="auto" onChange={(event) => { setCaptionDraft(event.target.value); onChange({ ...value, caption: event.target.value }); }} />{url && <button type="button" className="icon-button small" aria-label="Remove block image" onClick={() => onChange({ ...value, url: '', caption: captionDraft })}><Trash2 size={14} /></button>}</div>}
     </div>
   );
 }

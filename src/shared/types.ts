@@ -209,6 +209,8 @@ export interface PageComment {
   resolved: boolean;
   /** A→Z emoji reactions (help/comments-mentions-and-reminders#reactions). */
   reactions?: Array<{ emoji: string; users: string[] }>;
+  /** A→Z inline comments (help/comments-mentions-and-reminders): selection anchor. */
+  anchor?: { blockId: string; text: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -273,6 +275,16 @@ export interface HomeSettings {
   widgets: HomeWidgetConfig[];
 }
 
+/** A→Z Inbox (help/updates-and-notifications#inbox): a persisted local notification. */
+export interface InboxItem {
+  id: string;
+  text: string;
+  kind: 'notice' | 'error';
+  read: boolean;
+  archived: boolean;
+  createdAt: number;
+}
+
 export interface AppSettings {
   language: 'ar' | 'en';
   theme: 'light' | 'dark' | 'system';
@@ -292,6 +304,8 @@ export interface AppSettings {
   sidebarGroups: SidebarGroup[];
   customEmoji: Array<{ name: string; icon: string; addedAt: number }>;
   notificationsEnabled: boolean;
+  /** A→Z Inbox feed: local notices persisted for the sidebar Inbox popover. */
+  inboxItems?: InboxItem[];
   home?: HomeSettings;
   p2pRoomId?: string;
   p2pEncryptionKey?: string;

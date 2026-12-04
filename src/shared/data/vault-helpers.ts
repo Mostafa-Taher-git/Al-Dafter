@@ -26,7 +26,7 @@ import type {
 } from '../types.js';
 import { normalizeWorkspaceSnapshot } from '../crdt.js';
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
@@ -153,6 +153,8 @@ export interface CommentRow {
   content: string;
   resolved: number;
   reactions?: string | null;
+  /** A→Z inline comments: JSON { blockId, text } anchoring the comment to a selection. */
+  anchor_json?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -235,6 +237,18 @@ export function mapComment(row: CommentRow): PageComment {
       if (Array.isArray(parsed)) reactions = parsed as PageComment['reactions'];
     } catch { /* corrupt JSON → no reactions */ }
   }
+  let anchor: PageComment['anchor'];
+  if (row.anchor_json) {
+    try {
+      const parsed: unknown = JSON.parse(row.anchor_json);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const candidate = parsed as { blockId?: unknown; text?: unknown };
+        if (typeof candidate.blockId === 'string' && candidate.blockId && typeof candidate.text === 'string' && candidate.text) {
+          anchor = { blockId: candidate.blockId, text: candidate.text };
+        }
+      }
+    } catch { /* corrupt JSON → no anchor */ }
+  }
   return {
     id: row.id,
     pageId: row.page_id,
@@ -242,6 +256,7 @@ export function mapComment(row: CommentRow): PageComment {
     content: row.content,
     resolved: row.resolved === 1,
     ...(reactions && reactions.length > 0 ? { reactions } : {}),
+    ...(anchor ? { anchor } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -319,6 +334,9 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   if (kind === 'page' && typeof source.pageId === 'string' && source.pageId) result.pageId = source.pageId.slice(0, 200);
   if (kind === 'image' && (source.align === 'left' || source.align === 'center' || source.align === 'right')) result.align = source.align;
   if (kind === 'image' && typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(25, Math.min(100, source.width));
+  // A→Z image editing (help/images-files-and-media): alt text + mask survive normalize.
+  if (kind === 'image' && typeof source.alt === 'string') result.alt = source.alt.slice(0, 1000);
+  if (kind === 'image' && (source.mask === 'circle' || source.mask === 'rounded' || source.mask === 'none')) result.mask = source.mask;
   if (source.elements !== undefined || kind === 'whiteboard') {
     if (source.elements !== undefined && !Array.isArray(source.elements)) {
       if (strict) throw new VaultError('validation', 'Whiteboard elements must be an array.');

@@ -855,7 +855,7 @@ export class Vault {
       .all(pageId).map((row) => mapComment(asRow<CommentRow>(row)));
   }
 
-  addComment(pageId: string, content: string, parentId: string | null = null): PageComment {
+  addComment(pageId: string, content: string, parentId: string | null = null, anchor: PageComment['anchor'] | null = null): PageComment {
     const normalized = commentContent(content);
     const now = Date.now();
     const id = randomUUID();
@@ -867,8 +867,11 @@ export class Vault {
           throw new VaultError('validation', 'Replies must belong to a top-level comment on this page.');
         }
       }
-      this.db.prepare('INSERT INTO comments (id, page_id, parent_id, content, resolved, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
-        .run(id, pageId, parentId, normalized, now, now);
+      const anchorJson = anchor && typeof anchor.blockId === 'string' && anchor.blockId && typeof anchor.text === 'string' && anchor.text
+        ? JSON.stringify({ blockId: anchor.blockId.slice(0, 200), text: anchor.text.slice(0, 2000) })
+        : null;
+      this.db.prepare('INSERT INTO comments (id, page_id, parent_id, content, resolved, reactions, anchor_json, created_at, updated_at) VALUES (?, ?, ?, ?, 0, NULL, ?, ?, ?)')
+        .run(id, pageId, parentId, normalized, anchorJson, now, now);
       return mapComment(asRow<CommentRow>(this.db.prepare('SELECT * FROM comments WHERE id = ?').get(id)));
     });
   }

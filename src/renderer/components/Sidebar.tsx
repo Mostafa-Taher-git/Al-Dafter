@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
-  Inbox, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
+  Archive, ArchiveRestore, Inbox, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
   SlidersHorizontal, Star, Trash2, X, type LucideIcon,
 } from 'lucide-react';
 import logo from '../assets/al-dafter-logo.png';
 import { api } from '../api';
-import type { DatabaseRecord, NewBlockInput, PageRecord, P2PSyncStatus, SidebarGroup, UpdateStatus } from '../../shared/types.js';
+import type { DatabaseRecord, InboxItem, NewBlockInput, PageRecord, P2PSyncStatus, SidebarGroup, UpdateStatus } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
@@ -51,6 +51,8 @@ interface Props {
   onToggleFavorite: (id: string) => Promise<void>;
   onCopyPageLink: (id: string) => Promise<void>;
   onError: (message: string) => void;
+  inboxItems: InboxItem[];
+  onInboxItemsChange: (updater: (items: InboxItem[]) => InboxItem[]) => void;
 }
 
 function PageTree({
@@ -384,7 +386,7 @@ export function Sidebar({
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenPage, onOpenDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
-  onRenamePage, onToggleFavorite, onCopyPageLink, onError,
+  onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
 }: Props): React.ReactElement {
   const visiblePages = useMemo(() => pages.filter((page) => !page.hiddenInTree), [pages]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(visiblePages.map((page) => page.id)));
@@ -394,6 +396,7 @@ export function Sidebar({
   const [resizing, setResizing] = useState(false);
   const [pageMenu, setPageMenu] = useState<{ pageId: string; left: number; top: number } | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxFilter, setInboxFilter] = useState<'unread-read' | 'unread' | 'archived' | 'all'>('unread-read');
   const [movePageId, setMovePageId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -570,13 +573,69 @@ export function Sidebar({
           <button type="button" className={`sidebar-header-button ${inboxOpen ? 'is-active' : ''}`} onClick={() => setInboxOpen((value) => !value)} aria-label="Inbox" title="Inbox" aria-expanded={inboxOpen}>
             <Inbox size={17} />
           </button>
-          {inboxOpen && (
-            <div className="sidebar-popover inbox-popover" role="dialog" aria-label="Inbox">
-              <div className="sidebar-popover-title"><Inbox size={15} />Inbox</div>
-              <div className="inbox-empty"><Check size={15} /><span>You're all caught up. Updates and local notices appear here.</span></div>
-              <button type="button" role="menuitem" onClick={() => { setInboxOpen(false); onOpenSettings('notifications'); }}><Settings size={16} />Notification settings</button>
-            </div>
-          )}
+          {inboxOpen && (() => {
+            const visible = inboxItems.filter((item) => {
+              if (inboxFilter === 'archived') return item.archived;
+              if (inboxFilter === 'all') return true;
+              if (inboxFilter === 'unread') return !item.archived && !item.read;
+              return !item.archived;
+            });
+            const unreadCount = inboxItems.filter((item) => !item.archived && !item.read).length;
+            const emptyCopy = inboxFilter === 'archived' ? 'No archived notifications.'
+              : inboxFilter === 'unread' ? 'No unread notifications.'
+              : inboxFilter === 'all' ? 'No notifications in this workspace yet.'
+              : "You're all caught up. Updates and local notices appear here.";
+            const markRead = (id: string, read: boolean): void => onInboxItemsChange((items) => items.map((item) => item.id === id ? { ...item, read } : item));
+            const archive = (id: string, archived: boolean): void => onInboxItemsChange((items) => items.map((item) => item.id === id ? { ...item, archived, read: true } : item));
+            const timeLabel = (timestamp: number): string => {
+              const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+              if (seconds < 60) return 'now';
+              if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+              if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+              return `${Math.floor(seconds / 86400)}d`;
+            };
+            return (
+              <div className="sidebar-popover inbox-popover" role="dialog" aria-label="Inbox">
+                <div className="sidebar-popover-title"><Inbox size={15} />Inbox{unreadCount > 0 && <span className="inbox-unread-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}</div>
+                <select
+                  className="inbox-filter"
+                  aria-label="Inbox filter"
+                  value={inboxFilter}
+                  onChange={(event) => setInboxFilter(event.target.value as typeof inboxFilter)}
+                >
+                  <option value="unread-read">Unread and read</option>
+                  <option value="unread">Unread only</option>
+                  <option value="archived">Archived</option>
+                  <option value="all">All workspace updates</option>
+                </select>
+                <div className="inbox-list" role="list" aria-label="Notifications">
+                  {visible.length === 0 && <div className="inbox-empty"><Check size={15} /><span>{emptyCopy}</span></div>}
+                  {visible.map((item) => (
+                    <div className={`inbox-item ${item.read ? 'is-read' : ''}`} role="listitem" key={item.id} data-testid="inbox-item">
+                      <button type="button" className="inbox-item-open" onClick={() => markRead(item.id, true)}>
+                        <span className={`inbox-item-dot ${item.read ? 'is-read' : ''}`} aria-hidden="true" />
+                        <span className="inbox-item-text" title={item.text}>{item.kind === 'error' ? '⚠ ' : ''}{item.text}</span>
+                        <time aria-label="When">{timeLabel(item.createdAt)}</time>
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button small"
+                        aria-label={item.archived ? 'Restore notification' : 'Archive notification'}
+                        onClick={() => archive(item.id, !item.archived)}
+                      >{item.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}</button>
+                    </div>
+                  ))}
+                </div>
+                {inboxFilter !== 'archived' && visible.some((item) => item.read) && (
+                  <div className="inbox-bulk">
+                    <button type="button" onClick={() => onInboxItemsChange((items) => items.map((item) => (!item.archived && item.read) ? { ...item, archived: true } : item))}><Archive size={13} />Archive read</button>
+                    <button type="button" onClick={() => onInboxItemsChange((items) => items.map((item) => item.archived ? item : { ...item, archived: true, read: true }))}><MailOpen size={13} />Archive all</button>
+                  </div>
+                )}
+                <button type="button" role="menuitem" onClick={() => { setInboxOpen(false); onOpenSettings('notifications'); }}><Settings size={16} />Notification settings</button>
+              </div>
+            );
+          })()}
         </div>
         <button type="button" className="sidebar-header-button" onClick={() => onNewPage(null)} aria-label="New page" title="New page">
           <SquarePen size={17} />

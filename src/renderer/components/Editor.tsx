@@ -70,6 +70,7 @@ export function Editor({
   const [reactionContext, setReactionContext] = useState<{ blockIds: string[]; quote: string } | null>(null);
   const [recentColors, setRecentColors] = useState<AppliedColor[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [pendingCommentAnchor, setPendingCommentAnchor] = useState<{ blockId: string; text: string } | null>(null);
   const [hasLocalContent, setHasLocalContent] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const blocksRef = useRef<HTMLDivElement>(null);
@@ -81,6 +82,10 @@ export function Editor({
   const titleSnapshotRef = useRef({ title, icon, pageId: detail.page.id, pageTitle: detail.page.title, onTitleSave, onError });
   const dirtySourcesRef = useRef(new Set<string>());
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    setPendingCommentAnchor(null);
+  }, [detail.page.id]);
 
   useEffect(() => {
     setIcon(detail.page.icon);
@@ -484,6 +489,16 @@ export function Editor({
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!event.ctrlKey || !event.shiftKey || event.key.toLowerCase() !== 'm') return;
       event.preventDefault();
+      // Anchor the comment to the current selection (help/comments-mentions-and-reminders#comments).
+      const selection = window.getSelection();
+      const selectedText = selection && !selection.isCollapsed ? selection.toString().replace(/\u200B/g, '').trim() : '';
+      let blockId: string | null = null;
+      if (selection && selection.rangeCount > 0) {
+        const node = selection.getRangeAt(0).startContainer;
+        const element = node instanceof Element ? node : node.parentElement;
+        blockId = element?.closest<HTMLElement>('[data-block-id]')?.getAttribute('data-block-id') ?? null;
+      }
+      setPendingCommentAnchor(selectedText && blockId ? { blockId, text: selectedText.slice(0, 500) } : null);
       setCommentsOpen(true);
       window.setTimeout(() => {
         document.querySelector('.page-comments')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -562,7 +577,7 @@ export function Editor({
   const handleCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 || database || detail.page.locked) return;
     const target = event.target as HTMLElement;
-    if (target.closest('button, a, input, textarea, select, [contenteditable="true"], .block-tools, .editor-header, .page-cover, .database-view, .page-comments, .subpages, .format-toolbar, .editor-save-indicator')) return;
+    if (target.closest('button, a, input, textarea, select, [contenteditable="true"], .block-tools, .editor-header, .page-cover, .database-view, .page-comments, .subpages, .format-toolbar, .editor-save-indicator, .image-crop-stage')) return;
     const columnEditor = target.closest('.block-column')?.querySelector<HTMLElement>('.block-editor[contenteditable="true"]');
     if (columnEditor) {
       event.preventDefault();
@@ -689,7 +704,7 @@ export function Editor({
         </div>
       </header>
 
-      {!database && detail.page.pageDiscussions && <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} />}
+      {!database && detail.page.pageDiscussions && <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} />}
 
       <div className="editor-body">
         {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek} />}
@@ -855,7 +870,20 @@ export function Editor({
               <button type="button" title="Delete selection" aria-label="Delete selection" onMouseDown={(event) => event.preventDefault()} onClick={() => void runBulkAction(onDeleteBlock)}><Trash2 size={15} /></button>
             </div>
             <div className="format-separator" />
-            {detail.page.pageDiscussions && <button type="button" className="format-comment" onMouseDown={(event) => event.preventDefault()} onClick={() => { setSelectionTools(null); focusComments(); }}><MessageSquare size={15} />Comment</button>}
+            {detail.page.pageDiscussions && (
+              <button
+                type="button"
+                className="format-comment"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  const text = selectionTools?.range.toString().replace(/\u200B/g, '').trim() ?? '';
+                  const blockId = selectionTools?.blockIds[0] ?? null;
+                  setPendingCommentAnchor(text && blockId ? { blockId, text: text.slice(0, 500) } : null);
+                  setSelectionTools(null);
+                  focusComments();
+                }}
+              ><MessageSquare size={15} />Comment</button>
+            )}
           </div>
         </div>
       )}

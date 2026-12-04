@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarGroups: [],
   customEmoji: [],
   notificationsEnabled: true,
+  inboxItems: [],
   home: {
     greeting: 'Welcome back, {name}',
     quickNote: '',

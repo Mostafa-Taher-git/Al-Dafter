@@ -754,3 +754,18 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | HIPAA compliance | Enterprise | |
 | HTML import | Shipped | Settings → Import html; settings.spec HTML import test |
 
+## §31 — A→Z sweep, Letter I (batch 17)
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Icon picker | Shipped | IconPicker.tsx; editor.spec:97 |
+| Image editing and captions | Shipped | crop/alt/mask/download + caption; letter-i.spec crop test; schema keeps full asset |
+| Inbox | Shipped-local | toast→inbox push (cap 100), filters/archive/restore/badge; letter-i.spec inbox test |
+| Inbox management with Notion Agent | Excluded-AI | |
+| Inline comments | Shipped | anchor_json schema v11, CSS highlight, click-to-flash; letter-i.spec comment test |
+| Inline database | Shipped | `.database-view.is-embedded`; letter-i.spec get-started test |
+| Insert blocks | Owner | get-started shortcuts (Templates/Database) e2e'd; automations family = owner |
+| Integration directory | Excluded | notion.com/connections = cloud |
+| Internal integrations | Shipped-local | API-key connections surface |
+| Invite controls | Enterprise | |
+| IP address restrictions | Enterprise | |
