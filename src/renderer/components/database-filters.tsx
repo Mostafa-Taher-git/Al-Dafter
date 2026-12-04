@@ -10,7 +10,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import type { FilterOperator } from './database-shared';
 
 export function PropertyEditor({
-  draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName, freeze,
+  draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName, freeze, visibility,
 }: {
   draft: DatabaseColumn;
   onChange: (column: DatabaseColumn) => void;
@@ -22,6 +22,8 @@ export function PropertyEditor({
   databaseName?: string;
   /** A→Z "Freeze columns" (help/views-filters-and-sorts#freeze-column) — table only. */
   freeze?: { frozen: boolean; onFreeze: () => void; onUnfreeze: () => void };
+  /** A→Z "Property visibility" — hide this property in the current table view. */
+  visibility?: { hidden: boolean; onToggle: () => void };
 }): React.ReactElement {
   const [optionDraft, setOptionDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -61,6 +63,13 @@ export function PropertyEditor({
           <option value="currency">Currency (USD)</option>
         </select></label>
       )}
+      {draft.id && draft.id !== 'title' && (
+        <label>Default value<input value={draft.default === undefined || draft.default === null ? '' : String(draft.default)} placeholder="None" aria-label="Default value" onChange={(event) => {
+          const raw = event.target.value;
+          const parsed = raw === '' ? undefined : draft.type === 'number' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+          onChange({ ...draft, default: parsed });
+        }} /></label>
+      )}
       {supportsOptions && (
         <div className="property-options">
           <span>Options</span>
@@ -71,6 +80,13 @@ export function PropertyEditor({
         </div>
       )}
       {!READ_ONLY_PROPERTY_TYPES.has(draft.type) && <label>Width<input type="number" min={80} max={600} value={draft.width ?? columnWidth(draft)} onChange={(event) => onChange({ ...draft, width: Math.max(80, Math.min(600, Number(event.target.value) || 80)) })} aria-label="Property width" /></label>}
+      {visibility && (
+        <div className="property-freeze-actions">
+          <button type="button" onClick={visibility.onToggle} aria-label={visibility.hidden ? 'Show property in this view' : 'Hide property in this view'}>
+            {visibility.hidden ? 'Show property in this view' : 'Hide property in this view'}
+          </button>
+        </div>
+      )}
       {freeze && draft.id ? (
         <div className="property-freeze-actions">
           {freeze.frozen

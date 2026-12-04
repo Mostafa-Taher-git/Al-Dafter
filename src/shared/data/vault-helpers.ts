@@ -446,12 +446,15 @@ export function normalizeDatabaseColumns(value: unknown, strict = true): Databas
       ? column.options.filter((option): option is string => typeof option === 'string' && Boolean(option.trim())).map((option) => option.trim().slice(0, 100)).slice(0, 50)
       : undefined;
     const format = column.format === 'percent' || column.format === 'currency' || column.format === 'number' ? column.format : undefined;
+    const fallback = column.default;
+    const fallbackValue = typeof fallback === 'string' ? fallback.slice(0, 500) : typeof fallback === 'number' && Number.isFinite(fallback) ? fallback : typeof fallback === 'boolean' ? fallback : undefined;
     columns.push({
       id: column.id.slice(0, 200),
       name: column.name.trim().slice(0, 200),
       type: column.type,
       ...(options ? { options } : {}),
       ...(format ? { format } : {}),
+      ...(fallbackValue !== undefined ? { default: fallbackValue } : {}),
       width: typeof column.width === 'number' && Number.isFinite(column.width)
         ? Math.max(80, Math.min(600, column.width))
         : defaultColumnWidth(column.type),

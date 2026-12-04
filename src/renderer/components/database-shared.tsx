@@ -160,6 +160,13 @@ export function normalizeSavedConfig(database: DatabaseDetail['database'], type:
     if (typeof config.showTable !== 'boolean') delete config.showTable;
     if (!['side', 'center', 'full'].includes(String(config.peekMode))) delete config.peekMode;
   }
+  if (config.hiddenColumns !== undefined) {
+    if (!Array.isArray(config.hiddenColumns)) delete config.hiddenColumns;
+    else {
+      const ids = config.hiddenColumns.filter((id): id is string => typeof id === 'string' && database.columns.some((column) => column.id === id)).slice(0, 50);
+      if (ids.length > 0) config.hiddenColumns = ids; else delete config.hiddenColumns;
+    }
+  }
   if (config.aggregations !== undefined && (!config.aggregations || typeof config.aggregations !== 'object' || Array.isArray(config.aggregations))) delete config.aggregations;
   if (config.template !== undefined) {
     const template = config.template as Partial<DatabaseRowTemplate>;

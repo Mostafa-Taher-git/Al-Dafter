@@ -174,6 +174,8 @@ export interface DatabaseColumn {
   width?: number;
   /** A→Z Number format options (help/database-properties): number / percent / currency display. */
   format?: 'number' | 'percent' | 'currency';
+  /** A→Z Property defaults — value prefilled when a new row is created. */
+  default?: CellValue;
 }
 
 export interface DatabaseRecord {

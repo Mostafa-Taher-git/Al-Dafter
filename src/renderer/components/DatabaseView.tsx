@@ -183,7 +183,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const statusColumn = detail.database.columns.find((column) => column.id === 'status');
     const template = viewsRef.current.find((view) => view.id === activeViewIdRef.current)?.config.template as DatabaseRowTemplate | undefined;
     try {
+      const propertyDefaults = Object.fromEntries(
+        detail.database.columns
+          .filter((column) => column.default !== undefined && column.default !== null && column.default !== '')
+          .map((column) => [column.id, column.default as CellValue]),
+      );
       await api.databaseRows.add(databaseId, {
+        ...propertyDefaults,
         ...(template?.cells ?? {}),
         ...extraCells,
         ...(titleColumn ? { [titleColumn.id]: extraCells?.[titleColumn.id] ?? template?.cells[titleColumn.id] ?? 'Untitled' } : {}),
@@ -587,6 +593,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const database = detail.database;
   const bulkColumn = database.columns.find((column) => column.id === bulkPropertyId) ?? null;
   const activeView = views.find((item) => item.id === activeViewId) ?? views[0];
+  // A→Z Property visibility (help/database-properties): columns hidden for this view.
+  // Plain computation (no hook): this sits after the detail-loaded early return.
+  const hiddenColumnIds = new Set(
+    Array.isArray(activeView?.config.hiddenColumns)
+      ? activeView.config.hiddenColumns.filter((id): id is string => typeof id === 'string')
+      : [],
+  );
+  const tableColumns = database.columns.filter((column) => !hiddenColumnIds.has(column.id));
   const viewType = activeView?.type ?? database.viewType;
   const activeFilterGroup = activeView?.filterGroup ?? filterGroupFromRules(activeView?.filters ?? []);
   const activeSorts = activeView?.sorts ?? [];
@@ -990,6 +1004,18 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {colorOpen && (
             <div className="database-popover color-popover" role="dialog" aria-label="View settings">
               <div className="popover-title">View settings</div>
+              {tableColumns.length < database.columns.length && (
+                <>
+                  <div className="color-popover-heading">Hidden properties</div>
+                  {database.columns.filter((column) => hiddenColumnIds.has(column.id)).map((column) => (
+                    <button type="button" key={column.id} onClick={() => {
+                      const next = new Set(hiddenColumnIds);
+                      next.delete(column.id);
+                      updateConfig({ hiddenColumns: next.size > 0 ? [...next] : undefined });
+                    }}><span className="filter-checkbox is-checked"><Check size={11} /></span>{column.name}</button>
+                  ))}
+                </>
+              )}
               <div className="color-popover-heading">Conditional color</div>
               {conditionalColors.map((rule, index) => {
                 const column = database.columns.find((item) => item.id === rule.columnId);
@@ -1432,7 +1458,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       {viewType === 'table' && (
         <div className="table-scroll">
           <table className="data-table" style={{ width: database.columns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 68 }}>
-            <colgroup><col className="table-select-col" style={{ width: 28 }} />{database.columns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}<col style={{ width: 40 }} /></colgroup>
+            <colgroup><col className="table-select-col" style={{ width: 28 }} />{tableColumns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}<col style={{ width: 40 }} /></colgroup>
             <thead><tr>
               <th className="table-select-cell">
                 <input
@@ -1442,7 +1468,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   onChange={toggleBulkAll}
                 />
               </th>
-              {database.columns.map((column) => (
+              {tableColumns.map((column) => (
                 <th
                   key={column.id}
                   className={frozenIds.has(column.id) ? 'is-frozen' : undefined}
@@ -1491,7 +1517,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           onChange={() => toggleBulkRow(row.id)}
                         />
                       </td>
-                      {database.columns.map((column, columnIndex) => (
+                      {tableColumns.map((column, columnIndex) => (
                         <td
                           key={column.id}
                           data-column-id={column.id}
@@ -1556,7 +1582,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             <tfoot>
               <tr>
                 <td className="footer-select" aria-hidden="true" />
-                {database.columns.map((column) => {
+                {tableColumns.map((column) => {
                   const aggregation = config.aggregations?.[column.id];
                   return (
                     <td className="footer-calc" key={column.id}>
@@ -1605,6 +1631,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           draft={propertyDraft} onChange={setPropertyDraft} position={propertyPosition}
           canDelete={Boolean(propertyDraft.id) && database.columns.length > 1}
           databaseName={database.name}
+          visibility={propertyDraft.id && viewType === 'table' ? {
+            hidden: hiddenColumnIds.has(propertyDraft.id),
+            onToggle: () => {
+              const next = new Set(hiddenColumnIds);
+              if (!next.delete(propertyDraft.id)) next.add(propertyDraft.id);
+              updateConfig({ hiddenColumns: next.size > 0 ? [...next] : undefined });
+              setPropertyDraft(null);
+            },
+          } : undefined}
           freeze={viewType === 'table' && propertyDraft.id ? {
             frozen: frozenIds.has(propertyDraft.id),
             onFreeze: () => { updateConfig({ frozenUpTo: propertyDraft.id }); setPropertyDraft(null); },

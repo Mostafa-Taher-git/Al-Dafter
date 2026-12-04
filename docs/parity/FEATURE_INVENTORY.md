@@ -819,3 +819,13 @@ documentation decisions — SHIPPED-LOCAL = Offline access (local vault) and
 Open page/form/URL (internal links + openExternal), SHIPPED prior = preview
 modes (side/center peek), EXTERNAL = OAuth integrations, ENTERPRISE = Open
 access + Owners. Details: AZ_AUDIT Letter O.
+
+## §38 — A→Z sweep, Letter P (batch 24)
+
+**Page added trigger → Public sharing restrictions** (23 features, P index 1–23):
+Property defaults and table Property visibility shipped this batch; SHIPPED
+prior = covers, export, fonts/layout, icons, page links/backlinks, profile,
+private access; EXCLUDED = analytics, verification, participants, presence,
+permissions, automation triggers; ENTERPRISE = page management, permission
+defaults, public sharing restrictions; EXTERNAL = integrations + publishing;
+OWNER = presentation mode. Details: AZ_AUDIT Letter P.

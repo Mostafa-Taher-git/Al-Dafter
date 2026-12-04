@@ -578,3 +578,34 @@ filter `name[0]`, O index 1–6 of 6).
 | O4 | Open page, form, or URL | SHIPPED-LOCAL | internal `#page=` navigation everywhere + `api.openExternal` for http(s) URLs (embed Open button, links) — no cloud “forms” product |
 | O5 | Open pages in preview mode | SHIPPED (prior) | side peek / center peek / full page (peek-parity suite) |
 | O6 | Owners | ENTERPRISE | teamspace owner lists — admin/cloud class |
+
+## Letter P (23 features) — status (batch 24)
+
+**P = Page added trigger → Public sharing restrictions** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, P index 1–23 of 23).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| P1 | Page added trigger | EXCLUDED | automation/AI trigger class (D) |
+| P2 | Page analytics | EXCLUDED | no telemetry by design — privacy stance of a local vault |
+| P3 | Page cover | SHIPPED (prior) | PageAppearanceMenu cover picker |
+| P4 | Page export | SHIPPED (prior) | ShareDialog: Markdown copy + PDF export (page export suite) |
+| P5 | Page font options | SHIPPED (prior) | font-style tiles (`font-${fontStyle}`), small text, full width |
+| P6 | Page icons and covers customization | SHIPPED (prior) | PageIcon + PageAppearanceMenu |
+| P7 | Page layout | SHIPPED (prior) | full width / small text layout switches |
+| P8 | Page links | SHIPPED (prior) | backlinks panel + `#page=` links + wiki-link slash items |
+| P9 | Page management | ENTERPRISE | workspace-admin bulk page administration |
+| P10 | Page permission defaults | ENTERPRISE | workspace default-permission policy |
+| P11 | Page verification | EXCLUDED | cloud trust/verification service |
+| P12 | Participant identification | EXCLUDED | multi-user (D) |
+| P13 | Permissions | EXCLUDED | multi-user (D) — local page lock covers the private-vault need |
+| P14 | Presence indicators | EXCLUDED | multi-user editing presence (D) — SyncStatusPill shows paired peers |
+| P15 | Presentation mode | OWNER | fullscreen block presenter — product decision (open) |
+| P16 | Private access | SHIPPED-LOCAL | vault is private by default; Topbar private badge |
+| P17 | Profile | SHIPPED (prior) | Settings → Profile & local (display name, avatar) |
+| P18 | Property defaults | **SHIPPED (24)** | per-property Default value in Property settings; new rows prefilled (template still wins); `default` round-trips the vault column sanitizer |
+| P19 | Property edited trigger | EXCLUDED | automation/AI trigger class (D) |
+| P20 | Property visibility | **SHIPPED (24)** | table views: “Hide property in this view” in Property settings; hidden columns removed from colgroup/header/cells/footer; unhide from View settings → Hidden properties (feed view already had `visibleColumns`) |
+| P21 | Public integrations | EXTERNAL | integration platform (API class) |
+| P22 | Public page publishing | EXTERNAL | publish-to-web service |
+| P23 | Public sharing restrictions | ENTERPRISE | admin policy on public sharing |
