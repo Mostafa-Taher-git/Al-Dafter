@@ -16,6 +16,7 @@ release-audit/
 release-final/
 release-parity/
 release-shots/
+release-dl/
 coverage/
 test-results/
 playwright-report/

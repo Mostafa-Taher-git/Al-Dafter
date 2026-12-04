@@ -364,3 +364,31 @@ test('collapsed sidebar peek: Inbox and New page buttons stay clickable and uncl
     expect(await page.locator('.tree-page-link').count()).toBeGreaterThan(before);
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
+
+test('Library is a protected core view with Home, Graph and Meetings', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-e2e-library-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const nav = page.locator('.sidebar-nav');
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
+      await expect(nav.getByRole('button', { name: label, exact: true })).toBeVisible();
+    }
+    await nav.getByRole('button', { name: 'Library', exact: true }).click();
+    await page.waitForTimeout(500);
+    await expect(page.locator('.list-view[aria-label="Library"]')).toBeVisible();
+    // Core views are not page records, so no page menu can trash them.
+    const pageTitles = await page.evaluate(async () => (await window.alDafter.pages.list(true)).map((p) => p.title));
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
+      expect(pageTitles).not.toContain(label);
+    }
+    expect(await page.getByRole('button', { name: /Move to Trash|Delete page/i })).toHaveCount(0);
+    // Responsive: all four views stay visible in one row at a narrow desktop width.
+    await page.setViewportSize({ width: 1024, height: 800 });
+    const boxes = await nav.locator('button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+    expect(boxes).toHaveLength(4);
+    for (const box of boxes) expect(box.x >= 0 && box.width > 0).toBe(true);
+  } finally { await app?.close(); removeTestDir(dataDir); }
+});

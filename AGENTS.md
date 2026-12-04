@@ -108,9 +108,13 @@ There is no separate lint script. Do not claim lint passed.
 - **Full width is per page and persisted.** The `•••` → Appearance & layout → Full width
   switch must expand header, body, blocks and media to the full available viewport width
   and restore standard width when turned off.
-- **The sidebar footer mirrors Notion's clean footer**, not a hardcoded personal string:
-  `Templates`, `Import`, `Trash`, `Help`, plus a Settings gear. Do not add the old
-  `Mostafa Taher ⌄ ? 2x2` footer rule back.
+- **The sidebar footer is our custom offline footer** (`Mostafa Taher ⌄ ? 2x2`): the
+  dynamic workspace button with chevron and sync dot, a Help/shortcuts icon, and the
+  Quick-actions 2x2 grid. It stays 44px high, responsive and free of cloud/auth/AI items.
+  Do not replace it with a generic Notion Templates/Import/Trash/Help footer.
+- **Four non-erasable core views:** `Home`, `Graph`, `Library` and `Meetings` live in the
+  horizontal nav row, cannot be trashed or moved, and share the same polished, responsive
+  styling. Every other page, nested subpage and database row stays cleanly deletable.
 - **Sidebar header buttons never shrink or clip.** Inbox and New page are `flex: 0 0 29px`
   in the header and stay visible/clickable in expanded, collapsed/peek, RTL and narrow
   states; the Inbox popover is viewport-anchored in peek mode and closes on Escape.

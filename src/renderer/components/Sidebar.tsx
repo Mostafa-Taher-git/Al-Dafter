@@ -293,27 +293,28 @@ function SidebarFooter({
         <span className={`sidebar-sync-dot sync-${p2pStatus.state}`} title={p2pStatus.message ?? (p2pStatus.state === 'synced' ? `${p2pStatus.peers} peers online` : p2pStatus.state)} aria-hidden="true" />
         <ChevronDown className="workspace-button-chevron" size={14} aria-hidden="true" />
       </button>
-      <button type="button" className="sidebar-footer-link" onClick={() => { setActiveMenu('quick'); setQuickPanel('templates'); }}>Templates</button>
-      <button type="button" className="sidebar-footer-link" aria-label="Import pages" onClick={() => { setActiveMenu(null); onOpenSettings('import'); }}>Import</button>
-      <button type="button" className={`sidebar-footer-link ${trashActive ? 'is-active' : ''}`} onClick={() => { setActiveMenu(null); onOpenTrash(); }}>Trash</button>
       <button
         ref={helpButtonRef}
         type="button"
-        className="sidebar-footer-link"
+        className="sidebar-footer-icon"
         aria-label="Help and shortcuts"
+        title="Help and shortcuts"
         aria-haspopup="menu"
         aria-expanded={activeMenu === 'help'}
         aria-controls={activeMenu === 'help' ? 'sidebar-help-menu' : undefined}
         onClick={() => toggleMenu('help')}
-      >Help</button>
-      <span className="sidebar-footer-spacer" />
+      ><CircleHelp size={20} /></button>
       <button
+        ref={quickButtonRef}
         type="button"
         className="sidebar-footer-icon"
-        aria-label="Notebook settings"
-        title="Notebook settings"
-        onClick={() => { setActiveMenu(null); onOpenSettings('general'); }}
-      ><Settings size={18} /></button>
+        aria-label="Quick actions"
+        title="Quick actions"
+        aria-haspopup="menu"
+        aria-expanded={activeMenu === 'quick'}
+        aria-controls={activeMenu === 'quick' ? 'sidebar-quick-menu' : undefined}
+        onClick={() => toggleMenu('quick')}
+      ><Grid2X2 size={20} /></button>
 
       {activeMenu === 'workspace' && (
         <div ref={popoverRef} id="sidebar-notebook-menu" className="sidebar-popover workspace-popover" role="menu" aria-label="Notebook menu" onKeyDown={handleMenuKeyDown}>

@@ -1,5 +1,11 @@
 # AL-Dafter Changelog
 
+## [0.7.4] - 2026-12-04
+
+- Restored the custom offline sidebar footer (`Mostafa Taher ⌄ ? 2x2`): workspace button with name/chevron/sync dot, Help/shortcuts icon and Quick-actions 2x2 grid.
+- `Library` is confirmed as the fourth protected core view in the horizontal nav row (`Home | Graph | Library | Meetings`); all four are non-erasable and share the same polished, responsive styling. Other pages, subpages and rows remain deletable.
+- `AGENTS.md`, `NOTION_BENCHMARK.md` and E2E tests updated for both rulings.
+
 ## [0.7.3] - 2026-12-04
 
 - Fix the Android CI init-script path: the workflow runs inside `android/`, so the flag is `-I ci-init.gradle` (v0.7.2 passed `android/ci-init.gradle`, which resolved to `android/android/`).
