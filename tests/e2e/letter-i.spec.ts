@@ -19,6 +19,25 @@ async function selectLine(page: import('@playwright/test').Page): Promise<void> 
   });
 }
 
+// Ensure 'Anchor demo' is the open page WITH its paragraph. The session
+// restore after reload can race the tree click and leave the default blank
+// page selected (selectLine then sees an empty selection and the format
+// toolbar never appears). Activate the page before reloading so the restore
+// reopens it, and re-click until content is actually on screen.
+async function openAnchorDemo(page: import('@playwright/test').Page): Promise<void> {
+  await expect(async () => {
+    const state = await page.evaluate(() => ({
+      title: (document.querySelector('.editor-title') as HTMLTextAreaElement | null)?.value ?? '',
+      text: document.querySelector('.block-editor')?.textContent ?? '',
+    }));
+    if (state.title !== 'Anchor demo' || !state.text.includes('Anchored sentence')) {
+      await page.locator('.page-tree-row').filter({ hasText: 'Anchor demo' }).click();
+    }
+    expect(state.title).toBe('Anchor demo');
+    expect(state.text).toContain('Anchored sentence');
+  }).toPass({ timeout: 15000 });
+}
+
 test('crop, alt text, and circle mask persist on an image block', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
@@ -196,15 +215,20 @@ test('comments anchor to a selection with a painted highlight and survive reload
       ]);
       return created.page.id;
     });
+    // Reload first: the raw pages.create API does not push a live tree
+    // update, so the row only exists after a reload. openAnchorDemo then
+    // guards against the session restore racing our tree click and leaving
+    // the default blank page open (empty selection → no format toolbar).
     await page.reload();
     await page.waitForSelector('.app-shell');
-    await page.locator('.page-tree-row').filter({ hasText: 'Anchor demo' }).click();
+    await openAnchorDemo(page);
 
     // Select the line → format toolbar → Comment captures the anchor.
     // Retry: any scroll (settling scrollIntoView from opening the page)
     // hides the toolbar via Editor's capture-phase scroll listener.
     try {
       await expect(async () => {
+        await openAnchorDemo(page);
         await selectLine(page);
         await page
           .getByRole('toolbar', { name: 'Text formatting' })
@@ -278,7 +302,7 @@ test('comments anchor to a selection with a painted highlight and survive reload
     // Reload → thread + anchor quote + painted highlight all come back.
     await page.reload();
     await page.waitForSelector('.app-shell');
-    await page.locator('.page-tree-row').filter({ hasText: 'Anchor demo' }).click();
+    await openAnchorDemo(page);
     const reloaded = page.locator('.page-comment').filter({ hasText: 'Please review this line.' });
     await expect(reloaded).toBeVisible();
     await expect(reloaded.locator('.comment-anchor-quote')).toContainText(

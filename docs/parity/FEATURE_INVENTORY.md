@@ -769,3 +769,7 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 | Internal integrations | Shipped-local | API-key connections surface |
 | Invite controls | Enterprise | |
 | IP address restrictions | Enterprise | |
+
+## §32 — A→Z sweep, Letter J (batch 18)
+
+No features (0 entries begin with **J** in the 326-feature list). Docs-only merge step.

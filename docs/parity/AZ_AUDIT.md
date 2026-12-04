@@ -433,3 +433,9 @@ SHIPPED: dark mode/themes, database properties/search/tables/templates/view oper
 | I9 | Internal integrations | SHIPPED-LOCAL | Local API-key connections surface (pre-existing; API surface documented in batch-12). |
 | I10 | Invite controls | ENTERPRISE | help/workspace-settings#workspace-security — cloud workspace member invites. |
 | I11 | IP address restrictions | ENTERPRISE | Workspace/network admin policy. |
+
+## Letter J (0 features) — status (batch 18)
+
+No entries in the 326-feature all-features list begin with **J** (checked
+`.parity/site/all-features-az/entries-classified.json`, derived from `name[0]`).
+Nothing to build, exclude, or defer — batch 18 is a docs-only merge step.

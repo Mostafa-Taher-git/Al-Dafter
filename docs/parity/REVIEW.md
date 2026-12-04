@@ -346,3 +346,9 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 - **Fix found by e2e:** the editor article's canvas `pointerdown` handler called `preventDefault()` on image-block clicks, which suppresses the compatibility `mousedown` stream — the crop drag (then mouse-based) never received events. Crop now uses pointer events (`pointerdown/pointermove/pointerup`) and `.image-crop-stage` is excluded from the canvas handler.
 - **E2E hardening:** comment-anchor test retries select→Comment (any scroll hides the format toolbar via Editor's capture-phase scroll listener) and click→flash (smooth-scroll settle). Full suite 127/127 three consecutive runs.
 - **Evidence:** new `tests/e2e/letter-i.spec.ts` 4/4; typecheck 0; vitest 98/98; **E2E 127/127** (`--workers=1`, ×3); security:audit 0. Captures: help-images (10842/9), help-updates (6697/8). Sheet: az-letter-i-help.png.
+
+## Batch 18 — A→Z sweep, Letter J (2026-12-04)
+
+- **Letter J audit** (0 features): the all-features list has no `J` entries (verified against `entries-classified.json` via `name[0]`). Merge step — no Letter J code.
+- **Letter I test hardening (found at this batch's green gate):** the comment-anchor e2e flaked ~40% in full runs — root cause = the post-reload session restore racing the tree click and leaving the default blank page open (empty selection → format toolbar never appears; captured via in-test diagnostics). Fix: `openAnchorDemo` guard (re-click until title + paragraph content are on screen) used after both reloads and inside the select→Comment retry. Note discovered while fixing: raw `pages.create` does not push a live tree update — new API-created rows appear only after reload (tests already reload first; live external-create push = future D-series candidate, not a Letter I spec item).
+- **Evidence:** suite reconfirmed green at package time (typecheck 0, vitest 98/98, E2E **127/127 ×3 consecutive** with the guard, audit 0).
