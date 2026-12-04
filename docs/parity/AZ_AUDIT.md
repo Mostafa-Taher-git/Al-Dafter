@@ -511,3 +511,35 @@ filter `name[0]`, L index 1–14 of 14).
 | L12 | Locking | SHIPPED (prior) | page-level lock (page menu + Topbar switch) |
 | L13 | Login methods | EXCLUDED | zero-login local vault (D-class) |
 | L14 | Loom embed | **SHIPPED (20)** | `loomEmbedUrl()` parses `loom.com/share/{id}` / `loom.com/embed/{id}` → `<iframe src="https://www.loom.com/embed/{id}">`; non-Loom URLs keep the generic preview |
+
+## Letter M (24 features) — status (batch 21)
+
+**M = Map embed → Multiple calendars** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, M index 1–24 of 24).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| M1 | Map embed | **SHIPPED (21)** | Web embed: Google Maps links (search/place/`@lat,lng`/`?q=`) render as a `maps.google.com/maps?q=…&output=embed` iframe |
+| M2 | Map view | OWNER | database map view needs a map/tile engine — open question, B-Q1-adjacent |
+| M3 | Markdown import | SHIPPED (prior) | Settings → Import → Text & Markdown (`.md` via `markdownToBlocks`, e2e settings.spec) + Markdown export (`pageToMarkdown` download) |
+| M4 | Markdown shortcuts | SHIPPED (prior) | `applyInlineMarkdown` + line shortcuts; typing-parity suite |
+| M5 | MCP | SHIPPED-LOCAL | local MCP server (`src/mcp/server.ts`, `npm run build:mcp`) — runs on-device, no cloud |
+| M6 | MCP connections | EXTERNAL | Notion-style cloud MCP connection registry — external service |
+| M7 | Media blocks | SHIPPED (prior) | image / audio / video / code / file / bookmark / embed kinds |
+| M8 | Meeting audio recording | EXCLUDED | Meetings is an offline calendar + note pages; no mic capture pipeline |
+| M9 | Meeting detection notifications | EXCLUDED | needs cloud calendar/attendee detection + notification service |
+| M10 | Meeting transcription | EXCLUDED | AI class (D) |
+| M11 | Members | EXCLUDED | multi-user (D, zero-login vault) |
+| M12 | Mentions | SHIPPED-LOCAL | `@`/`[[` page mentions + inline page blocks; @person excluded (D) |
+| M13 | Mermaid | OWNER | no offline diagram engine in the bundle — open question (add `mermaid` lib?) |
+| M14 | MFA enforcement | EXCLUDED | zero-login vault (D) |
+| M15 | Miro embed | **SHIPPED (21)** | Web embed: `miro.com/board/{id}` → `https://miro.com/app/live-embed/{id}` iframe |
+| M16 | Mobile apps | EXTERNAL | companion native apps |
+| M17 | Mobile push notifications | EXTERNAL | APNs/FCM service |
+| M18 | Mobile share extension | EXTERNAL | OS-level share sheet |
+| M19 | Mobile widgets | EXTERNAL | OS home-screen widgets |
+| M20 | Monday.com importer | IMPORT | importer family — queued with the Z ZIP importer |
+| M21 | Move page | SHIPPED (prior) | MovePageDialog (sidebar page menu) |
+| M22 | Multi-block selection | SHIPPED-LOCAL | Letter K single-range shift+click model (engine limitation documented) |
+| M23 | Multi-source databases | OWNER | single-source design (same call as L6 Linked view) |
+| M24 | Multiple calendars | OWNER | one local calendar by design; multi-account calendars = external accounts |

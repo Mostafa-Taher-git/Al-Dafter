@@ -791,3 +791,13 @@ zero-login vault); OWNER = Line charts (B-Q1), Linked view of data source
 (single-source design), Localization (EN UI, AR/RTL-ready); SHIPPED prior =
 Link previews, Link to page block, List view, Live database data, Locking
 (page lock). Details: AZ_AUDIT Letter L.
+
+## §35 — A→Z sweep, Letter M (batch 21)
+
+**Map embed → Multiple calendars** (24 features, M index 1–24): Google Maps and
+Miro embeds shipped as Web embed providers this batch; Markdown import/export and
+shortcuts, media blocks, mentions, move page, and multi-block selection are
+SHIPPED prior; local MCP server SHIPPED-LOCAL; EXCLUDED = meeting
+recording/detection/transcription, Members, MFA; EXTERNAL = MCP connections +
+Mobile apps/push/share/widgets; IMPORT = Monday.com importer; OWNER = Map view,
+Mermaid, Multi-source databases, Multiple calendars. Details: AZ_AUDIT Letter M.

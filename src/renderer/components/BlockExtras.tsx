@@ -318,6 +318,28 @@ export function loomEmbedUrl(url: string): string | null {
   return match ? `https://www.loom.com/embed/${match[1]}` : null;
 }
 
+/** Google Maps links embed as a maps.google.com output=embed iframe. */
+export function mapEmbedUrl(url: string): string | null {
+  let parsed: URL;
+  try { parsed = new URL(url.trim()); } catch { return null; }
+  const host = parsed.hostname;
+  const isGoogleMaps = host === 'maps.google.com' || (/(^|\.)google\.[a-z.]+$/.test(host) && parsed.pathname.startsWith('/maps'));
+  if (!isGoogleMaps) return null;
+  const query = parsed.searchParams.get('query') ?? parsed.searchParams.get('q');
+  if (query) return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=14&output=embed`;
+  const path = parsed.pathname;
+  if (path.startsWith('/maps/search/')) return `https://maps.google.com/maps?q=${encodeURIComponent(decodeURIComponent(path.slice('/maps/search/'.length)))}&z=14&output=embed`;
+  if (path.startsWith('/maps/place/')) return `https://maps.google.com/maps?q=${encodeURIComponent(decodeURIComponent(path.slice('/maps/place/'.length).split('/')[0] ?? '').replace(/\+/g, ' '))}&z=14&output=embed`;
+  if (path.startsWith('/maps/@')) return `https://maps.google.com/maps?q=${encodeURIComponent(decodeURIComponent(path.slice('/maps/@'.length).split(',').slice(0, 2).join(',')))}&z=14&output=embed`;
+  return null;
+}
+
+/** Miro board links embed as https://miro.com/app/live-embed/{id}. */
+export function miroEmbedUrl(url: string): string | null {
+  const match = url.trim().match(/^https?:\/\/(?:www\.)?miro\.com\/(?:app\/live-embed|app\/board|board)\/([A-Za-z0-9_-]+)/);
+  return match ? `https://miro.com/app/live-embed/${match[1]}` : null;
+}
+
 export function EmbedBlock({ data, onChange }: { data: JsonObject; onChange: (data: JsonObject) => void }): React.ReactElement {
   const value = objectData(data);
   const url = text(value.url);
@@ -331,6 +353,14 @@ export function EmbedBlock({ data, onChange }: { data: JsonObject; onChange: (da
       {valid && (loomEmbedUrl(urlDraft) ? (
         <div className="embed-block-preview embed-loom">
           <iframe className="embed-iframe" src={loomEmbedUrl(urlDraft) as string} title="Loom recording" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+        </div>
+      ) : mapEmbedUrl(urlDraft) ? (
+        <div className="embed-block-preview embed-loom">
+          <iframe className="embed-iframe" src={mapEmbedUrl(urlDraft) as string} title="Map" allow="fullscreen" />
+        </div>
+      ) : miroEmbedUrl(urlDraft) ? (
+        <div className="embed-block-preview embed-loom">
+          <iframe className="embed-iframe" src={miroEmbedUrl(urlDraft) as string} title="Miro board" allow="fullscreen" allowFullScreen />
         </div>
       ) : (
         <div className="embed-block-preview"><Globe2 size={24} /><div><strong>{urlDraft}</strong><span>Web embed preview</span></div><button type="button" className="secondary-button" onClick={() => void api.openExternal(urlDraft)}><ExternalLink size={14} />Open</button></div>
