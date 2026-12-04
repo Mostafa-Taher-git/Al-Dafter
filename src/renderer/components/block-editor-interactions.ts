@@ -53,6 +53,9 @@ export interface InteractionContext {
  * and presses Delete — that must keep deleting TEXT, not the block. */
 let blockSelectionActive = false;
 
+/** Mouse multi-select (shift+click) marks the selection block-level too. */
+export function setBlockSelectionActive(active: boolean): void { blockSelectionActive = active; }
+
 function applyRangeToSelection(range: Range): void {
   const selection = window.getSelection();
   selection?.removeAllRanges();
@@ -64,6 +67,118 @@ export function selectBlockContents(element: HTMLElement): void {
   const range = document.createRange();
   range.selectNodeContents(element);
   applyRangeToSelection(range);
+}
+
+/** A→Z Letter K — mouse block selection (help/keyboard-shortcuts: shift+click
+ * selects a block range, alt/shift+click toggles a block). The selected block
+ * ids live in module state because the native pointer sequence rewrites the
+ * DOM selection underneath us; ranges are rebuilt from the ids on every change. */
+/** A→Z Letter K — mouse block selection (help/keyboard-shortcuts: shift+click
+ * selects a block range, alt/shift+click toggles a block). Chromium's Selection
+ * holds a single range, so the toggle works on range EDGES: shrink/extend the
+ * start or end by one block. The pointerdown snapshot preserves the pre-native
+ * range because a native alt+shift pointerdown rewrites it before click. */
+let preToggleSnapshot: Range | null = null;
+
+export function snapshotSelectionForToggle(): void {
+  const selection = window.getSelection();
+  preToggleSnapshot = selection && selection.rangeCount > 0 && !selection.getRangeAt(0).collapsed
+    ? selection.getRangeAt(0).cloneRange()
+    : null;
+}
+
+function blockIndexOf(node: Node | null): number {
+  if (!node) return -1;
+  const element = node instanceof Element ? node : node.parentElement;
+  const block = element?.closest<HTMLElement>('[data-block-id]');
+  if (!block) return -1;
+  return Array.from(document.querySelectorAll<HTMLElement>('.page-block[data-block-id]')).indexOf(block);
+}
+
+function editorOfBlock(index: number): HTMLElement | null {
+  const block = document.querySelectorAll<HTMLElement>('.page-block[data-block-id]')[index];
+  return block?.querySelector<HTMLElement>('.block-editor[contenteditable="true"]') ?? null;
+}
+
+function edgeBoundary(editor: HTMLElement, atEnd: boolean): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  if (atEnd) range.setEnd(editor, editor.childNodes.length);
+  else range.setStart(editor, 0);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+/** alt/shift+click (win) or cmd/shift+click (mac): toggle the clicked block
+ * out of (or into) the current single-range selection. */
+export function toggleMouseSelectionBlock(blockId: string): void {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const blocks = Array.from(document.querySelectorAll<HTMLElement>('.page-block[data-block-id]'));
+  const targetIndex = blocks.findIndex((element) => element.getAttribute('data-block-id') === blockId);
+  if (targetIndex < 0) return;
+  // Prefer the pre-native snapshot; fall back to the live range.
+  let range: Range | null = null;
+  if (preToggleSnapshot && preToggleSnapshot.startContainer.isConnected && preToggleSnapshot.endContainer.isConnected) {
+    range = preToggleSnapshot;
+  } else if (selection.rangeCount > 0 && !selection.getRangeAt(0).collapsed) {
+    range = selection.getRangeAt(0);
+  }
+  if (!range) {
+    // Nothing selected yet → select just this block.
+    const editor = editorOfBlock(targetIndex);
+    if (editor) {
+      const fresh = document.createRange();
+      fresh.selectNodeContents(editor);
+      selection.removeAllRanges();
+      selection.addRange(fresh);
+      blockSelectionActive = true;
+    }
+    return;
+  }
+  const startIndex = blockIndexOf(range.startContainer);
+  const endIndex = blockIndexOf(range.endContainer);
+  if (startIndex < 0 || endIndex < 0) return;
+  const apply = (mutate: () => void): void => {
+    const live = range as Range;
+    const clone = live.cloneRange();
+    // mutate operates on the selection's current (first) range
+    selection.removeAllRanges();
+    selection.addRange(clone);
+    mutate();
+    blockSelectionActive = true;
+    preToggleSnapshot = null;
+  };
+  if (targetIndex === startIndex && targetIndex === endIndex) {
+    // The range is exactly this block → clear the selection.
+    selection.removeAllRanges();
+    preToggleSnapshot = null;
+    blockSelectionActive = false;
+    return;
+  }
+  if (targetIndex === endIndex) {
+    const previous = editorOfBlock(endIndex - 1);
+    if (previous) apply(() => edgeBoundary(previous, true));
+    return;
+  }
+  if (targetIndex === startIndex) {
+    const next = editorOfBlock(startIndex + 1);
+    if (next) apply(() => edgeBoundary(next, false));
+    return;
+  }
+  if (targetIndex === endIndex + 1) {
+    const target = editorOfBlock(targetIndex);
+    if (target) apply(() => edgeBoundary(target, true));
+    return;
+  }
+  if (targetIndex === startIndex - 1) {
+    const target = editorOfBlock(targetIndex);
+    if (target) apply(() => edgeBoundary(target, false));
+    return;
+  }
+  // Middle-of-range removal or distant gaps are not representable in a
+  // single-range selection — no-op (Chromium engine limitation).
 }
 
 function intersectingBlockEditors(range: Range): HTMLElement[] {
@@ -150,7 +265,7 @@ export function applyInlineMarkdown(editor: HTMLDivElement): boolean {
 }
 
 export function createPasteHandler(ctx: InteractionContext): (event: React.ClipboardEvent<HTMLDivElement>) => void {
-  const { insertClipboardBlocks, onError, uploadAsset } = ctx;
+  const { insertClipboardBlocks, onError, uploadAsset, scheduleSave } = ctx;
     const onPaste = (event: React.ClipboardEvent<HTMLDivElement>): void => {
       const clipboard = event.clipboardData;
       if (!clipboard) return;
@@ -167,6 +282,15 @@ export function createPasteHandler(ctx: InteractionContext): (event: React.Clipb
         void uploadAsset(image, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 })
           .then((reference) => insertClipboardBlocks([{ kind: 'image', data: { url: reference } }]))
           .catch((error) => onError(error instanceof Error ? error.message : String(error)));
+        return;
+      }
+      // help TEXT: paste a URL over selected text to turn it into a link.
+      const urlCandidate = clipboard.getData('text/plain');
+      const linkSelection = window.getSelection();
+      if (linkSelection && !linkSelection.isCollapsed && linkSelection.rangeCount > 0 && /^https?:\/\/\S+$/.test(urlCandidate.trim())) {
+        event.preventDefault();
+        document.execCommand('createLink', false, urlCandidate.trim());
+        scheduleSave();
         return;
       }
       const html = clipboard.getData('text/html');
@@ -193,6 +317,46 @@ export function createKeyDownHandler(ctx: InteractionContext): (event: React.Key
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         event.preventDefault();
         void moveBy(event.key === 'ArrowUp' ? -1 : 1);
+        return;
+      }
+      // A→Z Letter K — help/keyboard-shortcuts block commands.
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key === '/'
+        && slashQuery === null && mentionQuery === null && menuFor !== block.id) {
+        event.preventDefault();
+        setMenuFor(block.id);
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'd') {
+        const selectionState = window.getSelection();
+        const editors = selectionState && !selectionState.isCollapsed && selectionState.rangeCount > 0 && editorRef.current
+          ? intersectingBlockEditors(selectionState.getRangeAt(0))
+          : (editorRef.current ? [editorRef.current] : []);
+        if (editors.length > 0) {
+          event.preventDefault();
+          const ids = editors
+            .map((editor) => editor.closest<HTMLElement>('[data-block-id]')?.getAttribute('data-block-id'))
+            .filter((id): id is string => Boolean(id));
+          void (async (): Promise<void> => { for (const id of ids) await onDuplicateBlock(id); })();
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        // cmd/ctrl + enter "modifies" the current block: check/uncheck a to-do,
+        // open/close a toggle, or show an image/embed full-screen.
+        if (block.kind === 'checklist') { event.preventDefault(); void savePatch(block.kind, !block.checked); return; }
+        if (block.kind.startsWith('toggle')) { event.preventDefault(); void saveData({ ...block.data, collapsed: !block.data.collapsed }); return; }
+        if (block.kind === 'image' || block.kind === 'embed') {
+          event.preventDefault();
+          document.dispatchEvent(new CustomEvent('al-dafter:fullscreen-block', { detail: { url: String(block.data.url ?? ''), kind: block.kind } }));
+          return;
+        }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.altKey && event.key.toLowerCase() === 't') {
+        // help TEXT: cmd/ctrl + option/alt + T expands or closes all toggles.
+        event.preventDefault();
+        const blocks = Array.from(document.querySelectorAll('.page-block'));
+        const hasCollapsed = blocks.some((element) => element.querySelector('.toggle-arrow[aria-expanded="false"]'));
+        document.dispatchEvent(new CustomEvent('al-dafter:toggle-all', { detail: { collapse: hasCollapsed } }));
         return;
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'h') {

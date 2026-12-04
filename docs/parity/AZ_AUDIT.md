@@ -439,3 +439,53 @@ SHIPPED: dark mode/themes, database properties/search/tables/templates/view oper
 No entries in the 326-feature all-features list begin with **J** (checked
 `.parity/site/all-features-az/entries-classified.json`, derived from `name[0]`).
 Nothing to build, exclude, or defer — batch 18 is a docs-only merge step.
+
+## Letter K (1 feature) — status (batch 19)
+
+**K = Keyboard shortcuts** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, K index 1 of 1). Reference: `.parity/site/help-shortcuts/`
+(help/keyboard-shortcuts full text + full.png). Status: **SHIPPED** — local
+implementation of the help text as an Electron/Chromium desktop binding set.
+
+| Help /keyboard-shortcuts item | Status | Where |
+| --- | --- | --- |
+| Search / Quick Find (cmd+K, cmd+P) | SHIPPED (prior) | App keydown; cmd/ctrl+K over a **selection** now opens the link dialog instead (context split) |
+| Find in page (cmd+F) | SHIPPED (prior) | FindInPage |
+| Copy page URL (cmd+L) | **SHIPPED (19)** | App keydown → `copyPageLink` |
+| Back / forward (cmd+[ / cmd+]) | SHIPPED (prior) | App history |
+| Database peek previous/next page | **SHIPPED-LOCAL (19)** | ctrl+K (prev) / ctrl+J (next) — Windows help binding; gated **before** search only while a database peek with row order is open. Help also lists ctrl+K as prev page AND search — resolved context-first (peek wins when open). Mac ctrl+shift+K/J accepted too |
+| Dark/light mode (cmd+shift+L) | SHIPPED (prior) | App keydown |
+| New page (cmd+N), reopen tab (cmd+shift+T) | SHIPPED (prior) | App keydown |
+| New tab (cmd+T) | SHIPPED-LOCAL (prior) | local binding = create page (no blank start tab; D8-adjacent — documented) |
+| New window (cmd+shift+N, option+shift+click) | EXCLUDED | single-window app |
+| Ctrl+click internal links open in tabs | SHIPPED (prior) | tab strip (batch 3) |
+| Emoji `:name` + OS picker | SHIPPED-LOCAL / EXCLUDED | `:name` menu shipped (prior); OS system picker = EXTERNAL |
+| Markdown shortcuts (inline, lists, headings, quote, divider) | SHIPPED (prior) | applyInlineMarkdown |
+| Enter / shift+enter | SHIPPED (prior) | keydown |
+| Comment (cmd+shift+M) | SHIPPED (prior) | Editor |
+| Bold/italic/underline/strikethrough/inline code (cmd+B/I/U, cmd+shift+S, cmd+E) | SHIPPED (prior) | shortcutFormat |
+| Add link over selected text (cmd+K) | **SHIPPED (19)** | link dialog (replaced broken `window.prompt`, which never worked — no polyfill in the sandbox) + toolbar Add-link button fixed + paste-URL-over-selection creates a link |
+| Tab / shift+tab indent | SHIPPED (prior) | keydown |
+| /turn, /color menus | SHIPPED (prior batch) | BlockMenu submenus (`/color` = block tint; text/highlight colors live in the selection toolbar palette — local split, same names) |
+| Block types ctrl+shift+0–9 | SHIPPED (prior) | 0–8; **9 (page)** excluded — no page-block kind |
+| Zoom (cmd+/-, ctrl+/-) | **SHIPPED (19)** | preload `webFrame` (runtime-only, not persisted) |
+| Up one level (cmd+shift+U) | **SHIPPED (19)** | App keydown → parent page |
+| Esc select/clear block; ctrl+A once = block; arrows / shift+arrows | SHIPPED (prior) | interactions |
+| Space opens selected image full-screen | **SHIPPED (19)** | media wrapper focus + Space / ctrl+enter → lightbox (image + embed) |
+| cmd/shift+click & alt/shift+click block select; shift+click range | **SHIPPED (19)** | wrapper click — single-range model (Chromium Selection holds ONE range): plain shift = span range, alt/cmd+shift = edge shrink/extend toggle, pointerdown snapshot; middle-of-range removal not representable (engine limit, no-op) |
+| Backspace deletes selection | SHIPPED (prior) | delete-selection |
+| Duplicate block (cmd+D) | **SHIPPED (19)** | keydown → `onDuplicateBlock` (selected editors, else current) |
+| Enter edits block | SHIPPED (prior) | keydown |
+| Block menu (cmd+/) | **SHIPPED (19)** | keydown → `setMenuFor` (menu + auto-focused search box = help's text box) |
+| Move block (ctrl+shift+arrows) | SHIPPED (prior) | moveBy |
+| Expand/collapse all toggles (ctrl+option+T) | **SHIPPED (19)** | dispatcher + per-toggle listeners |
+| Last color (cmd+shift+H) | SHIPPED (prior) | interactions |
+| Modify: check to-do / toggle open / full-screen (cmd+enter) | **SHIPPED (19)** | keydown (checklist flip, toggle collapse, image/embed lightbox); "open a page" variant excluded — no page-in-page block (subpages are tree children) |
+| / menu items (h1…, mention, date, image, duplicate, move to, delete, toc, button, math) | SHIPPED (prior) | slashItems; @date/@remind → Letter R; /button → prior batch |
+| + commands (create-first) / [[ (link-first) | **SHIPPED (19)** `+` / prior `[[` | mentionTriggerAtCaret |
+| Internationalization note | N/A | app is EN + AR content, no locale switcher (OWNER) |
+
+**Excluded with reasons:** new window (single-window); OS emoji picker (EXTERNAL);
+zoom persistence (runtime only); ctrl+shift+9/page kind (no page block);
+"Add new page in…" destination picker (OWNER); OS-level browser tab strip
+(D8-adjacent, untouched); @person mentions (single-user app).

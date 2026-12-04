@@ -24,7 +24,7 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
-import { applyInlineMarkdown, createKeyDownHandler, createPasteHandler, InteractionContext } from './block-editor-interactions.js';
+import { applyInlineMarkdown, createKeyDownHandler, createPasteHandler, setBlockSelectionActive, snapshotSelectionForToggle, toggleMouseSelectionBlock, InteractionContext } from './block-editor-interactions.js';
 import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, EmojiMenu, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 
 let draggedBlockId: string | null = null;
@@ -409,6 +409,17 @@ export function BlockEditor({
   };
 
   const saveData = (data: Record<string, unknown>): Promise<void> => savePatch(undefined, undefined, undefined, data);
+
+  // A→Z Letter K — help/keyboard-shortcuts: ctrl+alt+T expands or closes all toggles.
+  useEffect(() => {
+    if (!block.kind.startsWith('toggle')) return;
+    const onToggleAll = (event: Event): void => {
+      const collapse = Boolean((event as CustomEvent<{ collapse?: boolean }>).detail?.collapse);
+      if (Boolean(block.data.collapsed) !== collapse) void saveData({ ...block.data, collapsed: collapse });
+    };
+    document.addEventListener('al-dafter:toggle-all', onToggleAll);
+    return () => document.removeEventListener('al-dafter:toggle-all', onToggleAll);
+  }, [block.kind, block.data, saveData]);
 
   const chooseKind = async (kind: BlockKind, columnCount = 2): Promise<void> => {
     const isSlash = slashQuery !== null && /^\/[^\s]*$/.test(editorRef.current?.textContent?.trimStart() ?? '');
@@ -973,6 +984,57 @@ export function BlockEditor({
       data-block-id={block.id}
       style={{ paddingInlineStart: depth * 24 }}
       draggable={false}
+      tabIndex={(block.kind === 'image' || block.kind === 'embed') ? 0 : undefined}
+      onKeyDown={(event) => {
+        // help TEXT: space opens a selected image full-screen; ctrl+enter
+        // makes images/embeds full-screen. Media blocks have no contenteditable,
+        // so the wrapper itself is the focus target.
+        if (block.kind !== 'image' && block.kind !== 'embed') return;
+        if (event.target !== event.currentTarget) return;
+        const mod = event.ctrlKey || event.metaKey;
+        if (event.key === ' ' || (mod && event.key === 'Enter')) {
+          event.preventDefault();
+          document.dispatchEvent(new CustomEvent('al-dafter:fullscreen-block', { detail: { url: String(block.data.url ?? ''), kind: block.kind } }));
+        }
+      }}
+      onClick={(event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest('button, input, textarea, select, a, .block-menu, .block-tools')) return;
+        // Media wrappers are focus targets; the article's pointerdown
+        // preventDefault suppresses the browser's native focus-on-click.
+        if (block.kind === 'image' || block.kind === 'embed') {
+          blockRef.current?.focus();
+          if (!event.shiftKey) return;
+        } else if (!event.shiftKey) return;
+        // help TEXT: shift+click selects a block range; alt/shift+click (win)
+        // or cmd/shift+click (mac) toggles a single block in/out of the selection.
+        const editorEl = blockRef.current?.querySelector<HTMLElement>('.block-editor[contenteditable="true"]');
+        if (!editorEl) return;
+        event.preventDefault();
+        const selection = window.getSelection();
+        if (!selection) return;
+        const toggleMode = (event.altKey || event.metaKey);
+        if (toggleMode) {
+          toggleMouseSelectionBlock(block.id);
+        } else {
+          const anchorNode = selection.anchorNode;
+          const anchorEditor = (anchorNode && anchorNode !== document.body
+            ? (anchorNode instanceof Element ? anchorNode : anchorNode.parentElement)?.closest<HTMLElement>('.block-editor[contenteditable="true"]')
+            : null) ?? editorEl;
+          const range = document.createRange();
+          const anchorFirst = Boolean(anchorEditor.compareDocumentPosition(editorEl) & Node.DOCUMENT_POSITION_FOLLOWING);
+          if (anchorFirst) { range.setStart(anchorEditor, 0); range.setEnd(editorEl, editorEl.childNodes.length); }
+          else { range.setStart(editorEl, 0); range.setEnd(anchorEditor, anchorEditor.childNodes.length); }
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        setBlockSelectionActive(true);
+      }}
+      onPointerDownCapture={() => {
+        // Preserve the pre-native range for the alt/shift toggle: a native
+        // pointerdown rewrites the selection before the click handler runs.
+        snapshotSelectionForToggle();
+      }}
       onDragStart={startBlockDrag}
       onDragOver={handleDragOver}
       onDrop={handleDrop}

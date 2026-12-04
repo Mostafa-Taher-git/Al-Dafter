@@ -26,7 +26,7 @@ export default function App(): React.ReactElement {
   const [databases, setDatabases] = useState<DatabaseRecord[]>([]);
   const [detail, setDetail] = useState<PageDetail | null>(null);
   const [view, setView] = useState<View>(null);
-  const [peek, setPeek] = useState<{ pageId: string; mode: 'side' | 'center' } | null>(null);
+  const [peek, setPeek] = useState<{ pageId: string; mode: 'side' | 'center'; nav?: string[] } | null>(null);
   const [peekDetail, setPeekDetail] = useState<PageDetail | null>(null);
   const [peekWidth, setPeekWidth] = useState(50);
   const peekResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -378,8 +378,8 @@ export default function App(): React.ReactElement {
     }
   }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, showError]);
 
-  const openPeek = useCallback(async (id: string, mode: 'side' | 'center' = 'side'): Promise<void> => {
-    setPeek({ pageId: id, mode });
+  const openPeek = useCallback(async (id: string, mode: 'side' | 'center' = 'side', nav?: string[]): Promise<void> => {
+    setPeek({ pageId: id, mode, nav });
     if (mode === 'side') setPeekWidth(50);
     const request = ++peekRequestRef.current;
     setPeekDetail(null);
@@ -693,9 +693,65 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
       if (settingsOpen) return;
-      if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'k' || event.key.toLowerCase() === 'p')) {
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      // A→Z Letter K — help/keyboard-shortcuts.
+      // ctrl(+shift)+K / ctrl(+shift)+J in a database peek walks the rows in
+      // view order ("previous/next database page"); Windows uses the plain
+      // ctrl form, Mac the ctrl+shift form — both are accepted here.
+      if (peek?.nav && peek.nav.length > 1 && mod && !event.altKey && (key === 'k' || key === 'j')) {
+        const index = peek.nav.indexOf(peek.pageId);
+        if (index >= 0) {
+          const next = key === 'k' ? peek.nav[index - 1] : peek.nav[index + 1];
+          if (next) {
+            event.preventDefault();
+            void openPeek(next, peek.mode, peek.nav);
+            return;
+          }
+        }
+      }
+      // cmd/ctrl + L copies the page's local URL.
+      if (mod && !event.shiftKey && !event.altKey && key === 'l') {
+        event.preventDefault();
+        void copyPageLink();
+        return;
+      }
+      // cmd/ctrl + shift + U goes up one level in the page hierarchy.
+      if (mod && event.shiftKey && key === 'u') {
+        event.preventDefault();
+        const parent = detail?.page.parentId;
+        if (parent) void openPage(parent);
+        return;
+      }
+      // cmd/ctrl + and cmd/ctrl - zoom the app.
+      if (mod && !event.altKey && (key === '=' || key === '+')) {
+        event.preventDefault();
+        api.zoom.in();
+        return;
+      }
+      if (mod && !event.altKey && key === '-') {
+        event.preventDefault();
+        api.zoom.out();
+        return;
+      }
+      // cmd/ctrl + K adds a link over selected text, otherwise opens search;
+      // cmd/ctrl + P always opens search.
+      if (mod && (key === 'k' || key === 'p')) {
+        const selection = window.getSelection();
+        // A range over a whole block anchors on the editor ELEMENT itself, so
+        // test the node as well as its ancestors.
+        const anchorElement = selection?.anchorNode instanceof Node
+          ? (selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode.parentElement)
+          : null;
+        const inEditor = Boolean(anchorElement?.closest('[contenteditable="true"]'));
+        if (key === 'k' && selection && !selection.isCollapsed && inEditor) {
+          event.preventDefault();
+          document.dispatchEvent(new CustomEvent('al-dafter:request-link'));
+          return;
+        }
         event.preventDefault();
         setSearchOpen(true);
+        return;
       }
       if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'n' || event.key.toLowerCase() === 't') && !event.shiftKey) {
         event.preventDefault();
@@ -1402,14 +1458,14 @@ export default function App(): React.ReactElement {
           {...bindEditorHandlers(detail)}
           onRecordEdit={recordBlockEdit}
           commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
-          onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode) => void openPeek(id, mode)} onError={showError}
+          onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
         />
       );
     }
     if (view?.kind === 'page') return <div className="view-loading">Opening page…</div>;
     if (view?.kind === 'database' && currentDatabase) {
-      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={refreshDatabases} onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode) => void openPeek(id, mode)} />;
+      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={refreshDatabases} onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} />;
     }
     if (view?.kind === 'graph') {
       return <GraphView pages={pages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />;
@@ -1469,8 +1525,8 @@ export default function App(): React.ReactElement {
         <button type="button" aria-label="Close peek" onClick={closePeek}>×</button>
         <button type="button" aria-label="Open in full page" onClick={() => void openPage(peek.pageId)}>Open in full page</button>
         <span className="peek-mode-switch">
-          <button type="button" className={peek.mode === 'side' ? 'is-active' : ''} onClick={() => setPeek({ pageId: peek.pageId, mode: 'side' })}>Side peek</button>
-          <button type="button" className={peek.mode === 'center' ? 'is-active' : ''} onClick={() => setPeek({ pageId: peek.pageId, mode: 'center' })}>Center peek</button>
+          <button type="button" className={peek.mode === 'side' ? 'is-active' : ''} onClick={() => setPeek({ ...peek, mode: 'side' })}>Side peek</button>
+          <button type="button" className={peek.mode === 'center' ? 'is-active' : ''} onClick={() => setPeek({ ...peek, mode: 'center' })}>Center peek</button>
         </span>
       </header>
       <div className="peek-content">
@@ -1483,7 +1539,7 @@ export default function App(): React.ReactElement {
             {...bindEditorHandlers(peekDetail)}
             onRecordEdit={recordBlockEdit}
             commentsRequest={null} onCommentCountChange={setCommentCount}
-            onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode) => void openPeek(id, mode)} onError={showError}
+            onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
           />
         ) : <div className="view-loading">Opening page…</div>}

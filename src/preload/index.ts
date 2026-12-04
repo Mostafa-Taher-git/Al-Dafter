@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ALDafterApi } from '../shared/api.js';
 import type { UpdateStatus } from '../shared/types.js';
 
@@ -9,6 +9,15 @@ const api: ALDafterApi = {
   backup: () => ipcRenderer.invoke('vault:backup'),
   showBackup: (path) => ipcRenderer.invoke('vault:show-backup', path),
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
+  zoom: (() => {
+    let level = 0;
+    const clamp = (value: number): number => Math.max(-8, Math.min(8, Math.round(value * 2) / 2));
+    return {
+      in: (): number => { level = clamp(level + 0.5); webFrame.setZoomLevel(level); return level; },
+      out: (): number => { level = clamp(level - 0.5); webFrame.setZoomLevel(level); return level; },
+      level: (): number => level,
+    };
+  })(),
   pages: {
     list: (includeTrashed = false) => ipcRenderer.invoke('pages:list', includeTrashed),
     get: (id, includeTrashed = false) => ipcRenderer.invoke('pages:get', { id, includeTrashed }),

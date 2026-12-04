@@ -269,7 +269,7 @@ export interface EditorProps {
   commentsRequest: { pageId: string; token: number } | null;
   onCommentCountChange: (count: number) => void;
   onOpenPage: (id: string) => void;
-  onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
   onError: (message: string) => void;
   onDatabaseChanged: () => Promise<void>;
 }
@@ -330,24 +330,27 @@ export function wrapSelectionInMath(editor: HTMLElement): boolean {
   return true;
 }
 
-export function mentionTriggerAtCaret(editor: HTMLElement): { range: Range; query: string; kind: '@' | '[[' | ':' } | null {
+export function mentionTriggerAtCaret(editor: HTMLElement): { range: Range; query: string; kind: '@' | '[[' | ':' | '+' } | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
   const node = selection.anchorNode;
   if (!(node instanceof Text) || node.parentElement?.closest('code,pre,.inline-equation')) return null;
   const before = node.textContent?.slice(0, selection.anchorOffset) ?? '';
   const bracket = /\[\[([^\[\]\n]*)$/.exec(before);
+  // Help TEXT "+ commands": type + at the start of a line for the page menu
+  // (create-first); [[ is the link-first variant above.
+  const plus = /^\+([^\s+]*)$/.exec(before);
   const at = /(?:^|\s)@([^\s@]*)$/.exec(before);
   // Help TEXT: "Type : followed by the name of the emoji you want, like :fire".
   // Require a word boundary before ':' so "Note: text" never opens the menu.
   const colon = /(?:^|[\s(])\:([a-zA-Z0-9_+\-]{0,24})$/.exec(before);
-  const match = bracket ?? at ?? colon;
+  const match = bracket ?? plus ?? at ?? colon;
   if (!match) return null;
   const start = selection.anchorOffset - match[0].length + (bracket ? 0 : 1);
   const range = document.createRange();
   range.setStart(node, start);
   range.setEnd(node, selection.anchorOffset);
-  return { range, query: (match[1] ?? '').trim(), kind: bracket ? '[[' : at ? '@' : ':' };
+  return { range, query: (match[1] ?? '').trim(), kind: bracket ? '[[' : plus ? '+' : at ? '@' : ':' };
 }
 
 export function textBoundary(editor: HTMLElement, end: boolean): { node: Node; offset: number } {

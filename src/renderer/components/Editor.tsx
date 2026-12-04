@@ -65,6 +65,10 @@ export function Editor({
   const coverAssetUrl = useAssetUrl(detail.page.cover);
   const [selectionTools, setSelectionTools] = useState<{ left: number; top: number; element: HTMLElement; blockIds: string[]; range: Range } | null>(null);
   const [formatTypeOpen, setFormatTypeOpen] = useState(false);
+  // A→Z Letter K — help/keyboard-shortcuts: ctrl+K over a selection adds a link.
+  const [linkDialog, setLinkDialog] = useState<{ url: string } | null>(null);
+  // help TEXT: ctrl+enter / space show an image or embed full-screen.
+  const [fullscreenBlock, setFullscreenBlock] = useState<{ url: string; kind: string } | null>(null);
   const [colorPanelOpen, setColorPanelOpen] = useState(false);
   const [reactionPanelOpen, setReactionPanelOpen] = useState(false);
   const [reactionContext, setReactionContext] = useState<{ blockIds: string[]; quote: string } | null>(null);
@@ -290,6 +294,47 @@ export function Editor({
     })();
   };
 
+  const fullscreenUrl = useAssetUrl(fullscreenBlock ? fullscreenBlock.url : null);
+  useEffect(() => {
+    const onRequestLink = (): void => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+      if (!selectionTools) {
+        // The toolbar can be hidden by a scroll; recapture so format() has a range.
+        document.querySelector('.page-blocks')?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      }
+      setLinkDialog({ url: 'https://' });
+    };
+    const onFullscreen = (event: Event): void => {
+      const detail = (event as CustomEvent<{ url?: string; kind?: string }>).detail;
+      if (detail?.url) setFullscreenBlock({ url: detail.url, kind: detail.kind ?? 'image' });
+    };
+    document.addEventListener('al-dafter:request-link', onRequestLink);
+    document.addEventListener('al-dafter:fullscreen-block', onFullscreen);
+    return () => {
+      document.removeEventListener('al-dafter:request-link', onRequestLink);
+      document.removeEventListener('al-dafter:fullscreen-block', onFullscreen);
+    };
+  }, [selectionTools]);
+  useEffect(() => {
+    if (!fullscreenBlock) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.stopImmediatePropagation();
+      setFullscreenBlock(null);
+    };
+    const onPointerDown = (event: PointerEvent): void => {
+      if ((event.target as HTMLElement).closest('.image-lightbox-frame')) return;
+      setFullscreenBlock(null);
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [fullscreenBlock]);
+
   const applyColor = (command: 'foreColor' | 'hiliteColor', hex: string): void => {
     format(command, hex);
     setLastAppliedColor({ command, hex });
@@ -298,7 +343,7 @@ export function Editor({
 
   const format = (command: string, value?: string): void => {
     if (!selectionTools) return;
-    if (command === 'createLink') value = window.prompt('Paste a link', 'https://') ?? undefined;
+    if (command === 'createLink' && value === undefined) { setLinkDialog({ url: 'https://' }); return; }
     const savedRange = selectionTools.range.cloneRange();
     const editors = selectionTools.blockIds
       .map((id) => blocksRef.current?.querySelector<HTMLElement>(`[data-block-id="${id}"] .block-editor[contenteditable="true"]`))
@@ -885,6 +930,43 @@ export function Editor({
               ><MessageSquare size={15} />Comment</button>
             )}
           </div>
+        </div>
+      )}
+      {linkDialog && (
+        <div className="link-dialog" role="dialog" aria-label="Add link">
+          <input
+            value={linkDialog.url}
+            aria-label="Page link URL"
+            dir="ltr"
+            autoFocus
+            onChange={(event) => setLinkDialog({ url: event.target.value })}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Enter') {
+                const url = linkDialog.url.trim();
+                setLinkDialog(null);
+                if (url && url !== 'https://') format('createLink', url);
+              } else if (event.key === 'Escape') {
+                setLinkDialog(null);
+              }
+            }}
+          />
+          <button type="button" aria-label="Apply link" onClick={() => {
+            const url = linkDialog.url.trim();
+            setLinkDialog(null);
+            if (url && url !== 'https://') format('createLink', url);
+          }}>Apply</button>
+          <button type="button" aria-label="Cancel link" onClick={() => setLinkDialog(null)}>Cancel</button>
+        </div>
+      )}
+      {fullscreenBlock && fullscreenUrl && (
+        <div className="image-lightbox" role="dialog" aria-label="Full-screen preview">
+          <div className="image-lightbox-frame">
+            {fullscreenBlock.kind === 'embed'
+              ? <iframe src={fullscreenUrl} title="Full-screen embed" allow="fullscreen; encrypted-media" />
+              : <img src={fullscreenUrl} alt="" />}
+          </div>
+          <button type="button" className="image-lightbox-close" aria-label="Close full-screen" onClick={() => setFullscreenBlock(null)}>✕</button>
         </div>
       )}
     </article>

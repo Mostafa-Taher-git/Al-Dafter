@@ -801,6 +801,21 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .image-crop-actions { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 6px; }
 .image-crop-actions button { height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: var(--panel-raised); color: var(--text); font-size: 12px; box-shadow: 0 1px 4px rgb(0 0 0 / 30%); cursor: pointer; }
 .image-crop-actions button[aria-label="Save crop"] { background: var(--blue); color: #fff; }
+/* A→Z Letter K — help/keyboard-shortcuts: link dialog (ctrl+K over a selection). */
+.link-dialog { position: fixed; top: 96px; left: 50%; z-index: 400; display: flex; gap: 6px; padding: 8px; transform: translateX(-50%); border-radius: 10px; background: var(--panel-raised); box-shadow: rgb(56 56 54) 0 0 0 1px, rgb(0 0 0 / 35%) 0 14px 28px -6px; }
+.link-dialog input { width: 280px; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; outline: 0; background: var(--bg); color: var(--text); font-size: 13px; }
+.link-dialog input:focus { border-color: var(--blue); }
+.link-dialog button { height: 30px; padding: 0 12px; border: 0; border-radius: 4px; background: var(--line); color: var(--text); font-size: 12px; cursor: pointer; }
+.link-dialog button[aria-label="Apply link"] { background: var(--blue); color: #fff; }
+/* help TEXT: space / ctrl+enter show an image or embed full-screen. */
+.image-lightbox { position: fixed; inset: 0; z-index: 500; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 88%); }
+.image-lightbox-frame { display: flex; align-items: center; justify-content: center; max-width: 94vw; max-height: 88vh; }
+.image-lightbox-frame img { max-width: 94vw; max-height: 88vh; border-radius: 4px; }
+.image-lightbox-frame iframe { width: min(1100px, 92vw); height: min(660px, 80vh); border: 0; background: #000; }
+.image-lightbox-close { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgb(255 255 255 / 14%); color: #fff; font-size: 16px; cursor: pointer; }
+.image-lightbox-close:hover { background: rgb(255 255 255 / 26%); }
+/* Media wrappers are focus targets for the full-screen shortcuts. */
+.page-block[tabindex]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .image-alt-badge { position: absolute; top: 6px; z-index: 4; padding: 1px 5px; border-radius: 3px; background: rgb(0 0 0 / 65%); color: #fff; font-size: 9px; font-weight: 600; letter-spacing: .05em; pointer-events: auto; cursor: default; }
 .image-alt-editor { display: flex; gap: 6px; margin-top: 6px; }
 .image-alt-editor input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; outline: 0; background: var(--bg); color: var(--text); font-size: 12px; }

@@ -35,7 +35,7 @@ interface Props {
   onError: (message: string) => void;
   onChanged: () => Promise<void>;
   onOpenPage?: (id: string) => void;
-  onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
 }
 
 export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek }: Props): React.ReactElement {
@@ -658,13 +658,26 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   }
   const timelineTodayIndex = timelineDays.findIndex((day) => dateKey(day) === dateKey(new Date()));
 
+  // A→Z Letter K — help/keyboard-shortcuts: ctrl(+shift)+K/J walks the peeked
+  // database in view order. The rendered row order IS the view order, so read
+  // sibling [data-row-id] elements from this view's DOM.
+  const navFor = (row: DatabaseRowRecord): string[] | undefined => {
+    const element = document.querySelector(`[data-row-id="${CSS.escape(row.id)}"]`);
+    const container = element?.closest('.database-view') ?? null;
+    const order = container
+      ? Array.from(container.querySelectorAll('[data-row-id]')).map((node) => node.getAttribute('data-row-id')).filter((id): id is string => Boolean(id))
+      : [];
+    const byId = new Map((detail?.rows ?? []).map((item) => [item.id, item.pageId] as const));
+    const navPageIds = order.map((id) => byId.get(id)).filter((id): id is string => Boolean(id));
+    return navPageIds.length > 1 ? navPageIds : undefined;
+  };
   const openRow = (row: DatabaseRowRecord): void => {
     if (!row.pageId) return;
     // Notion: gallery cards open in center peek by default; other views open side unless configured.
     const defaultMode = viewType === 'gallery' ? 'center' : 'side';
     const mode = config.peekMode === 'full' || config.peekMode === 'center' || config.peekMode === 'side' ? config.peekMode : defaultMode;
     if (mode === 'full') onOpenPage?.(row.pageId);
-    else if (onOpenPeek) onOpenPeek(row.pageId, mode);
+    else if (onOpenPeek) onOpenPeek(row.pageId, mode, navFor(row));
     else onOpenPage?.(row.pageId);
   };
 
@@ -1099,6 +1112,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     {columnRows.map((row) => (
                       <article
                         className="board-card"
+                        data-row-id={row.id}
                         key={row.id}
                         style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
                         draggable
@@ -1147,6 +1161,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             return (
               <article
                 className="gallery-card"
+                data-row-id={row.id}
                 key={row.id}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('input, select, button')) return;
@@ -1483,7 +1498,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                                 event.stopPropagation();
                                 const pageId = row.pageId;
                                 if (!pageId) return;
-                                if (onOpenPeek) onOpenPeek(pageId, 'side');
+                                if (onOpenPeek) onOpenPeek(pageId, 'side', navFor(row));
                                 else onOpenPage?.(pageId);
                               }}
                             ><span className="row-quick-face"><span>Open</span><PanelRightOpen size={16} aria-hidden="true" /></span></button>

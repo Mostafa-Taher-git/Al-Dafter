@@ -773,3 +773,10 @@ Corpus + full per-feature table: `docs/parity/AZ_AUDIT.md` (326 features; B–Z 
 ## §32 — A→Z sweep, Letter J (batch 18)
 
 No features (0 entries begin with **J** in the 326-feature list). Docs-only merge step.
+
+## §33 — A→Z sweep, Letter K (batch 19)
+
+**Keyboard shortcuts** (1 feature, all-features K index 1) — help/keyboard-shortcuts
+text implemented as the local Electron binding set; see AZ_AUDIT Letter K for the
+item-by-item table (19 new bindings this batch, exclusions: new window, OS emoji
+picker, zoom persistence, page-kind 9, destination picker, browser tab strip).

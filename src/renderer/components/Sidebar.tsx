@@ -333,7 +333,14 @@ function SidebarFooter({
           <div className="sidebar-popover-title"><Keyboard size={15} />Help &amp; shortcuts</div>
           <div className="sidebar-shortcut-list">
             <div><span>Search</span><span><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+            <div><span>Find in page</span><span><kbd>Ctrl</kbd><kbd>F</kbd></span></div>
             <div><span>New page</span><span><kbd>Ctrl</kbd><kbd>N</kbd></span></div>
+            <div><span>Copy page link</span><span><kbd>Ctrl</kbd><kbd>L</kbd></span></div>
+            <div><span>Back / forward</span><span><kbd>Ctrl</kbd><kbd>[</kbd><kbd>]</kbd></span></div>
+            <div><span>Dark or light mode</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>L</kbd></span></div>
+            <div><span>Comment</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span></div>
+            <div><span>Duplicate block</span><span><kbd>Ctrl</kbd><kbd>D</kbd></span></div>
+            <div><span>Up one level</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>U</kbd></span></div>
             <div><span>Toggle sidebar</span><span><kbd>Ctrl</kbd><kbd>\</kbd></span></div>
             <div><span>Block commands</span><kbd>/</kbd></div>
           </div>

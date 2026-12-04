@@ -327,6 +327,19 @@ export const localApi: ALDafterApi = {
   },
   showBackup: async () => undefined,
   openExternal: async (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
+  zoom: (() => {
+    let level = 0;
+    const clamp = (value: number): number => Math.max(-8, Math.min(8, Math.round(value * 2) / 2));
+    const apply = (): number => {
+      document.documentElement.style.zoom = level === 0 ? '' : String(Math.pow(1.1, level));
+      return level;
+    };
+    return {
+      in: (): number => { level = clamp(level + 0.5); return apply(); },
+      out: (): number => { level = clamp(level - 0.5); return apply(); },
+      level: (): number => level,
+    };
+  })(),
   pages: {
     list: async (includeTrashed = false) => { await initializeLocalApi(); return clone(state.snapshot.pages.filter((page) => includeTrashed || page.trashedAt === null)); },
     get: async (pageId, includeTrashed = false) => { await initializeLocalApi(); return clone(pageDetail(state, pageId, includeTrashed)); },

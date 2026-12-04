@@ -31,6 +31,8 @@ export interface ALDafterApi {
   backup(): Promise<BackupResult>;
   showBackup(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
+  /** Letter K — help/keyboard-shortcuts: cmd/ctrl + and cmd/ctrl - zoom. */
+  zoom: { in(): number; out(): number; level(): number };
   pages: {
     list(includeTrashed?: boolean): Promise<PageRecord[]>;
     get(id: string, includeTrashed?: boolean): Promise<PageDetail>;
