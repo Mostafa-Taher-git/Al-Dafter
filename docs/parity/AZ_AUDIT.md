@@ -721,3 +721,14 @@ filter `name[0]`, U index 1 of 1).
 | # | Feature | Status | Notes |
 | --- | --- | --- | --- |
 | U1 | User Group | ENTERPRISE | groups of users for permissions and mentions — multi-user directory (D-class) |
+
+## Letter V (3 features) — status (batch 30)
+
+**V = Version history → View controls** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, V index 1–3 of 3).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| V1 | Version history | OWNER | block/page revisions exist (optimistic revisions) but there is no snapshot timeline UI — open design (snapshot engine + compare/restore) |
+| V2 | Video meeting join | EXTERNAL | one-click join needs a meeting provider (Meet/Zoom/Teams); local Meetings events store notes only |
+| V3 | View controls | SHIPPED (prior) | per-view filters, sorts, grouping, layout type, peek mode, properties, aggregations — the whole view toolbar |

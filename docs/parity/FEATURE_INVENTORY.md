@@ -869,3 +869,9 @@ IMPORT = Trello importer. Details: AZ_AUDIT Letter T.
 
 **User Group** (1 feature, U index 1): ENTERPRISE (multi-user permission
 groups). Details: AZ_AUDIT Letter U.
+
+## §44 — A→Z sweep, Letter V (batch 30)
+
+**Version history → View controls** (3 features, V index 1–3): View controls =
+SHIPPED prior; Version history = OWNER; Video meeting join = EXTERNAL.
+Details: AZ_AUDIT Letter V.

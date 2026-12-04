@@ -412,3 +412,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 
 - **Letter U audit (1 feature):** documentation-only — User Group = ENTERPRISE (multi-user group/permission directory; D-class). Table in AZ_AUDIT Letter U.
 - **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.
+
+## Batch 30 — A→Z sweep, Letter V (2026-12-02)
+
+- **Letter V audit (3 features):** documentation-only — View controls = SHIPPED prior (filters/sorts/group/layout toolbar), Version history = OWNER (revisions exist, snapshot timeline open), Video meeting join = EXTERNAL (meeting providers). Table in AZ_AUDIT Letter V.
+- **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.
