@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CellValue, DatabaseColumn } from '../../shared/types.js';
-import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass } from './database-shared';
+import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass , formatNumberCell } from './database-shared';
 import { weekStartsOnMonday } from '../settings-snapshot';
 
 /** Notion-style option picker: clean pill badge (no native `<select>` arrows) + popover + option creation. */
@@ -173,6 +173,7 @@ export function DatabaseCell({
   const latestRevisionRef = useRef(revision);
   const baseRevisionRef = useRef(revision);
   const dirtyRef = useRef(false);
+  const [numberFocused, setNumberFocused] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusSaveFailed, setStatusSaveFailed] = useState(false);
   const statusSavingRef = useRef(false);
@@ -266,11 +267,16 @@ export function DatabaseCell({
   if (READ_ONLY_PROPERTY_TYPES.has(column.type)) {
     return <span className={`database-readonly ${compact ? 'is-compact' : ''}`} title={readOnlyValue}>{readOnlyValue ?? '—'}</span>;
   }
+  // A→Z Number format options: formatted display (percent/currency) when idle,
+  // raw numeric editing while focused.
+  const numberFormat = column.type === 'number' ? column.format : undefined;
+  const showFormatted = !!numberFormat && numberFormat !== 'number' && !numberFocused && !dirtyRef.current;
   return (
     <input
       className={`database-input ${compact ? 'is-compact' : ''}`}
-      type={column.type === 'number' ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
-      value={draft}
+      type={column.type === 'number' && !showFormatted ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
+      value={showFormatted ? formatNumberCell(value, numberFormat) : draft}
+      onFocus={() => { if (column.type === 'number') setNumberFocused(true); }}
       onChange={(event) => {
         if (!dirtyRef.current) baseRevisionRef.current = revision;
         dirtyRef.current = true;
@@ -278,6 +284,7 @@ export function DatabaseCell({
         setDraft(event.target.value);
       }}
       onBlur={() => {
+        setNumberFocused(false);
         if (!dirtyRef.current) return;
         if (draftRef.current === String(value ?? '')) {
           dirtyRef.current = false;

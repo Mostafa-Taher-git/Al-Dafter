@@ -50,10 +50,17 @@ export function PropertyEditor({
       <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
       <label>Type<select value={draft.type} onChange={(event) => {
         const type = event.target.value as DatabaseColumn['type'];
-        onChange({ ...draft, type, ...(type === 'status' || type === 'select' || type === 'multiSelect' ? { options: options.length > 0 ? options : ['Option 1'] } : { options: undefined }) });
+        onChange({ ...draft, type, format: type === 'number' ? (draft.format ?? 'number') : undefined, ...(type === 'status' || type === 'select' || type === 'multiSelect' ? { options: options.length > 0 ? options : ['Option 1'] } : { options: undefined }) });
       }} aria-label="Property type">
         {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{PROPERTY_TYPE_LABELS[type]}</option>)}
       </select></label>
+      {draft.type === 'number' && (
+        <label>Format<select value={draft.format ?? 'number'} onChange={(event) => onChange({ ...draft, format: event.target.value as NonNullable<DatabaseColumn['format']> })} aria-label="Number format">
+          <option value="number">Number</option>
+          <option value="percent">Percent</option>
+          <option value="currency">Currency (USD)</option>
+        </select></label>
+      )}
       {supportsOptions && (
         <div className="property-options">
           <span>Options</span>

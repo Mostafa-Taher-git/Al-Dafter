@@ -543,3 +543,24 @@ filter `name[0]`, M index 1–24 of 24).
 | M22 | Multi-block selection | SHIPPED-LOCAL | Letter K single-range shift+click model (engine limitation documented) |
 | M23 | Multi-source databases | OWNER | single-source design (same call as L6 Linked view) |
 | M24 | Multiple calendars | OWNER | one local calendar by design; multi-account calendars = external accounts |
+
+## Letter N (13 features) — status (batch 22)
+
+**N = Navigation → Number format options** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, N index 1–13 of 13).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| N1 | Navigation | EXTERNAL | the help page is Notion **Sites** header links (edit-and-customize-your-notion-sites); internal navigation (tree, tabs, breadcrumbs, peek, back/forward) = SHIPPED prior |
+| N2 | Nested pages | SHIPPED (prior) | `parentId` tree + subpage blocks + breadcrumbs |
+| N3 | Network control | ENTERPRISE | managed-network access policy for workspaces — admin/cloud class |
+| N4 | No training on your data | SHIPPED-LOCAL | zero cloud/AI pipeline — there is nothing to train on; vault is local + E2E-encrypted P2P |
+| N5 | Notification settings | SHIPPED (prior) | Settings → Notifications (in-app notice toggles, `notificationsEnabled`) |
+| N6 | Notifications | SHIPPED (prior) | Inbox feed (help/updates-and-notifications#inbox) + toasts for save/import/sync/errors |
+| N7 | Notion Agent | EXCLUDED | AI class (D) |
+| N8 | Notion Agents app | EXCLUDED | AI class (D) |
+| N9 | Notion Calendar | EXTERNAL | calendar app/service — local Meetings calendar is the shipped equivalent |
+| N10 | Notion CLI | EXTERNAL | cloud CLI — local MCP server (`src/mcp/server.ts`) is the shipped equivalent |
+| N11 | Notion Sites | EXTERNAL | site publishing service |
+| N12 | Number charts | OWNER | charts family = B-Q1 |
+| N13 | Number format options | **SHIPPED (22)** | per-number-property Format select (Number / Percent / Currency USD) in Property settings; formatted display (`1234.5%`, `$1,234.5`) when idle, raw numeric editing on focus; `format` persisted through `normalizeDatabaseColumns` |

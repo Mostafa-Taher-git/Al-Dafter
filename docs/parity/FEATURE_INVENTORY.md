@@ -801,3 +801,13 @@ SHIPPED prior; local MCP server SHIPPED-LOCAL; EXCLUDED = meeting
 recording/detection/transcription, Members, MFA; EXTERNAL = MCP connections +
 Mobile apps/push/share/widgets; IMPORT = Monday.com importer; OWNER = Map view,
 Mermaid, Multi-source databases, Multiple calendars. Details: AZ_AUDIT Letter M.
+
+## §36 — A→Z sweep, Letter N (batch 22)
+
+**Navigation → Number format options** (13 features, N index 1–13): Number
+format options shipped (percent/currency display + raw-edit-on-focus, format
+persisted through the vault column sanitizer); SHIPPED prior = Nested pages,
+Notifications, Notification settings; SHIPPED-LOCAL = No training on your data;
+EXTERNAL = Navigation (Sites header), Notion Calendar, Notion CLI, Notion Sites;
+ENTERPRISE = Network control; EXCLUDED = Notion Agent / Agents app; OWNER =
+Number charts (B-Q1). Details: AZ_AUDIT Letter N.

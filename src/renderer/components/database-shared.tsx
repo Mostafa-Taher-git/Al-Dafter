@@ -22,6 +22,16 @@ export interface SavedDatabaseView {
   locked?: boolean;
 }
 
+/** Display formatting for number columns (Notion: Currency / percent / progress display). */
+export function formatNumberCell(value: unknown, format?: 'number' | 'percent' | 'currency'): string {
+  if (value === null || value === undefined || value === '') return '';
+  const numeric = Number(value);
+  if (Number.isNaN(numeric)) return String(value);
+  if (format === 'percent') return `${numeric}%`;
+  if (format === 'currency') return `$${numeric.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  return String(value);
+}
+
 export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
   table: <Table2 size={14} />,
   board: <Columns3 size={14} />,

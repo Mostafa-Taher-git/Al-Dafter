@@ -172,6 +172,8 @@ export interface DatabaseColumn {
   type: DatabaseColumnType;
   options?: string[];
   width?: number;
+  /** A→Z Number format options (help/database-properties): number / percent / currency display. */
+  format?: 'number' | 'percent' | 'currency';
 }
 
 export interface DatabaseRecord {
