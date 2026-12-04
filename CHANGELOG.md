@@ -1,5 +1,10 @@
 # AL-Dafter Changelog
 
+## [0.7.3] - 2026-12-04
+
+- Fix the Android CI init-script path: the workflow runs inside `android/`, so the flag is `-I ci-init.gradle` (v0.7.2 passed `android/ci-init.gradle`, which resolved to `android/android/`).
+- No runtime or UI changes.
+
 ## [0.7.2] - 2026-12-04
 
 - Android CI: added `android/ci-init.gradle` (forces Maven Central through Google's mirror for plugin, buildscript and project repositories) and a `pluginManagement` mirror in `settings.gradle`; the release APK step now runs with `-I android/ci-init.gradle`. This removes the recurring HTTP 429 from `repo.maven.apache.org` that blocked v0.7.0/v0.7.1 packaging.

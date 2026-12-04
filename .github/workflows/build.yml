@@ -137,7 +137,7 @@ jobs:
           AL_DAFTER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AL_DAFTER_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AL_DAFTER_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash ./gradlew -I android/ci-init.gradle :app:assembleRelease
+        run: bash ./gradlew -I ci-init.gradle :app:assembleRelease
       - name: Build debug APK for pull requests
         if: github.event_name == 'pull_request'
         working-directory: android
