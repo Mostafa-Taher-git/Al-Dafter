@@ -36,6 +36,7 @@ interface Props {
   onOpenGraph: () => void;
   onOpenMeetings: () => void;
   onOpenLibrary: () => void;
+  recentPages?: PageRecord[];
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
   onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
@@ -392,7 +393,7 @@ function SidebarFooter({
 export function Sidebar({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
-  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onOpenSettings,
+  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, recentPages = [], onOpenPage, onOpenDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
   onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
 }: Props): React.ReactElement {
@@ -670,6 +671,21 @@ export function Sidebar({
           <CalendarDays size={16} strokeWidth={1.8} /><span>Meetings</span>
         </button>
       </nav>
+
+      {recentPages.length > 0 && (
+        <section className="sidebar-group sidebar-recents" aria-label="Recent pages">
+          <div className="sidebar-section-heading"><span>Recents</span></div>
+          {recentPages.map((page) => (
+            <button
+              type="button" key={page.id}
+              className={`recents-row ${currentPageId === page.id ? 'is-active' : ''}`}
+              onClick={() => onOpenPage(page.id)}
+            >
+              <PageIcon name={page.icon} size={15} /><span dir="auto">{page.title || 'Untitled'}</span>
+            </button>
+          ))}
+        </section>
+      )}
 
       <div className="sidebar-tree">
         {favorites.length > 0 && (

@@ -835,3 +835,12 @@ OWNER = presentation mode. Details: AZ_AUDIT Letter P.
 **Quick capture → Quip importer** (4 features, Q index 1–4): Quick capture =
 SHIPPED-LOCAL (Ctrl+N + Inbox), Quick find = SHIPPED prior, Quick filters =
 OWNER (saved filter chips), Quip importer = IMPORT. Details: AZ_AUDIT Letter Q.
+
+## §40 — A→Z sweep, Letter R (batch 26)
+
+**Recent pages → Row page templates** (13 features, R index 1–13): Recent pages
+shipped (sidebar MRU, localStorage); SHIPPED prior = rich text formatting, row
+page templates; SHIPPED-LOCAL = remove Notion branding; EXCLUDED = recurring
+templates, reminders, request access; ENTERPRISE = restricted member,
+role-based access; EXTERNAL = required questions, response database (Forms);
+OWNER = relation, rollup (need the relation engine). Details: AZ_AUDIT Letter R.

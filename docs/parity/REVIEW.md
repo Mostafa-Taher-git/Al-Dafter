@@ -391,3 +391,9 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 
 - **Letter Q audit (4 features — Quick capture → Quip importer):** documentation-only batch, table in AZ_AUDIT Letter Q. Quick capture = SHIPPED-LOCAL (Ctrl+N new page, Inbox feed, task blocks — no cloud capture inbox), Quick find = SHIPPED prior (Letter K), Quick filters = OWNER (saved one-click filter chips — open design), Quip importer = IMPORT (importer family toward Z).
 - **Evidence:** typecheck 0/0, build 0, vitest 98/98, E2E 147/147 (unchanged), security:audit 0.
+
+## Batch 26 — A→Z sweep, Letter R (2026-12-02)
+
+- **Letter R audit (13 features — Recent pages → Row page templates):** table in AZ_AUDIT Letter R. New this batch: **Recent pages** — sidebar “Recents” section (MRU via `localStorage['al-dafter-recents']`, top 5, deduped, trashed pages filtered, click opens; `noteRecent` hooks `openPage`). EXCLUDED = recurring templates + reminders (no background scheduler — automation class), request access (cloud). ENTERPRISE = restricted member, role-based access. EXTERNAL = required questions + response database (Notion Forms product). OWNER = relation + rollup (column types exist; cross-database engine = same single-source call as L6/M23). SHIPPED prior = rich text formatting, row page templates. SHIPPED-LOCAL = remove Notion branding (independent brand by construction).
+- **Suite impact:** Recents rows use a dedicated `.recents-row` class — reusing `.page-tree-row` broke strict-mode selectors in letter-k/shell (caught in the full run, fixed, suite green).
+- **Evidence:** typecheck 0/0, build 0, vitest **98/98**, E2E **148/148** (147 prior + 1 letter-r), security:audit 0.

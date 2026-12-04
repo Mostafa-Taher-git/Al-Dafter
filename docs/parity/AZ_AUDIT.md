@@ -621,3 +621,24 @@ filter `name[0]`, Q index 1–4 of 4).
 | Q2 | Quick filters | OWNER | one-click saved filter chips above a view (help/views-filters-and-sorts) — open design (filter popover + Hide-completed ship today; per-view saved chips would follow the P20 visibility pattern) |
 | Q3 | Quick find | SHIPPED (prior) | Search / Quick Find (cmd+K/cmd+P) — Letter K audit |
 | Q4 | Quip importer | IMPORT | importer family — queued with the Z ZIP importer |
+
+## Letter R (13 features) — status (batch 26)
+
+**R = Recent pages → Row page templates** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, R index 1–13 of 13).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| R1 | Recent pages | **SHIPPED (26)** | sidebar “Recents” section: MRU list of the last opened pages (localStorage-persisted, top 5, deduped, trashed filtered), click to open |
+| R2 | Recurring templates | EXCLUDED | needs a background scheduler — automation class (D), like the trigger features |
+| R3 | Relation | OWNER | relation column type exists (enum + glyph) but cross-database linking needs the relation engine — same single-source call as L6/M23 |
+| R4 | Reminders | EXCLUDED | no background scheduler; date properties + Meetings calendar are the local equivalents |
+| R5 | Remove Notion branding | SHIPPED-LOCAL | independent AL-Dafter branding by construction — zero Notion marks anywhere in the app |
+| R6 | Request access | EXCLUDED | cloud access-request workflow (zero-login vault) |
+| R7 | Required questions | EXTERNAL | Notion Forms product (configure-and-preview-your-form) |
+| R8 | Response database | EXTERNAL | Forms → database routing (forms product) |
+| R9 | Restricted member | ENTERPRISE | workspace member role |
+| R10 | Rich text formatting | SHIPPED (prior) | bold/italic/underline/strike/code + inline markdown (Letter K audit) |
+| R11 | Role-based access | ENTERPRISE | RBAC policy |
+| R12 | Rollup | OWNER | rollup type exists (read-only cell) but summarizing related records depends on the relation engine (R3) |
+| R13 | Row page templates | SHIPPED (prior) | “Save first row as template” / New from template (view `config.template`) |

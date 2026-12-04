@@ -346,7 +346,20 @@ export default function App(): React.ReactElement {
     setNavigationHistory(next);
   }, []);
 
+  // A→Z Recent pages (help/navigate-with-the-sidebar): most-recently-opened order.
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('al-dafter-recents') ?? '[]') as string[]; } catch { return []; }
+  });
+  const noteRecent = useCallback((id: string): void => {
+    setRecentIds((current) => {
+      const next = [id, ...current.filter((item) => item !== id)].slice(0, 8);
+      try { localStorage.setItem('al-dafter-recents', JSON.stringify(next)); } catch { /* local-only best effort */ }
+      return next;
+    });
+  }, []);
+
   const openPage = useCallback(async (id: string, historyToken?: number): Promise<void> => {
+    noteRecent(id);
     setPeek(null);
     setPeekDetail(null);
     peekRequestRef.current += 1;
@@ -376,7 +389,7 @@ export default function App(): React.ReactElement {
       recordHistory('home', 'home');
       closeMobileSidebar();
     }
-  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, showError]);
+  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, showError, noteRecent]);
 
   const openPeek = useCallback(async (id: string, mode: 'side' | 'center' = 'side', nav?: string[]): Promise<void> => {
     setPeek({ pageId: id, mode, nav });
@@ -1585,6 +1598,7 @@ export default function App(): React.ReactElement {
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
+        recentPages={recentIds.map((id) => pages.find((page) => page.id === id)).filter((page): page is PageRecord => page !== undefined && !page.trashedAt).slice(0, 5)}
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenLibrary={() => openSpecial('library')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
