@@ -1,0 +1,22 @@
+// CI-only init script: Maven Central rate-limits GitHub runners (HTTP 429).
+// Force every Maven Central lookup through Google's mirror.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def replaceCentral = { repos ->
+    repos.all { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.url.toString().contains('repo.maven.apache.org')) {
+            repos.remove(repo)
+        }
+    }
+    repos.maven { url mirror }
+}
+
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories { replaceCentral(delegate) }
+    try { settings.dependencyResolutionManagement.repositories { replaceCentral(delegate) } } catch (ignored) { }
+}
+
+allprojects { project ->
+    project.buildscript.repositories { replaceCentral(delegate) }
+    project.repositories { replaceCentral(delegate) }
+}

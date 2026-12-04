@@ -1,5 +1,10 @@
 # AL-Dafter Changelog
 
+## [0.7.2] - 2026-12-04
+
+- Android CI: added `android/ci-init.gradle` (forces Maven Central through Google's mirror for plugin, buildscript and project repositories) and a `pluginManagement` mirror in `settings.gradle`; the release APK step now runs with `-I android/ci-init.gradle`. This removes the recurring HTTP 429 from `repo.maven.apache.org` that blocked v0.7.0/v0.7.1 packaging.
+- No runtime or UI changes.
+
 ## [0.7.1] - 2026-12-04
 
 - Footer links shrink with ellipsis and the settings gear keeps `margin-left: auto`, so the Notion-style footer never overflows the 270px sidebar on Linux font metrics (v0.7.0 CI footer geometry failure).
