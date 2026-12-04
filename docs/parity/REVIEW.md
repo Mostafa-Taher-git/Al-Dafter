@@ -422,3 +422,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 
 - **Letter W audit (13 features — Web bookmark → Wrap cell content):** documentation-only batch, table in AZ_AUDIT Letter W. SHIPPED prior = workspace settings; SHIPPED-LOCAL = web bookmark (visual cards), wiki (the notebook is the wiki), workspace search (Ctrl+K full-text + filters). ENTERPRISE = workspace directory. EXTERNAL = Web Clipper. EXCLUDED = webhook actions, workers, workspace analytics (no telemetry), workspace switcher (one vault = one workspace). IMPORT = Word importer (importer family). OWNER = workspace export (single-page export ships), wrap cell content (needs cell-render redesign).
 - **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.
+
+## Batch 32 — A→Z sweep, Letters X and Y (2026-12-02)
+
+- **Letters X and Y (0 features each):** the classified feature list contains no X or Y entries — recorded as empty sections in AZ_AUDIT. The A→Z sweep continues at Letter Z (ZIP/universal importer).
+- **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.

@@ -883,3 +883,8 @@ Details: AZ_AUDIT Letter V.
 ENTERPRISE = workspace directory; EXTERNAL = Web Clipper; EXCLUDED = webhooks,
 workers, analytics, workspace switcher; IMPORT = Word importer; OWNER =
 workspace export, wrap cell content. Details: AZ_AUDIT Letter W.
+
+## §46 — A→Z sweep, Letters X and Y (batch 32)
+
+**X (0 features) and Y (0 features):** no classified entries — empty sections
+recorded in AZ_AUDIT; the sweep continues at Letter Z.

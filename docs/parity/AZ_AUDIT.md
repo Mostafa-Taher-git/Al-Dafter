@@ -753,3 +753,12 @@ filter `name[0]`, W index 1–13 of 13).
 | W11 | Workspace settings | SHIPPED (prior) | the whole Settings app (profile, preferences, sidebar, import, MCP, emoji, sync, updates, notifications) |
 | W12 | Workspace switcher | EXCLUDED | one local workspace per vault by design; the workspace menu opens settings |
 | W13 | Wrap cell content | OWNER | table cells are single-line inputs — a wrap display mode needs a cell-render redesign |
+
+## Letter X (0 features) — status (batch 32)
+
+**X = (none)** — `.parity/site/all-features-az/entries-classified.json` has no
+entries starting with X. Nothing to audit; sweep continues at Y.
+
+## Letter Y (0 features) — status (batch 32)
+
+**Y = (none)** — no entries starting with Y. Nothing to audit; sweep continues at Z.
