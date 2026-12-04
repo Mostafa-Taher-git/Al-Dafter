@@ -1,5 +1,10 @@
 # AL-Dafter Changelog
 
+## [0.7.5] - 2026-12-04
+
+- Publish the SHA-256 web OTA bundle to the public `ota` branch (v0.7.5 folder plus root `ota-manifest.json`), so the laptop updater can find and verify this release. Earlier releases shipped the bundle as a GitHub Release asset but the OTA branch manifest still pointed at v0.5.0.
+- No runtime or UI changes.
+
 ## [0.7.4] - 2026-12-04
 
 - Restored the custom offline sidebar footer (`Mostafa Taher ⌄ ? 2x2`): workspace button with name/chevron/sync dot, Help/shortcuts icon and Quick-actions 2x2 grid.
