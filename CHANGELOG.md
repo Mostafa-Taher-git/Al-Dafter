@@ -1,5 +1,10 @@
 # AL-Dafter Changelog
 
+## [0.7.6] - 2026-12-04
+
+- Removed the `Recents` section from the sidebar (owner request). Recent-page tracking stays internal; navigation uses the page tree.
+- Updated the Letter-R E2E test to assert no Recents UI while all pages remain navigable.
+
 ## [0.7.5] - 2026-12-04
 
 - Publish the SHA-256 web OTA bundle to the public `ota` branch (v0.7.5 folder plus root `ota-manifest.json`), so the laptop updater can find and verify this release. Earlier releases shipped the bundle as a GitHub Release asset but the OTA branch manifest still pointed at v0.5.0.

@@ -1,10 +1,10 @@
 import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
-// A→Z sweep, Letter R — Recent pages (sidebar MRU list, persisted).
-// The rest of R is documented in AZ_AUDIT Letter R.
+// A→Z sweep, Letter R — owner ruling (2026-12-04): the Recents list is removed
+// from the sidebar. Recent-page tracking stays internal; navigation uses the page tree.
 
-test('lists recently opened pages in the sidebar and keeps them after reload', async () => {
+test('sidebar has no Recents section while all pages remain navigable', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -18,31 +18,18 @@ test('lists recently opened pages in the sidebar and keeps them after reload', a
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
-    // Open Alpha, then Beta — Beta should be first (MRU).
-    await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'Recent Alpha' }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Recent Alpha');
-    await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'Recent Beta' }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Recent Beta');
-    const recents = page.locator('section[aria-label="Recent pages"]');
-    await expect(recents).toBeVisible();
-    const rows = recents.locator('.recents-row');
-    expect(await rows.count()).toBeGreaterThanOrEqual(2);
-    await expect(rows.nth(0)).toContainText('Recent Beta');
-    await expect(rows.nth(1)).toContainText('Recent Alpha');
-    // Recents persist across reload (localStorage MRU).
+
+    await expect(page.locator('section[aria-label="Recent pages"]')).toHaveCount(0);
+    await expect(page.locator('.sidebar-recents')).toHaveCount(0);
+    await expect(page.locator('.sidebar')).not.toContainText('Recents');
+
+    for (const title of ['Recent Alpha', 'Recent Beta', 'Recent Gamma']) {
+      await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: title }).click();
+      await expect(page.locator('.editor-title')).toHaveValue(title);
+    }
     await page.reload();
     await page.waitForSelector('.app-shell');
-    const afterReload = page.locator('section[aria-label="Recent pages"] .recents-row');
-    await expect(page.locator('section[aria-label="Recent pages"]')).toBeVisible();
-    await expect(afterReload.filter({ hasText: 'Recent Beta' })).toHaveCount(1);
-    await expect(afterReload.filter({ hasText: 'Recent Alpha' })).toHaveCount(1);
-    // Clicking a recent opens that page.
-    await afterReload.filter({ hasText: 'Recent Alpha' }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Recent Alpha');
-    // Opening Gamma moves it to the front.
-    await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'Recent Gamma' }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Recent Gamma');
-    await expect(page.locator('section[aria-label="Recent pages"] .recents-row').nth(0)).toContainText('Recent Gamma');
+    await expect(page.locator('section[aria-label="Recent pages"]')).toHaveCount(0);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

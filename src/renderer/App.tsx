@@ -1598,7 +1598,6 @@ export default function App(): React.ReactElement {
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
-        recentPages={recentIds.map((id) => pages.find((page) => page.id === id)).filter((page): page is PageRecord => page !== undefined && !page.trashedAt).slice(0, 5)}
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenLibrary={() => openSpecial('library')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
