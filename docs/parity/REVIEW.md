@@ -427,3 +427,8 @@ Playwright browsers, `out/` — recovered via `npm ci` + `playwright install chr
 
 - **Letters X and Y (0 features each):** the classified feature list contains no X or Y entries — recorded as empty sections in AZ_AUDIT. The A→Z sweep continues at Letter Z (ZIP/universal importer).
 - **Evidence:** typecheck 0/0, vitest 98/98, E2E 150/150 (unchanged), security:audit 0.
+
+## Batch 33 — A→Z sweep, Letter Z (2026-12-02)
+
+- **Letter Z audit (1 feature — ZIP/universal importer):** the import-family target that Letters C/M/P/Q/R/T queued toward — **SHIPPED (33)**. New: `src/renderer/zip-import.ts` (EOCD scan → central directory → local headers; stored + `DecompressionStream('deflate-raw')`; unsupported methods skipped) + a ZIP branch in `importOne` (page-per-text-file, `__MACOSX`/dotfile/directory skips, 50 MB cap) + Settings import UI (`.zip` in accept list, dropzone copy, ZIP format button). e2e builds a real deflate ZIP in Node (`zlib.deflateRawSync` + hand-rolled headers) and asserts both imported pages render their content.
+- **Evidence:** typecheck 0/0, build 0, vitest **98/98**, E2E **151/151** (150 prior + 1 letter-z), security:audit 0.

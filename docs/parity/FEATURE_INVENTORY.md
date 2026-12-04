@@ -888,3 +888,10 @@ workspace export, wrap cell content. Details: AZ_AUDIT Letter W.
 
 **X (0 features) and Y (0 features):** no classified entries — empty sections
 recorded in AZ_AUDIT; the sweep continues at Letter Z.
+
+## §47 — A→Z sweep, Letter Z (batch 33)
+
+**ZIP/universal importer** (1 feature, Z index 1): SHIPPED — renderer-side ZIP
+parsing (stored + deflate-raw, no library) feeding the existing Markdown/text
+import path; Settings gains `.zip` acceptance and a ZIP format button.
+Details: AZ_AUDIT Letter Z.

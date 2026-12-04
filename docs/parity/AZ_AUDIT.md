@@ -762,3 +762,12 @@ entries starting with X. Nothing to audit; sweep continues at Y.
 ## Letter Y (0 features) — status (batch 32)
 
 **Y = (none)** — no entries starting with Y. Nothing to audit; sweep continues at Z.
+
+## Letter Z (1 feature) — status (batch 33)
+
+**Z = ZIP/universal importer** (`.parity/site/all-features-az/entries-classified.json`,
+filter `name[0]`, Z index 1 of 1).
+
+| # | Feature | Status | Notes |
+| --- | --- | --- | --- |
+| Z1 | ZIP/universal importer | **SHIPPED (33)** | Settings → Import accepts `.zip`: `readZipEntries` parses central-directory archives in the renderer (stored + deflate-raw via `DecompressionStream`, no archive library), skips directories/`__MACOSX`/dotfiles, and imports every `.md`/`.markdown`/`.txt`/`.html`/`.htm` entry as a page (filename title, `markdownToBlocks`/`htmlToPageBlocks`); 50 MB limit; CSV entries inside zips are skipped (CSV import ships standalone) |
