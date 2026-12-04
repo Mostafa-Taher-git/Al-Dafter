@@ -1,5 +1,10 @@
 # AL-Dafter Changelog
 
+## [0.7.1] - 2026-12-04
+
+- Footer links shrink with ellipsis and the settings gear keeps `margin-left: auto`, so the Notion-style footer never overflows the 270px sidebar on Linux font metrics (v0.7.0 CI footer geometry failure).
+- Footer E2E re-verified on Windows; full suite re-run before tagging.
+
 ## [0.7.0] - 2026-12-04
 
 ### A-to-Z Notion feature sweep (merged from the cloud workspace)
