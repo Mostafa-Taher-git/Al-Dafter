@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "version": "0.7.5",
-  "createdAt": "2026-12-04T17:53:50.168Z",
+  "version": "0.7.6",
+  "createdAt": "2026-12-04T18:19:43.098Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.7.5/web-bundle.zip",
-    "sha256": "15bae4513e51a12560372a4e57de91fd300242c007d6b9122ea5361cc3daabe7",
-    "size": 4614987
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.7.6/web-bundle.zip",
+    "sha256": "a3410c899c1f2286294df51a766486601dcb26f4dbcf3de58d88a734f9dceaaa",
+    "size": 4614720
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "754f502db935f4c1809c0515a71669e6b0848862715633eb70d83959d17f2ade",
+      "sha256": "2f4605a9c1aa780444a326b749affd8636992905d6384aa16e8c4f40315eb3bd",
       "size": 1140
     },
     {
@@ -20,19 +20,19 @@
       "size": 968008
     },
     {
-      "path": "/assets/esm-BUzCieBo.js",
-      "sha256": "f10664a66cf42c6386a526549897464f0e08a9e4509962faf8dc444bb350600e",
+      "path": "/assets/esm-zzASYhme.js",
+      "sha256": "8fd92792be3b4e4f067b6f0a2f948a911cc78aa918eefd31e319cf4321b1b2e4",
       "size": 883330
     },
     {
-      "path": "/assets/index-ChY7VRQT.js",
-      "sha256": "16e7e6185c9093829de8df6f8286732b3c6768512458a8044fbadc6519ed9d92",
-      "size": 3458729
+      "path": "/assets/index-Dw0cKiGC.css",
+      "sha256": "6a6be69a89dcfb240cc0c5879987d2a831c20cca086d2d0859208ec36d5957a2",
+      "size": 273972
     },
     {
-      "path": "/assets/index-DNFg5rpN.css",
-      "sha256": "5bc3b707543d4fc4a248fc20c511533cc0fddc4eeb9312c384eb2cee6dfd8b01",
-      "size": 274430
+      "path": "/assets/index-LwCKBQpS.js",
+      "sha256": "11ac81a6c344f91aeb64d215a3c7916b15d0a2739a63e3b9ea327665feca0848",
+      "size": 3457659
     },
     {
       "path": "/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
@@ -530,8 +530,8 @@
       "size": 4748
     },
     {
-      "path": "/assets/web-6BNcYnE6.js",
-      "sha256": "6d509bce3a63d891177b891f997b001e14043a57895bea343429332df080cb40",
+      "path": "/assets/web-CpLFic2I.js",
+      "sha256": "9de9d1d2f02398cc7e5da986924936b58c09f80d56b0cb7527a199ad89e7dbc6",
       "size": 6469
     },
     {
