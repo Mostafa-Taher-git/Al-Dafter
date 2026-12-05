@@ -1,28 +1,28 @@
 {
   "schema": 2,
-  "version": "0.8.2",
-  "createdAt": "2026-12-05T18:56:59.113Z",
+  "version": "0.8.3",
+  "createdAt": "2026-12-05T20:26:49.897Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.2/web-bundle.zip",
-    "sha256": "b2a476d4e42dace986ceae764342d31167d6cc5e4c84ee51a39e10b52545960b",
-    "size": 1943603
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.3/web-bundle.zip",
+    "sha256": "94bc9a316cdccd1e65c26606e78f80d2b0eebefbf5ffcc3371713d483896dd48",
+    "size": 1980665
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "f5429aa034e5c2fd9d141e2172da01a6045e7db905bf1f92fb161a5f7c87fc69",
+      "sha256": "5a3d97b15c2ea4115030118d1ae45dee0a056c5e87f46f0153ae645279a291f2",
       "size": 1140
     },
     {
-      "path": "/assets/index-Bk43Vf-P.js",
-      "sha256": "dc9699a3c8a3ac90b125e1890ae8407900756c4ce5f5dd1e8d00a30abf021244",
-      "size": 3496378
+      "path": "/assets/index-pu7ePnBJ.js",
+      "sha256": "009d38beb8b2d39bad16e3d1d49833400cd608a265aa59d32357e987a3a99608",
+      "size": 3512535
     },
     {
-      "path": "/assets/index-D6lsQX_O.css",
-      "sha256": "60cd299d3358d743d685ab6d0ddcc462e01bec851df1e18bd88745281f2fa261",
-      "size": 285866
+      "path": "/assets/index-UumNvhhP.css",
+      "sha256": "9187a8e6138ce8c052caca2f004e5d20719f90bee779ef717203d312817f5646",
+      "size": 290987
     },
     {
       "path": "/covers/course-calculus.jpg",
@@ -86,8 +86,8 @@
     },
     {
       "path": "/icons/al-dafter.png",
-      "sha256": "b05fab32eb8e0d4495c316448981f7b56e1c8e6fad4f31b840b3159ee08ecd33",
-      "size": 968008
+      "sha256": "714896198641feaae0411627dcaded8f1751b6344f251eaf60a196dfa7dc048d",
+      "size": 843572
     },
     {
       "path": "/icons/apple-touch-icon.png",
