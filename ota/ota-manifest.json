@@ -1,28 +1,28 @@
 {
   "schema": 2,
-  "version": "0.8.1",
-  "createdAt": "2026-12-05T14:11:04.495Z",
+  "version": "0.8.2",
+  "createdAt": "2026-12-05T18:56:59.113Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.1/web-bundle.zip",
-    "sha256": "7517bba0867b54c4af71a25eeda05069d70d4b138f80e011d0a5678af917e72a",
-    "size": 1942246
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.2/web-bundle.zip",
+    "sha256": "b2a476d4e42dace986ceae764342d31167d6cc5e4c84ee51a39e10b52545960b",
+    "size": 1943603
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "774ef7f1b96a75174cb05ad3439935f13e7a9dbb3d34cdec842476ec7d57c800",
+      "sha256": "f5429aa034e5c2fd9d141e2172da01a6045e7db905bf1f92fb161a5f7c87fc69",
       "size": 1140
     },
     {
-      "path": "/assets/index-B_EGAn0v.js",
-      "sha256": "3422887f4b68e5bf6652d21e2b29d906d2f2d747ad2c187e20acf774fc748e69",
-      "size": 3493632
+      "path": "/assets/index-Bk43Vf-P.js",
+      "sha256": "dc9699a3c8a3ac90b125e1890ae8407900756c4ce5f5dd1e8d00a30abf021244",
+      "size": 3496378
     },
     {
-      "path": "/assets/index-nmWUJWPT.css",
-      "sha256": "b50c1e718215c1237636f18e8f011f4e1d5c8a0f7dd2277d420b76b4d6f50345",
-      "size": 278734
+      "path": "/assets/index-D6lsQX_O.css",
+      "sha256": "60cd299d3358d743d685ab6d0ddcc462e01bec851df1e18bd88745281f2fa261",
+      "size": 285866
     },
     {
       "path": "/covers/course-calculus.jpg",
