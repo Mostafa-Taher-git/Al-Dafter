@@ -5,7 +5,7 @@ import {
   Code2, Copy, Download, FileText, Globe2, Heading1, Heading2, Heading3, Heading4,
   Highlighter, Image, Italic, Link, List, ListChecks, ListOrdered, ListTree,
   Home,
-  MessageSquare, Minus, MoreHorizontal, Palette, PenTool, Play, Plus, Quote, Search,
+  MessageSquare, Minus, MoreHorizontal, PenTool, Play, Plus, Quote, Search,
   Sigma, Strikethrough, Table2, Trash2, Type, Underline, Upload, Video, Volume2, WrapText, X, Columns3,
 } from 'lucide-react';
 import { api } from '../api';
@@ -24,11 +24,21 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
-import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, COVER_PATTERNS, COVER_UNSPLASH, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, COVER_UNSPLASH, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
 import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
 import { FindInPageBar } from './FindInPage.js';
+function LayoutGridIcon(): React.ReactElement {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="5" height="14" rx="1" />
+      <rect x="8" y="1" width="7" height="6" rx="1" />
+      <rect x="8" y="9" width="7" height="6" rx="1" />
+    </svg>
+  );
+}
+
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
@@ -81,6 +91,9 @@ export function Editor({
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [pendingCommentAnchor, setPendingCommentAnchor] = useState<{ blockId: string; text: string } | null>(null);
   const [hasLocalContent, setHasLocalContent] = useState(false);
+  // Live DOM text keeps the blank state responsive even when the shell's
+  // PageDetail is briefly stale after a direct IndexedDB block flush.
+  const [localText, setLocalText] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const blocksRef = useRef<HTMLDivElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -95,6 +108,15 @@ export function Editor({
   useEffect(() => {
     setPendingCommentAnchor(null);
   }, [detail.page.id]);
+  useEffect(() => {
+    const container = blocksRef.current;
+    if (!container) return;
+    const update = (): void => setLocalText((container.innerText ?? '').replace(/\u200B/g, '').trim());
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(container, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [detail.page.id, database?.id]);
 
   useEffect(() => {
     setIcon(detail.page.icon);
@@ -458,9 +480,12 @@ export function Editor({
     void onTitleSave(title.trim() || 'Untitled', '').catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
 
-  const isBlank = !database && !detail.page.locked && !detail.page.cover && !hasLocalContent
-    && detail.blocks.every((block) => !plainText(block.content) && !['whiteboard', 'table', 'image', 'audio', 'embed', 'equation', 'columnList', 'page'].includes(block.kind))
-    && !detail.children.length;
+  const specialBlocks = detail.blocks.some((block) => ['whiteboard', 'table', 'image', 'audio', 'embed', 'equation', 'columnList', 'page'].includes(block.kind));
+  const blocksBlank = localText === null
+    ? detail.blocks.every((block) => !plainText(block.content) && !specialBlocks)
+    : !localText && !specialBlocks;
+  const isBlank = !database && !detail.page.locked && !detail.page.cover
+    && blocksBlank && !detail.children.length;
   const sourceBlocks = database
     ? detail.blocks.filter((block, index) => !(index < 2 && (block.kind === 'paragraph' || (index === 0 && block.kind === 'heading2'))))
     : detail.blocks;
@@ -581,14 +606,6 @@ export function Editor({
               </button>
             ))}
             {COVER_GRADIENTS.map((cover) => (
-              <button type="button" key={cover.name} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-                <span style={{ backgroundImage: cover.value }} />
-              </button>
-            ))}
-          </div>
-          <div className="cover-gallery-heading">Texturelabs</div>
-          <div className="cover-grid">
-            {COVER_PATTERNS.map((cover) => (
               <button type="button" key={cover.name} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
                 <span style={{ backgroundImage: cover.value }} />
               </button>
@@ -767,7 +784,7 @@ export function Editor({
             {!detail.page.locked && <button type="button" className="customize-layout-button" onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               onCustomizeLayout?.({ left: rect.left, top: rect.bottom + 6 });
-            }}><Palette size={15} />Customize layout</button>}
+            }}><LayoutGridIcon />Customize layout</button>}
           </div>
           {detail.page.locked ? (
             <h1 className="editor-title locked-title" dir="auto">{title || 'Untitled'}</h1>

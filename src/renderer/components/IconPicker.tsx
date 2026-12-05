@@ -76,6 +76,7 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('recent');
   const [skinTone, setSkinTone] = useState('');
+  const [skinOpen, setSkinOpen] = useState(false);
   const [color, setColor] = useState('default');
   const [recent, setRecent] = useState<string[]>(readRecent);
   const [uploading, setUploading] = useState(false);
@@ -167,24 +168,35 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter…" aria-label="Filter icons" autoFocus />
           {query && <button type="button" aria-label="Clear icon filter" onClick={() => setQuery('')}><X size={13} /></button>}
           <button type="button" aria-label="Random icon" title="Random" onClick={() => choose(tab === 'emoji' ? filteredEmojis[Math.floor(Math.random() * filteredEmojis.length)] ?? '✨' : `icon:${filteredIcons[Math.floor(Math.random() * filteredIcons.length)]?.icon ?? 'star'}:${color}`)}><Shuffle size={14} /></button>
+          {tab === 'emoji' && (
+            <button type="button" aria-label="Select skin tone" title="Select skin tone" aria-expanded={skinOpen}
+              onClick={() => setSkinOpen((open) => !open)}>✋</button>
+          )}
         </label>
       )}
       {tab === 'emoji' && (
         <>
-          <div className="icon-picker-subrow">
-            <div className="icon-picker-categories" role="tablist" aria-label="Emoji categories">
-              {EMOJI_CATEGORIES.map((item) => <button key={item.id} type="button" className={category === item.id ? 'is-active' : ''} aria-label={item.label} title={item.label} onClick={() => setCategory(item.id)}>{item.icon}</button>)}
+          {skinOpen && (
+            <div className="icon-picker-skin-popover" role="group" aria-label="Select skin tone">
+              {SKIN_TONES.map((tone) => (
+                <button key={tone.id} type="button" aria-label={tone.label} title={tone.label}
+                  className={skinTone === tone.id ? 'is-active' : ''}
+                  onClick={() => { setSkinTone(tone.id); setSkinOpen(false); }}>✋{tone.modifier}</button>
+              ))}
             </div>
-            <select value={skinTone} onChange={(event) => setSkinTone(event.target.value)} aria-label="Skin tone">
-              {SKIN_TONES.map((tone) => <option key={tone.id} value={tone.id}>{tone.label}</option>)}
-            </select>
-          </div>
+          )}
+          <div className="icon-picker-section-title">{EMOJI_CATEGORIES.find((item) => item.id === category)?.label ?? 'Emojis'}</div>
           <div className="icon-picker-grid" role="grid" aria-label="Emojis">
             {filteredEmojis.map((icon) => {
               const modifier = SKIN_TONES.find((tone) => tone.id === skinTone)?.modifier ?? '';
               const displayed = modifier && TONE_EMOJIS.has(icon) ? `${icon}${modifier}` : icon;
               return <button key={icon} type="button" role="gridcell" aria-label={icon} title={icon} onClick={() => choose(displayed)}>{displayed}</button>;
             })}
+          </div>
+          <div className="icon-picker-bottom-bar">
+            <div className="icon-picker-categories" role="tablist" aria-label="Emoji categories">
+              {EMOJI_CATEGORIES.map((item) => <button key={item.id} type="button" className={category === item.id ? 'is-active' : ''} aria-label={item.label} title={item.label} onClick={() => setCategory(item.id)}>{item.icon}</button>)}
+            </div>
           </div>
         </>
       )}

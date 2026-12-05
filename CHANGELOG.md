@@ -1,5 +1,13 @@
 # AL-Dafter Changelog
 
+## [0.8.2] - 2026-12-05
+
+- Removed the blue sidebar resize line (invisible hit area with neutral hover hairline) and raised every modal backdrop above the sidebar, resizer and footer, blocking interaction while a modal is open.
+- Contained the offline sidebar footer inside the sidebar with no broken image icon.
+- Replaced the Customize layout dropdown with Notion's dedicated full-page Layout Editor (top action bar, draggable wireframe canvas, Add to panel, right Page settings with Structure and Options), using a ghost layout-grid hover button.
+- Cleaned the Cover Gallery to valid Color & Gradient and curated covers; replaced the emoji skin-tone select with a hand popover and docked categories in a bottom bar.
+- Bottom-centered Get started with and fixed the empty-page clear/save path: live blank-state tracking, fresh revision for empty drafts and PageDetail refresh after direct IndexedDB flushes.
+
 ## [0.8.1] - 2026-12-05
 
 - Applied the Customize layout `Hide when empty` property rule in database table cells (in addition to List / Pinned / Hidden modes, pinning and reordering).

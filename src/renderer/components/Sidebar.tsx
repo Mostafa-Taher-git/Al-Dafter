@@ -172,10 +172,13 @@ export const SIDEBAR_TEMPLATES: SidebarTemplate[] = [
 ];
 
 function FooterWorkspaceIcon({ icon, name }: { icon: string; name: string }): React.ReactElement {
+  // Footer stays a text/vector badge only: no <img> means no broken-image glyph
+  // in packaged builds or when a custom asset reference has not resolved.
   if (icon.startsWith('data:image/')) return <img className="workspace-button-icon" src={icon} alt="" />;
-  if (icon === 'logo') return <img className="workspace-button-icon" src={logo} alt="" />;
   if (icon.startsWith('asset:') || icon.startsWith('icon:')) return <span className="workspace-button-icon"><PageIcon name={icon} size={22} /></span>;
-  return <span className="workspace-button-icon workspace-icon-fallback" aria-hidden="true">{icon || name.trim().charAt(0).toUpperCase() || 'A'}</span>;
+  const label = icon && icon !== 'logo' && !icon.startsWith('data:') && !icon.startsWith('asset:')
+    ? icon : name.trim().charAt(0).toUpperCase() || 'A';
+  return <span className="workspace-button-icon workspace-icon-fallback" aria-hidden="true">{label}</span>;
 }
 
 function SidebarFooter({

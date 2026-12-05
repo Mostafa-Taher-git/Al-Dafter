@@ -54,6 +54,13 @@ export interface PageLayout {
   subpages: 'list' | 'off';
   propertiesMode: PropertyDisplayMode;
   properties: PagePropertyLayout[];
+  /** Dedicated Layout Editor settings. */
+  structure: 'simple' | 'tabbed';
+  inlineComments: boolean;
+  propertyIcons: boolean;
+  databaseTemplates: boolean;
+  /** Ordered wireframe sections shown in the layout editor canvas. */
+  sections: Array<'heading' | 'properties' | 'discussions' | 'content'>;
 }
 
 export function defaultPageLayout(): PageLayout {
@@ -61,6 +68,8 @@ export function defaultPageLayout(): PageLayout {
     showIcon: true, showCover: true, showDescription: true,
     discussions: 'expanded', backlinks: 'popover', subpages: 'list',
     propertiesMode: 'list', properties: [],
+    structure: 'simple', inlineComments: false, propertyIcons: true, databaseTemplates: true,
+    sections: ['heading', 'properties', 'discussions', 'content'],
   };
 }
 
@@ -91,6 +100,14 @@ export function normalizePageLayout(value: unknown): PageLayout {
     subpages: oneOf(source.subpages, ['list', 'off'] as const, base.subpages),
     propertiesMode: oneOf(source.propertiesMode, ['list', 'pinned', 'hidden'] as const, base.propertiesMode),
     properties,
+    structure: oneOf(source.structure, ['simple', 'tabbed'] as const, base.structure),
+    inlineComments: source.inlineComments === undefined ? base.inlineComments : source.inlineComments === true,
+    propertyIcons: source.propertyIcons === undefined ? base.propertyIcons : source.propertyIcons === true,
+    databaseTemplates: source.databaseTemplates === undefined ? base.databaseTemplates : source.databaseTemplates === true,
+    sections: Array.isArray(source.sections)
+      ? source.sections.filter((item): item is PageLayout['sections'][number] =>
+        item === 'heading' || item === 'properties' || item === 'discussions' || item === 'content')
+      : base.sections,
   };
 }
 

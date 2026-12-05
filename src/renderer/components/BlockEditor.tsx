@@ -211,6 +211,10 @@ export function BlockEditor({
       recordCommittedEdit(pending, before, revisionRef.current);
       latestRef.current = { ...latestRef.current, content: pending.content, data: pending.data ?? latestRef.current.data, revision: revisionRef.current };
       if (mountedRef.current) onDirtyChange(block.id, false);
+      // The direct IndexedDB flush bypasses App.saveBlock, so tell the shell to
+      // refresh its PageDetail; otherwise an emptied page keeps its stale blocks
+      // and the get-started bar never returns.
+      document.dispatchEvent(new Event('al-dafter:blocks-flushed'));
     }
   }, [block.id]);
 
@@ -263,6 +267,7 @@ export function BlockEditor({
       revisionRef.current = savedRevision ? Math.max(revisionRef.current, savedRevision) : revisionRef.current + 1;
       recordCommittedEdit(pending, before, revisionRef.current);
       latestRef.current = { ...latestRef.current, content: pending.content, data: pending.data ?? latestRef.current.data, revision: revisionRef.current };
+      document.dispatchEvent(new Event('al-dafter:blocks-flushed'));
     }
   };
 

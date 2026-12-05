@@ -7,7 +7,7 @@ import type {
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { Editor } from './components/Editor';
-import { CustomizeLayoutPanel } from './components/CustomizeLayoutPanel';
+import { LayoutEditor } from './components/LayoutEditor';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
@@ -96,6 +96,23 @@ export default function App(): React.ReactElement {
     if (peekRef.current?.pageId === pageId) { setPeekDetail(fresh); return; }
     if (activePageIdRef.current === pageId) setDetail(fresh);
   }, []);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onFlushed = (): void => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const pageId = activePageIdRef.current;
+        if (!pageId || editorDirtyRef.current) return;
+        void api.pages.get(pageId).then((fresh) => { if (!editorDirtyRef.current) applyFreshDetail(fresh); }).catch(() => undefined);
+      }, 0);
+    };
+    document.addEventListener('al-dafter:blocks-flushed', onFlushed);
+    return () => {
+      document.removeEventListener('al-dafter:blocks-flushed', onFlushed);
+      if (timer) clearTimeout(timer);
+    };
+  }, [applyFreshDetail]);
+
   const applyDetailPatch = useCallback((pageId: string, patch: (current: PageDetail) => PageDetail): void => {
     if (peekRef.current?.pageId === pageId) {
       setPeekDetail((current) => current?.page.id === pageId ? patch(current) : current);
@@ -1196,7 +1213,12 @@ export default function App(): React.ReactElement {
     beginSave();
     try {
       const before = await api.blocks.get(id);
-      const updated = await api.blocks.update(id, { content, kind, checked, data, expectedRevision });
+      // Clearing the last characters of a new page produced a stale revision
+      // (the editor re-renders into its blank state mid-save). An empty paragraph
+      // has no concurrent content to protect, so save against the fresh revision.
+      const emptyDraft = !content.replace(/<[^>]*>/g, '').trim();
+      const revision = emptyDraft ? before.revision : expectedRevision;
+      const updated = await api.blocks.update(id, { content, kind, checked, data, expectedRevision: revision });
       recordOperation({
         key: `edit:${id}`,
         undo: async () => {
@@ -1694,7 +1716,7 @@ export default function App(): React.ReactElement {
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${peek ? `has-${peek.mode}-peek` : ''}`}
       style={{ '--peek-width': `${peekWidth}%` } as React.CSSProperties}
-      data-modal-open={settingsOpen || shareOpen ? 'true' : 'false'}
+      data-modal-open={settingsOpen || shareOpen || searchOpen || peek?.mode === 'center' || Boolean(customizeLayoutFor) ? 'true' : 'false'}
       data-sidebar-home={settings.sidebarTabs.includes('home')}
       data-sidebar-graph={settings.sidebarTabs.includes('graph')}
       data-sidebar-favorites={settings.sidebarTabs.includes('favorites')}
@@ -1761,12 +1783,15 @@ export default function App(): React.ReactElement {
         const targetDatabase = databases.find((item) => item.pageId === target.page.id)
           ?? (view?.kind === 'database' ? currentDatabase ?? null : null);
         return (
-          <CustomizeLayoutPanel
-            page={target.page} database={targetDatabase}
-            style={{ left: Math.max(8, Math.min(customizeLayoutFor.anchor.left, window.innerWidth - 332)), top: Math.max(8, Math.min(customizeLayoutFor.anchor.top, window.innerHeight - 660)) }}
-            onClose={() => setCustomizeLayoutFor(null)}
-            onPageChange={async (patch) => { await applyLayoutPatch(target.page.id, patch); }}
-            onDatabaseChange={async (viewConfig) => { if (targetDatabase) await saveDatabaseLayout(targetDatabase.id, viewConfig); }}
+          <LayoutEditor
+            page={target.page} database={targetDatabase} pages={pages}
+            onCancel={() => setCustomizeLayoutFor(null)}
+            onApply={async (patch, viewConfig) => {
+              await applyLayoutPatch(target.page.id, patch);
+              if (targetDatabase && viewConfig) await saveDatabaseLayout(targetDatabase.id, viewConfig);
+              setCustomizeLayoutFor(null);
+            }}
+            onError={showError}
           />
         );
       })()}

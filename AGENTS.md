@@ -98,7 +98,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.8.1 (2026-12-05). The sidebar has no Recents section; the four
+Current release: v0.8.2 (2026-12-05). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -147,6 +147,24 @@ rules below.
   discussions/backlinks/subpages modules are persisted in `pages.layout_json` and in the
   database `viewConfig` so every row inherits schema rules. Rapid toggles merge into the
   freshest stored layout instead of overwriting each other.
+
+### Targeted chrome fixes (v0.8.2)
+
+- **Sidebar resize is invisible:** `.sidebar-resizer` has a transparent background and a
+  neutral hairline only on hover; it never shows a blue bar. Every modal backdrop
+  (Center Peek, settings, search, move dialog, confirm) sits above the sidebar, resizer and
+  footer and disables their pointer events while open.
+- **Footer is a text/vector badge inside the sidebar flex column** with no `<img>`, so no
+  broken-image glyph can appear in packaged builds.
+- **Customize layout opens the dedicated full-page Layout Editor** (top bar with Preview and
+  Apply, draggable wireframe canvas, right Page settings), not a dropdown. The hover-strip
+  button uses the Notion layout-grid glyph and ghost hover styling.
+- **Cover Gallery contains only valid Color & Gradient and curated covers** — no texture or
+  dark placeholder swatches. The emoji picker uses a hand-button skin-tone popover and a
+  bottom category bar with section headers.
+- **Get started with is bottom-centered** and returns when an emptied page's live DOM is
+  blank. A one-way `hasLocalContent` latch must never keep the blank state hidden after
+  clearing text; direct IndexedDB flushes refresh the shell's PageDetail.
 
 ### Storage and updates
 

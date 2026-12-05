@@ -63,6 +63,8 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
     for (const tab of ['Gallery', 'Upload', 'Link', 'Unsplash']) {
       await expect(cover.getByRole('tab', { name: tab, exact: true })).toBeVisible();
     }
+    await expect(cover.getByText('Texturelabs')).toHaveCount(0);
+    await expect(cover.getByText('Color & gradient')).toBeVisible();
     await cover.getByRole('tab', { name: 'Unsplash', exact: true }).click();
     await expect(cover.getByText('Curated · Space & nature')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -72,7 +74,9 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
     for (const tab of ['Emojis', 'Icons', 'Upload']) {
       await expect(icons.getByRole('tab', { name: tab, exact: true })).toBeVisible();
     }
-    await expect(icons.getByLabel('Skin tone')).toBeVisible();
+    await icons.getByRole('button', { name: 'Select skin tone' }).click();
+    await expect(icons.getByRole('group', { name: 'Select skin tone' }).locator('button')).toHaveCount(6);
+    await icons.getByRole('group', { name: 'Select skin tone' }).getByRole('button', { name: 'Medium', exact: true }).click();
     await icons.getByRole('tab', { name: 'Icons', exact: true }).click();
     await expect(icons.getByLabel('Icon color')).toBeVisible();
   } finally {
@@ -160,51 +164,126 @@ test('Add inside page opens Center Peek with offline get-started bar', async () 
   }
 });
 
-test('Customize layout persists page settings and database schema rules', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-layout-'));
+test('full-page Layout Editor persists structure and options', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-layout-editor-'));
   let app: ElectronApplication | undefined;
   try {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    const { pageId, databaseId } = await page.evaluate(async () => {
-      const database = await window.alDafter.databases.create({
-        name: 'Layout DB', pageId: null, viewType: 'table',
-        columns: [{ id: 'title', name: 'Name', type: 'text' }, { id: 'status', name: 'Status', type: 'status' }],
-      });
-      const created = await window.alDafter.pages.create({ title: 'Layout target', icon: '🧭' });
-      await window.alDafter.pages.update(created.page.id, { cover: '#fdecc8', coverPosition: 'center 50%' });
-      return { pageId: created.page.id, databaseId: database.id };
+    const pageId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Layout editor target' })).page.id);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Layout editor target');
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+
+    const editor = page.getByRole('dialog', { name: 'Layout editor' });
+    await expect(editor).toBeVisible();
+    await expect(editor.getByText('Page settings')).toBeVisible();
+    await expect(editor.getByRole('button', { name: 'Simple' })).toBeVisible();
+    await expect(editor.getByRole('button', { name: 'Tabbed' })).toBeVisible();
+    await expect(editor.locator('.layout-section')).toHaveCount(4);
+    await expect(editor.getByRole('button', { name: 'Add module' })).toBeVisible();
+    await editor.getByRole('button', { name: 'Tabbed' }).click();
+    await editor.getByLabel('Full width').check();
+    await editor.getByLabel('Page discussions').uncheck();
+    await editor.getByRole('button', { name: /Apply to all pages/ }).click();
+    await expect(editor).toHaveCount(0);
+
+    const state = await page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return {
+        fullWidth: detail.page.fullWidth,
+        discussions: detail.page.pageDiscussions,
+        structure: detail.page.layout.structure,
+      };
+    }, pageId);
+    expect(state.fullWidth).toBe(true);
+    expect(state.discussions).toBe(false);
+    expect(state.structure).toBe('tabbed');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('modal backdrops sit above the sidebar and block resize', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-modal-layer-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.evaluate(async () => { await window.alDafter.pages.create({ title: 'Layer target' }); });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Layer target');
+    const widthBefore = await page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width);
+    await page.getByRole('button', { name: 'More page actions' }).click();
+    await page.getByRole('menuitem', { name: 'Move to', exact: true }).click();
+    const layers = await page.evaluate(() => {
+      const backdrop = document.querySelector('.modal-backdrop') as HTMLElement | null;
+      const resizer = document.querySelector('.sidebar-resizer') as HTMLElement | null;
+      const footer = document.querySelector('.sidebar-footer') as HTMLElement | null;
+      return {
+        backdrop: Number(getComputedStyle(backdrop!).zIndex),
+        resizer: Number(getComputedStyle(resizer!).zIndex),
+        footer: Number(getComputedStyle(footer!).zIndex),
+        resizerPointer: getComputedStyle(resizer!).pointerEvents,
+        footerPointer: getComputedStyle(footer!).pointerEvents,
+      };
+    });
+    expect(layers.backdrop).toBeGreaterThan(layers.resizer);
+    expect(layers.backdrop).toBeGreaterThan(layers.footer);
+    expect(layers.resizerPointer).toBe('none');
+    expect(layers.footerPointer).toBe('none');
+    const geometry = await page.evaluate(() => {
+      const sidebar = document.querySelector('.sidebar')!.getBoundingClientRect();
+      const footer = document.querySelector('.sidebar-footer')!.getBoundingClientRect();
+      const resizer = document.querySelector('.sidebar-resizer') as HTMLElement;
+      return { contained: footer.left >= sidebar.left && footer.right <= sidebar.right, resizerBg: getComputedStyle(resizer).backgroundColor };
+    });
+    expect(geometry.contained).toBe(true);
+    expect(geometry.resizerBg).toBe('rgba(0, 0, 0, 0)');
+    expect(await page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(widthBefore);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('clearing a new page saves cleanly and restores get started with', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-empty-save-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const pageId = await page.evaluate(async () => {
+      const created = (await window.alDafter.pages.create({ title: 'Empty save target' })).page;
+      await window.alDafter.blocks.insert(created.id, [{ kind: 'paragraph', content: '' }]);
+      return created.id;
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
-    await openPageByTitle(page, 'Layout target');
-    await page.locator('.editor-header').hover();
-    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
-    const panel = page.getByRole('dialog', { name: 'Customize layout' });
-    await panel.getByRole('switch', { name: 'Full width' }).click();
-    await panel.getByRole('switch', { name: 'Icon' }).click();
-    await panel.getByRole('combobox', { name: 'Display' }).selectOption('pinned');
-    await page.keyboard.press('Escape');
-
-    const pageState = await page.evaluate(async (id) => {
+    await openPageByTitle(page, 'Empty save target');
+    const editor = page.locator('.block-editor').first();
+    await editor.click();
+    await page.keyboard.type('temporary text');
+    await page.waitForTimeout(400);
+    await expect(page.locator('.get-started')).toHaveCount(0);
+    await editor.fill('');
+    await expect(page.locator('.get-started')).toBeVisible();
+    await page.waitForTimeout(1200);
+    await expect(page.getByText(/Could not save this edit/)).toHaveCount(0);
+    const saved = await page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id);
-      return { fullWidth: detail.page.fullWidth, showIcon: detail.page.layout.showIcon, mode: detail.page.layout.propertiesMode };
+      return detail.blocks.every((block) => !block.content.replace(/<[^>]*>/g, '').trim());
     }, pageId);
-    expect(pageState.fullWidth).toBe(true);
-    expect(pageState.showIcon).toBe(false);
-    expect(pageState.mode).toBe('pinned');
-
-    // Database schema rules live in viewConfig so all rows inherit them.
-    await page.evaluate(async ({ id, db }) => {
-      await window.alDafter.databases.setView(db, 'table', { layout: { propertiesMode: 'pinned', properties: [] } });
-      return id;
-    }, { id: pageId, db: databaseId });
-    const mode = await page.evaluate(async (db) => {
-      const detail = await window.alDafter.databases.get(db);
-      return (detail.database.viewConfig as { layout?: { propertiesMode?: string } }).layout?.propertiesMode;
-    }, databaseId);
-    expect(mode).toBe('pinned');
+    expect(saved).toBe(true);
+    const bar = await page.locator('.get-started').boundingBox();
+    expect(bar!.y + bar!.height).toBeGreaterThan(500);
   } finally {
     await app?.close();
     removeTestDir(dataDir);
