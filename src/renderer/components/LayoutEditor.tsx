@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { DatabaseRecord, PageLayout, PagePatch, PageRecord } from '../../shared/types.js';
 import { normalizePageLayout } from '../../shared/types.js';
+import { NotionSelect } from './NotionSelect';
 
 type Section = PageLayout['sections'][number];
 
@@ -108,11 +109,11 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         <strong className="layout-editor-title">{page.title || 'Untitled'}</strong>
         <label className="layout-preview-select">
           <span>Preview:</span>
-          <select value={previewId} aria-label="Preview page" onChange={(event) => setPreviewId(event.target.value)}>
+          <NotionSelect value={previewId} aria-label="Preview page" onChange={(event) => setPreviewId(event.target.value)}>
             {pages.filter((item) => !item.hiddenInTree).slice(0, 100).map((item) => (
               <option key={item.id} value={item.id}>{item.title || 'Untitled'}</option>
             ))}
-          </select>
+          </NotionSelect>
         </label>
         <div className="layout-editor-actions">
           <button type="button" onClick={onCancel}>× Cancel</button>

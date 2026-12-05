@@ -26,6 +26,7 @@ import { WhiteboardView } from './WhiteboardView';
 
 import { applyInlineMarkdown, createKeyDownHandler, createPasteHandler, setBlockSelectionActive, snapshotSelectionForToggle, toggleMouseSelectionBlock, InteractionContext } from './block-editor-interactions.js';
 import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, EmojiMenu, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { NotionSelect } from './NotionSelect';
 
 let draggedBlockId: string | null = null;
 export function BlockEditor({
@@ -1067,9 +1068,9 @@ export function BlockEditor({
       {block.kind === 'code' ? (
         <div className={`code-block ${block.data.wrap ? 'is-wrapped' : ''}`}>
           <div className="code-block-toolbar">
-            <select aria-label="Code language" value={String(block.data.language ?? 'Plain text')} onChange={(event) => saveData({ ...block.data, language: event.target.value })}>
+            <NotionSelect aria-label="Code language" value={String(block.data.language ?? 'Plain text')} onChange={(event) => saveData({ ...block.data, language: event.target.value })}>
               {CODE_LANGUAGES.map((language) => <option key={language} value={language}>{language}</option>)}
-            </select>
+            </NotionSelect>
             <button type="button" aria-label="Copy code" title="Copy code" onClick={() => { void navigator.clipboard.writeText(editorRef.current?.innerText ?? '').then(() => { setCodeCopied(true); window.setTimeout(() => setCodeCopied(false), 1500); }).catch(() => onError('Could not copy the code.')); }}>{codeCopied ? <Check size={14} /> : <Copy size={14} />}</button>
             <button type="button" aria-label="Wrap code" title="Wrap code" aria-pressed={Boolean(block.data.wrap)} onClick={() => saveData({ ...block.data, wrap: !block.data.wrap })}><WrapText size={14} /></button>
           </div>

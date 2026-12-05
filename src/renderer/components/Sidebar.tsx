@@ -12,6 +12,7 @@ import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
 import { SyncStatusPill } from './SyncStatusPill.js';
+import { NotionSelect } from './NotionSelect';
 
 interface Props {
   pages: PageRecord[];
@@ -608,7 +609,7 @@ export function Sidebar({
             return (
               <div className="sidebar-popover inbox-popover" role="dialog" aria-label="Inbox">
                 <div className="sidebar-popover-title"><Inbox size={15} />Inbox{unreadCount > 0 && <span className="inbox-unread-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}</div>
-                <select
+                <NotionSelect
                   className="inbox-filter"
                   aria-label="Inbox filter"
                   value={inboxFilter}
@@ -618,7 +619,7 @@ export function Sidebar({
                   <option value="unread">Unread only</option>
                   <option value="archived">Archived</option>
                   <option value="all">All workspace updates</option>
-                </select>
+                </NotionSelect>
                 <div className="inbox-list" role="list" aria-label="Notifications">
                   {visible.length === 0 && <div className="inbox-empty"><Check size={15} /><span>{emptyCopy}</span></div>}
                   {visible.map((item) => (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, Check, ChevronDown, Columns3, Copy, CornerDownRight, FileText, Filter, Link2, List,
-  Download, Lock, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
+  Download, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -28,6 +28,7 @@ import {
 } from './subitems';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
+import { NotionSelect } from './NotionSelect';
 
 interface Props {
   databaseId: string;
@@ -64,6 +65,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [timelineAnchor, setTimelineAnchor] = useState(() => new Date());
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
+  const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
   const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
   const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
@@ -938,7 +940,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <>
                   <label className="popover-field">
                     <span>Display options</span>
-                    <select
+                    <NotionSelect
                       aria-label="Display options"
                       value={subitemDisplayFor(subitems, viewType)}
                       onChange={(event) => updateSubitemSettings({ display: { ...subitems.display, [viewType]: event.target.value as SubitemDisplay } })}
@@ -954,11 +956,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           <option value="flattened">Flattened list</option>
                         </>
                       )}
-                    </select>
+                    </NotionSelect>
                   </label>
                   <label className="popover-field">
                     <span>Filter options</span>
-                    <select
+                    <NotionSelect
                       aria-label="Filter options"
                       value={CARD_VIEWS.has(viewType) ? 'parents' : subitems.filterMode}
                       disabled={CARD_VIEWS.has(viewType)}
@@ -971,7 +973,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           <option value="subitems">Sub-items only</option>
                         </>
                       ) : null}
-                    </select>
+                    </NotionSelect>
                   </label>
                   <button type="button" className="popover-link" aria-expanded={subitemAdvancedOpen} onClick={() => setSubitemAdvancedOpen((open) => !open)}>Advanced settings</button>
                   {subitemAdvancedOpen ? (
@@ -1032,16 +1034,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 const patch = (changes: Partial<ConditionalColorRule>): void => updateConditionalColors(conditionalColors.map((item) => item.id === rule.id ? { ...item, ...changes } : item));
                 return (
                   <div className="color-rule" key={rule.id}>
-                    <select aria-label={`Color by property ${index + 1}`} value={rule.columnId} onChange={(event) => {
+                    <NotionSelect aria-label={`Color by property ${index + 1}`} value={rule.columnId} onChange={(event) => {
                       const nextColumn = database.columns.find((item) => item.id === event.target.value);
                       const nextOperators = filterOperators(nextColumn);
                       patch({ columnId: event.target.value, operator: nextOperators.includes(rule.operator) ? rule.operator : nextOperators[0] ?? 'is' });
                     }}>
                       {database.columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                    <select aria-label={`Color rule ${index + 1}`} value={rule.operator} onChange={(event) => patch({ operator: event.target.value as ConditionalColorRule['operator'] })}>
+                    </NotionSelect>
+                    <NotionSelect aria-label={`Color rule ${index + 1}`} value={rule.operator} onChange={(event) => patch({ operator: event.target.value as ConditionalColorRule['operator'] })}>
                       {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
-                    </select>
+                    </NotionSelect>
                     {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
                       <input aria-label={`Color rule value ${index + 1}`} value={rule.value} placeholder="Value" onChange={(event) => patch({ value: event.target.value })} />
                     )}
@@ -1051,10 +1053,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       ))}
                     </div>
                     {viewType === 'table' && (
-                      <select aria-label={`Apply to ${index + 1}`} value={rule.apply} onChange={(event) => patch({ apply: event.target.value as ConditionalColorRule['apply'] })}>
+                      <NotionSelect aria-label={`Apply to ${index + 1}`} value={rule.apply} onChange={(event) => patch({ apply: event.target.value as ConditionalColorRule['apply'] })}>
                         <option value="row">Row</option>
                         <option value="property">Property</option>
-                      </select>
+                      </NotionSelect>
                     )}
                     <button type="button" className="icon-button small" aria-label="Delete color setting" onClick={() => updateConditionalColors(conditionalColors.filter((item) => item.id !== rule.id))}><Trash2 size={13} /></button>
                   </div>
@@ -1115,9 +1117,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <>
               {activeSorts.map((sort) => (
                 <div className="sort-rule" key={sort.id}>
-                  <select aria-label="Sort property" value={sort.columnId} onChange={(event) => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, columnId: event.target.value } : item))}>
+                  <NotionSelect aria-label="Sort property" value={sort.columnId} onChange={(event) => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, columnId: event.target.value } : item))}>
                     {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                  </select>
+                  </NotionSelect>
                   <button type="button" onClick={() => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, direction: item.direction === 'asc' ? 'desc' : 'asc' } : item))}>{sort.direction === 'asc' ? 'Ascending' : 'Descending'}</button>
                   <button type="button" className="filter-remove" aria-label="Remove sort" onClick={() => updateSorts(activeSorts.filter((item) => item.id !== sort.id))}><X size={13} /></button>
                 </div>
@@ -1130,13 +1132,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {groupOpen && (
             <div className="database-popover group-popover">
               <div className="popover-title">Group</div>
-              <select aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
+              <NotionSelect aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
                 const column = database.columns.find((item) => item.id === event.target.value);
                 updateConfig({ groupBy: event.target.value || undefined, boardColumns: column?.options ?? [] });
               }}>
                 <option value="">None</option>
                 {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </select>
+              </NotionSelect>
               {config.groupBy && <button type="button" onClick={() => updateConfig({ groupBy: undefined, boardColumns: [] })}><X size={14} />Remove grouping</button>}
             </div>
           )}
@@ -1203,7 +1205,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                             ))}
                           </div>
                         ) : null}
-                        {renderRowActions(row)}
+                        <div className="board-card-actions" onPointerDown={(event) => event.stopPropagation()}>
+                          {row.pageId && (
+                            <button type="button" className="row-action board-card-peek" aria-label={`Peek at ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'row')}`} title="Open in peek"
+                              onClick={(event) => { event.stopPropagation(); if (onOpenPeek) onOpenPeek(row.pageId!, 'side', navFor(row)); else openRow(row); }}><Maximize2 size={13} /></button>
+                          )}
+                          {renderRowActions(row)}
+                          <button type="button" className="row-action board-card-more" aria-label={`More actions for ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'row')}`} title="More actions"
+                            onClick={(event) => { event.stopPropagation(); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
+                          {cardMenuRowId === row.id && (
+                            <div className="database-popover board-card-menu" role="menu" aria-label="Card actions">
+                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
+                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
+                            </div>
+                          )}
+                        </div>
                       </article>
                     ))}
                     <button type="button" className="board-new-page" onClick={() => void addRow(column)}><Plus size={14} /><span>New page</span></button>
@@ -1412,13 +1428,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <strong>Month</strong>
             </div>
             <div>
-              <select aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
+              <NotionSelect aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
                 {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </select>
-              <select aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
+              </NotionSelect>
+              <NotionSelect aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
                 <option value="">Same as start</option>
                 {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </select>
+              </NotionSelect>
               <button type="button" className={config.showTable ? 'is-active' : ''} onClick={() => updateConfig({ showTable: !config.showTable })}>Show table</button>
             </div>
           </div>
@@ -1605,10 +1621,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       {aggregation && (
                         <span className="calc-label" aria-hidden="true">{CALC_LABELS[aggregation] ?? aggregation}<span className="calc-value aggregation-value">{aggregateRows(rows, column, aggregation)}</span></span>
                       )}
-                      <select aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => updateConfig({ aggregations: { ...(config.aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
+                      <NotionSelect aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => updateConfig({ aggregations: { ...(config.aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
                         <option value="">Calculate</option>
                         {(['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'earliest', 'latest', 'dateRange', 'sum', 'average', 'median', 'min', 'max', 'range'] as DatabaseAggregation[]).map((type) => <option key={type} value={type}>{type.replace(/([A-Z])/g, ' $1')}</option>)}
-                      </select>
+                      </NotionSelect>
                     </td>
                   );
                 })}
@@ -1619,17 +1635,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {bulkSelected.size > 0 && (
             <div className="bulk-edit-bar" role="toolbar" aria-label="Bulk edit selected rows">
               <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
-              <select aria-label="Bulk edit property" value={bulkPropertyId} onChange={(event) => setBulkProperty(event.target.value)}>
+              <NotionSelect aria-label="Bulk edit property" value={bulkPropertyId} onChange={(event) => setBulkProperty(event.target.value)}>
                 <option value="">Edit property…</option>
                 {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type)).map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </select>
+              </NotionSelect>
               {bulkColumn && (bulkColumn.type === 'select' || bulkColumn.type === 'status') ? (
-                <select aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                <NotionSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
                   <option value="">Empty</option>
                   {(bulkColumn.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                </select>
+                </NotionSelect>
               ) : bulkColumn?.type === 'checkbox' ? (
-                <select aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></select>
+                <NotionSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></NotionSelect>
               ) : bulkColumn?.type === 'date' ? (
                 <input type="date" aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} />
               ) : bulkColumn ? (

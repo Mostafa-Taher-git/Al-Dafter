@@ -612,10 +612,10 @@ test('formats, duplicates, transforms, and deletes a multi-block selection', asy
     await expect(toolbar).toBeVisible();
     const toolbarBox = await toolbar.boundingBox();
     const panelBox = await toolbar.locator('.format-toolbar-panel').boundingBox();
-    expect(toolbarBox?.width).toBe(224);
-    expect(toolbarBox?.height).toBe(187);
-    expect(panelBox?.width).toBe(192);
-    expect(panelBox?.height).toBe(155);
+    expect(toolbarBox!.width).toBeGreaterThan(300);
+    expect(toolbarBox!.height).toBeLessThan(60);
+    expect(panelBox!.width).toBeGreaterThan(280);
+    expect(panelBox!.height).toBeLessThan(60);
     await toolbar.getByRole('button', { name: 'Bold', exact: true }).click();
     await expect.poll(() => page.evaluate(async () => {
       const current = (await window.alDafter.pages.list(false)).find((item) => !item.hiddenInTree)!;

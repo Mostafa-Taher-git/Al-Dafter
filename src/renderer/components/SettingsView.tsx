@@ -11,6 +11,7 @@ import { AssetImage, uploadAsset } from '../assets';
 import { PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
+import { importNotionZip, type ImportProgress } from '../notion-import';
 import { readZipEntries } from '../zip-import';
 import logo from '../assets/al-dafter-logo.png';
 import type {
@@ -18,6 +19,7 @@ import type {
   PageRecord, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
 import { P2PSyncPanel } from './P2PSyncPanel.js';
+import { NotionSelect } from './NotionSelect';
 
 interface Props {
   settings: AppSettings;
@@ -173,34 +175,14 @@ function cellValue(value: string, type: DatabaseColumn['type']): CellValue {
   return value;
 }
 
-async function importOne(file: File): Promise<ImportResult> {
+async function importOne(file: File, onProgress?: (progress: ImportProgress) => void): Promise<ImportResult> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (extension === 'pdf' || extension === 'doc' || extension === 'docx') {
     throw new Error(`${file.name}: PDF and Word import are not available in local mode yet.`);
   }
   if (extension === 'zip') {
-    if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} is larger than the 50 MB ZIP import limit.`);
-    const entries = await readZipEntries(file);
-    let created = 0;
-    for (const entry of entries) {
-      const base = entry.name.split('/').pop() ?? entry.name;
-      if (!base || base.startsWith('.') || entry.name.includes('__MACOSX')) continue;
-      const entryExtension = base.split('.').pop()?.toLowerCase() ?? '';
-      if (!['md', 'markdown', 'txt', 'html', 'htm'].includes(entryExtension)) continue;
-      const text = new TextDecoder().decode(entry.data);
-      const parsed = entryExtension === 'html' || entryExtension === 'htm'
-        ? htmlToPageBlocks(text)
-        : { title: '', blocks: markdownToBlocks(text) };
-      await api.pages.import({
-        title: parsed.title || base.replace(/\.[^.]+$/, ''),
-        icon: entryExtension === 'html' || entryExtension === 'htm' ? '🌐' : entryExtension === 'md' || entryExtension === 'markdown' ? '📝' : '📄',
-        parentId: null,
-        blocks: parsed.blocks,
-      });
-      created += 1;
-    }
-    if (created === 0) throw new Error(`${file.name}: no importable text files found in the ZIP.`);
-    return { kind: 'page', name: file.name, count: created };
+    const result = await importNotionZip(file, onProgress);
+    return { kind: 'page', name: file.name, count: result.pages + result.databases };
   }
   if (!['txt', 'md', 'markdown', 'html', 'htm', 'csv', 'tsv'].includes(extension)) {
     throw new Error(`${file.name} is not a supported import file.`);
@@ -364,6 +346,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [copied, setCopied] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
   const [emojiSaving, setEmojiSaving] = useState(false);
   const [workspaceIconSaving, setWorkspaceIconSaving] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
@@ -617,12 +600,13 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const importFiles = async (files: File[]): Promise<void> => {
     if (files.length === 0 || importing) return;
     setImporting(true);
+    setImportProgress('Preparing local import…');
     const errors: string[] = [];
     const imported: ImportResult[] = [];
     const desktop: ImportResult[] = [];
     for (const file of files) {
       try {
-        const result = await importOne(file);
+        const result = await importOne(file, (progress) => setImportProgress(`${progress.current}/${progress.total} · ${progress.label}`));
         if (result.kind === 'desktop') desktop.push(result); else imported.push(result);
       } catch (error) {
         errors.push(messageOf(error));
@@ -635,6 +619,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     const summary = [pageCount > 0 ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : '', databaseCount > 0 ? `${databaseCount} database${databaseCount === 1 ? '' : 's'} (${rowCount} rows)` : '', desktop.length > 0 ? `${desktop.length} PDF/Word file${desktop.length === 1 ? '' : 's'} selected for the desktop picker` : ''].filter(Boolean).join(', ');
     if (summary) onNotice(`Import finished: ${summary}.`);
     if (errors.length > 0) onError(errors.join(' '));
+    setImportProgress('');
     setImporting(false);
   };
 
@@ -684,11 +669,20 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
             </SettingsGroup>
             <SettingsGroup title="Language & region">
               <SettingRow title="Interface direction" description="Choose left-to-right or right-to-left layout for the whole interface. Typed content keeps its own reading direction.">
-                <select value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></select>
+                <NotionSelect value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></NotionSelect>
               </SettingRow>
               <SettingRow title="Start week on Monday" description="Date pickers and calendar views begin the week on Monday instead of Sunday.">
                 <ToggleSwitch checked={settings.weekStartsOnMonday === true} onChange={() => void onSettings({ weekStartsOnMonday: !(settings.weekStartsOnMonday === true) })} label="Start week on Monday" />
               </SettingRow>
+            </SettingsGroup>
+            <SettingsGroup title="Keyboard shortcuts" description="Local editor shortcuts — no account or cloud settings are involved.">
+              <div className="settings-shortcut-list">
+                <div><span>Quick search</span><kbd>Ctrl/⌘ + K</kbd></div>
+                <div><span>New page</span><kbd>Ctrl/⌘ + N</kbd></div>
+                <div><span>Toggle sidebar</span><kbd>Ctrl/⌘ + \</kbd></div>
+                <div><span>Comment on selection</span><kbd>Ctrl/⌘ + Shift + M</kbd></div>
+                <div><span>Expand all toggles</span><kbd>Ctrl/⌘ + Alt + T</kbd></div>
+              </div>
             </SettingsGroup>
           </>
         );
@@ -723,7 +717,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                 </SettingRow>
               </SettingsGroup>
               <SettingsGroup title="Custom landing page" description="Choose the first page you see when AL-Dafter opens.">
-                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><select id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</select><small>Used when no page link is open.</small></label>
+                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</NotionSelect><small>Used when no page link is open.</small></label>
                 <div className="settings-info-card"><BookOpen size={18} /><div><strong>Start where you left off</strong><p>Pick a page, or keep Home as your default.</p></div></div>
               </SettingsGroup>
             </div>
@@ -785,7 +779,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
             <SettingsGroup title="Import files" description="Add files from your computer. Nothing is uploaded to a cloud service.">
               <div className="import-ready-badge"><Check size={13} />Local import ready</div>
               <div className={`import-dropzone ${dragging ? 'is-dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); if (!importing) setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { const related = event.relatedTarget; if (!(related instanceof Node) || !event.currentTarget.contains(related)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); if (!importing) void importFiles(Array.from(event.dataTransfer.files)); }}>
-                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Text, Markdown, HTML, CSV, or ZIP</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? 'Importing…' : 'Choose files'}</button>
+                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Text, Markdown, HTML, CSV, or ZIP</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? (importProgress ? `Importing ${importProgress}` : 'Importing…') : 'Choose files'}</button>
               </div>
               <input ref={fileInputRef} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to import" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importFiles(files); }} />
               <div className="import-format-grid">
@@ -793,7 +787,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                 <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>HTML</strong><small>Headings, lists, and quotes</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>CSV</strong><small>A new table database</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled title="PDF import is not available in local mode yet"><FileText size={20} /><span><strong>PDF</strong><small>Not available yet</small></span></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>ZIP</strong><small>Packaged Markdown and text pages</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>ZIP</strong><small>Notion export: pages, hierarchy, media & CSV</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled title="Word import is not available in local mode yet"><BookOpen size={20} /><span><strong>Word</strong><small>Not available yet</small></span></button>
               </div>
             </SettingsGroup>

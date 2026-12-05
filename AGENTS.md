@@ -98,7 +98,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.8.2 (2026-12-05). The sidebar has no Recents section; the four
+Current release: v0.8.3 (2026-12-05). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -165,6 +165,21 @@ rules below.
 - **Get started with is bottom-centered** and returns when an emptied page's live DOM is
   blank. A one-way `hasLocalContent` latch must never keep the blank state hidden after
   clearing text; direct IndexedDB flushes refresh the shell's PageDetail.
+
+### Master parity pass (v0.8.3)
+
+- All renderer dropdowns use the portaled `NotionSelect` shell: a visually hidden native
+  select keeps automation/form semantics, while users see only the Notion-style menu with
+  checkmarks, keyboard navigation and viewport flipping. No visible native dropdowns.
+- The text selection toolbar is one horizontal pill with separators and clamped placement;
+  board columns/cards use tinted containers, hover-revealed header actions, a floating card
+  action pill with peek and •••, tinted New page, and RTL-aware offsets.
+- Empty page comment bars dismiss via ×, Escape or click-away and vanish when the last
+  comment is removed. Notion ZIP import restores folder hierarchy, strips 32-hex UUIDs,
+  resolves page links, uploads local media, imports CSV as databases, reports progress and
+  preserves UTF-8/Arabic names.
+- App icons come from a transparent master: all PNG corner pixels and every 32-bit ICO frame
+  have alpha 0. `npm run icons` asserts this, and `tests/icons.test.ts` rechecks it.
 
 ### Storage and updates
 

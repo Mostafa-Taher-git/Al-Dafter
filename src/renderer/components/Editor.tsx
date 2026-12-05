@@ -247,8 +247,9 @@ export function Editor({
       .map((editor) => editor.closest<HTMLElement>('[data-block-id]')?.getAttribute('data-block-id'))
       .filter((id): id is string => Boolean(id));
     if (blockIds.length === 0) { setSelectionTools(null); return; }
-    const left = Math.min(Math.max(12, rect.right + 12), Math.max(12, window.innerWidth - 236));
-    const top = Math.min(Math.max(12, rect.bottom + 8), Math.max(12, window.innerHeight - 199));
+    const estimatedWidth = 540;
+    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - estimatedWidth / 2), Math.max(8, window.innerWidth - estimatedWidth - 8));
+    const top = rect.top > 56 ? Math.max(8, rect.top - 44) : Math.min(Math.max(8, rect.bottom + 8), window.innerHeight - 52);
     setSelectionTools({ left, top, element: editable, blockIds, range: range.cloneRange() });
   };
 
@@ -808,7 +809,7 @@ export function Editor({
 
       {!database && detail.page.pageDiscussions && layout.discussions !== 'off' && (
         <div className={`comments-section comments-${layout.discussions}`}>
-          <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} />
+          <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} onDismiss={() => setCommentsOpen(false)} />
         </div>
       )}
 
@@ -913,8 +914,21 @@ export function Editor({
                 ))}
               </div>
             )}
+            {detail.page.pageDiscussions && (
+              <button
+                type="button"
+                className="format-comment"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  const text = selectionTools?.range.toString().replace(/\u200B/g, '').trim() ?? '';
+                  const blockId = selectionTools?.blockIds[0] ?? null;
+                  setPendingCommentAnchor(text && blockId ? { blockId, text: text.slice(0, 500) } : null);
+                  setSelectionTools(null);
+                  focusComments();
+                }}
+              ><MessageSquare size={15} />Comment</button>
+            )}
             <div className="format-separator" />
-            <div className="format-row">
               <button type="button" title="Color" aria-label="Color" aria-expanded={colorPanelOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => setColorPanelOpen((open) => !open)}>
                 <span className="format-color-a" aria-hidden="true">A</span>
               </button>
@@ -981,30 +995,13 @@ export function Editor({
                 >🙂</button>
                 {reactionPanelOpen && <ReactionPicker label="Add inline reaction" onPick={applyReaction} />}
               </span>
-            </div>
             <div className="format-separator" />
-            <div className="format-row">
               <button type="button" title="Highlight" aria-label="Highlight" onMouseDown={(event) => event.preventDefault()} onClick={() => format('highlight')}><Highlighter size={15} /></button>
               <button type="button" title="Add link" aria-label="Add link" onMouseDown={(event) => event.preventDefault()} onClick={() => format('createLink')}><Link size={15} /></button>
               <button type="button" title="Inline code" aria-label="Inline code" onMouseDown={(event) => event.preventDefault()} onClick={() => format('inlineCode')}><Code2 size={15} /></button>
               <button type="button" title="Duplicate selection" aria-label="Duplicate selection" onMouseDown={(event) => event.preventDefault()} onClick={() => void runBulkAction(onDuplicateBlock)}><Copy size={15} /></button>
               <button type="button" title="Delete selection" aria-label="Delete selection" onMouseDown={(event) => event.preventDefault()} onClick={() => void runBulkAction(onDeleteBlock)}><Trash2 size={15} /></button>
-            </div>
             <div className="format-separator" />
-            {detail.page.pageDiscussions && (
-              <button
-                type="button"
-                className="format-comment"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  const text = selectionTools?.range.toString().replace(/\u200B/g, '').trim() ?? '';
-                  const blockId = selectionTools?.blockIds[0] ?? null;
-                  setPendingCommentAnchor(text && blockId ? { blockId, text: text.slice(0, 500) } : null);
-                  setSelectionTools(null);
-                  focusComments();
-                }}
-              ><MessageSquare size={15} />Comment</button>
-            )}
           </div>
         </div>
       )}

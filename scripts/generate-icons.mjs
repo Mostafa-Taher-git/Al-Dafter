@@ -19,9 +19,10 @@ for (const size of sizes) {
   files.push(file);
 }
 
-const ico = await pngToIco([16, 32, 48, 256].map((size) => join(iconDir, `${size}x${size}.png`)));
+const icoSizes = [16, 24, 32, 48, 64, 128, 256];
+const ico = await pngToIco(icoSizes.map((size) => join(iconDir, `${size}x${size}.png`)));
 await writeFile(join(process.cwd(), 'build', 'icon.ico'), ico);
-await writeFile(join(process.cwd(), 'build', 'icon.png'), await sharp(source).resize(1024, 1024).png().toBuffer());
+await writeFile(join(process.cwd(), 'build', 'icon.png'), await sharp(source).resize(1024, 1024, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer());
 
 const androidRoot = join(process.cwd(), 'android', 'app', 'src', 'main', 'res');
 const densities = [
@@ -60,4 +61,12 @@ for (const [density, size] of densities) {
   }
 }
 
-console.log(`Generated ${sizes.length} PNG sizes, build/icon.ico, and branded Android launcher/splash assets.`);
+// Programmatic transparency assertion: every generated PNG must have alpha 0
+// at all four corners (no flattened black outer square).
+for (const file of [...files, join(process.cwd(), 'build', 'icon.png')]) {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const alpha = (x, y) => data[(y * info.width + x) * info.channels + info.channels - 1];
+  const corners = [alpha(0, 0), alpha(info.width - 1, 0), alpha(0, info.height - 1), alpha(info.width - 1, info.height - 1)];
+  if (corners.some((value) => value !== 0)) throw new Error(`Icon ${file} has opaque corners: ${corners.join(',')}`);
+}
+console.log(`Generated ${sizes.length} transparent PNG sizes, build/icon.ico (${icoSizes.join('/')}), and branded Android launcher/splash assets; corner alpha verified.`);

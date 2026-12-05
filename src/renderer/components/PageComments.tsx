@@ -64,7 +64,7 @@ function commentTime(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export function PageComments({ pageId, profileName, open, onError, onCountChange, pendingAnchor, onClearPendingAnchor }: {
+export function PageComments({ pageId, profileName, open, onError, onCountChange, pendingAnchor, onClearPendingAnchor, onDismiss }: {
   pageId: string;
   profileName: string;
   open: boolean;
@@ -72,6 +72,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   onCountChange: (count: number) => void;
   pendingAnchor?: { blockId: string; text: string } | null;
   onClearPendingAnchor?: () => void;
+  onDismiss?: () => void;
 }): React.ReactElement | null {
   const [comments, setComments] = useState<PageComment[]>([]);
   const [draft, setDraft] = useState('');
@@ -82,6 +83,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   const [menuId, setMenuId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try { setComments(await api.comments.list(pageId)); }
@@ -151,6 +153,20 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   }, [open]);
 
   const roots = useMemo(() => comments.filter((comment) => comment.parentId === null), [comments]);
+
+  useEffect(() => {
+    if (!open || roots.length > 0 || draft.trim()) return;
+    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') { event.stopPropagation(); onDismiss?.(); } };
+    const onPointer = (event: PointerEvent): void => {
+      if (!sectionRef.current?.contains(event.target as Node)) onDismiss?.();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open, roots.length, draft, onDismiss]);
   const replies = useMemo(() => {
     const grouped = new Map<string, PageComment[]>();
     for (const comment of comments) {
@@ -208,6 +224,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       await api.comments.delete(id);
       setComments((current) => current.filter((comment) => comment.id !== id));
       setMenuId(null);
+      if (comments.length <= 1) onDismiss?.();
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };
 
@@ -246,7 +263,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   if (roots.length === 0 && !open) return null;
 
   return (
-    <section className="page-comments" aria-label="Page comments">
+    <section ref={sectionRef} className="page-comments" aria-label="Page comments">
       {roots.map((comment) => renderComment(comment))}
       <div className="page-comments-composer">
         <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
@@ -257,7 +274,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
             <button type="button" aria-label="Clear comment anchor" onClick={() => onClearPendingAnchor?.()}><X size={12} /></button>
           </div>
         )}
-        <textarea ref={composerRef} value={draft} placeholder="Add a comment…" aria-label="Add a comment" dir="auto" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }} /><div className="page-comment-composer-footer"><button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button><button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button><button type="button" className="comment-save" aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><Send size={14} /></button></div></div>
+        <textarea ref={composerRef} value={draft} placeholder="Add a comment…" aria-label="Add a comment" dir="auto" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }} /><div className="page-comment-composer-footer"><button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button><button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button><button type="button" className="comment-dismiss" aria-label="Dismiss empty comment" title="Dismiss" onClick={() => onDismiss?.()}><X size={14} /></button><button type="button" className="comment-save" aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><Send size={14} /></button></div></div>
       </div>
     </section>
   );

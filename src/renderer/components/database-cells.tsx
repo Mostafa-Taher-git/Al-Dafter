@@ -4,8 +4,9 @@ import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CellValue, DatabaseColumn } from '../../shared/types.js';
 import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass , formatNumberCell } from './database-shared';
 import { weekStartsOnMonday } from '../settings-snapshot';
+import { NotionSelect } from './NotionSelect';
 
-/** Notion-style option picker: clean pill badge (no native `<select>` arrows) + popover + option creation. */
+/** Notion-style option picker: clean pill badge (no native select arrows) + popover + option creation. */
 function StatusSelect({
   column, draft, disabled, statusSaveFailed, compact, onFocus, onBlur, onChoose, onAddOption,
 }: {

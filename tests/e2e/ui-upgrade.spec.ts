@@ -289,3 +289,50 @@ test('clearing a new page saves cleanly and restores get started with', async ()
     removeTestDir(dataDir);
   }
 });
+
+test('no visible native selects remain in the workspace UI', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-selects-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.evaluate(async () => { await window.alDafter.pages.create({ title: 'Select audit' }); });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Select audit');
+    await expect(page.locator('select:not(.notion-select-native):visible')).toHaveCount(0);
+    await page.locator('.workspace-button').click();
+    await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+    await expect(page.locator('.settings-modal select:not(.notion-select-native):visible')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Preferences', exact: false }).first().click().catch(() => undefined);
+    await expect(page.locator('.settings-modal select:not(.notion-select-native):visible')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('empty comment bar dismisses with Escape and returns to hover button', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-comments-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.evaluate(async () => { await window.alDafter.pages.create({ title: 'Comment target' }); });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Comment target');
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Add comment', exact: true }).click();
+    const composer = page.locator('.page-comments-composer');
+    await expect(composer).toBeVisible();
+    await expect(composer.getByRole('button', { name: 'Dismiss empty comment' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.page-comments')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

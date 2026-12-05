@@ -8,6 +8,7 @@ import {
 } from './database-shared';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { FilterOperator } from './database-shared';
+import { NotionSelect } from './NotionSelect';
 
 export function PropertyEditor({
   draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName, freeze, visibility,
@@ -50,18 +51,18 @@ export function PropertyEditor({
     <div ref={editorRef} className="property-editor" role="dialog" aria-label="Property settings" style={position}>
       <div className="property-editor-title">{draft.id ? 'Edit property' : 'New property'}</div>
       <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
-      <label>Type<select value={draft.type} onChange={(event) => {
+      <label>Type<NotionSelect value={draft.type} onChange={(event) => {
         const type = event.target.value as DatabaseColumn['type'];
         onChange({ ...draft, type, format: type === 'number' ? (draft.format ?? 'number') : undefined, ...(type === 'status' || type === 'select' || type === 'multiSelect' ? { options: options.length > 0 ? options : ['Option 1'] } : { options: undefined }) });
       }} aria-label="Property type">
         {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{PROPERTY_TYPE_LABELS[type]}</option>)}
-      </select></label>
+      </NotionSelect></label>
       {draft.type === 'number' && (
-        <label>Format<select value={draft.format ?? 'number'} onChange={(event) => onChange({ ...draft, format: event.target.value as NonNullable<DatabaseColumn['format']> })} aria-label="Number format">
+        <label>Format<NotionSelect value={draft.format ?? 'number'} onChange={(event) => onChange({ ...draft, format: event.target.value as NonNullable<DatabaseColumn['format']> })} aria-label="Number format">
           <option value="number">Number</option>
           <option value="percent">Percent</option>
           <option value="currency">Currency (USD)</option>
-        </select></label>
+        </NotionSelect></label>
       )}
       {draft.id && draft.id !== 'title' && (
         <label>Default value<input value={draft.default === undefined || draft.default === null ? '' : String(draft.default)} placeholder="None" aria-label="Default value" onChange={(event) => {
@@ -124,9 +125,9 @@ export function FilterGroupEditor({ group, columns, onChange, depth = 0 }: {
   return (
     <div className={`filter-group depth-${depth}`}>
       <div className="filter-group-header">
-        <select aria-label="Filter group logic" value={group.mode} onChange={(event) => onChange({ ...group, mode: event.target.value === 'or' ? 'or' : 'and' })}>
+        <NotionSelect aria-label="Filter group logic" value={group.mode} onChange={(event) => onChange({ ...group, mode: event.target.value === 'or' ? 'or' : 'and' })}>
           <option value="and">AND</option><option value="or">OR</option>
-        </select>
+        </NotionSelect>
         <button type="button" onClick={() => onChange({ ...group, rules: [...group.rules, { id: `filter-${crypto.randomUUID()}`, columnId: columns[0]?.id ?? 'title', operator: columns[0]?.type === 'text' ? 'contains' : 'is', value: '' }] })}><Plus size={13} />Add filter</button>
         {depth < 3 && <button type="button" onClick={() => onChange({ ...group, groups: [...group.groups, { id: `group-${crypto.randomUUID()}`, mode: 'or', rules: [], groups: [] }] })}><Plus size={13} />Add group</button>}
       </div>
@@ -135,25 +136,25 @@ export function FilterGroupEditor({ group, columns, onChange, depth = 0 }: {
         const operators = filterOperators(column);
         return (
           <div className="filter-rule" key={rule.id}>
-            <select aria-label="Filter property" value={rule.columnId} onChange={(event) => {
+            <NotionSelect aria-label="Filter property" value={rule.columnId} onChange={(event) => {
               const nextColumn = columns.find((item) => item.id === event.target.value);
               updateRule(rule.id, { columnId: event.target.value, operator: nextColumn?.type === 'text' ? 'contains' : 'is', value: '' });
             }}>
               {columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            <select aria-label="Filter operator" value={rule.operator} onChange={(event) => updateRule(rule.id, { operator: event.target.value as FilterOperator })}>
+            </NotionSelect>
+            <NotionSelect aria-label="Filter operator" value={rule.operator} onChange={(event) => updateRule(rule.id, { operator: event.target.value as FilterOperator })}>
               {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
-            </select>
+            </NotionSelect>
             {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
               column?.type === 'status' || column?.type === 'select' || column?.type === 'multiSelect' ? (
-                <select aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
+                <NotionSelect aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
                   <option value="">Select</option>
                   {(column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                </select>
+                </NotionSelect>
               ) : column?.type === 'checkbox' ? (
-                <select aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
+                <NotionSelect aria-label="Filter value" value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })}>
                   <option value="">Select</option><option value="true">Checked</option><option value="false">Unchecked</option>
-                </select>
+                </NotionSelect>
               ) : (
                 <input aria-label="Filter value" type={column?.type === 'date' ? 'date' : column?.type === 'number' ? 'number' : 'text'} value={rule.value} onChange={(event) => updateRule(rule.id, { value: event.target.value })} placeholder="Value" />
               )

@@ -1,5 +1,12 @@
 # AL-Dafter Changelog
 
+## [0.8.3] - 2026-12-05
+
+- Replaced every visible native dropdown with a shared portaled Notion-style menu (keyboard navigation, checkmarks, viewport flipping) while keeping hidden native semantics for automation.
+- Rebuilt the floating selection toolbar as a single horizontal pill and tuned Board/Gallery/Table parity (tinted columns, hover header actions, card peek/menu pill, RTL offsets).
+- Added dismissible empty comment bar (× / Escape / click-away / auto-hide at zero comments) and a Notion export importer with hierarchy, UUID stripping, link resolution, media upload, CSV databases, progress and UTF-8/Arabic support.
+- Regenerated all app icons from a transparent master; PNG corners and every ICO frame assert alpha 0. Added keyboard shortcut settings and icon/importer tests.
+
 ## [0.8.2] - 2026-12-05
 
 - Removed the blue sidebar resize line (invisible hit area with neutral hover hairline) and raised every modal backdrop above the sidebar, resizer and footer, blocking interaction while a modal is open.
