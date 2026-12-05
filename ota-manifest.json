@@ -1,23 +1,23 @@
 {
   "schema": 2,
-  "version": "0.8.0",
-  "createdAt": "2026-12-05T13:44:38.049Z",
+  "version": "0.8.1",
+  "createdAt": "2026-12-05T14:11:04.495Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.0/web-bundle.zip",
-    "sha256": "7308bb05cbff74e17a716d9f21bf8fe05dc69eafe50cbbed3a187834408a7de3",
-    "size": 1942150
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.1/web-bundle.zip",
+    "sha256": "7517bba0867b54c4af71a25eeda05069d70d4b138f80e011d0a5678af917e72a",
+    "size": 1942246
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "0c5a4c72320bcbf68092546deefbe590d9838c24546e034e07be059f453943af",
+      "sha256": "774ef7f1b96a75174cb05ad3439935f13e7a9dbb3d34cdec842476ec7d57c800",
       "size": 1140
     },
     {
-      "path": "/assets/index-0kDW49tv.js",
-      "sha256": "b54ed263c8e0c2a3576be5bda7a54285c499fe6489c7f39c8850fa8503f0c14d",
-      "size": 3493375
+      "path": "/assets/index-B_EGAn0v.js",
+      "sha256": "3422887f4b68e5bf6652d21e2b29d906d2f2d747ad2c187e20acf774fc748e69",
+      "size": 3493632
     },
     {
       "path": "/assets/index-nmWUJWPT.css",
