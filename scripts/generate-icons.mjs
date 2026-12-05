@@ -31,7 +31,7 @@ const densities = [
 for (const [density, size] of densities) {
   const mipmap = join(androidRoot, `mipmap-${density}`);
   await mkdir(mipmap, { recursive: true });
-  const icon = await sharp(source).resize(size, size, { fit: 'contain', background: '#191919' }).png().toBuffer();
+  const icon = await sharp(source).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
   await writeFile(join(mipmap, 'ic_launcher.png'), icon);
   await writeFile(join(mipmap, 'ic_launcher_round.png'), icon);
 
@@ -61,12 +61,41 @@ for (const [density, size] of densities) {
   }
 }
 
+// Public web/PWA icons, favicon and macOS ICNS from the same transparent master.
+const publicDir = join(process.cwd(), 'src', 'renderer', 'public', 'icons');
+await mkdir(publicDir, { recursive: true });
+const publicTargets = [
+  ['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180], ['al-dafter.png', 1024],
+];
+for (const [name, size] of publicTargets) {
+  await sharp(source).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toFile(join(publicDir, name));
+}
+const faviconDir = join(process.cwd(), 'src', 'renderer', 'public');
+await mkdir(faviconDir, { recursive: true });
+await writeFile(join(faviconDir, 'favicon.png'), await sharp(source).resize(64, 64, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer());
+await writeFile(join(faviconDir, 'favicon.ico'), await pngToIco([16, 32, 48].map((size) => join(iconDir, `${size}x${size}.png`))));
+
+const icnsTypes = [[16, 'icp4'], [32, 'icp5'], [64, 'icp6'], [128, 'ic07'], [256, 'ic08'], [512, 'ic09'], [1024, 'ic10'], [32, 'ic11'], [64, 'ic12'], [256, 'ic13'], [512, 'ic14']];
+const icnsEntries = [];
+for (const [size, type] of icnsTypes) {
+  const data = await sharp(source).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  const header = Buffer.alloc(8);
+  header.write(type, 0, 4, 'ascii');
+  header.writeUInt32BE(data.length + 8, 4);
+  icnsEntries.push(header, data);
+}
+const icnsBody = Buffer.concat(icnsEntries);
+const icnsHeader = Buffer.alloc(8);
+icnsHeader.write('icns', 0, 4, 'ascii');
+icnsHeader.writeUInt32BE(icnsBody.length + 8, 4);
+await writeFile(join(process.cwd(), 'build', 'icon.icns'), Buffer.concat([icnsHeader, icnsBody]));
+
 // Programmatic transparency assertion: every generated PNG must have alpha 0
 // at all four corners (no flattened black outer square).
-for (const file of [...files, join(process.cwd(), 'build', 'icon.png')]) {
+for (const file of [...files, join(process.cwd(), 'build', 'icon.png'), ...publicTargets.map(([name]) => join(publicDir, name)), join(faviconDir, 'favicon.png')]) {
   const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const alpha = (x, y) => data[(y * info.width + x) * info.channels + info.channels - 1];
   const corners = [alpha(0, 0), alpha(info.width - 1, 0), alpha(0, info.height - 1), alpha(info.width - 1, info.height - 1)];
   if (corners.some((value) => value !== 0)) throw new Error(`Icon ${file} has opaque corners: ${corners.join(',')}`);
 }
-console.log(`Generated ${sizes.length} transparent PNG sizes, build/icon.ico (${icoSizes.join('/')}), and branded Android launcher/splash assets; corner alpha verified.`);
+console.log(`Generated ${sizes.length} transparent PNG sizes, build/icon.ico (${icoSizes.join('/')}), build/icon.icns, public PWA/favicon icons, and Android launcher/splash assets; corner alpha verified.`);

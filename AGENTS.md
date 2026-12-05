@@ -98,7 +98,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.8.3 (2026-12-05). The sidebar has no Recents section; the four
+Current release: v0.8.4 (2026-12-05). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -180,6 +180,9 @@ rules below.
   preserves UTF-8/Arabic names.
 - App icons come from a transparent master: all PNG corner pixels and every 32-bit ICO frame
   have alpha 0. `npm run icons` asserts this, and `tests/icons.test.ts` rechecks it.
+- The canonical master is `assets/al-dafter-logo.png` (copied to `assets/al-dafter-logo-transparent.png`
+  and `src/renderer/assets/`). `npm run icons` regenerates ICO/ICNS, public PWA/favicon,
+  Android launcher/splash and all PNG sizes; the original handoff file is deleted after use.
 
 ### Storage and updates
 

@@ -1,5 +1,11 @@
 # AL-Dafter Changelog
 
+## [0.8.4] - 2026-12-05
+
+- Replaced the legacy dark-square logo everywhere with the new transparent Arabic quill notebook master (`assets/al-dafter-logo.png`), removing the handoff file after regeneration.
+- Regenerated all desktop PNGs, 7-layer ICO, ICNS, public PWA/favicon icons, Android launcher/foreground/round/splash assets, and refreshed Capacitor web assets; Electron Builder now declares the macOS ICNS.
+- Added favicon links, extended alpha assertions to public/PWA/ICNS frames, and visually verified the logo in light/dark themes.
+
 ## [0.8.3] - 2026-12-05
 
 - Replaced every visible native dropdown with a shared portaled Notion-style menu (keyboard navigation, checkmarks, viewport flipping) while keeping hidden native semantics for automation.
