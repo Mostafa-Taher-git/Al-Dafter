@@ -1,22 +1,22 @@
 {
   "schema": 2,
-  "version": "0.8.3",
-  "createdAt": "2026-12-05T20:26:49.897Z",
+  "version": "0.8.4",
+  "createdAt": "2026-12-05T22:25:10.999Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.3/web-bundle.zip",
-    "sha256": "94bc9a316cdccd1e65c26606e78f80d2b0eebefbf5ffcc3371713d483896dd48",
-    "size": 1980665
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.4/web-bundle.zip",
+    "sha256": "de63d36baaa3ed3dd92580952069a91c3b44b44b5ae179ff8e9494be339f490c",
+    "size": 1614359
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "5a3d97b15c2ea4115030118d1ae45dee0a056c5e87f46f0153ae645279a291f2",
-      "size": 1140
+      "sha256": "525d0af0ad110e946b1fc9ad4b0b3133efc4e9585468f89067b1a16197428446",
+      "size": 1261
     },
     {
-      "path": "/assets/index-pu7ePnBJ.js",
-      "sha256": "009d38beb8b2d39bad16e3d1d49833400cd608a265aa59d32357e987a3a99608",
+      "path": "/assets/index-B0YNm_Op.js",
+      "sha256": "0e3cf422f2200e94007c07faee85f46f55468ab98eb65929874b61bda753dd11",
       "size": 3512535
     },
     {
@@ -75,6 +75,16 @@
       "size": 10482
     },
     {
+      "path": "/favicon.ico",
+      "sha256": "063f597fb453a11183f53d0b4241b8a04a055e3350d975777a659c864b3a0255",
+      "size": 15086
+    },
+    {
+      "path": "/favicon.png",
+      "sha256": "19bea558a2b8d1b1b158b88cb8adf0ca87e9dd4c07d21daee66a701b251b6121",
+      "size": 5347
+    },
+    {
       "path": "/files/flutter-roadmap.pdf",
       "sha256": "18f8aeaf86b038e88ee2b363ea4b3e5731a20d22be5cb9b0c84b3caee4038bdf",
       "size": 811
@@ -86,23 +96,23 @@
     },
     {
       "path": "/icons/al-dafter.png",
-      "sha256": "714896198641feaae0411627dcaded8f1751b6344f251eaf60a196dfa7dc048d",
-      "size": 843572
+      "sha256": "2840f31f676516066af8abbdc9f7d9106bb5dce8139b43719d47d445396059ec",
+      "size": 504242
     },
     {
       "path": "/icons/apple-touch-icon.png",
-      "sha256": "a2aa6fdcfc3ca7ac3db5415f8eb19747cb01cae395b461f5528ed50b8aa6cbb7",
-      "size": 21646
+      "sha256": "1c860b5f8be4a42e480a4fb1d5c94aa4eb777be4b7d4f77128795486ae802d5c",
+      "size": 26037
     },
     {
       "path": "/icons/icon-192.png",
-      "sha256": "5818b75b8e84c5f1994b6dc9679308220f37b566fea032de388bd70e31efbad9",
-      "size": 45044
+      "sha256": "ea093fdafde53b7b24d3f355aa640c97efc7666b31a724772cc5a27ea9aeed41",
+      "size": 28775
     },
     {
       "path": "/icons/icon-512.png",
-      "sha256": "3224cfbeaba7b37f7370310e263e3bcc634bde00d80b2b2ea6987288c1f0ed16",
-      "size": 164277
+      "sha256": "091eb888a7b52a860f22b1c532ee3380eac91e9c20b3745b855cc15b55e66660",
+      "size": 144003
     },
     {
       "path": "/manifest.webmanifest",

@@ -1,0 +1,128 @@
+{
+  "schema": 2,
+  "version": "0.8.4",
+  "createdAt": "2026-12-05T22:25:10.999Z",
+  "entry": "/index.html",
+  "bundle": {
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.8.4/web-bundle.zip",
+    "sha256": "de63d36baaa3ed3dd92580952069a91c3b44b44b5ae179ff8e9494be339f490c",
+    "size": 1614359
+  },
+  "assets": [
+    {
+      "path": "/index.html",
+      "sha256": "525d0af0ad110e946b1fc9ad4b0b3133efc4e9585468f89067b1a16197428446",
+      "size": 1261
+    },
+    {
+      "path": "/assets/index-B0YNm_Op.js",
+      "sha256": "0e3cf422f2200e94007c07faee85f46f55468ab98eb65929874b61bda753dd11",
+      "size": 3512535
+    },
+    {
+      "path": "/assets/index-UumNvhhP.css",
+      "sha256": "9187a8e6138ce8c052caca2f004e5d20719f90bee779ef717203d312817f5646",
+      "size": 290987
+    },
+    {
+      "path": "/covers/course-calculus.jpg",
+      "sha256": "57d3b5d2f8626fbf6738ff0d870413bc1caee58bc4fd3c6d9ac77b5fac70bd98",
+      "size": 13473
+    },
+    {
+      "path": "/covers/course-cs.jpg",
+      "sha256": "ccc0418ce11b183360afb67f651cb87a707653569af8e69cde08191d6e12238d",
+      "size": 7814
+    },
+    {
+      "path": "/covers/course-writing.jpg",
+      "sha256": "208c6b37a8fb85a0b4972d7870376a49008ff49e33311de8c7faf89220543f49",
+      "size": 11904
+    },
+    {
+      "path": "/covers/flutter.jpg",
+      "sha256": "81a46ead60646a22b85ced72a19b9f652c112dfd50838c2cfcee9e974bae418b",
+      "size": 11835
+    },
+    {
+      "path": "/covers/graphic-design.jpg",
+      "sha256": "e865c927fed4b8abdf100ab5d6d1691cb3bcc831d04731d74a7594400ee4b032",
+      "size": 14675
+    },
+    {
+      "path": "/covers/ideas.jpg",
+      "sha256": "45f39ad60ed2a5bf4b4e2477eb608d7faa1c303fcaa6a0418732f09dc5f10251",
+      "size": 14368
+    },
+    {
+      "path": "/covers/notes-books.jpg",
+      "sha256": "f673fbd1b1ef804bf04fcad0f009d4cff61285909f7deb325d076966237151db",
+      "size": 10266
+    },
+    {
+      "path": "/covers/programming.jpg",
+      "sha256": "b151b1c636b0beec6ea74a2612297957ef4d105f763eeb6aedcaacc4e698ecc1",
+      "size": 8312
+    },
+    {
+      "path": "/covers/tasting-cover.jpg",
+      "sha256": "ed241eb76131b3b8349031197cd05990954507b60c19e5a01175b59628ba4fcc",
+      "size": 12187
+    },
+    {
+      "path": "/covers/testing-video.jpg",
+      "sha256": "338e8de069f5a7c334c397dc2f19fb4c92791649bd9bff5c43152c9b433f8ef0",
+      "size": 10482
+    },
+    {
+      "path": "/favicon.ico",
+      "sha256": "063f597fb453a11183f53d0b4241b8a04a055e3350d975777a659c864b3a0255",
+      "size": 15086
+    },
+    {
+      "path": "/favicon.png",
+      "sha256": "19bea558a2b8d1b1b158b88cb8adf0ca87e9dd4c07d21daee66a701b251b6121",
+      "size": 5347
+    },
+    {
+      "path": "/files/flutter-roadmap.pdf",
+      "sha256": "18f8aeaf86b038e88ee2b363ea4b3e5731a20d22be5cb9b0c84b3caee4038bdf",
+      "size": 811
+    },
+    {
+      "path": "/files/testing-checklist.pdf",
+      "sha256": "13249a0f392cd36e6a38dc18d73fe77d7c8dcb4ce6177a78788f463f19cef89b",
+      "size": 838
+    },
+    {
+      "path": "/icons/al-dafter.png",
+      "sha256": "2840f31f676516066af8abbdc9f7d9106bb5dce8139b43719d47d445396059ec",
+      "size": 504242
+    },
+    {
+      "path": "/icons/apple-touch-icon.png",
+      "sha256": "1c860b5f8be4a42e480a4fb1d5c94aa4eb777be4b7d4f77128795486ae802d5c",
+      "size": 26037
+    },
+    {
+      "path": "/icons/icon-192.png",
+      "sha256": "ea093fdafde53b7b24d3f355aa640c97efc7666b31a724772cc5a27ea9aeed41",
+      "size": 28775
+    },
+    {
+      "path": "/icons/icon-512.png",
+      "sha256": "091eb888a7b52a860f22b1c532ee3380eac91e9c20b3745b855cc15b55e66660",
+      "size": 144003
+    },
+    {
+      "path": "/manifest.webmanifest",
+      "sha256": "89002d07ee90cbe0556df82407797e64f14fb09718e183961c4ecd09d665d317",
+      "size": 594
+    },
+    {
+      "path": "/sw.js",
+      "sha256": "caa537bd4812c7b5ca5fc1f998965ef98040b2e28dd52d6a427ba3a75bd63233",
+      "size": 15554
+    }
+  ]
+}
