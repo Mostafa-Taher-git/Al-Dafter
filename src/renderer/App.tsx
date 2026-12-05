@@ -346,16 +346,13 @@ export default function App(): React.ReactElement {
     setNavigationHistory(next);
   }, []);
 
-  // A→Z Recent pages (help/navigate-with-the-sidebar): most-recently-opened order.
-  const [recentIds, setRecentIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('al-dafter-recents') ?? '[]') as string[]; } catch { return []; }
-  });
+  // Recent-page order is tracked locally for other features; the sidebar no
+  // longer renders a Recents section (owner ruling).
   const noteRecent = useCallback((id: string): void => {
-    setRecentIds((current) => {
-      const next = [id, ...current.filter((item) => item !== id)].slice(0, 8);
-      try { localStorage.setItem('al-dafter-recents', JSON.stringify(next)); } catch { /* local-only best effort */ }
-      return next;
-    });
+    try {
+      const current = JSON.parse(localStorage.getItem('al-dafter-recents') ?? '[]') as string[];
+      localStorage.setItem('al-dafter-recents', JSON.stringify([id, ...current.filter((item) => item !== id)].slice(0, 8)));
+    } catch { /* local-only best effort */ }
   }, []);
 
   const openPage = useCallback(async (id: string, historyToken?: number): Promise<void> => {

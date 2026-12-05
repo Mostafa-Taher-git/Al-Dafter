@@ -98,11 +98,14 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
+Current release: v0.7.7 (2026-12-05). The sidebar has no Recents section; the four
+protected nav views are Home, Graph, Library and Meetings.
+
 ### Layout and chrome (owner-corrected rules)
 
 - **Page width is fluid, never a rigid 720px box.** The header and body use `width: 100%`
-  with a responsive `max-width` (`min(100%, 1000px)` standard mode) and responsive
-  horizontal padding, so the column grows and shrinks smoothly with the window at every
+  with a responsive `max-width` (`min(100%, 1000px)` standard mode) and 56px horizontal
+  padding, so the column grows and shrinks smoothly with the window at every
   desktop, tablet and mobile width without clipping or horizontal scroll. `720px` is a
   Notion measurement, not a layout constant; do not reintroduce it as a fixed column.
 - **Full width is per page and persisted.** The `•••` → Appearance & layout → Full width

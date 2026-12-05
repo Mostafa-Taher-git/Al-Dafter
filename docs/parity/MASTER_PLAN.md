@@ -105,7 +105,7 @@
 
 | Element | Value |
 |---|---|
-| Page column | 720px, centred |
+| Page column | 720px, centred *(Notion measurement only; AL-Dafter uses a fluid max-width, see AGENTS.md)* |
 | Gutter | `+` at 24×24px ("Click to add below") to the left of `⋮⋮` at 18×24px ("Drag to move, click to open menu") |
 | Block action menu | 265×437px, portaled, with `Turn into ▸`, `Color ▸`, and word/character count |
 | Page `•••` menu | 237×179px (base state) |

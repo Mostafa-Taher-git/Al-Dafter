@@ -339,8 +339,6 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .workspace-icon-fallback { display: grid; place-items: center; background: var(--active); color: var(--sidebar-footer-text); font-size: 12px; font-weight: 600; line-height: 1; }
 .workspace-button-title { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-button-chevron { flex: 0 0 14px; width: 14px; height: 14px; color: var(--sidebar-footer-icon); }
-.sidebar-footer-link { flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 4px; overflow: hidden; border: 0; border-radius: 6px; background: transparent; color: var(--sidebar-footer-text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar-footer-link:hover, .sidebar-footer-link.is-active { background: var(--hover); color: var(--text); }
 .sidebar-footer-icon { display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--sidebar-footer-icon); }
 .sidebar-footer-icon:hover, .sidebar-footer-icon[aria-expanded='true'] { background: var(--hover); color: var(--sidebar-footer-text); }
 .sidebar-footer-icon:focus-visible, .workspace-button:focus-visible { outline-offset: -2px; }

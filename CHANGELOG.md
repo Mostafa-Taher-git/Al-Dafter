@@ -1,5 +1,11 @@
 # AL-Dafter Changelog
 
+## [0.7.7] - 2026-12-05
+
+- Removed the last dead Recents state from `App.tsx` (MRU is now local-only) and orphaned footer-link CSS.
+- `AGENTS.md` records the current release and the final layout/footer/nav rules; the master plan's 720px value is marked as a Notion measurement only.
+- CI actions upgraded to checkout@v6, setup-node@v6 and setup-java@v6 to remove the Node 20 deprecation warnings.
+
 ## [0.7.6] - 2026-12-04
 
 - Removed the `Recents` section from the sidebar (owner request). Recent-page tracking stays internal; navigation uses the page tree.
