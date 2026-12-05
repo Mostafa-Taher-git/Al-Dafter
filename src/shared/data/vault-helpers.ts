@@ -24,9 +24,10 @@ import type {
   WorkspaceAsset,
   WorkspaceSnapshot,
 } from '../types.js';
+import { normalizePageLayout } from '../types.js';
 import { normalizeWorkspaceSnapshot } from '../crdt.js';
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 export const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
@@ -97,6 +98,7 @@ export interface PageRow {
   locked: number;
   page_discussions: number;
   show_backlinks: number;
+  layout_json?: string | null;
   revision: number;
   created_at: number;
   updated_at: number;
@@ -159,6 +161,15 @@ export interface CommentRow {
   updated_at: number;
 }
 
+function parseLayout(value: string | null | undefined): PageRecord['layout'] {
+  if (!value) return normalizePageLayout(undefined);
+  try {
+    return normalizePageLayout(JSON.parse(value));
+  } catch {
+    return normalizePageLayout(undefined);
+  }
+}
+
 export function mapPage(row: PageRow): PageRecord {
   return {
     id: row.id,
@@ -175,6 +186,7 @@ export function mapPage(row: PageRow): PageRecord {
     locked: row.locked === 1,
     pageDiscussions: row.page_discussions !== 0,
     showBacklinks: row.show_backlinks !== 0,
+    layout: parseLayout(row.layout_json),
     revision: row.revision,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -370,6 +382,10 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
         });
       }
       result.elements = elements;
+      if (kind === 'whiteboard') {
+        if (typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(320, Math.min(4800, source.width));
+        if (typeof source.height === 'number' && Number.isFinite(source.height)) result.height = Math.max(240, Math.min(3200, source.height));
+      }
     }
   }
   if (source.rows !== undefined || kind === 'table') {

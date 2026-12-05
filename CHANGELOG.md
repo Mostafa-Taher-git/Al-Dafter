@@ -1,5 +1,14 @@
 # AL-Dafter Changelog
 
+## [0.8.0] - 2026-12-05
+
+- Upgraded the Whiteboard to a transparent, 1px-framed, freely resizable canvas with right/bottom/corner drag handles, a floating Notion-style toolbar (select, pan, pen, shapes, arrow, text, sticky, eraser, palette, zoom, undo/redo) and persisted frame size.
+- Taller page cover (280–300px desktop, proportional mobile) with working Reposition; cover Gallery/Upload/Link/Unsplash tabs with gradients, textures, local and curated images; 3-tab Emojis/Icons/Upload icon picker with skin tones, search, vector palette, paste and Remove.
+- Moved the above-title hover actions into a dedicated flow row so they never overlap the page title in any view or RTL layout; added Customize layout to that row and to the page ••• menu.
+- Add inside page now creates a linked subpage and opens Center Peek with Expand, Add-to parent, Copy link, Favorite, ••• and Side/Center switch; empty pages show only Database / Templates / Import / •••.
+- Added the full Customize layout panel (typography, Full width, Small text, lock, header visibility, property mode/order/visibility/pinning, discussions, backlinks, subpages), persisted per page in SQLite schema v12 and per database in viewConfig so all rows inherit it.
+- Added five E2E tests for the upgrade; updated schema expectations and older chrome assertions to the new contracts.
+
 ## [0.7.7] - 2026-12-05
 
 - Removed the last dead Recents state from `App.tsx` (MRU is now local-only) and orphaned footer-link CSS.

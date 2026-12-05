@@ -12,6 +12,7 @@ import { api } from '../api';
 import type {
   BlockKind, BlockMoveOptions, BlockRecord, BacklinkRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord, WhiteboardData,
 } from '../../shared/types.js';
+import { defaultPageLayout, normalizePageLayout } from '../../shared/types.js';
 import { coverUrl, isCoverGradient, PageIcon } from './PageIcon';
 import { IconPicker } from './IconPicker';
 import { AssetImage, uploadAsset, useAssetUrl } from '../assets';
@@ -23,7 +24,7 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
-import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, COVER_PATTERNS, COVER_UNSPLASH, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
 import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
@@ -32,7 +33,10 @@ export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
   onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onOpenPeek, onError, onDatabaseChanged,
+  onCustomizeLayout, onImport,
 }: EditorProps): React.ReactElement {
+  const layout = detail.page.layout ?? defaultPageLayout();
+  const databaseLayout = database ? normalizePageLayout((database.viewConfig as Record<string, unknown>).layout) : layout;
   const [title, setTitle] = useState(detail.page.title);
   const [icon, setIcon] = useState(detail.page.icon);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -57,10 +61,11 @@ export function Editor({
   const [iconMenu, setIconMenu] = useState(false);
   const [coverMenu, setCoverMenu] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
-  const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link'>('gallery');
+  const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link' | 'unsplash'>('gallery');
   const [coverLink, setCoverLink] = useState('');
   const [repositioning, setRepositioning] = useState(false);
   const [templateMenu, setTemplateMenu] = useState(false);
+  const [getStartedMenu, setGetStartedMenu] = useState(false);
   const [coverPosition, setCoverPosition] = useState(detail.page.coverPosition ?? 'center 50%');
   const coverAssetUrl = useAssetUrl(detail.page.cover);
   const [selectionTools, setSelectionTools] = useState<{ left: number; top: number; element: HTMLElement; blockIds: string[]; range: Range } | null>(null);
@@ -459,9 +464,11 @@ export function Editor({
   const sourceBlocks = database
     ? detail.blocks.filter((block, index) => !(index < 2 && (block.kind === 'paragraph' || (index === 0 && block.kind === 'heading2'))))
     : detail.blocks;
+  // Customize layout → Subpages: Off hides inline subpage blocks (the sidebar tree remains intact).
+  const visibleBlocks = layout.subpages === 'off' ? sourceBlocks.filter((block) => block.kind !== 'page') : sourceBlocks;
   const renderedBlocks: Array<{ block: BlockRecord; depth: number }> = [];
   let collapsedDepth: number | null = null;
-  for (const block of sourceBlocks) {
+  for (const block of visibleBlocks) {
     if (typeof block.data.columnListId === 'string') {
       const parent = sourceBlocks.find((item) => item.kind === 'columnList' && item.id === block.data.columnListId);
       if (parent && columnSpecs(parent).some((column) => column.id === block.data.columnId)) continue;
@@ -557,9 +564,9 @@ export function Editor({
   const coverPicker = coverMenu ? (
     <div className="cover-menu" role="dialog" aria-label="Page cover">
       <div className="cover-menu-tabs" role="tablist" aria-label="Cover source">
-        {(['gallery', 'upload', 'link'] as const).map((tab) => (
+        {(['gallery', 'upload', 'link', 'unsplash'] as const).map((tab) => (
           <button key={tab} type="button" role="tab" aria-selected={coverTab === tab} className={coverTab === tab ? 'is-active' : ''} onClick={() => setCoverTab(tab)}>
-            {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : 'Link'}
+            {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : tab === 'link' ? 'Link' : 'Unsplash'}
           </button>
         ))}
         <button type="button" className="cover-menu-remove" onClick={() => { void onCoverSave(null, null).then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>Remove</button>
@@ -579,10 +586,38 @@ export function Editor({
               </button>
             ))}
           </div>
-          <div className="cover-gallery-heading">Uploads &amp; scenes</div>
+          <div className="cover-gallery-heading">Texturelabs</div>
+          <div className="cover-grid">
+            {COVER_PATTERNS.map((cover) => (
+              <button type="button" key={cover.name} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <span style={{ backgroundImage: cover.value }} />
+              </button>
+            ))}
+          </div>
+          <div className="cover-gallery-heading">Gallery</div>
           <div className="cover-grid">
             {COVER_OPTIONS.map((cover) => (
               <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <img src={coverUrl(cover.value)} alt={cover.name} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {coverTab === 'unsplash' && (
+        <>
+          <div className="cover-gallery-heading">Curated · Space &amp; nature</div>
+          <div className="cover-grid">
+            {COVER_UNSPLASH.map((cover) => (
+              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <img src={cover.value} alt={cover.name} />
+              </button>
+            ))}
+          </div>
+          <div className="cover-gallery-heading">Museum collection · local</div>
+          <div className="cover-grid">
+            {COVER_OPTIONS.map((cover) => (
+              <button type="button" key={`museum-${cover.value}`} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
                 <img src={coverUrl(cover.value)} alt={cover.name} />
               </button>
             ))}
@@ -664,7 +699,7 @@ export function Editor({
   return (
     <article className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'} ${icon ? 'has-icon' : ''} ${database ? 'has-database' : ''}`} onPointerDown={handleCanvasPointerDown}>
       <FindInPageBar />
-      {detail.page.cover && (
+      {detail.page.cover && layout.showCover && (
         <section className={`page-cover ${repositioning ? 'is-repositioning' : ''}`} aria-label="Page cover">
           <div
             className="page-cover-image"
@@ -705,20 +740,14 @@ export function Editor({
 
       <header className="editor-header">
         <div className="editor-header-inner">
-          <div className="page-header-actions">
-            {!detail.page.locked && !icon && <button type="button" className="add-icon-button" onClick={() => setIconMenu(true)}><span aria-hidden="true">☺</span>Add icon</button>}
-            {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={() => setCoverMenu((open) => !open)}><Image size={15} />Add cover</button>}
-            {detail.page.showBacklinks && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />}
-            {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} />Add comment</button>}
-          </div>
-          {!detail.page.cover && coverPicker}
-          <div className={`editor-icon-wrap ${icon || iconMenu ? '' : 'is-empty'}`}>
-            {icon && !detail.page.locked && (
+          {!detail.page.cover && layout.showCover && coverPicker}
+          <div className={`editor-icon-wrap ${(icon && layout.showIcon) || iconMenu ? '' : 'is-empty'}`}>
+            {icon && layout.showIcon && !detail.page.locked && (
               <button type="button" className="page-icon-button" onClick={() => setIconMenu(true)} aria-label="Change page icon" title="Change page icon">
                 <PageIcon name={icon} size={78} />
               </button>
             )}
-            {icon && detail.page.locked && <PageIcon name={icon} size={78} />}
+            {icon && layout.showIcon && detail.page.locked && <PageIcon name={icon} size={78} />}
             {iconMenu && !detail.page.locked && (
               <IconPicker
                 value={icon}
@@ -728,6 +757,17 @@ export function Editor({
                 onError={onError}
               />
             )}
+          </div>
+          {/* Dedicated flow row above the title — never absolutely positioned over it. */}
+          <div className="page-header-actions">
+            {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={() => setIconMenu(true)}><span aria-hidden="true">☺</span>Add icon</button>}
+            {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={() => setCoverMenu((open) => !open)}><Image size={15} />Add cover</button>}
+            {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />}
+            {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} />Add comment</button>}
+            {!detail.page.locked && <button type="button" className="customize-layout-button" onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              onCustomizeLayout?.({ left: rect.left, top: rect.bottom + 6 });
+            }}><Palette size={15} />Customize layout</button>}
           </div>
           {detail.page.locked ? (
             <h1 className="editor-title locked-title" dir="auto">{title || 'Untitled'}</h1>
@@ -745,14 +785,19 @@ export function Editor({
               dir="auto" aria-label="Page title" placeholder="New page"
             />
           )}
-          {database && <p className="editor-description" dir="auto">{databaseDescription(database)}</p>}
+          {database && layout.showDescription && <p className="editor-description" dir="auto">{databaseDescription(database)}</p>}
         </div>
       </header>
 
-      {!database && detail.page.pageDiscussions && <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} />}
+      {!database && detail.page.pageDiscussions && layout.discussions !== 'off' && (
+        <div className={`comments-section comments-${layout.discussions}`}>
+          <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} />
+        </div>
+      )}
 
       <div className="editor-body">
-        {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek} />}
+        {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek}
+          layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties }} />}
         {(!database || renderedBlocks.length > 0) && (
           <div
             className="page-blocks" ref={blocksRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
@@ -795,15 +840,8 @@ export function Editor({
           <div className="get-started">
             <span className="get-started-label">Get started with</span>
             <div className="get-started-options">
-              <button type="button" onClick={() => void startTranscribing()}><span className="start-dot" />Start writing</button>
-              <button type="button" onClick={() => void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }])}><PenTool size={14} />Whiteboard</button>
+              {/* Offline-only get-started bar: no Ask AI, no transcription, no cloud sharing. */}
               <button type="button" onClick={() => void onCreateDatabase()}><span>▦</span>Database</button>
-              <button type="button" onClick={() => void onInsertBlocks([
-                { kind: 'heading2', content: '<p>Form</p>' },
-                { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
-                { kind: 'checklist', content: '<p>Question 1</p>' },
-                { kind: 'checklist', content: '<p>Question 2</p>' },
-              ])}><span>▤</span>Form</button>
               <div className="template-wrap">
                 <button type="button" onClick={() => setTemplateMenu((open) => !open)} aria-expanded={templateMenu}><span>▧</span>Templates<ChevronDown size={12} /></button>
                 {templateMenu && (
@@ -813,6 +851,27 @@ export function Editor({
                         <strong>{template.name}</strong><span>{template.description}</span>
                       </button>
                     ))}
+                  </div>
+                )}
+              </div>
+              <button type="button" aria-label="Import content" onClick={() => onImport?.()}><Upload size={14} />Import</button>
+              <div className="template-wrap">
+                <button type="button" aria-label="More get started options" aria-expanded={getStartedMenu} onClick={() => setGetStartedMenu((open) => !open)}>•••</button>
+                {getStartedMenu && (
+                  <div className="template-menu">
+                    <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]); }}><strong>Whiteboard</strong><span>Transparent, resizable canvas</span></button>
+                    <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([
+                      { kind: 'heading2', content: '<p>Form</p>' },
+                      { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
+                      { kind: 'checklist', content: '<p>Question 1</p>' },
+                      { kind: 'checklist', content: '<p>Question 2</p>' },
+                    ]); }}><strong>Form</strong><span>Questions and checklists</span></button>
+                    <button type="button" onClick={() => { setGetStartedMenu(false); focusComments(); }}><strong>Add comment</strong><span>Start a local discussion</span></button>
+                    <button type="button" onClick={(event) => {
+                      setGetStartedMenu(false);
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      onCustomizeLayout?.({ left: rect.left, top: rect.top });
+                    }}><strong>Customize layout</strong><span>Header, properties and modules</span></button>
                   </div>
                 )}
               </div>

@@ -36,9 +36,10 @@ interface Props {
   onChanged: () => Promise<void>;
   onOpenPage?: (id: string) => void;
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
+  layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }> };
 }
 
-export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek }: Props): React.ReactElement {
+export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek, layoutConfig }: Props): React.ReactElement {
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [views, setViews] = useState<SavedDatabaseView[]>([]);
@@ -595,12 +596,20 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const activeView = views.find((item) => item.id === activeViewId) ?? views[0];
   // A→Z Property visibility (help/database-properties): columns hidden for this view.
   // Plain computation (no hook): this sits after the detail-loaded early return.
+  const layoutRules = new Map((layoutConfig?.properties ?? []).map((item) => [item.id, item]));
   const hiddenColumnIds = new Set(
     Array.isArray(activeView?.config.hiddenColumns)
       ? activeView.config.hiddenColumns.filter((id): id is string => typeof id === 'string')
       : [],
   );
-  const tableColumns = database.columns.filter((column) => !hiddenColumnIds.has(column.id));
+  for (const [id, rule] of layoutRules) {
+    if (rule.visibility === 'alwaysHide' || (layoutConfig?.mode === 'hidden' && rule.mode !== 'pinned' && !rule.pinned)) hiddenColumnIds.add(id);
+  }
+  const tableColumns = database.columns
+    .filter((column) => !hiddenColumnIds.has(column.id))
+    .map((column) => ({ column, order: layoutRules.get(column.id)?.order ?? database.columns.indexOf(column) }))
+    .sort((left, right) => left.order - right.order)
+    .map((entry) => entry.column);
   const viewType = activeView?.type ?? database.viewType;
   const activeFilterGroup = activeView?.filterGroup ?? filterGroupFromRules(activeView?.filters ?? []);
   const activeSorts = activeView?.sorts ?? [];
@@ -834,7 +843,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   };
 
   return (
-    <section className={`database-view ${embedded ? 'is-embedded' : ''}`} aria-label={database.name}>
+    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}`} aria-label={database.name}>
       {!embedded && (
         <header className="database-header">
           <div className="database-title-icon"><PageIcon name={database.icon} size={34} /></div>

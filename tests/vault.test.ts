@@ -157,7 +157,7 @@ describe('Vault', () => {
   it('seeds the reference workspace with covers, board, gallery, and media blocks', () => {
     const vault = openVault();
     const pages = vault.listPages();
-    expect(vault.status().schemaVersion).toBe(11);
+    expect(vault.status().schemaVersion).toBe(12);
     expect(pages.filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(REFERENCE_TITLES);
     expect(pages.filter((page) => !page.hiddenInTree).every((page) => /\p{Extended_Pictographic}/u.test(page.icon))).toBe(true);
 
@@ -224,7 +224,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir);
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(11);
+    expect(vault.status().schemaVersion).toBe(12);
     expect(vault.listPages().filter((page) => !page.hiddenInTree).map((page) => page.title)).toEqual(['Legacy page']);
     expect(vault.getPage('legacy-page').blocks[0]?.content).toContain('Keep this');
     expect(vault.getPage('legacy-page').page.cover).toBeNull();
@@ -273,7 +273,7 @@ describe('Vault', () => {
     const dir = tempDir();
     createV1Vault(dir, { populate: false });
     const vault = openVault(dir);
-    expect(vault.status().schemaVersion).toBe(11);
+    expect(vault.status().schemaVersion).toBe(12);
     expect(vault.listPages()).toEqual([]);
     expect(vault.listDatabases()).toEqual([]);
     expect(vault.getAppMeta('reference_workspace')).toBeNull();
@@ -785,7 +785,7 @@ describe('Vault', () => {
     v3.close();
 
     const migrated = openVault(dir);
-    expect(migrated.status().schemaVersion).toBe(11);
+    expect(migrated.status().schemaVersion).toBe(12);
     expect(migrated.getPage(page.page.id).page.title).toBe('Keep during migration');
     expect(columnNames(migrated, 'sync_docs')).toEqual(['room_id', 'state', 'updated_at']);
     const state = new Uint8Array([9, 8, 7]);

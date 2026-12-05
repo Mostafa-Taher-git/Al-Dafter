@@ -33,6 +33,67 @@ export type BlockKind =
 
 export type PageFontStyle = 'default' | 'serif' | 'mono';
 
+export type PropertyDisplayMode = 'list' | 'pinned' | 'hidden';
+export type PropertyVisibility = 'always' | 'hideWhenEmpty' | 'alwaysHide';
+
+export interface PagePropertyLayout {
+  id: string;
+  mode?: PropertyDisplayMode;
+  visibility: PropertyVisibility;
+  pinned?: boolean;
+  order: number;
+}
+
+/** Per-page layout controls, mirrored into a database's viewConfig for all rows. */
+export interface PageLayout {
+  showIcon: boolean;
+  showCover: boolean;
+  showDescription: boolean;
+  discussions: 'expanded' | 'minimal' | 'off';
+  backlinks: 'popover' | 'expanded' | 'off';
+  subpages: 'list' | 'off';
+  propertiesMode: PropertyDisplayMode;
+  properties: PagePropertyLayout[];
+}
+
+export function defaultPageLayout(): PageLayout {
+  return {
+    showIcon: true, showCover: true, showDescription: true,
+    discussions: 'expanded', backlinks: 'popover', subpages: 'list',
+    propertiesMode: 'list', properties: [],
+  };
+}
+
+export function normalizePageLayout(value: unknown): PageLayout {
+  const base = defaultPageLayout();
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return base;
+  const source = value as Record<string, unknown>;
+  const oneOf = <T extends string>(input: unknown, options: readonly T[], fallback: T): T =>
+    typeof input === 'string' && (options as readonly string[]).includes(input) ? input as T : fallback;
+  const properties = Array.isArray(source.properties) ? source.properties.flatMap((item, index) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const property = item as Record<string, unknown>;
+    if (typeof property.id !== 'string' || !property.id) return [];
+    return [{
+      id: property.id,
+      mode: oneOf(property.mode, ['list', 'pinned', 'hidden'] as const, 'list'),
+      visibility: oneOf(property.visibility, ['always', 'hideWhenEmpty', 'alwaysHide'] as const, 'always'),
+      pinned: property.pinned === true,
+      order: typeof property.order === 'number' && Number.isFinite(property.order) ? property.order : index,
+    }];
+  }) : [];
+  return {
+    showIcon: source.showIcon === undefined ? true : source.showIcon === true,
+    showCover: source.showCover === undefined ? true : source.showCover === true,
+    showDescription: source.showDescription === undefined ? true : source.showDescription === true,
+    discussions: oneOf(source.discussions, ['expanded', 'minimal', 'off'] as const, base.discussions),
+    backlinks: oneOf(source.backlinks, ['popover', 'expanded', 'off'] as const, base.backlinks),
+    subpages: oneOf(source.subpages, ['list', 'off'] as const, base.subpages),
+    propertiesMode: oneOf(source.propertiesMode, ['list', 'pinned', 'hidden'] as const, base.propertiesMode),
+    properties,
+  };
+}
+
 export interface PageRecord {
   id: string;
   title: string;
@@ -50,6 +111,8 @@ export interface PageRecord {
   pageDiscussions: boolean;
   /** Backlinks chip visible — help: Customize page "Show backlinks". */
   showBacklinks: boolean;
+  /** Customize layout settings, persisted per page (and mirrored in database viewConfig). */
+  layout: PageLayout;
   revision: number;
   createdAt: number;
   updatedAt: number;
@@ -71,6 +134,9 @@ export interface WhiteboardElement {
 
 export interface WhiteboardData {
   elements: WhiteboardElement[];
+  /** Freely resized frame dimensions; absent means the legacy default size. */
+  width?: number;
+  height?: number;
 }
 
 export interface BlockRecord {
@@ -118,6 +184,9 @@ export interface PagePatch {
   locked?: boolean;
   pageDiscussions?: boolean;
   showBacklinks?: boolean;
+  layout?: PageLayout;
+  /** Partial layout change applied to the freshest stored layout (UI panel). */
+  layoutPatch?: Partial<PageLayout>;
   expectedRevision?: number;
 }
 

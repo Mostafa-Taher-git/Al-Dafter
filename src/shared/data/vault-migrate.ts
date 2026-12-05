@@ -49,6 +49,7 @@ export interface VaultMigrationHost {
           locked INTEGER NOT NULL DEFAULT 0,
           page_discussions INTEGER NOT NULL DEFAULT 1,
           show_backlinks INTEGER NOT NULL DEFAULT 1,
+          layout_json TEXT NOT NULL DEFAULT '{}',
           revision INTEGER NOT NULL DEFAULT 1,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL,
@@ -149,6 +150,7 @@ export interface VaultMigrationHost {
       addColumnIfMissing(vault.db, 'pages', 'locked', 'INTEGER NOT NULL DEFAULT 0');
       addColumnIfMissing(vault.db, 'pages', 'page_discussions', 'INTEGER NOT NULL DEFAULT 1');
       addColumnIfMissing(vault.db, 'pages', 'show_backlinks', 'INTEGER NOT NULL DEFAULT 1');
+      addColumnIfMissing(vault.db, 'pages', 'layout_json', "TEXT NOT NULL DEFAULT '{}'");
       addColumnIfMissing(vault.db, 'databases', 'page_id', 'TEXT');
       addColumnIfMissing(vault.db, 'databases', 'view_type', "TEXT NOT NULL DEFAULT 'table'");
       addColumnIfMissing(vault.db, 'databases', 'view_config_json', "TEXT NOT NULL DEFAULT '{}'");

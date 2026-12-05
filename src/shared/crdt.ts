@@ -4,6 +4,7 @@ import type {
   BlockRecord, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
   WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
+import { normalizePageLayout } from './types.js';
 
 type YMap = Y.Map<unknown>;
 
@@ -61,6 +62,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
       smallText: boolean(item.smallText), fullWidth: boolean(item.fullWidth), locked: boolean(item.locked),
       pageDiscussions: item.pageDiscussions === undefined || item.pageDiscussions === null ? true : boolean(item.pageDiscussions),
       showBacklinks: item.showBacklinks === undefined || item.showBacklinks === null ? true : boolean(item.showBacklinks),
+      layout: normalizePageLayout(item.layout),
       revision: number(item.revision, 1), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
       trashedAt: typeof item.trashedAt === 'number' ? item.trashedAt : null, hiddenInTree: boolean(item.hiddenInTree),
     } satisfies PageRecord];
@@ -283,6 +285,7 @@ function pageFromMap(id: string, value: YMap): PageRecord | null {
     smallText: boolean(value.get('smallText')), fullWidth: boolean(value.get('fullWidth')), locked: boolean(value.get('locked')),
     pageDiscussions: value.has('pageDiscussions') ? boolean(value.get('pageDiscussions')) : true,
     showBacklinks: value.has('showBacklinks') ? boolean(value.get('showBacklinks')) : true,
+    layout: normalizePageLayout(value.get('layout')),
     revision: number(value.get('revision'), 1), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
     trashedAt: typeof value.get('trashedAt') === 'number' ? value.get('trashedAt') as number : null,
     hiddenInTree: boolean(value.get('hiddenInTree')),

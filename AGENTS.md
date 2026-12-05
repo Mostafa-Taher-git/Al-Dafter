@@ -98,8 +98,10 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.7.7 (2026-12-05). The sidebar has no Recents section; the four
-protected nav views are Home, Graph, Library and Meetings.
+Current release: v0.8.0 (2026-12-05). The sidebar has no Recents section; the four
+protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
+transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
+rules below.
 
 ### Layout and chrome (owner-corrected rules)
 
@@ -122,6 +124,30 @@ protected nav views are Home, Graph, Library and Meetings.
   in the header and stay visible/clickable in expanded, collapsed/peek, RTL and narrow
   states; the Inbox popover is viewport-anchored in peek mode and closes on Escape.
 
+### Page chrome upgrade (v0.8.0)
+
+- **Whiteboard is transparent and freely resizable.** The canvas and frame inherit the page
+  background in light/dark/peek; the 1px frame has right, bottom and corner drag handles
+  that persist `width`/`height` in block data (SQLite + Yjs). The floating toolbar carries
+  select/pan/pen/shapes/arrow/text/sticky/eraser, Notion palette swatches, zoom, undo/redo.
+- **Cover is taller:** `clamp(280px, 32vh, 300px)` on desktop and proportionally shorter on
+  mobile, with `object-fit: cover` and vertical drag Reposition preserved. Cover picker tabs
+  are Gallery (color/gradient/texture/local), Upload, Link and Unsplash. Icon picker tabs are
+  Emojis (skin tones + search), Icons (vector set + color palette) and Upload (custom image,
+  Ctrl+V paste, Remove).
+- **The above-title hover strip is a flow row, never absolute.** `Add icon`, `Add cover`,
+  `Add comment`, `Customize layout` and the backlinks chip occupy their own height above the
+  title in standard, full-width, center/side peek and RTL layouts.
+- **Add inside page opens Center Peek.** Only a parented `+` opens a new subpage in Center
+  Peek; a top-level New page still opens the full page. Peek header has ⤢ Expand, Add-to
+  parent selector, Copy link, Favorite, •••, side/center switch and Close. Empty pages show
+  only Database / Templates / Import / ••• — never Ask AI, transcription or cloud sharing.
+- **Customize layout is per page and per database.** Full width, Small text, Page lock,
+  Icon/Cover/Description visibility, property display mode/reorder/pin/visibility, and
+  discussions/backlinks/subpages modules are persisted in `pages.layout_json` and in the
+  database `viewConfig` so every row inherits schema rules. Rapid toggles merge into the
+  freshest stored layout instead of overwriting each other.
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.
@@ -132,7 +158,7 @@ protected nav views are Home, Graph, Library and Meetings.
 - `UpdateManager.install()` locks concurrent installs, asks the renderer to flush editors and queued mutations, waits for acknowledgment, and only then awaits the SQLite backup before `quitAndInstall`. `autoInstallOnAppQuit` is disabled so installation cannot bypass the backup.
 - OTA updates are staged, checksum-verified, and activated only after the client flushes edits and requests apply. A failed backup or checksum blocks activation.
 - New uploads use the chunked asset API (`assets.putChunk/get/resolve/delete`) and `asset:<sha256>` references. Never embed new multi-megabyte data URLs in page/block records or localStorage backups.
-- SQLite stores asset chunks in schema v8 `assets`; IndexedDB uses the v3 `assets` store. Yjs stores chunks in a per-asset map keyed by chunk index so concurrent uploads merge. Assembled bytes must match the SHA-256 ID before resolution; zero-byte assets are supported explicitly.
+- SQLite schema is v12: `pages.layout_json` stores Customize layout settings; asset chunks live in the v8 `assets` table. IndexedDB uses the v3 `assets` store. Yjs stores chunks in a per-asset map keyed by chunk index so concurrent uploads merge. Assembled bytes must match the SHA-256 ID before resolution; zero-byte assets are supported explicitly.
 
 ### CRDT and P2P
 

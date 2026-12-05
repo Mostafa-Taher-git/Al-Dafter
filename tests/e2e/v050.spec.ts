@@ -99,12 +99,13 @@ test('comments and editor blocks never overlap; cover hover actions clear the pa
     await page.waitForTimeout(300);
     const cover = await page.evaluate(() => {
       const actions = document.querySelector('.page-header-actions')!.getBoundingClientRect();
-      const icon = document.querySelector('.editor-icon-wrap')!.getBoundingClientRect();
+      const title = document.querySelector('.editor-title')!.getBoundingClientRect();
       const comments = document.querySelector('.page-comments')!.getBoundingClientRect();
       const blocks = document.querySelector('.page-blocks')!.getBoundingClientRect();
-      return { actionsLeft: actions.left, iconRight: icon.right, commentsBottom: comments.bottom, blocksTop: blocks.top };
+      return { actionsBottom: actions.bottom, titleTop: title.top, commentsBottom: comments.bottom, blocksTop: blocks.top };
     });
-    expect(cover.actionsLeft).toBeGreaterThanOrEqual(cover.iconRight);
+    // UI upgrade: the hover row is a dedicated flow row above the title, never over it.
+    expect(cover.actionsBottom).toBeLessThanOrEqual(cover.titleTop + 1);
     expect(cover.commentsBottom).toBeLessThanOrEqual(cover.blocksTop);
     expect(cover.blocksTop - cover.commentsBottom).toBeGreaterThanOrEqual(8);
     expect(id).toBeTruthy();

@@ -139,12 +139,24 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
     setPending(next);
   };
 
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent): void => {
+      const file = Array.from(event.clipboardData?.files ?? []).find((item) => item.type.startsWith('image/'));
+      if (!file) return;
+      event.preventDefault();
+      setTab('custom');
+      void upload(file);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  });
+
   return (
     <div ref={rootRef} className="icon-picker" role="dialog" aria-label="Choose page icon">
       <div className="icon-picker-tabs" role="tablist" aria-label="Icon source">
         {(['emoji', 'icons', 'custom'] as const).map((item) => (
           <button key={item} type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'is-active' : ''} onClick={() => { setTab(item); setQuery(''); }}>
-            {item === 'emoji' ? 'Emojis' : item === 'icons' ? 'Icons' : 'Custom'}
+            {item === 'emoji' ? 'Emojis' : item === 'icons' ? 'Icons' : 'Upload'}
           </button>
         ))}
         <button type="button" className="icon-picker-remove" onClick={onRemove}>Remove</button>
@@ -194,9 +206,9 @@ export function IconPicker({ value, onSelect, onRemove, onClose, onError }: {
           <button type="button" className="icon-upload-dropzone" onClick={() => inputRef.current?.click()} disabled={uploading}>
             {pending ? <PageIcon name={pending} size={64} /> : <Upload size={26} />}
             <strong>{uploading ? 'Uploading…' : pending ? 'Choose a different image' : 'Upload an image'}</strong>
-            <span>PNG, JPG, GIF, or WebP · stored locally and synced</span>
+            <span>PNG, JPG, GIF, or WebP · Ctrl+V to paste · stored locally</span>
           </button>
-          <div className="icon-upload-link"><LinkIcon size={14} /><input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Or paste an image URL…" aria-label="Custom icon URL" dir="ltr" /><button type="button" className="secondary-button" onClick={applyLink}>Use link</button></div>
+          <div className="icon-upload-link"><LinkIcon size={14} /><input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Or paste an image link…" aria-label="Custom icon URL" dir="ltr" /><button type="button" className="secondary-button" onClick={applyLink}>Use link</button></div>
           <div className="icon-picker-upload-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" disabled={!pending || uploading} onClick={() => pending && choose(pending)}><Check size={14} />Save</button></div>
         </div>
       )}

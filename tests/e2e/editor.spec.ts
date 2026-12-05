@@ -108,7 +108,7 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
 
     await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add icon', exact: true }).click();
-    await page.getByRole('tab', { name: 'Custom', exact: true }).click();
+    await page.getByRole('tab', { name: 'Upload', exact: true }).click();
     await page.getByLabel('Upload custom icon').setInputFiles({
       name: 'custom-icon.png',
       mimeType: 'image/png',

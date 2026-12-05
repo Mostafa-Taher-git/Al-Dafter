@@ -2,8 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { WhiteboardData } from '../../shared/types.js';
 
 type BoardElement = WhiteboardData['elements'][number];
-type Tool = 'select' | BoardElement['type'];
+type Tool = 'select' | 'pan' | 'eraser' | BoardElement['type'];
 type Point = { x: number; y: number };
+type Frame = { width: number; height: number };
 type Box = { x: number; y: number; width: number; height: number };
 type View = { x: number; y: number; scale: number };
 type Gesture =
@@ -20,11 +21,23 @@ const MAX_SIZE = 12_000;
 const WORLD_LIMIT = 100_000;
 const HISTORY_LIMIT = 60;
 const DEFAULT_COLOR = '#2563eb';
+const DEFAULT_FRAME: Frame = { width: 0, height: 0 };
+const MIN_FRAME = { width: 320, height: 240 };
+const MAX_FRAME = { width: 4800, height: 3200 };
+/** Notion's page-icon / annotation palette, used by the floating board toolbar. */
+const NOTION_COLORS = [
+  { label: 'Default', value: '#37352f' }, { label: 'Gray', value: '#787774' },
+  { label: 'Brown', value: '#9f6b53' }, { label: 'Orange', value: '#d9730d' },
+  { label: 'Yellow', value: '#cb912f' }, { label: 'Green', value: '#448361' },
+  { label: 'Blue', value: '#2563eb' }, { label: 'Purple', value: '#9065b0' },
+  { label: 'Pink', value: '#c14c8a' }, { label: 'Red', value: '#d44c47' },
+];
 const TOOLS: Array<{ id: Tool; label: string; shortcut: string }> = [
-  { id: 'select', label: 'Select', shortcut: 'V' }, { id: 'pen', label: 'Pen', shortcut: 'P' },
-  { id: 'rect', label: 'Rectangle', shortcut: 'R' }, { id: 'ellipse', label: 'Ellipse', shortcut: 'O' },
-  { id: 'arrow', label: 'Arrow', shortcut: 'A' }, { id: 'text', label: 'Text', shortcut: 'T' },
-  { id: 'sticky', label: 'Sticky', shortcut: 'S' },
+  { id: 'select', label: 'Select', shortcut: 'V' }, { id: 'pan', label: 'Pan', shortcut: 'H' },
+  { id: 'pen', label: 'Pen', shortcut: 'P' }, { id: 'rect', label: 'Rectangle', shortcut: 'R' },
+  { id: 'ellipse', label: 'Ellipse', shortcut: 'O' }, { id: 'arrow', label: 'Arrow', shortcut: 'A' },
+  { id: 'text', label: 'Text', shortcut: 'T' }, { id: 'sticky', label: 'Sticky', shortcut: 'S' },
+  { id: 'eraser', label: 'Eraser', shortcut: 'E' },
 ];
 let fallbackId = 0;
 
@@ -40,10 +53,14 @@ function createId(): string {
   return `whiteboard-${Date.now().toString(36)}-${fallbackId.toString(36)}`;
 }
 function copyData(data: WhiteboardData): WhiteboardData {
-  return { elements: data.elements.map((element) => ({ ...element, points: element.points?.map((point) => ({ ...point })) })) };
+  return {
+    elements: data.elements.map((element) => ({ ...element, points: element.points?.map((point) => ({ ...point })) })),
+    width: data.width, height: data.height,
+  };
 }
 function sameData(left: WhiteboardData, right: WhiteboardData): boolean {
   if (left === right) return true;
+  if (left.width !== right.width || left.height !== right.height) return false;
   return left.elements.length === right.elements.length && left.elements.every((element, index) => {
     const other = right.elements[index];
     return other && element.id === other.id && element.type === other.type && element.x === other.x && element.y === other.y
@@ -170,6 +187,7 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
   const [editing, setEditing] = useState<Editing | null>(null), [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
   const [keyboardPoint, setKeyboardPoint] = useState<Point | null>(null), [canvasFocused, setCanvasFocused] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 }), [spaceHeld, setSpaceHeld] = useState(false);
+  const [frame, setFrame] = useState<Frame>(() => ({ width: finite(data.width ?? 0), height: finite(data.height ?? 0) }));
   const [exporting, setExporting] = useState(false), [exportMessage, setExportMessage] = useState('');
   const [history, setHistory] = useState<History>({ past: [], future: [] });
   const containerRef = useRef<HTMLDivElement>(null), svgRef = useRef<SVGSVGElement>(null), worldRef = useRef<SVGGElement>(null);
@@ -178,6 +196,8 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
   const historyRef = useRef(history), spaceRef = useRef(false), onChangeRef = useRef(onChange);
   const emittedRef = useRef<WhiteboardData | null>(null), previousPropRef = useRef(data), fittedRef = useRef(false);
   const revisionRef = useRef(revision), expectedRevisionRef = useRef(revision), pendingChangesRef = useRef(0);
+  const frameRef = useRef(frame), resizeRef = useRef<{ pointerId: number; axis: 'right' | 'bottom' | 'corner'; x: number; y: number; width: number; height: number } | null>(null);
+  frameRef.current = frame;
   const helpId = useId();
   revisionRef.current = revision;
   onChangeRef.current = onChange;
@@ -203,12 +223,16 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
     if (emittedRef.current && sameData(data, emittedRef.current)) {
       pendingChangesRef.current = 0;
       expectedRevisionRef.current = Math.max(expectedRevisionRef.current, revision);
-      boardRef.current = data; setBoard(data); return;
+      boardRef.current = data; setBoard(data);
+      setFrame({ width: finite(data.width ?? 0), height: finite(data.height ?? 0) });
+      return;
     }
     if (pendingChangesRef.current > 0 || revision < expectedRevisionRef.current) return;
     expectedRevisionRef.current = revision;
     emittedRef.current = data;
-    boardRef.current = data; setBoard(data); updateHistory({ past: [], future: [] }); setSelectedId(null);
+    boardRef.current = data; setBoard(data);
+    setFrame({ width: finite(data.width ?? 0), height: finite(data.height ?? 0) });
+    updateHistory({ past: [], future: [] }); setSelectedId(null);
     editingRef.current = null; setEditing(null); clearPreview();
   }, [data, revision, updateHistory, clearPreview]);
   useEffect(() => {
@@ -302,7 +326,15 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
     if (selectedId) commit({ elements: boardRef.current.elements.map((element) => element.id === selectedId ? { ...element, color: next } : element) });
   };
   const handleElementPointerDown = (event: React.PointerEvent<SVGGElement>, element: BoardElement): void => {
-    if (tool !== 'select' || spaceRef.current || event.button !== 0) return;
+    if (tool !== 'select' && tool !== 'eraser' && tool !== 'pan') return;
+    if (event.button !== 0) return;
+    if (tool === 'eraser') {
+      event.stopPropagation(); event.preventDefault();
+      commit({ ...boardRef.current, elements: boardRef.current.elements.filter((item) => item.id !== element.id) });
+      setSelectedId(null);
+      return;
+    }
+    if (tool === 'pan' || spaceRef.current) return;
     event.stopPropagation(); event.preventDefault();
     if (editingRef.current) { finishEditing(); return; }
     svgRef.current?.setPointerCapture(event.pointerId);
@@ -314,8 +346,10 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
     event.preventDefault(); event.currentTarget.focus({ preventScroll: true });
     if (editingRef.current) { finishEditing(); return; }
     const point = toWorld(event.clientX, event.clientY);
-    if (tool === 'select' || spaceRef.current || event.button === 1) {
+    if (tool === 'select' || tool === 'pan' || spaceRef.current || event.button === 1) {
       gestureRef.current = { kind: 'pan', pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY }, view: viewRef.current };
+      setSelectedId(null);
+    } else if (tool === 'eraser') {
       setSelectedId(null);
     } else {
       const element = makeElement(tool, point, color);
@@ -361,7 +395,7 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
   const cancelGesture = (): void => { gestureRef.current = null; clearPreview(); };
 
   const createAtKeyboardPoint = (): void => {
-    if (tool === 'select') return;
+    if (tool === 'select' || tool === 'pan' || tool === 'eraser') return;
     const point = keyboardPoint ?? { x: size.width / 2, y: size.height / 2 };
     let element = makeElement(tool, point, color);
     setSelectedId(element.id);
@@ -370,6 +404,32 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
     element = updateDrawn(element, end, false);
     setKeyboardPoint(end);
     commit({ elements: [...boardRef.current.elements, element] });
+  };
+
+  const beginResize = (axis: 'right' | 'bottom' | 'corner', event: React.PointerEvent<HTMLDivElement>): void => {
+    event.preventDefault(); event.stopPropagation();
+    const bounds = containerRef.current?.querySelector<HTMLElement>('.whiteboard-canvas')?.getBoundingClientRect();
+    resizeRef.current = {
+      pointerId: event.pointerId, axis, x: event.clientX, y: event.clientY,
+      width: frameRef.current.width || bounds?.width || MIN_FRAME.width,
+      height: frameRef.current.height || bounds?.height || MIN_FRAME.height,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveResize = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const resize = resizeRef.current;
+    if (!resize || resize.pointerId !== event.pointerId) return;
+    if (resize.axis === 'right' || resize.axis === 'corner') resize.width = clamp(resize.width + event.clientX - resize.x, MIN_FRAME.width, MAX_FRAME.width);
+    if (resize.axis === 'bottom' || resize.axis === 'corner') resize.height = clamp(resize.height + event.clientY - resize.y, MIN_FRAME.height, MAX_FRAME.height);
+    resize.x = event.clientX; resize.y = event.clientY;
+    setFrame({ width: resize.width, height: resize.height });
+  };
+  const endResize = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const resize = resizeRef.current;
+    if (!resize || resize.pointerId !== event.pointerId) return;
+    resizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    commit({ ...boardRef.current, width: resize.width, height: resize.height });
   };
 
   const exportPng = async (): Promise<void> => {
@@ -430,7 +490,8 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
   const selectedBox = selected ? boxOf(selected) : null, selectionPadding = 6 / view.scale;
   const canvasWidth = size.width || 1000, canvasHeight = size.height || 650;
 
-  return <div className={`whiteboard${spaceHeld ? ' whiteboard-is-panning' : ''}`} ref={containerRef} onKeyDown={handleKeyDown}
+  return <div className={`whiteboard${spaceHeld ? ' whiteboard-is-panning' : ''}`} ref={containerRef}
+    style={{ width: frame.width ? `${frame.width}px` : undefined }} onKeyDown={handleKeyDown}
     onKeyUp={(event) => { if (event.key === ' ') { spaceRef.current = false; setSpaceHeld(false); } }}
     onBlur={() => { spaceRef.current = false; setSpaceHeld(false); }}>
     <div className="whiteboard-toolbar" role="toolbar" aria-label="Whiteboard tools">
@@ -442,7 +503,14 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
         ))}
       </div>
       <div className="whiteboard-tool-group">
-        <label className="whiteboard-color">Color<input type="color" value={color} aria-label="Drawing color" onChange={(event) => changeColor(event.target.value)} /></label>
+        <div className="whiteboard-colors" role="group" aria-label="Notion color palette">
+          {NOTION_COLORS.map((item) => (
+            <button key={item.label} type="button" className={`whiteboard-color-swatch${color === item.value ? ' is-active' : ''}`}
+              aria-label={`${item.label} color`} title={item.label} style={{ backgroundColor: item.value }}
+              onClick={() => changeColor(item.value)} />
+          ))}
+          <label className="whiteboard-color">Custom<input type="color" value={color} aria-label="Drawing color" onChange={(event) => changeColor(event.target.value)} /></label>
+        </div>
         <button type="button" className="whiteboard-action" disabled={!history.past.length} onClick={undo} title="Undo (Ctrl/Command+Z)">Undo</button>
         <button type="button" className="whiteboard-action" disabled={!history.future.length} onClick={redo} title="Redo (Ctrl/Command+Shift+Z)">Redo</button>
         {selected && (selected.type === 'text' || selected.type === 'sticky') && <button type="button" className="whiteboard-action" onClick={() => startEditing(selected)}>Edit text</button>}
@@ -451,7 +519,7 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
         <button type="button" className="whiteboard-action" disabled={exporting} onClick={() => void exportPng()}>{exporting ? 'Exporting…' : 'Export PNG'}</button>
       </div>
     </div>
-    <div className="whiteboard-canvas">
+    <div className="whiteboard-canvas" style={{ height: frame.height || undefined }}>
       <svg ref={svgRef} className="whiteboard-svg" viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} width="100%" height="100%"
         role="application" aria-label="Whiteboard drawing canvas" aria-describedby={helpId} tabIndex={0} style={{ touchAction: 'none' }}
         onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
@@ -534,8 +602,14 @@ export function WhiteboardView({ data, revision, onChange }: { data: WhiteboardD
         />
       )}
     </div>
+    <div className="whiteboard-resize-handle whiteboard-resize-right" role="separator" aria-label="Resize whiteboard width" aria-orientation="vertical"
+      onPointerDown={(event) => beginResize('right', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} />
+    <div className="whiteboard-resize-handle whiteboard-resize-bottom" role="separator" aria-label="Resize whiteboard height" aria-orientation="horizontal"
+      onPointerDown={(event) => beginResize('bottom', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} />
+    <div className="whiteboard-resize-handle whiteboard-resize-corner" role="separator" aria-label="Resize whiteboard width and height"
+      onPointerDown={(event) => beginResize('corner', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} />
     <div className="whiteboard-status">
-      <span id={helpId}>Drag to draw or move. Hold Space to pan. Use the controls to zoom.</span>
+      <span id={helpId}>Drag to draw or move. Hold Space to pan. Drag the frame handles to resize. Use the controls to zoom.</span>
       {exportMessage && <span className={exportMessage === 'PNG exported.' ? 'whiteboard-notice' : 'whiteboard-error'} role={exportMessage === 'PNG exported.' ? 'status' : 'alert'}>{exportMessage}</span>}
       <div className="whiteboard-zoom" aria-label="Zoom controls">
         <button type="button" className="whiteboard-action" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2)}>−</button>

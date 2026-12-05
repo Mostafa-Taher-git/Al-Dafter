@@ -178,6 +178,30 @@ export const COVER_GRADIENTS = [
   { name: 'Grape', value: 'linear-gradient(135deg, #2e1d4c 0%, #5b3a8a 55%, #9b7ac9 100%)' },
 ];
 
+/** Offline texture/pattern covers used by the gallery and the curated tab. */
+export const COVER_PATTERNS = [
+  { name: 'Linen', value: 'repeating-linear-gradient(45deg, #d8d3c6 0 6px, #cfc9b9 6px 9px)' },
+  { name: 'Paper weave', value: 'repeating-linear-gradient(0deg, #e4e0d5 0 3px, #d5d0c2 3px 6px), repeating-linear-gradient(90deg, #e4e0d5 0 3px, #d5d0c2 3px 6px)' },
+  { name: 'Slate grain', value: 'radial-gradient(circle at 20% 30%, #6f7a86 0 2px, transparent 3px), radial-gradient(circle at 70% 60%, #8b949e 0 1px, transparent 2px), #5d6874' },
+  { name: 'Sand dune', value: 'repeating-radial-gradient(ellipse at 30% 120%, #d7b68f 0 12px, #c9a67c 12px 24px)' },
+  { name: 'Blue print', value: 'repeating-linear-gradient(90deg, #1d3b5c 0 2px, transparent 2px 16px), repeating-linear-gradient(0deg, #1d3b5c 0 2px, transparent 2px 16px), #e8eef6' },
+  { name: 'Botanical', value: 'repeating-linear-gradient(135deg, #dbe6d6 0 10px, #c8d8c2 10px 20px)' },
+  { name: 'Ink wash', value: 'radial-gradient(circle at 70% 20%, #4b5563 0%, transparent 55%), radial-gradient(circle at 20% 80%, #9ca3af 0%, transparent 50%), #e5e7eb' },
+  { name: 'Weathered', value: 'repeating-linear-gradient(12deg, #b9ada0 0 4px, #a89a8b 4px 8px)' },
+];
+
+/** Curated photography shown in the Unsplash tab (works online; gallery remains usable offline). */
+export const COVER_UNSPLASH = [
+  { name: 'Star field', value: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&q=80' },
+  { name: 'Earth horizon', value: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=800&q=80' },
+  { name: 'Deep space', value: 'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=800&q=80' },
+  { name: 'Milky way', value: 'https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?w=800&q=80' },
+  { name: 'Mountain lake', value: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&q=80' },
+  { name: 'Forest', value: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=800&q=80' },
+  { name: 'Foggy hills', value: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=800&q=80' },
+  { name: 'Night peak', value: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=800&q=80' },
+];
+
 export const COVER_SOLIDS = [
   { name: 'Red', value: '#ffe2dd' }, { name: 'Orange', value: '#fbdcb8' }, { name: 'Yellow', value: '#fdecc8' },
   { name: 'Green', value: '#dbeddb' }, { name: 'Blue', value: '#d3e5ef' }, { name: 'Purple', value: '#e8deee' },
@@ -272,6 +296,8 @@ export interface EditorProps {
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
   onError: (message: string) => void;
   onDatabaseChanged: () => Promise<void>;
+  onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
+  onImport?: () => void;
 }
 
 export function plainText(html: string): string {

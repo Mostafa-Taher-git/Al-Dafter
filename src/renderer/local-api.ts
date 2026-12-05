@@ -8,6 +8,7 @@ import type {
   HomeSettings, NewBlockInput, PageComment, PageDetail, PageImportInput, PagePatch, PageRecord,
   SearchResult, UpdateStatus, VaultStatus, WorkspaceAsset, WorkspaceSnapshot,
 } from '../shared/types.js';
+import { defaultPageLayout } from '../shared/types.js';
 
 const DB_NAME = 'al-dafter-local-v1';
 const BACKUP_KEY = 'al-dafter-local-backup-v1';
@@ -263,7 +264,8 @@ function createPageInside(draft: LocalState, input: { title: string; icon?: stri
     id: id(), title: input.title.trim(), icon: input.icon ?? 'file-text', cover: input.cover ?? null,
     coverPosition: input.coverPosition ?? null, parentId: input.parentId ?? null,
     position: nextPosition(draft.snapshot.pages.filter((item) => item.parentId === (input.parentId ?? null))),
-    favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, pageDiscussions: true, showBacklinks: true, revision: 1,
+    favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, pageDiscussions: true, showBacklinks: true,
+    layout: defaultPageLayout(), revision: 1,
     createdAt: timestamp, updatedAt: timestamp, trashedAt: null, hiddenInTree: false,
   };
   draft.snapshot.pages.push(page);

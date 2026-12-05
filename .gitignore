@@ -19,6 +19,7 @@ release-shots/
 release-dl/
 coverage/
 test-results/
+test-results-*/
 playwright-report/
 .impeccable/
 .workbuddy-ai/

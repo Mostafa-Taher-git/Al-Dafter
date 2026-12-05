@@ -41,6 +41,7 @@ interface Props {
   onDuplicate: () => void;
   onMove: (parentId: string | null) => Promise<void>;
   onAppearanceChange: (patch: PagePatch) => Promise<void>;
+  onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
   onToggleLock: () => Promise<void>;
   onOpenGraph: () => void;
   onComments: () => void;
@@ -115,7 +116,7 @@ export function Topbar({
   title, page, pages, viewKind, saving, editedAt, favorite, commentCount, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, onBack, onForward, onUndo, onRedo,
   onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
-  onAppearanceChange, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
+  onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
   const [actionQuery, setActionQuery] = useState('');
@@ -298,7 +299,7 @@ export function Topbar({
               const q = actionQuery.trim().toLowerCase();
               const matches = (label: string): boolean => !q || label.toLowerCase().includes(q);
               const favLabel = favorite ? 'Remove from Favorites' : 'Add to Favorites';
-              const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
+              const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Customize layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
               const hasTrash = matches('Move to Trash');
               return (
                 <div ref={menuRef} className="topbar-popover more-popover" role="menu" aria-label="Page actions">
@@ -347,6 +348,13 @@ export function Topbar({
                         setAppearanceOpen(true);
                       }}
                     ><Palette size={15} /><span>Appearance &amp; layout</span></button>
+                  )}
+                  {matches('Customize layout') && (
+                    <button type="button" role="menuitem" disabled={page.locked} onClick={() => {
+                      const rect = moreButtonRef.current?.getBoundingClientRect();
+                      setMoreOpen(false);
+                      onCustomizeLayout?.({ left: rect ? Math.max(8, rect.left - 300) : 24, top: rect ? rect.bottom + 6 : 80 });
+                    }}><Palette size={15} /><span>Customize layout</span></button>
                   )}
                   {matches('Lock page') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>}
                   {matches('Import') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>}

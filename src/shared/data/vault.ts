@@ -27,6 +27,7 @@ import type {
   WorkspaceAsset,
   WorkspaceSnapshot,
 } from '../types.js';
+import { normalizePageLayout } from '../types.js';
 import { normalizeWorkspaceSnapshot } from '../crdt.js';
 import { getDataDir, getDatabasePath } from './paths.js';
 import { seedReferenceWorkspace } from './seed.js';
@@ -192,13 +193,17 @@ export class Vault {
       const locked = patch.locked ?? (current.locked === 1);
       const pageDiscussions = patch.pageDiscussions ?? (current.page_discussions !== 0);
       const showBacklinks = patch.showBacklinks ?? (current.show_backlinks !== 0);
+      let layout = patch.layout;
+      if (!layout) {
+        try { layout = normalizePageLayout(current.layout_json ? JSON.parse(current.layout_json) : undefined); }
+        catch { layout = normalizePageLayout(undefined); }
+      }
       const now = Date.now();
       const sql = patch.expectedRevision === undefined
-        ? 'UPDATE pages SET title = ?, title_search = ?, icon = ?, cover = ?, cover_position = ?, favorite = ?, font_style = ?, small_text = ?, full_width = ?, locked = ?, page_discussions = ?, show_backlinks = ?, revision = revision + 1, updated_at = ? WHERE id = ?'
-        : 'UPDATE pages SET title = ?, title_search = ?, icon = ?, cover = ?, cover_position = ?, favorite = ?, font_style = ?, small_text = ?, full_width = ?, locked = ?, page_discussions = ?, show_backlinks = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?';
-      const params = patch.expectedRevision === undefined
-        ? [title, normalizeSearch(title), icon, cover, coverPosition, favorite ? 1 : 0, fontStyle, smallText ? 1 : 0, fullWidth ? 1 : 0, locked ? 1 : 0, pageDiscussions ? 1 : 0, showBacklinks ? 1 : 0, now, id]
-        : [title, normalizeSearch(title), icon, cover, coverPosition, favorite ? 1 : 0, fontStyle, smallText ? 1 : 0, fullWidth ? 1 : 0, locked ? 1 : 0, pageDiscussions ? 1 : 0, showBacklinks ? 1 : 0, now, id, patch.expectedRevision];
+        ? 'UPDATE pages SET title = ?, title_search = ?, icon = ?, cover = ?, cover_position = ?, favorite = ?, font_style = ?, small_text = ?, full_width = ?, locked = ?, page_discussions = ?, show_backlinks = ?, layout_json = ?, revision = revision + 1, updated_at = ? WHERE id = ?'
+        : 'UPDATE pages SET title = ?, title_search = ?, icon = ?, cover = ?, cover_position = ?, favorite = ?, font_style = ?, small_text = ?, full_width = ?, locked = ?, page_discussions = ?, show_backlinks = ?, layout_json = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?';
+      const values = [title, normalizeSearch(title), icon, cover, coverPosition, favorite ? 1 : 0, fontStyle, smallText ? 1 : 0, fullWidth ? 1 : 0, locked ? 1 : 0, pageDiscussions ? 1 : 0, showBacklinks ? 1 : 0, JSON.stringify(layout), now, id];
+      const params = patch.expectedRevision === undefined ? values : [...values, patch.expectedRevision];
       const changed = this.db.prepare(sql).run(...params).changes;
       if (changed !== 1) throw new VaultError('conflict', 'This page changed in another window. Reload it before saving.');
       const linked = asRow<(DataRow & { database_columns_json: string }) | undefined>(this.db.prepare(`
@@ -951,14 +956,15 @@ export class Vault {
       const databaseIds = new Set(snapshot.databases.map((database) => database.id));
       const upsertPage = this.db.prepare(`
         INSERT INTO pages
-        (id, title, title_search, icon, cover, cover_position, parent_id, position, favorite, font_style, small_text, full_width, locked, page_discussions, show_backlinks, revision, created_at, updated_at, trashed_at, hidden_in_tree)
-        VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, title, title_search, icon, cover, cover_position, parent_id, position, favorite, font_style, small_text, full_width, locked, page_discussions, show_backlinks, layout_json, revision, created_at, updated_at, trashed_at, hidden_in_tree)
+        VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title, title_search = excluded.title_search, icon = excluded.icon,
           cover = excluded.cover, cover_position = excluded.cover_position, position = excluded.position,
           favorite = excluded.favorite, font_style = excluded.font_style, small_text = excluded.small_text,
           full_width = excluded.full_width, locked = excluded.locked,
           page_discussions = excluded.page_discussions, show_backlinks = excluded.show_backlinks,
+          layout_json = excluded.layout_json,
           revision = MAX(pages.revision, excluded.revision),
           created_at = excluded.created_at, updated_at = MAX(pages.updated_at, excluded.updated_at),
           trashed_at = excluded.trashed_at, hidden_in_tree = excluded.hidden_in_tree
@@ -967,7 +973,7 @@ export class Vault {
         upsertPage.run(
           page.id, page.title, normalizeSearch(page.title), page.icon, page.cover, page.coverPosition, page.position,
           page.favorite ? 1 : 0, page.fontStyle, page.smallText ? 1 : 0, page.fullWidth ? 1 : 0, page.locked ? 1 : 0,
-          page.pageDiscussions ? 1 : 0, page.showBacklinks ? 1 : 0,
+          page.pageDiscussions ? 1 : 0, page.showBacklinks ? 1 : 0, JSON.stringify(page.layout),
           page.revision, page.createdAt, page.updatedAt, page.trashedAt, page.hiddenInTree ? 1 : 0,
         );
       }

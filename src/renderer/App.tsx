@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Copy, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
 import type {
@@ -6,6 +7,7 @@ import type {
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { Editor } from './components/Editor';
+import { CustomizeLayoutPanel } from './components/CustomizeLayoutPanel';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
@@ -29,6 +31,10 @@ export default function App(): React.ReactElement {
   const [peek, setPeek] = useState<{ pageId: string; mode: 'side' | 'center'; nav?: string[] } | null>(null);
   const [peekDetail, setPeekDetail] = useState<PageDetail | null>(null);
   const [peekWidth, setPeekWidth] = useState(50);
+  const [peekParentOpen, setPeekParentOpen] = useState(false);
+  const [peekMoreOpen, setPeekMoreOpen] = useState(false);
+  const peekMoreAnchorRef = useRef<DOMRect | null>(null);
+  const [customizeLayoutFor, setCustomizeLayoutFor] = useState<{ pageId: string; anchor: { left: number; top: number } } | null>(null);
   const peekResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 'home', kind: 'home' }]);
   const closedTabsRef = useRef<WorkspaceTab[]>([]);
@@ -408,8 +414,36 @@ export default function App(): React.ReactElement {
   const closePeek = useCallback((): void => {
     setPeek(null);
     setPeekDetail(null);
+    setPeekParentOpen(false);
+    setPeekMoreOpen(false);
     peekRequestRef.current += 1;
   }, []);
+
+  const movePeekPage = async (parentId: string | null): Promise<void> => {
+    if (!peek) return;
+    try {
+      await api.pages.move(peek.pageId, parentId);
+      await refreshPages(false);
+      setPeekDetail(await api.pages.get(peek.pageId));
+      setPeekParentOpen(false);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const togglePeekFavorite = async (): Promise<void> => {
+    if (!peekDetail) return;
+    const pageId = peekDetail.page.id;
+    try {
+      const page = await mutatePage(pageId, (current) => api.pages.update(pageId, {
+        favorite: !current.favorite, expectedRevision: current.revision,
+      }));
+      setPeekDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
+      await refreshPages(false);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   useEffect(() => {
     if (!peek) return;
@@ -838,7 +872,7 @@ export default function App(): React.ReactElement {
     return () => window.clearInterval(timer);
   }, [openPage, refreshDatabases, refreshPages, refreshSettings]);
 
-  const createPage = async (title = '', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[]): Promise<void> => {
+  const createPage = async (title = '', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[], openInPeek = false): Promise<void> => {
     try {
       const created = await api.pages.create({ title, icon: '', parentId });
       const blocks = starterBlocks?.length ? await api.blocks.insert(created.page.id, starterBlocks) : await api.blocks.insert(created.page.id, [{ kind: 'paragraph', content: '' }]);
@@ -854,6 +888,10 @@ export default function App(): React.ReactElement {
       setFocusTitleId(created.page.id);
       closeMobileSidebar();
       await refreshPages(false);
+      if (openInPeek) {
+        await openPeek(created.page.id, 'center');
+        return;
+      }
       if (groupId) {
         await updateSidebarGroups((groups) => groups.some((group) => group.id === groupId)
           ? groups.map((group) => group.id === groupId ? { ...group, pageIds: [...new Set([...group.pageIds, created.page.id])] } : group)
@@ -926,6 +964,37 @@ export default function App(): React.ReactElement {
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
       throw error;
+    }
+  };
+
+  const applyLayoutPatch = async (pageId: string, patch: PagePatch): Promise<void> => {
+    try {
+      document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+      await pageMutationRef.current;
+      // Merge partial layout changes into the freshest saved layout so rapid
+      // consecutive toggles cannot overwrite each other with stale copies.
+      const { layoutPatch, ...rest } = patch;
+      const page = await mutatePage(pageId, (current) => api.pages.update(pageId, {
+        ...rest,
+        ...(layoutPatch ? { layout: { ...current.layout, ...layoutPatch } } : {}),
+        expectedRevision: current.revision,
+      }));
+      if (activePageIdRef.current === pageId) setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
+      if (peekDetail?.page.id === pageId) setPeekDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
+      await refreshPages(false);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const saveDatabaseLayout = async (databaseId: string, viewConfig: Record<string, unknown>): Promise<void> => {
+    try {
+      const database = databases.find((item) => item.id === databaseId);
+      const fresh = await api.databases.get(databaseId);
+      await api.databases.setView(databaseId, database?.viewType ?? fresh.database.viewType, { ...fresh.database.viewConfig, ...viewConfig });
+      await refreshDatabases();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -1083,6 +1152,7 @@ export default function App(): React.ReactElement {
     try {
       const created = await api.pages.create({ title: '', icon: '', parentId: target.page.id });
       await refreshPages(false);
+      await openPeek(created.page.id, 'center');
       return created.page;
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -1357,6 +1427,7 @@ export default function App(): React.ReactElement {
           fullWidth: source.page.fullWidth,
           pageDiscussions: source.page.pageDiscussions,
           showBacklinks: source.page.showBacklinks,
+          layout: source.page.layout,
           expectedRevision: duplicatedPage.revision,
         });
       }
@@ -1472,6 +1543,8 @@ export default function App(): React.ReactElement {
           commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
           onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
+          onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor })}
+          onImport={() => openSettings('import')}
         />
       );
     }
@@ -1534,12 +1607,53 @@ export default function App(): React.ReactElement {
         />
       )}
       <header className="peek-header">
-        <button type="button" aria-label="Close peek" onClick={closePeek}>×</button>
-        <button type="button" aria-label="Open in full page" onClick={() => void openPage(peek.pageId)}>Open in full page</button>
+        <button type="button" aria-label="Expand to full page" title="Expand to full page ⤢" onClick={() => void openPage(peek.pageId)}>⤢</button>
+        <button type="button" aria-label="Open in full page" className="peek-expand-label" onClick={() => void openPage(peek.pageId)}>Open in full page</button>
+        <div className="peek-parent-wrap">
+          <button type="button" aria-label="Add to parent page" aria-expanded={peekParentOpen}
+            onClick={() => { setPeekParentOpen((open) => !open); setPeekMoreOpen(false); }}>
+            <span>Add to</span>
+            <span className="peek-parent-icon" aria-hidden="true">{pages.find((item) => item.id === peekDetail?.page.parentId)?.icon || '▤'}</span>
+            <strong>{pages.find((item) => item.id === peekDetail?.page.parentId)?.title || 'Workspace'}</strong>
+            <ChevronDown size={13} />
+          </button>
+          {peekParentOpen && (
+            <div className="peek-parent-menu" role="menu" aria-label="Move page to parent">
+              <button type="button" role="menuitem" onClick={() => void movePeekPage(null)}>Workspace (no parent)</button>
+              {pages.filter((item) => item.id !== peek.pageId && !item.hiddenInTree).slice(0, 60).map((item) => (
+                <button type="button" role="menuitem" key={item.id} onClick={() => void movePeekPage(item.id)}>
+                  <span aria-hidden="true">{item.icon || '▤'}</span>{item.title || 'Untitled'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <span className="peek-header-spacer" />
+        <button type="button" aria-label="Copy local page link" title="Copy link" onClick={() => void copyPageLinkById(peek.pageId)}><Link2 size={15} /></button>
+        <button type="button" aria-label={peekDetail?.page.favorite ? 'Remove from Favorites' : 'Add to Favorites'} title="Favorite"
+          onClick={() => void togglePeekFavorite()}><Star size={15} fill={peekDetail?.page.favorite ? 'currentColor' : 'none'} /></button>
+        <div className="peek-more-wrap">
+          <button type="button" aria-label="More peek page actions" aria-expanded={peekMoreOpen}
+            onClick={(event) => { setPeekMoreOpen((open) => !open); setPeekParentOpen(false); peekMoreAnchorRef.current = event.currentTarget.getBoundingClientRect(); }}>
+            <MoreHorizontal size={16} />
+          </button>
+          {peekMoreOpen && (
+            <div className="peek-more-menu" role="menu" aria-label="More peek page actions">
+              <button type="button" role="menuitem" onClick={() => void copyPageLinkById(peek.pageId)}><Copy size={14} />Copy link</button>
+              <button type="button" role="menuitem" onClick={() => {
+                setPeekMoreOpen(false);
+                const rect = peekMoreAnchorRef.current;
+                if (rect) setCustomizeLayoutFor({ pageId: peek.pageId, anchor: { left: Math.max(8, rect.right - 300), top: rect.bottom + 6 } });
+              }}>Customize layout</button>
+              <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setPeekMoreOpen(false); void trashPage(peek.pageId); }}><Trash2 size={14} />Move to Trash</button>
+            </div>
+          )}
+        </div>
         <span className="peek-mode-switch">
           <button type="button" className={peek.mode === 'side' ? 'is-active' : ''} onClick={() => setPeek({ ...peek, mode: 'side' })}>Side peek</button>
           <button type="button" className={peek.mode === 'center' ? 'is-active' : ''} onClick={() => setPeek({ ...peek, mode: 'center' })}>Center peek</button>
         </span>
+        <button type="button" aria-label="Close peek" onClick={closePeek}>×</button>
       </header>
       <div className="peek-content">
         {peekDetail?.page.id === peek.pageId ? (
@@ -1553,6 +1667,8 @@ export default function App(): React.ReactElement {
             commentsRequest={null} onCommentCountChange={setCommentCount}
             onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
+            onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: peekDetail.page.id, anchor })}
+            onImport={() => openSettings('import')}
           />
         ) : <div className="view-loading">Opening page…</div>}
       </div>
@@ -1599,7 +1715,7 @@ export default function App(): React.ReactElement {
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
         onAddGroup={addSidebarGroup}
-        onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId)}
+        onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
         onDuplicatePage={duplicatePage} onMovePage={movePage} onRenamePage={renamePage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
@@ -1623,6 +1739,7 @@ export default function App(): React.ReactElement {
           onCopyContents={() => void copyPageContents()} onFavorite={() => void toggleFavorite()}
           onDuplicate={() => void duplicateCurrentPage()} onMove={moveCurrentPage}
           onAppearanceChange={updatePageAppearance} onToggleLock={togglePageLock}
+          onCustomizeLayout={detail ? (anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor }) : undefined}
           onOpenGraph={() => openSpecial('graph')} onComments={focusPageComments} onError={showError}
           onTrash={() => void trashCurrentPage()} onImport={() => openSettings('import')}
         />
@@ -1636,6 +1753,23 @@ export default function App(): React.ReactElement {
           {peekPanel}
         </div>
       )}
+
+      {customizeLayoutFor && (() => {
+        const target = customizeLayoutFor.pageId === detail?.page.id ? detail
+          : customizeLayoutFor.pageId === peekDetail?.page.id ? peekDetail : null;
+        if (!target) return null;
+        const targetDatabase = databases.find((item) => item.pageId === target.page.id)
+          ?? (view?.kind === 'database' ? currentDatabase ?? null : null);
+        return (
+          <CustomizeLayoutPanel
+            page={target.page} database={targetDatabase}
+            style={{ left: Math.max(8, Math.min(customizeLayoutFor.anchor.left, window.innerWidth - 332)), top: Math.max(8, Math.min(customizeLayoutFor.anchor.top, window.innerHeight - 660)) }}
+            onClose={() => setCustomizeLayoutFor(null)}
+            onPageChange={async (patch) => { await applyLayoutPatch(target.page.id, patch); }}
+            onDatabaseChange={async (viewConfig) => { if (targetDatabase) await saveDatabaseLayout(targetDatabase.id, viewConfig); }}
+          />
+        );
+      })()}
 
       {settingsOpen && (
         <SettingsView

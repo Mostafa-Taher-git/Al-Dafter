@@ -256,6 +256,8 @@ test('Section 0.5: no fake Subpages box; inline page block + hover Page Preview'
     await expect(pageBlock).toBeVisible();
     await expect(page.locator('.subpages')).toHaveCount(0);
     await expect(page.getByText('Subpages', { exact: true })).toHaveCount(0);
+    // A→Z UI upgrade: creating a subpage opens Center Peek; close it to inspect the inline block.
+    await page.getByRole('button', { name: 'Close peek' }).click();
     await page.locator('.inline-page-block').first().hover();
     await expect(page.locator('.page-preview-card').first()).toBeVisible();
   } finally { await app?.close(); removeTestDir(dataDir); }
