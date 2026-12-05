@@ -1,5 +1,13 @@
 # AL-Dafter Changelog
 
+## [0.8.1] - 2026-12-05
+
+- Applied the Customize layout `Hide when empty` property rule in database table cells (in addition to List / Pinned / Hidden modes, pinning and reordering).
+
+## [0.8.1] - 2026-12-05
+
+- Applied the Customize layout `Hide when empty` property rule in database table cells (in addition to List / Pinned / Hidden modes, pinning and reordering).
+
 ## [0.8.0] - 2026-12-05
 
 - Upgraded the Whiteboard to a transparent, 1px-framed, freely resizable canvas with right/bottom/corner drag handles, a floating Notion-style toolbar (select, pan, pen, shapes, arrow, text, sticky, eraser, palette, zoom, undo/redo) and persisted frame size.

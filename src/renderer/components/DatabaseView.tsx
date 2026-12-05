@@ -1557,7 +1557,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           {column.id === titleColumn?.id && showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
                             <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
                           ) : null}
-                          <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} onAddOption={(columnId, value) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), value] } : item)).then(() => undefined)} />
+                          {(() => {
+                            const value = row.cells[column.id];
+                            const hideWhenEmpty = layoutRules.get(column.id)?.visibility === 'hideWhenEmpty'
+                              && (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0));
+                            return hideWhenEmpty ? null : (
+                              <DatabaseCell column={column} value={value ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(next, expectedRevision) => saveCell(row, column.id, next, expectedRevision)} onAddOption={(columnId, next) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), next] } : item)).then(() => undefined)} />
+                            );
+                          })()}
                           {column.id === titleColumn?.id && row.pageId && (
                             <button
                               type="button" className="row-quick row-quick-open" aria-label="Open in side peek"
