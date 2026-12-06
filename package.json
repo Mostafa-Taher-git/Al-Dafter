@@ -1,6 +1,6 @@
 {
   "name": "al-dafter",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "AL-Dafter",
@@ -47,6 +47,7 @@
     "@capacitor/core": "^8.6.3",
     "@fontsource/noto-sans-arabic": "5.3.0",
     "@modelcontextprotocol/server": "2.4.0",
+    "@radix-ui/react-select": "^2.4.2",
     "electron-updater": "6.8.11",
     "html-to-text": "10.0.1",
     "jsqr": "^1.4.0",

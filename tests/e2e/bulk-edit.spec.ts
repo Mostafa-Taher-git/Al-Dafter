@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, selectOption } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter B — "Bulk edit multiple rows" (help/tables#bulk-edit-multiple-rows):
@@ -38,8 +38,8 @@ test('selects rows with checkboxes and bulk-edits one property', async () => {
 
     // Edit the Status property across the selection (help: "edit any of your
     // database properties for your selected rows").
-    await page.getByLabel('Bulk edit property').selectOption('status');
-    await page.getByLabel('Bulk edit value').selectOption('Done');
+    await selectOption(page.getByLabel('Bulk edit property'), 'status');
+    await selectOption(page.getByLabel('Bulk edit value'), 'Done');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.locator('.bulk-edit-bar')).toHaveCount(0);
 
@@ -49,7 +49,7 @@ test('selects rows with checkboxes and bulk-edits one property', async () => {
     // Single-row selection: only that row changes.
     await page.getByRole('checkbox', { name: 'Select row Beta' }).check();
     await expect(page.locator('.bulk-edit-count')).toHaveText('1 selected');
-    await page.getByLabel('Bulk edit property').selectOption('score');
+    await selectOption(page.getByLabel('Bulk edit property'), 'score');
     await page.getByLabel('Bulk edit value').fill('42');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.locator('.bulk-edit-bar')).toHaveCount(0);

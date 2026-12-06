@@ -167,19 +167,9 @@ test('Customize layout loads real properties; Cancel discards and Apply persists
     for (const fake of ['Assign', 'Link', 'Media', 'Deadline', 'Publication Date']) {
       expect(propertyText.join('\n')).not.toContain(fake);
     }
-    // Native selects are only a visually hidden form/automation shim, never user-visible.
-    const nativeSelects = await editor.locator('select').evaluateAll((items) => items.map((item) => {
-      const style = getComputedStyle(item);
-      const rect = item.getBoundingClientRect();
-      return { opacity: style.opacity, pointerEvents: style.pointerEvents, width: rect.width, height: rect.height };
-    }));
-    expect(nativeSelects.length).toBeGreaterThan(0);
-    for (const item of nativeSelects) {
-      expect(item.opacity).toBe('0');
-      expect(item.pointerEvents).toBe('none');
-      expect(item.width).toBeLessThanOrEqual(1);
-      expect(item.height).toBeLessThanOrEqual(1);
-    }
+    // Radix Select replaces the native dropdown entirely.
+    expect(await editor.locator('select').count()).toBe(0);
+    await expect(editor.getByRole('combobox').first()).toBeVisible();
 
     // Cancel reverts the draft.
     await editor.getByLabel('Full width').check();
@@ -229,7 +219,7 @@ test('cover gallery thumbnails load offline and an applied cover persists', asyn
     const menu = page.getByRole('dialog', { name: 'Page cover' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('tab', { name: 'Gallery', exact: true })).toHaveAttribute('aria-selected', 'true');
-    for (const heading of ['Color & gradient', 'James Webb Telescope', 'NASA Archive', 'Curated · Local']) {
+    for (const heading of ['Color', 'James Webb Telescope', 'NASA Archive', 'Curated · Local']) {
       await expect(menu.locator('.cover-gallery-heading').filter({ hasText: heading })).toBeVisible();
     }
     const images = menu.locator('.cover-grid img');
@@ -240,6 +230,11 @@ test('cover gallery thumbnails load offline and an applied cover persists', asyn
 
     await images.first().click();
     await expect(page.locator('.page-cover')).toBeVisible();
+    // Owner-locked rule: the cover banner is 40vh on desktop, clamped 320-380px.
+    const coverHeight = await page.locator('.page-cover').evaluate((element) => element.getBoundingClientRect().height);
+    const viewport = page.viewportSize()!;
+    const expectedHeight = Math.min(380, Math.max(320, viewport.height * 0.4));
+    expect(Math.abs(coverHeight - expectedHeight)).toBeLessThanOrEqual(1);
     await page.reload();
     await page.waitForSelector('.app-shell');
     await openPageByTitle(page, 'Cover target');

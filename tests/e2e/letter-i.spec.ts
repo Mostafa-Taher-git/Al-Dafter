@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, selectOption } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter I — help/images-files-and-media (crop / mask / alt text /
@@ -171,20 +171,20 @@ test('the sidebar Inbox collects page-update toasts with filters and archive', a
 
     // Filters: unread (now empty) and archived (not yet archived) show their
     // empty states; the read item lives under Unread and read.
-    await page.getByLabel('Inbox filter').selectOption('unread');
+    await selectOption(page.getByLabel('Inbox filter'), 'unread');
     await expect(page.getByTestId('inbox-item')).toHaveCount(0);
     await expect(page.locator('.inbox-empty')).toContainText('No unread notifications.');
-    await page.getByLabel('Inbox filter').selectOption('archived');
+    await selectOption(page.getByLabel('Inbox filter'), 'archived');
     await expect(page.getByTestId('inbox-item')).toHaveCount(0);
     await expect(page.locator('.inbox-empty')).toContainText('No archived notifications.');
-    await page.getByLabel('Inbox filter').selectOption('unread-read');
+    await selectOption(page.getByLabel('Inbox filter'), 'unread-read');
     await expect(item).toBeVisible();
 
     // Archive it → leaves the default view, appears under Archived with Restore.
     await item.hover();
     await item.getByRole('button', { name: 'Archive notification' }).click();
     await expect(page.getByTestId('inbox-item')).toHaveCount(0);
-    await page.getByLabel('Inbox filter').selectOption('archived');
+    await selectOption(page.getByLabel('Inbox filter'), 'archived');
     await expect(item).toBeVisible();
     await expect(item.getByRole('button', { name: 'Restore notification' })).toBeVisible();
 
@@ -192,7 +192,7 @@ test('the sidebar Inbox collects page-update toasts with filters and archive', a
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.getByRole('button', { name: 'Inbox', exact: true }).click();
-    await page.getByLabel('Inbox filter').selectOption('archived');
+    await selectOption(page.getByLabel('Inbox filter'), 'archived');
     await expect(page.getByTestId('inbox-item').filter({ hasText: 'Page duplicated.' })).toBeVisible();
   } finally {
     if (app) await app.close().catch(() => undefined);

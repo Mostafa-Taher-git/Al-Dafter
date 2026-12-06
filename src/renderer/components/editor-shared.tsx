@@ -161,32 +161,19 @@ export const COVER_OPTIONS = [
   { name: 'Writing', value: '/covers/course-writing.jpg' },
 ];
 
-// Notion-style Color & Gradient gallery. Rendered directly rather than as an
-// image URL so CSS gradients resolve inside the background-image surface.
-export const COVER_GRADIENTS = [
-  { name: 'Peach', value: 'linear-gradient(135deg, #ffd8c6 0%, #ffe8d6 55%, #fff3e5 100%)' },
-  { name: 'Sunset', value: 'linear-gradient(135deg, #ff9a76 0%, #ffd08a 52%, #ffe9b8 100%)' },
-  { name: 'Sky', value: 'linear-gradient(135deg, #9fd8ff 0%, #c7e8ff 55%, #eaf7ff 100%)' },
-  { name: 'Lemon', value: 'linear-gradient(135deg, #f7d54d 0%, #fbe873 55%, #fff6b3 100%)' },
-  { name: 'Lilac', value: 'linear-gradient(135deg, #cfb7f2 0%, #e3d4fb 55%, #f4ecff 100%)' },
-  { name: 'Mint', value: 'linear-gradient(135deg, #a8e6cf 0%, #cdf3e1 55%, #ecfbf3 100%)' },
-  { name: 'Rose', value: 'linear-gradient(135deg, #ffc1d1 0%, #ffdbe5 55%, #fff0f4 100%)' },
-  { name: 'Slate', value: 'linear-gradient(135deg, #aab8c9 0%, #c6d1de 55%, #e8eef4 100%)' },
-  { name: 'Midnight', value: 'linear-gradient(135deg, #24354d 0%, #3f5a7d 55%, #6f8db3 100%)' },
-  { name: 'Ember', value: 'linear-gradient(135deg, #4c1d1d 0%, #8a3a2a 55%, #d07a4e 100%)' },
-  { name: 'Forest', value: 'linear-gradient(135deg, #173b2c 0%, #2c6249 55%, #66a382 100%)' },
-  { name: 'Grape', value: 'linear-gradient(135deg, #2e1d4c 0%, #5b3a8a 55%, #9b7ac9 100%)' },
-];
+// Notion-style Color & Gradient gallery is retired: the Gallery tab now shows only
+// core cover colors plus real bundled photos (see COVER_SOLIDS / COVER_JAMES_WEBB).
 
 /** Bundled offline gallery covers, grouped like Notion's cover picker. */
 export const COVER_JAMES_WEBB = [1, 2, 3, 4].map((index) => ({ name: `James Webb ${index}`, value: `/covers/notion/space-${index}.jpg` }));
 export const COVER_NASA = [5, 6, 7, 8].map((index) => ({ name: `NASA Archive ${index - 4}`, value: `/covers/notion/space-${index}.jpg` }));
 export const COVER_UNSPLASH = [...COVER_JAMES_WEBB, ...COVER_NASA];
 
+// Notion-style core cover colors. The Gallery tab intentionally keeps only these
+// reliable solids plus the bundled Notion space photos and curated local covers.
 export const COVER_SOLIDS = [
-  { name: 'Red', value: '#ffe2dd' }, { name: 'Orange', value: '#fbdcb8' }, { name: 'Yellow', value: '#fdecc8' },
-  { name: 'Green', value: '#dbeddb' }, { name: 'Blue', value: '#d3e5ef' }, { name: 'Purple', value: '#e8deee' },
-  { name: 'Pink', value: '#f5e0e9' }, { name: 'Brown', value: '#eee0da' }, { name: 'Gray', value: '#e3e2e0' },
+  { name: 'Black', value: '#191919' }, { name: 'Gray', value: '#9b9a97' }, { name: 'White', value: '#ffffff' },
+  { name: 'Red', value: '#e03e3e' }, { name: 'Blue', value: '#2383e2' }, { name: 'Green', value: '#448361' },
 ];
 
 export const TEMPLATES: Array<{ name: string; description: string; blocks: NewBlockInput[] }> = [

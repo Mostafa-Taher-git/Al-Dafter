@@ -1,4 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { selectOption } from './helpers.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -320,14 +321,14 @@ test('Arabic RTL mirrors the shell and keeps the layout overflow-free', async ()
     await page.getByRole('button', { name: 'Preferences', exact: true }).click();
     const direction = page.getByLabel('Interface direction');
     await expect(direction).toBeVisible();
-    await direction.selectOption('ar');
+    await selectOption(direction, 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     const sidebarBox = await page.locator('.sidebar').boundingBox();
     const mainBox = await page.locator('.main-pane').boundingBox();
     expect(sidebarBox && mainBox && sidebarBox.x > mainBox.x).toBe(true);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
-    await direction.selectOption('en');
+    await selectOption(direction, 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     const ltrSidebar = await page.locator('.sidebar').boundingBox();
     const ltrMain = await page.locator('.main-pane').boundingBox();

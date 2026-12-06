@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, selectOption } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep — Sub-items & dependencies (notion.com/help/sub-items-and-dependencies):
@@ -38,8 +38,8 @@ test('turns sub-items on, nests children, and turns them off again', async () =>
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Turn on sub-items' }).click();
     await expect(dialog.getByLabel('Display options')).toBeVisible();
-    await expect(dialog.getByLabel('Display options')).toHaveValue('nested');
-    await expect(dialog.getByLabel('Filter options')).toHaveValue('parents');
+    await expect(dialog.getByLabel('Display options')).toHaveText('Nested in toggle');
+    await expect(dialog.getByLabel('Filter options')).toHaveText('Parents only');
     await expect(dialog.getByRole('button', { name: 'Advanced settings' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -138,13 +138,13 @@ test('applies sub-item filter options with a parent count badge', async () => {
     // Parents and sub-items → the child is visible again (no badge).
     await page.getByRole('button', { name: 'More database actions', exact: true }).click();
     await page.getByRole('button', { name: 'Sub-items', exact: true }).click();
-    await dialog.getByLabel('Filter options').selectOption('both');
+    await selectOption(dialog.getByLabel('Filter options'), 'both');
     await expect(child).toHaveCount(1);
     await expect(row(ids.parent).getByLabel('1 sub-items')).toHaveCount(0);
 
     // Sub-items only → only the child row remains (rendered as a plain row:
     // its parent is outside the visible set, so it carries no parent marker).
-    await dialog.getByLabel('Filter options').selectOption('subitems');
+    await selectOption(dialog.getByLabel('Filter options'), 'subitems');
     await expect(child).toHaveCount(0);
     await expect(row(childId!)).toBeVisible();
     await expect(row(ids.parent)).toHaveCount(0);

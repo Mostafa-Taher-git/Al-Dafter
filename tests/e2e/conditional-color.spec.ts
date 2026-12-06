@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, selectOption } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter C — "Conditional color" (help/database-properties#conditional-color):
@@ -40,8 +40,8 @@ test('colors rows and property cells by conditional rules', async () => {
     await page.getByRole('button', { name: 'View settings' }).click();
     await expect(page.getByRole('dialog', { name: 'View settings' })).toBeVisible();
     await page.getByRole('button', { name: 'New color setting' }).click();
-    await page.getByLabel('Color by property 1').selectOption('status');
-    await page.getByLabel('Color rule 1').selectOption('is');
+    await selectOption(page.getByLabel('Color by property 1'), 'status');
+    await selectOption(page.getByLabel('Color rule 1'), 'is');
     await page.getByLabel('Color rule value 1').fill('Done');
     await page.getByRole('group', { name: 'Page background color 1' }).getByRole('button', { name: 'red' }).click();
     await page.keyboard.press('Escape');
@@ -52,7 +52,7 @@ test('colors rows and property cells by conditional rules', async () => {
 
     // Apply to Property (table only): tint just the Status cell.
     await page.getByRole('button', { name: 'View settings' }).click();
-    await page.getByLabel('Apply to 1').selectOption('property');
+    await selectOption(page.getByLabel('Apply to 1'), 'property');
     await page.getByRole('group', { name: 'Page background color 1' }).getByRole('button', { name: 'blue' }).click();
     await page.keyboard.press('Escape');
 

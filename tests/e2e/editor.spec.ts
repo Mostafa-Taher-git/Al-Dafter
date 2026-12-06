@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database, selectOption } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('creates, edits, and persists an Arabic page without login or AI', async () => {
@@ -329,7 +329,7 @@ test('matches Notion block shortcuts, typography, toggles, and code controls', a
     await expect(codeBlock).toBeVisible();
     const codeEditor = codeBlock.locator('.code-editor');
     await codeEditor.fill('const value = 1;');
-    await codeBlock.getByLabel('Code language').selectOption('JavaScript');
+    await selectOption(codeBlock.getByLabel('Code language'), 'JavaScript');
     await codeBlock.getByRole('button', { name: 'Wrap code' }).click();
     await codeEditor.click(); await page.keyboard.press('Tab');
     await expect.poll(() => codeEditor.evaluate((el) => el.innerHTML.includes('  ') || el.innerHTML.includes('&nbsp;'))).toBe(true);

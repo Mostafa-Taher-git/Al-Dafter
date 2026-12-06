@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, seedSprint5Database, selectOption } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // Batch 1 table parity geometry, measured from the public Notion reference
@@ -89,7 +89,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       await page.getByRole('button', { name: 'Add property', exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Property settings' });
       await editor.getByLabel('Property name').fill('Score');
-      await editor.getByLabel('Property type').selectOption('number');
+      await selectOption(editor.getByLabel('Property type'), 'number');
       await editor.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.locator('.data-table th').getByRole('button', { name: 'Score', exact: true })).toBeVisible();
 
@@ -117,7 +117,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       expect(await footerCell.evaluate((el) => getComputedStyle(el).height)).toBe('36px');
       expect(await footerCell.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
       const aggregate = page.getByLabel('Aggregate Score', { exact: true });
-      await aggregate.selectOption('sum');
+      await selectOption(aggregate, 'sum');
       const scoreFooter = page.locator('.data-table tfoot td').filter({ has: aggregate });
       const label = scoreFooter.locator('.calc-label');
       await expect(label).toBeVisible();
@@ -131,10 +131,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       const footBox = await scoreFooter.boundingBox();
       expect(((footBox?.x ?? 0) + (footBox?.width ?? 0)) - ((labelBox?.x ?? 0) + (labelBox?.width ?? 0))).toBeCloseTo(11, 0);
 
-      // keystroke: changing a footer select by keyboard renders the label
+      // keystroke: ArrowDown opens the Radix menu, Enter commits the first option
       const statusAggregate = page.getByLabel('Aggregate Status', { exact: true });
       await statusAggregate.focus();
       await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await page.keyboard.type('count all');
+      await page.keyboard.press('Enter');
       await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toBeVisible();
       await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toHaveText(/^Count/i);
 
@@ -179,7 +182,7 @@ test('table view parity geometry in light theme', async () => {
     await expect.poll(() => page.locator('.data-table th:has(.database-property)').first().locator('.database-property').evaluate((el) => getComputedStyle(el).backgroundColor))
       .toContain('0.05');
 
-    await page.getByLabel('Aggregate Status', { exact: true }).selectOption('countAll');
+    await selectOption(page.getByLabel('Aggregate Status', { exact: true }), 'countAll');
     const label = page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label');
     await expect(label).toBeVisible();
     expect(await label.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(161, 158, 153)');

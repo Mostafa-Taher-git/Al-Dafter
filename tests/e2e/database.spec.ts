@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database, selectOption } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('creates a board database from the slash command menu', async () => {
@@ -308,8 +308,8 @@ test('persists property filters independently for each database view', async () 
     await expect(page.locator('.data-table tbody tr:not(.table-new-row)')).toHaveCount(4);
     await page.getByRole('button', { name: 'Filter rows', exact: true }).click();
     await page.getByRole('button', { name: 'Add filter', exact: true }).click();
-    await page.getByLabel('Filter property', { exact: true }).selectOption('status');
-    await page.getByLabel('Filter value', { exact: true }).selectOption('Done');
+    await selectOption(page.getByLabel('Filter property', { exact: true }), 'status');
+    await selectOption(page.getByLabel('Filter value', { exact: true }), 'Done');
     await expect(page.locator('.data-table tbody tr:not(.table-new-row)')).toHaveCount(1);
     await expect(page.locator('.database-input[aria-label="Task"]')).toHaveValue('Retouch');
 
@@ -358,7 +358,7 @@ test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline 
     await page.locator('.database-row').filter({ hasText: 'Phase 2 advanced DB' }).click();
     await expect(page.locator('.data-table')).toBeVisible();
 
-    await page.getByLabel('Aggregate Score', { exact: true }).selectOption('sum');
+    await selectOption(page.getByLabel('Aggregate Score', { exact: true }), 'sum');
     await expect(page.locator('.aggregation-value')).toHaveText('10');
 
     const firstCell = page.locator('.data-table tbody tr[data-row-id] td.title-cell').first();
@@ -368,27 +368,27 @@ test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline 
 
     await page.getByRole('button', { name: 'Sort rows', exact: true }).click();
     await page.getByRole('button', { name: 'Add sort', exact: true }).click();
-    await page.getByLabel('Sort property', { exact: true }).selectOption('score');
+    await selectOption(page.getByLabel('Sort property', { exact: true }), 'score');
     await page.getByRole('button', { name: 'Ascending', exact: true }).click();
     await expect(page.locator('.data-table tbody tr[data-row-id] .title-cell input').first()).toHaveValue('Beta');
 
     await page.getByRole('button', { name: 'Group rows', exact: true }).click();
-    await page.getByLabel('Group property', { exact: true }).selectOption('status');
+    await selectOption(page.getByLabel('Group property', { exact: true }), 'status');
     await expect(page.locator('.table-group-row')).toHaveCount(2);
 
     await page.getByRole('button', { name: 'Filter rows', exact: true }).click();
     const root = page.locator('.filter-group.depth-0');
     await root.getByRole('button', { name: 'Add filter', exact: true }).click();
-    await root.getByLabel('Filter property', { exact: true }).selectOption('status');
-    await root.getByLabel('Filter value', { exact: true }).selectOption('Done');
+    await selectOption(root.getByLabel('Filter property', { exact: true }), 'status');
+    await selectOption(root.getByLabel('Filter value', { exact: true }), 'Done');
     await root.getByRole('button', { name: 'Add group', exact: true }).click();
     const nested = page.locator('.filter-group.depth-1');
     await nested.getByRole('button', { name: 'Add filter', exact: true }).click();
-    await nested.getByLabel('Filter property', { exact: true }).selectOption('score');
-    await nested.getByLabel('Filter operator', { exact: true }).selectOption('greaterThan');
+    await selectOption(nested.getByLabel('Filter property', { exact: true }), 'score');
+    await selectOption(nested.getByLabel('Filter operator', { exact: true }), 'greaterThan');
     await nested.getByLabel('Filter value', { exact: true }).fill('5');
     await nested.getByRole('button', { name: 'Add filter', exact: true }).click();
-    await nested.getByLabel('Filter property', { exact: true }).last().selectOption('title');
+    await selectOption(nested.getByLabel('Filter property', { exact: true }).last(), 'title');
     await nested.getByLabel('Filter value', { exact: true }).last().fill('Gamma');
     await expect(page.locator('.data-table tbody tr[data-row-id]')).toHaveCount(2);
 
@@ -397,7 +397,7 @@ test('Phase 2 supports aggregations multi-sort grouping nested filters Timeline 
     await page.getByRole('button', { name: 'Add timeline view' }).click();
     await expect(page.locator('.timeline-view')).toBeVisible();
     await expect(page.locator('.timeline-bar')).toHaveCount(2);
-    await expect(page.getByLabel('Timeline start date', { exact: true })).toHaveValue('date');
+    await expect(page.getByLabel('Timeline start date', { exact: true })).toHaveText('Date');
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -481,7 +481,7 @@ test('edits database property types and resizes columns with theme-aware styles'
     await page.getByRole('button', { name: 'Add property', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Property settings' });
     await editor.getByLabel('Property name').fill('Priority');
-    await editor.getByLabel('Property type').selectOption('select');
+    await selectOption(editor.getByLabel('Property type'), 'select');
     await editor.getByLabel('New option name').fill('High');
     await editor.getByRole('button', { name: 'Add option', exact: true }).click();
     await editor.getByRole('button', { name: 'Save', exact: true }).click();

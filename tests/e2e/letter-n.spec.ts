@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, selectOption } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter N — Number format options (percent / currency display
@@ -33,13 +33,13 @@ test('formats number columns as percent and currency', async () => {
     // Percent format
     await page.locator('.data-table th .database-property').filter({ hasText: 'Amount' }).click();
     const editor = page.getByRole('dialog', { name: 'Property settings' });
-    await editor.getByLabel('Number format').selectOption('percent');
+    await selectOption(editor.getByLabel('Number format'), 'percent');
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(cell).toHaveValue('1234.5%');
 
     // Currency format
     await page.locator('.data-table th .database-property').filter({ hasText: 'Amount' }).click();
-    await page.getByRole('dialog', { name: 'Property settings' }).getByLabel('Number format').selectOption('currency');
+    await selectOption(page.getByRole('dialog', { name: 'Property settings' }).getByLabel('Number format'), 'currency');
     await page.getByRole('dialog', { name: 'Property settings' }).getByRole('button', { name: 'Save', exact: true }).click();
     await expect(cell).toHaveValue('$1,234.5');
 

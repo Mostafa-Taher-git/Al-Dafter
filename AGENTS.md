@@ -98,7 +98,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.9.0 (2026-12-06). The sidebar has no Recents section; the four
+Current release: v0.9.1 (2026-12-06). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -130,11 +130,12 @@ rules below.
   background in light/dark/peek; the 1px frame has right, bottom and corner drag handles
   that persist `width`/`height` in block data (SQLite + Yjs). The floating toolbar carries
   select/pan/pen/shapes/arrow/text/sticky/eraser, Notion palette swatches, zoom, undo/redo.
-- **Cover is taller:** `clamp(280px, 32vh, 300px)` on desktop and proportionally shorter on
-  mobile, with `object-fit: cover` and vertical drag Reposition preserved. Cover picker tabs
-  are Gallery (color/gradient/texture/local), Upload, Link and Unsplash. Icon picker tabs are
-  Emojis (skin tones + search), Icons (vector set + color palette) and Upload (custom image,
-  Ctrl+V paste, Remove).
+- **Cover is taller:** `clamp(320px, 40vh, 380px)` on desktop (owner-locked: 40vh, never shrink
+  back to Notion's default height) and proportionally shorter on mobile, with `object-fit: cover`
+  and vertical drag Reposition preserved. `tests/e2e/notion-parity.spec.ts` asserts the height.
+  Cover picker tabs are Gallery (core colors + bundled Notion space photos + curated local covers),
+  Upload, Link and Unsplash. Icon picker tabs are Emojis (skin tones + search), Icons (vector set +
+  color palette) and Upload (custom image, Ctrl+V paste, Remove).
 - **The above-title hover strip is a flow row, never absolute.** `Add icon`, `Add cover`,
   `Add comment`, `Customize layout` and the backlinks chip occupy their own height above the
   title in standard, full-width, center/side peek and RTL layouts.
@@ -168,9 +169,11 @@ rules below.
 
 ### Master parity pass (v0.8.3)
 
-- All renderer dropdowns use the portaled `NotionSelect` shell: a visually hidden native
-  select keeps automation/form semantics, while users see only the Notion-style menu with
-  checkmarks, keyboard navigation and viewport flipping. No visible native dropdowns.
+- Renderer dropdowns use the `NotionSelect` shell, now built on **Radix Select**
+  (`@radix-ui/react-select`, v0.9.1): portaled to `document.body`, collision-aware, fully
+  keyboard-navigable, with option groups flattened from fragments. **No native `<select>`
+  remains in the app**; the hidden-native-select shim was removed and E2E tests drive the
+  Radix trigger and options directly.
 - The text selection toolbar is one horizontal pill with separators and clamped placement;
   board columns/cards use tinted containers, hover-revealed header actions, a floating card
   action pill with peek and •••, tinted New page, and RTL-aware offsets.

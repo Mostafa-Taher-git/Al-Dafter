@@ -64,7 +64,7 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
       await expect(cover.getByRole('tab', { name: tab, exact: true })).toBeVisible();
     }
     await expect(cover.getByText('Texturelabs')).toHaveCount(0);
-    await expect(cover.getByText('Color & gradient')).toBeVisible();
+    await expect(cover.getByText('Color', { exact: true })).toBeVisible();
     await cover.getByRole('tab', { name: 'Unsplash', exact: true }).click();
     await expect(cover.getByText('Curated · Space & nature')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -301,12 +301,12 @@ test('no visible native selects remain in the workspace UI', async () => {
     await page.reload();
     await page.waitForSelector('.app-shell');
     await openPageByTitle(page, 'Select audit');
-    await expect(page.locator('select:not(.notion-select-native):visible')).toHaveCount(0);
+    await expect(page.locator('select')).toHaveCount(0);
     await page.locator('.workspace-button').click();
     await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
-    await expect(page.locator('.settings-modal select:not(.notion-select-native):visible')).toHaveCount(0);
+    await expect(page.locator('.settings-modal select')).toHaveCount(0);
     await page.getByRole('button', { name: 'Preferences', exact: false }).first().click().catch(() => undefined);
-    await expect(page.locator('.settings-modal select:not(.notion-select-native):visible')).toHaveCount(0);
+    await expect(page.locator('.settings-modal select')).toHaveCount(0);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

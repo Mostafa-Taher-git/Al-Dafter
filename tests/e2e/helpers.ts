@@ -3,8 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron, expect, test } from '@playwright/test';
-import type { ElectronApplication, Page } from '@playwright/test';
+import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { Vault } from '../../src/shared/data/vault.js';
+
+/** Choose an option from a Radix-backed NotionSelect by its underlying value. */
+export async function selectOption(trigger: Locator, value: string): Promise<void> {
+  await trigger.click();
+  await trigger.page().locator(`.notion-select-option[data-value="${value}"]`).click();
+}
 
 export function removeTestDir(path: string): void {
   try {

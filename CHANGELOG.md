@@ -1,5 +1,15 @@
 # AL-Dafter Changelog
 
+## [0.9.1] - 2026-12-06
+
+- Migrated the shared `NotionSelect` dropdown shell to **Radix Select** (`@radix-ui/react-select`): portaled, collision-aware, fully keyboard accessible, and the last native `<select>` (including its hidden shim) is gone from the app.
+- Fixed option groups nested in fragments being silently dropped from dropdown menus.
+- Restored the owner-locked taller cover banner: `clamp(320px, 40vh, 380px)` on desktop (with proportional mobile heights), asserted in E2E so it cannot shrink back.
+- Cleaned the Cover Gallery to core solid colors (Black, Gray, White, Red, Blue, Green) plus the bundled offline Notion space photos and curated local covers; removed the improvised gradient swatches.
+- Fixed the Inbox popover geometry: it was anchored to the 29px Inbox button and inherited `bottom: 40px`, collapsing to an 8px box. It is now anchored to the sidebar with a proper content height (and still viewport-anchored in collapsed/peek mode).
+- The bundled Noto Color Emoji font is wired through `--font-emoji` for page icons, callouts, reactions and the icon picker.
+- Verification: typecheck clean, 103/103 unit tests, 170/170 E2E tests, Windows NSIS + blockmap, OTA bundle (134 assets), packaged smoke and `npm run security:audit` pass; `npm audit --audit-level=high` reports no high/critical findings.
+
 ## [0.9.0] - 2026-12-06
 
 - Board views now group strictly by the configured property: no invented Not started/In progress/Done columns, no card repeated across columns, per-column counts (including 0), tinted per-column `+ New page` that pre-assigns the column value, and drag-and-drop that writes the value to SQLite. The vault no longer overwrites `groupBy` with `status`.
