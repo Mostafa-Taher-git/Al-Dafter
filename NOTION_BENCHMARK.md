@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-02 (v0.6.0)
+Last updated: 2026-12-06 (v0.9.0)
 
 ## Scope and method
 
@@ -33,6 +33,16 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 | Right-to-left | Mirrored shell, sidebar, gutter, block menus, cover actions, and side peek when the interface language is Arabic | Verified | Mirrored text alignment follows the interface direction; mixed-direction inline runs rely on `dir="auto"` |
 | Sync and agents | Full/selected device sync, mobile web, MCP database/block/page control | Verified | Linux package verification is delegated to release CI |
 | Exclusions | Notion AI, authentication, accounts, members, permissions, billing | Intentionally excluded | None; these must never be added |
+
+## v0.9.0 verification record (2026-12-06)
+
+- Board views group strictly by the configured property (real options/values, accurate counts, no fake columns, no card repetition); `+ New page` pre-assigns the column value and drag-and-drop persists it.
+- Database titles are inline-editable on full and embedded databases and persist through `databases.update`; the title `•••` menu (View database / Edit title / Edit layout / Hide title) works and Hide title is honored.
+- Board cards show only real non-empty properties, gain a right-click card menu (open, side peek, duplicate, copy link, delete); gallery badges use real values.
+- Layout Editor previews the real database properties; sections reorder, Property group/Page discussions move into the side panel, Structure Simple/Tabbed changes rendering, Apply persists and Cancel discards; Property icons, Inline comments and Database templates toggles are wired to real UI.
+- Bundled Noto Color Emoji (consistent emoji on every platform) and offline space covers in the Cover Gallery.
+- `npm run typecheck` clean; `npm test` **103/103** unit + integration tests pass; `npx playwright test --workers=1` **169/169** E2E tests pass; `npm run security:audit` passes; Windows NSIS/blockmap and OTA bundle build; packaged smoke passes.
+- `npm audit --audit-level=high` reports no high/critical findings; 10 moderate advisories remain in the electron-builder/Capacitor CLI development chain with no non-breaking upstream fix.
 
 ## v0.6.0 verification record (2026-12-02)
 

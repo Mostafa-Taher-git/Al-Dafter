@@ -192,8 +192,8 @@ export function seedReferenceWorkspace(vault: Vault): void {
 
   const studyPageId = pages.get('Studue Web')!;
   const study = vault.createDatabase({
-    name: 'Studue Web',
-    description: 'A small course library with progress at a glance.',
+    name: 'Courses',
+    description: 'Click a course card to view lecture notes, homework, and course details. Use the New course button to add courses to your semester.',
     icon: '🌐',
     pageId: studyPageId,
     viewType: 'gallery',

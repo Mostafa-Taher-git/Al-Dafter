@@ -182,7 +182,7 @@ describe('Vault', () => {
     expect(new Set(cards.map((card) => card.cells.status)))
       .toEqual(new Set(['Games', 'Heroes Store', 'Writing', 'Gmail']));
 
-    const gallery = databases.find((database) => database.name === 'Studue Web')!;
+    const gallery = databases.find((database) => database.name === 'Courses')!;
     expect(gallery.viewType).toBe('gallery');
     expect(gallery.pageId).toBe(byTitle.get('Studue Web')?.id);
     expect(vault.getDatabase(gallery.id).rows.map((row) => row.cover)).toEqual([

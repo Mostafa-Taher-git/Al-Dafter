@@ -14,6 +14,12 @@ interface Props {
   onError: (message: string) => void;
 }
 
+const PROPERTY_GLYPHS: Record<string, string> = {
+  text: 'T', number: '#', status: '●', select: '▾', multiSelect: '☰', date: '▦', checkbox: '☑',
+  person: '👤', url: '↗', email: '✉', phone: '☎', filesMedia: '▣', relation: '↔', rollup: 'Σ',
+  formula: 'ƒ', createdTime: '◷', lastEditedTime: '◷', createdBy: '👤', lastEditedBy: '👤',
+};
+
 const SECTION_LABELS: Record<Section, string> = {
   heading: 'Heading',
   properties: 'Property group',
@@ -72,27 +78,44 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
     setDragging(null);
   };
 
-  const renderSection = (section: Section): React.ReactElement => (
+  const moveToPanel = (): void => {
+    if (!dragging || (dragging !== 'properties' && dragging !== 'discussions')) return;
+    const section = dragging;
+    change('sections', draft.sections.filter((item) => item !== section));
+    if (!draft.panelSections.includes(section)) change('panelSections', [...draft.panelSections, section]);
+    setDragging(null);
+  };
+  const moveFromPanel = (section: 'properties' | 'discussions'): void => {
+    change('panelSections', draft.panelSections.filter((item) => item !== section));
+    if (!draft.sections.includes(section)) change('sections', [...draft.sections, section]);
+  };
+
+  const renderSection = (section: Section): React.ReactElement => {
+    const pinned = section === 'heading';
+    return (
     <div
       key={section}
       className={`layout-section${selected === section ? ' is-selected' : ''}`}
-      draggable
-      onDragStart={() => setDragging(section)}
+      draggable={!pinned}
+      onDragStart={() => { if (!pinned) setDragging(section); }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={() => moveSection(section)}
       onClick={() => setSelected(section)}
     >
       <div className="layout-section-head">
-        <span className="layout-drag-handle" aria-hidden="true">⋮⋮</span>
+        <span className="layout-drag-handle" aria-hidden="true">{pinned ? '·' : '⋮⋮'}</span>
         <strong>{SECTION_LABELS[section]}</strong>
+        {pinned && <span className="layout-muted">Always first</span>}
       </div>
       <div className="layout-section-body">
         {section === 'heading' && <><span className="layout-muted">No backlinks</span><span className="layout-page-title">{previewPage.title || 'New page'}</span></>}
         {section === 'properties' && (
           <>
-            {['Assign', 'Link', 'Type', 'Media', 'Deadline', 'Publication Date'].map((name) => (
-              <div className="layout-property-line" key={name}>
-                <span>{draft.propertyIcons ? '◆' : '·'} {name}</span><span className="layout-muted">Empty</span>
+            {(database?.columns ?? []).length === 0 && <span className="layout-muted">No properties in this page.</span>}
+            {(database?.columns ?? []).map((column) => (
+              <div className="layout-property-line" key={column.id}>
+                <span>{draft.propertyIcons ? PROPERTY_GLYPHS[column.type] ?? '◆' : '·'} {column.name}</span>
+                <span className="layout-muted">Empty</span>
               </div>
             ))}
           </>
@@ -101,7 +124,8 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         {section === 'content' && <span className="layout-muted">Empty</span>}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="layout-editor" role="dialog" aria-label="Layout editor">
@@ -140,9 +164,22 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             if (missing) change('sections', [...draft.sections, missing]);
           }}>+</button>
         </div>
-        <div className={`layout-add-panel${panelOpen ? ' is-open' : ''}`}>
+        <div className={`layout-add-panel${panelOpen ? ' is-open' : ''}`}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={() => moveToPanel()}
+        >
           <button type="button" onClick={() => setPanelOpen((open) => !open)}>+ Add to panel</button>
-          {panelOpen && <p className="layout-muted">Drop a section here to place it in the side panel.</p>}
+          {panelOpen && (
+            <>
+              <p className="layout-muted">Drop a property group or discussion section here to place it in the side panel.</p>
+              {draft.panelSections.map((section) => (
+                <div className="layout-panel-item" key={section}>
+                  <span>{SECTION_LABELS[section]}</span>
+                  <button type="button" aria-label={`Move ${SECTION_LABELS[section]} back to the page`} title="Move back to the page" onClick={() => moveFromPanel(section)}>↩</button>
+                </div>
+              ))}
+            </>
+          )}
         </div>
         <aside className="layout-settings" aria-label="Page settings">
           <strong>Page settings</strong>

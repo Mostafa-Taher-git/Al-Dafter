@@ -1572,7 +1572,8 @@ export default function App(): React.ReactElement {
     }
     if (view?.kind === 'page') return <div className="view-loading">Opening page…</div>;
     if (view?.kind === 'database' && currentDatabase) {
-      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={refreshDatabases} onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} />;
+      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={refreshDatabases} onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)}
+        onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />;
     }
     if (view?.kind === 'graph') {
       return <GraphView pages={pages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />;

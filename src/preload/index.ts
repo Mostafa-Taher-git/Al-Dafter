@@ -46,6 +46,7 @@ const api: ALDafterApi = {
     get: (id) => ipcRenderer.invoke('databases:get', id),
     create: (input) => ipcRenderer.invoke('databases:create', input),
     setView: (id, viewType, viewConfig) => ipcRenderer.invoke('databases:set-view', { id, viewType, viewConfig }),
+    update: (id, patch) => ipcRenderer.invoke('databases:update', { id, patch }),
     updateColumns: (id, columns, expectedUpdatedAt) => ipcRenderer.invoke('databases:update-columns', { id, columns, expectedUpdatedAt }),
   },
   databaseRows: {

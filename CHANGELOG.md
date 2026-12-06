@@ -1,5 +1,15 @@
 # AL-Dafter Changelog
 
+## [0.9.0] - 2026-12-06
+
+- Board views now group strictly by the configured property: no invented Not started/In progress/Done columns, no card repeated across columns, per-column counts (including 0), tinted per-column `+ New page` that pre-assigns the column value, and drag-and-drop that writes the value to SQLite. The vault no longer overwrites `groupBy` with `status`.
+- Database titles edit inline (full page and embedded), persist through a new `databases.update` API, and the `•••` menu (View database / Edit title / Edit icon / Edit layout / Hide title) now honors Hide title. Board cards show only real non-empty properties and gain a right-click card menu (open, side peek, duplicate, copy link, delete). Gallery badges use real values instead of hardcoded year/term.
+- View tabs gain the real Notion view menu: inline Rename, Display as (all 7 view types), Lock/Unlock, Duplicate, Copy link to view, Open as full page and Delete (the last view is protected), opened by clicking the active tab or right-clicking any tab.
+- Layout Editor now previews the real database properties; sections reorder by drag, Property group and Page discussions can move into the side panel, and Structure (Simple/Tabbed) is rendered on the page. `propertyIcons`, `inlineComments` and `databaseTemplates` toggles are wired to real UI. Apply persists to SQLite; Cancel discards.
+- Bundled Noto Color Emoji for crisp, consistent emoji across Windows, Linux, Android and macOS, and added offline Notion-style space covers to the Cover Gallery.
+- Added behavioral E2E coverage for title editing persistence, board grouping without duplication, per-column creation, card duplication, real Layout Editor properties with Cancel/Apply, offline cover thumbnails, and page deletion vs the four protected views.
+- Verification: typecheck clean, 103/103 unit tests, 169/169 E2E tests, `npm run security:audit` and packaging pass. `npm audit --audit-level=high` reports no high/critical findings; 10 moderate advisories remain in the electron-builder/Capacitor CLI development chain with no non-breaking upstream fix.
+
 ## [0.8.4] - 2026-12-05
 
 - Replaced the legacy dark-square logo everywhere with the new transparent Arabic quill notebook master (`assets/al-dafter-logo.png`), removing the handoff file after regeneration.

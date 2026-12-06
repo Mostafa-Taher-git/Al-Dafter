@@ -61,6 +61,7 @@ export interface ALDafterApi {
     get(id: string): Promise<DatabaseDetail>;
     create(input: { name: string; description?: string; icon?: string; columns?: DatabaseColumn[]; pageId?: string | null; viewType?: import('./types.js').DatabaseViewType; viewConfig?: Record<string, unknown>; rows?: Array<Record<string, CellValue>> }): Promise<DatabaseRecord>;
     setView(id: string, viewType: import('./types.js').DatabaseViewType, viewConfig?: Record<string, unknown>): Promise<DatabaseRecord>;
+    update(id: string, patch: import('./types.js').DatabasePatch): Promise<DatabaseRecord>;
     updateColumns(id: string, columns: DatabaseColumn[], expectedUpdatedAt?: number): Promise<DatabaseRecord>;
   };
   databaseRows: {

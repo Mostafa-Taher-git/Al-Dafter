@@ -178,17 +178,10 @@ export const COVER_GRADIENTS = [
   { name: 'Grape', value: 'linear-gradient(135deg, #2e1d4c 0%, #5b3a8a 55%, #9b7ac9 100%)' },
 ];
 
-/** Curated photography shown in the Unsplash tab (works online; gallery remains usable offline). */
-export const COVER_UNSPLASH = [
-  { name: 'Star field', value: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&q=80' },
-  { name: 'Earth horizon', value: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=800&q=80' },
-  { name: 'Deep space', value: 'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=800&q=80' },
-  { name: 'Milky way', value: 'https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?w=800&q=80' },
-  { name: 'Mountain lake', value: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&q=80' },
-  { name: 'Forest', value: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=800&q=80' },
-  { name: 'Foggy hills', value: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=800&q=80' },
-  { name: 'Night peak', value: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=800&q=80' },
-];
+/** Bundled offline gallery covers, grouped like Notion's cover picker. */
+export const COVER_JAMES_WEBB = [1, 2, 3, 4].map((index) => ({ name: `James Webb ${index}`, value: `/covers/notion/space-${index}.jpg` }));
+export const COVER_NASA = [5, 6, 7, 8].map((index) => ({ name: `NASA Archive ${index - 4}`, value: `/covers/notion/space-${index}.jpg` }));
+export const COVER_UNSPLASH = [...COVER_JAMES_WEBB, ...COVER_NASA];
 
 export const COVER_SOLIDS = [
   { name: 'Red', value: '#ffe2dd' }, { name: 'Orange', value: '#fbdcb8' }, { name: 'Yellow', value: '#fdecc8' },
@@ -833,7 +826,6 @@ export function InlinePageBlock({ pageId, pages }: { pageId: string; pages: Page
 
 export function databaseDescription(database: DatabaseRecord): string {
   if (database.name === 'Notes & drafts') return 'Click through the different database tabs to see other views.';
-  if (database.name === 'Studue Web') return 'Click a course card to view lecture notes, homework, and course details. Use the New course button to add courses to your semester.';
   return database.description;
 }
 

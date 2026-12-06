@@ -98,7 +98,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.8.4 (2026-12-05). The sidebar has no Recents section; the four
+Current release: v0.9.0 (2026-12-06). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -183,6 +183,35 @@ rules below.
 - The canonical master is `assets/al-dafter-logo.png` (copied to `assets/al-dafter-logo-transparent.png`
   and `src/renderer/assets/`). `npm run icons` regenerates ICO/ICNS, public PWA/favicon,
   Android launcher/splash and all PNG sizes; the original handoff file is deleted after use.
+
+### Database and layout truth pass (v0.9.0)
+
+- **Boards group only by the configured property.** Never invent `Not started / In progress /
+  Done` columns and never repeat a row in every column. Columns are the property's options plus
+  values actually present in rows (plus an empty bucket); counts are per column (including 0);
+  the tinted `+ New page` at the bottom of a column pre-assigns that column's value; the main
+  `New` button pre-fills the first option of the database's status/select property; dragging a
+  card writes the group value to SQLite and refreshes counts.
+- `normalizeViewConfig` in `vault-helpers.ts` **preserves** the requested `groupBy`; the renderer
+  validates it against real columns instead of overwriting it with `status`.
+- **Database titles are inline-editable** (h1 full page, h2 embedded) and persist through
+  `databases.update` (vault → IPC → preload → shared API → local API). The `•••` menu offers
+  View database / Edit title / Edit icon / Edit layout / Hide title, and Hide title is actually honored.
+- View tabs have a real view menu (click the active tab or right-click any tab): inline Rename,
+  Display as (all view types), Lock/Unlock, Duplicate, Copy link to view, Open as full page and
+  Delete, with at least one view always kept.
+- Board cards show only real non-empty properties (an unchecked checkbox is never rendered as
+  `false`); right-click opens the card menu (open, side peek, duplicate, copy link, delete).
+- Gallery badges use real property values (no hardcoded `year`/`term`); no database-name
+  special-casing for titles or descriptions.
+- **Layout Editor uses the real database properties.** Heading is pinned first; other sections
+  reorder by drag; Property group and Page discussions can be dropped into the side panel and
+  moved back; `Structure` Tabbed renders panel modules as tabs while Simple stacks them;
+  `Apply` persists to SQLite, `Cancel` discards the draft.
+- `layout.propertyIcons`, `layout.inlineComments` and `layout.databaseTemplates` are wired to
+  real UI (table property icons, selection-toolbar Comment, row-template menu items).
+- Emoji use the bundled `src/renderer/assets/NotoColorEmoji.ttf` through `--font-emoji`, so
+  page icons, callouts, reactions and the icon picker render consistently on every platform.
 
 ### Storage and updates
 

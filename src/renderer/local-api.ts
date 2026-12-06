@@ -481,6 +481,16 @@ export const localApi: ALDafterApi = {
       for (const cells of input.rows ?? []) draft.snapshot.databaseRows.push({ id: id(), databaseId: database.id, pageId: null, cells, cover: null, icon: null, position: nextPosition(draft.snapshot.databaseRows.filter((row) => row.databaseId === database.id)), revision: 1, createdAt: timestamp, updatedAt: timestamp });
       return clone(database);
     }),
+    update: async (databaseId, patch) => mutate((draft) => {
+      const database = draft.snapshot.databases.find((item) => item.id === databaseId);
+      if (!database) throw new Error('Database not found.');
+      if (patch.expectedUpdatedAt !== undefined && patch.expectedUpdatedAt !== database.updatedAt) throw new Error('This database changed in another window. Reload it before saving.');
+      if (patch.name !== undefined) database.name = patch.name.trim() || 'Untitled database';
+      if (patch.description !== undefined) database.description = patch.description;
+      if (patch.icon !== undefined) database.icon = patch.icon;
+      database.updatedAt = now();
+      return clone(database);
+    }),
     setView: async (databaseId, viewType: DatabaseViewType, viewConfig = {}) => mutate((draft) => {
       const database = draft.snapshot.databases.find((item) => item.id === databaseId);
       if (!database) throw new Error('Database not found.');

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, Check, ChevronDown, Columns3, Copy, CornerDownRight, FileText, Filter, Link2, List,
-  Download, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Trash2, X,
+  ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Copy, CornerDownRight, FileText, Filter, Link2, List,
+  Download, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Smile, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -17,7 +17,7 @@ import { PageIcon } from './PageIcon';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
-import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, type ConditionalColorRule } from './database-shared';
+import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors';
 import {
   CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
@@ -37,10 +37,11 @@ interface Props {
   onChanged: () => Promise<void>;
   onOpenPage?: (id: string) => void;
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
-  layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }> };
+  onCustomizeLayout?: () => void;
+  layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }>; propertyIcons?: boolean; templates?: boolean };
 }
 
-export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek, layoutConfig }: Props): React.ReactElement {
+export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek, onCustomizeLayout, layoutConfig }: Props): React.ReactElement {
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [views, setViews] = useState<SavedDatabaseView[]>([]);
@@ -66,6 +67,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
   const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+  const [iconMenuOpen, setIconMenuOpen] = useState(false);
+  const [viewMenuFor, setViewMenuFor] = useState<string | null>(null);
+  const [viewMenuPosition, setViewMenuPosition] = useState({ left: 0, top: 0 });
+  const [viewDisplayOpen, setViewDisplayOpen] = useState(false);
+  const [viewRenameId, setViewRenameId] = useState<string | null>(null);
+  const [viewNameDraft, setViewNameDraft] = useState('');
   const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
   const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
@@ -127,6 +137,28 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   }, [databaseId, onError]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!titleMenuOpen && !iconMenuOpen) return;
+    const close = (event: PointerEvent): void => {
+      if ((event.target as HTMLElement).closest('.database-title-menu-wrap')) return;
+      setTitleMenuOpen(false);
+      setIconMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [titleMenuOpen, iconMenuOpen]);
+
+  useEffect(() => {
+    if (!viewMenuFor) return;
+    const close = (event: PointerEvent): void => {
+      if ((event.target as HTMLElement).closest('.view-tab-menu, .view-tab')) return;
+      setViewMenuFor(null);
+      setViewDisplayOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [viewMenuFor]);
 
   useEffect(() => {
     setBulkSelected(new Set());
@@ -205,8 +237,20 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     }
   };
 
-  const saveCell = async (row: DatabaseRowRecord, columnId: string, value: CellValue, expectedRevision: number): Promise<boolean> => {
+  const duplicateRow = async (row: DatabaseRowRecord): Promise<void> => {
     try {
+      const cells = { ...row.cells };
+      if (titleColumn) cells[titleColumn.id] = `${String(cells[titleColumn.id] ?? 'Untitled')} copy`;
+      await api.databaseRows.add(databaseId, cells, { cover: row.cover ?? undefined, icon: row.icon ?? undefined });
+      setCardMenuRowId(null);
+      await load(true);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const saveCell = async (row: DatabaseRowRecord, columnId: string, value: CellValue, expectedRevision: number): Promise<boolean> => {    try {
       const latestDetail = await api.databases.get(databaseId);
       const latestRow = latestDetail.rows.find((item) => item.id === row.id);
       if (!latestRow) throw new Error('This database row no longer exists.');
@@ -291,17 +335,60 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   };
 
   // A→Z "Duplicate view" (help/views-filters-and-sorts): copy a view with its settings.
-  const duplicateView = async (): Promise<void> => {
-    if (!activeView) return;
+  const duplicateView = async (viewId?: string): Promise<void> => {
+    const sourceId = viewId ?? activeView?.id;
+    if (!sourceId) return;
     await flushPendingFilters();
     const currentViews = viewsRef.current;
-    const source = currentViews.find((item) => item.id === activeView.id) ?? activeView;
+    const source = currentViews.find((item) => item.id === sourceId);
+    if (!source) return;
     const copy = { ...source, id: `view-${crypto.randomUUID()}`, name: `${source.name} copy`, config: { ...source.config } };
     const nextViews = [...currentViews, copy];
     setViews(nextViews);
     viewsRef.current = nextViews;
     setToolbarPopover(null);
+    setViewMenuFor(null);
     await persistViews(nextViews, copy.id);
+  };
+
+  /** Patch one saved view (active or not) and persist the view list. */
+  const updateView = async (viewId: string, patch: Partial<SavedDatabaseView>): Promise<void> => {
+    await flushPendingFilters();
+    const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, ...patch } : view);
+    setViews(nextViews);
+    viewsRef.current = nextViews;
+    setViewMenuFor(null);
+    setViewDisplayOpen(false);
+    await persistViews(nextViews, activeViewIdRef.current ?? viewId);
+  };
+
+  const deleteView = async (viewId: string): Promise<void> => {
+    const currentViews = viewsRef.current;
+    if (currentViews.length <= 1) { onError('A database needs at least one view.'); return; }
+    await flushPendingFilters();
+    const index = currentViews.findIndex((view) => view.id === viewId);
+    const nextViews = currentViews.filter((view) => view.id !== viewId);
+    const nextActive = (viewId === activeViewIdRef.current ? nextViews[Math.max(0, index - 1)]?.id : activeViewIdRef.current) ?? nextViews[0]!.id;
+    setViews(nextViews);
+    viewsRef.current = nextViews;
+    setViewMenuFor(null);
+    await persistViews(nextViews, nextActive);
+  };
+
+  const commitViewRename = async (viewId: string): Promise<void> => {
+    const name = viewNameDraft.trim();
+    setViewRenameId(null);
+    const source = viewsRef.current.find((view) => view.id === viewId);
+    if (!name || !source || name === source.name) return;
+    await updateView(viewId, { name });
+  };
+
+  const openViewMenu = (view: SavedDatabaseView, element: HTMLElement): void => {
+    if (viewMenuFor === view.id) { setViewMenuFor(null); setViewDisplayOpen(false); return; }
+    const rect = element.getBoundingClientRect();
+    setViewMenuPosition({ left: Math.max(8, Math.min(window.innerWidth - 244, rect.left)), top: rect.bottom + 4 });
+    setViewMenuFor(view.id);
+    setViewDisplayOpen(false);
   };
 
   const mutateColumns = async (updater: (columns: DatabaseColumn[]) => DatabaseColumn[]): Promise<boolean> => {
@@ -437,8 +524,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const currentViews = viewsRef.current;
     const count = currentViews.filter((item) => item.type === type).length + 1;
     const baseName = type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
+    // Group a new board by a real property that exists: status, then any select.
+    const groupCandidate = workingDatabase.columns.find((column) => column.type === 'status')
+      ?? workingDatabase.columns.find((column) => column.type === 'select' || column.type === 'multiSelect');
     const config = type === 'board'
-      ? { groupBy: 'status', boardColumns: workingDatabase.columns.find((column) => column.id === 'status')?.options ?? ['Not started', 'In progress', 'Done'] }
+      ? (groupCandidate ? { groupBy: groupCandidate.id, boardColumns: groupCandidate.options ?? [] } : {})
       : type === 'gallery' ? { cover: 'cover', cardSize: 'medium' }
         : type === 'calendar' ? { dateColumnId: workingDatabase.columns.find((column) => column.type === 'date')?.id ?? 'date', showWeekends: true, peekMode: 'side' }
           : type === 'timeline' ? { dateColumnId: workingDatabase.columns.find((column) => column.type === 'date')?.id ?? 'date', showTable: false, peekMode: 'side' } : {};
@@ -619,7 +709,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const statusColumn = database.columns.find((column) => column.id === 'status');
   const completedColumn = database.columns.find((column) => column.id === 'done');
   const config = (activeView?.config ?? database.viewConfig) as {
-    groupBy?: string; boardColumns?: string[]; cover?: string; cardSize?: string; cardPreview?: string;
+    groupBy?: string; boardColumns?: string[]; cover?: string; cardSize?: string; cardPreview?: string; hideTitle?: boolean;
     dateColumnId?: string; endDateColumnId?: string; showWeekends?: boolean; peekMode?: string; showTable?: boolean;
     aggregations?: Record<string, DatabaseAggregation>; template?: DatabaseRowTemplate;
     conditionalColors?: ConditionalColorRule[];
@@ -657,12 +747,30 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     columnId: database.columns.find((column) => column.id !== 'title')?.id ?? database.columns[0]?.id ?? 'title',
     operator: 'is', value: '', color: 'red', apply: 'row',
   }]);
-  const groupColumn = database.columns.find((column) => column.id === config.groupBy)
-    ?? database.columns.find((column) => column.id === 'status');
-  const boardColumns = Array.isArray(config.boardColumns) && config.boardColumns.every((item) => typeof item === 'string')
-    ? config.boardColumns
-    : groupColumn?.options ?? [];
+  // Board grouping must come from the real configured property — never invent
+  // Not started/In progress/Done columns or repeat rows in every column.
+  const groupColumn = config.groupBy ? database.columns.find((column) => column.id === config.groupBy) : undefined;
+  const boardColumnValues = groupColumn
+    ? Array.from(new Set([
+      ...(groupColumn.options ?? []),
+      ...rows.map((row) => String(row.cells[groupColumn.id] ?? '')),
+    ]))
+    : [];
+  const boardColumns = groupColumn ? (boardColumnValues.length > 0 ? boardColumnValues : ['']) : ['__all__'];
   const groupedByStatus = Boolean(groupColumn);
+  /** Status/extra cells for a row created into a board column (never writes a fake column id). */
+  const groupAssignment = (value: string): [string | undefined, Record<string, CellValue> | undefined] =>
+    groupedByStatus && groupColumn ? [groupColumn.id === 'status' ? value : undefined, { [groupColumn.id]: value }] : [undefined, undefined];
+  // The main New button keeps Notion's behavior: pre-fill the first option of the
+  // database's status/select property even when the current view is not a board.
+  const defaultGroupColumn = database.columns.find((column) => column.id === 'status' && (column.type === 'status' || column.type === 'select'))
+    ?? database.columns.find((column) => column.type === 'status')
+    ?? database.columns.find((column) => column.type === 'select');
+  const newRowAssignment = (): [string | undefined, Record<string, CellValue> | undefined] => {
+    if (groupedByStatus) return groupAssignment(boardColumns[0] ?? '');
+    const first = defaultGroupColumn?.options?.[0];
+    return first !== undefined && defaultGroupColumn ? [defaultGroupColumn.id === 'status' ? first : undefined, { [defaultGroupColumn.id]: first }] : [undefined, undefined];
+  };
   const calendarDateColumn = database.columns.find((column) => column.id === config.dateColumnId && column.type === 'date')
     ?? database.columns.find((column) => column.type === 'date');
   const showWeekends = config.showWeekends !== false;
@@ -747,6 +855,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     void persistDatabaseSettings({ dependencyEdges: dependencyEdges.filter((edge) => !(edge.blocker === blockerId && edge.blocked === blockedId)) });
   };
 
+  const saveTitle = async (): Promise<void> => {
+    if (!detail) return;
+    const next = titleDraft.trim() || 'Untitled database';
+    setTitleEditing(false);
+    if (next === detail.database.name) return;
+    try {
+      const updated = await api.databases.update(detail.database.id, { name: next, expectedUpdatedAt: detail.database.updatedAt });
+      setDetail((current) => current ? { ...current, database: updated } : current);
+      await onChanged();
+    } catch (error) {
+      setTitleDraft(detail.database.name);
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const renderRowActions = (row: DatabaseRowRecord): React.ReactElement => {
     const title = String(titleColumn ? row.cells[titleColumn.id] ?? 'row' : 'row');
     const meta = subitemMeta.get(row.id);
@@ -814,6 +937,26 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     <DatabaseCell column={titleColumn} value={row.cells[titleColumn.id] ?? ''} revision={row.revision} compact={card} onSave={(value, expectedRevision) => saveCell(row, titleColumn.id, value, expectedRevision)} />
   ) : <span>Untitled</span>;
 
+  /** Real, non-empty properties of a row for card previews (never fake or repeated values). */
+  const cardPropertyPills = (row: DatabaseRowRecord, limit = 3): Array<{ id: string; label: string; tone: string }> => {
+    const visibleIds = Array.isArray(config.visibleColumns) ? config.visibleColumns : null;
+    const pills: Array<{ id: string; label: string; tone: string }> = [];
+    for (const column of database.columns) {
+      if (column.id === titleColumn?.id) continue;
+      if (visibleIds && !visibleIds.includes(column.id)) continue;
+      const value = row.cells[column.id];
+      if (value === null || value === undefined || value === '') continue;
+      // An unchecked checkbox is not a value; only show it when checked.
+      if (column.type === 'checkbox' && value !== true) continue;
+      const label = column.type === 'checkbox' ? '☑' : String(value);
+      if (!label.trim()) continue;
+      const tone = column.type === 'status' || column.type === 'select' || column.type === 'multiSelect' ? statusClass(value) : '';
+      pills.push({ id: column.id, label, tone });
+      if (pills.length >= limit) break;
+    }
+    return pills;
+  };
+
   const tableGroups = config.groupBy && groupColumn
     ? groupDatabaseRows(rows, groupColumn, config.boardColumns)
     : [{ key: '', label: '', rows }];
@@ -844,29 +987,109 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     cell?.focus();
   };
 
+  const beginTitleEdit = (): void => { setTitleDraft(database.name); setTitleEditing(true); };
+  const saveDatabaseIcon = async (icon: string): Promise<void> => {
+    if (!detail) return;
+    try {
+      const updated = await api.databases.update(detail.database.id, { icon, expectedUpdatedAt: detail.database.updatedAt });
+      setDetail((current) => current ? { ...current, database: updated } : current);
+      setIconMenuOpen(false);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const titleField = (embeddedView: boolean): React.ReactElement | null => {
+    if (config.hideTitle) return null;
+    if (titleEditing) {
+      return (
+        <input className="database-title-input" autoFocus value={titleDraft} aria-label="Database title"
+          onChange={(event) => setTitleDraft(event.target.value)}
+          onBlur={() => void saveTitle()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+            if (event.key === 'Escape') { event.preventDefault(); setTitleEditing(false); setTitleDraft(database.name); }
+          }} />
+      );
+    }
+    return embeddedView
+      ? <h2 dir="auto" className="database-section-title" title="Click to edit title" onClick={beginTitleEdit}>{database.name}</h2>
+      : <h1 dir="auto" title="Click to edit title" onClick={beginTitleEdit}>{database.name}</h1>;
+  };
+  const titleMenu = (
+    <div className="database-title-menu-wrap">
+      <button type="button" className="database-title-menu-button" aria-label="Database title menu" aria-expanded={titleMenuOpen} onClick={() => setTitleMenuOpen((open) => !open)}><MoreHorizontal size={16} /></button>
+      {titleMenuOpen && (
+        <div className="database-popover database-title-menu" role="menu" aria-label="Database title menu">
+          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>
+          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); beginTitleEdit(); }}><FileText size={14} />Edit title</button>
+          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>
+          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><SlidersHorizontal size={14} />Edit layout</button>
+          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>
+        </div>
+      )}
+      {iconMenuOpen && (
+        <div className="database-popover database-icon-popover" role="dialog" aria-label="Choose database icon">
+          <div className="popover-title">Icon</div>
+          <div className="database-icon-grid">
+            {['🗂️', '📄', '📊', '📋', '📅', '🎓', '💡', '📌', '✅', '🌐', '🧪', '💼'].map((name) => (
+              <button key={name} type="button" className={database.icon === name ? 'is-active' : ''} aria-label={`Use icon ${name}`} onClick={() => void saveDatabaseIcon(name)}><PageIcon name={name} size={20} /></button>
+            ))}
+          </div>
+          <button type="button" className="database-icon-remove" onClick={() => void saveDatabaseIcon('')}>Remove icon</button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <section className={`database-view ${embedded ? 'is-embedded' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}`} aria-label={database.name}>
-      {!embedded && (
+      {embedded ? (
+        <div className="database-embedded-title">
+          <div className="database-title-block">{titleField(true)}</div>
+          {titleMenu}
+        </div>
+      ) : (
         <header className="database-header">
           <div className="database-title-icon"><PageIcon name={database.icon} size={34} /></div>
-          <div><h1 dir="auto">{database.name}</h1>{database.description && <p dir="auto">{database.description}</p>}</div>
+          <div className="database-title-block">
+            {titleField(false)}
+            {database.description && <p dir="auto">{database.description}</p>}
+          </div>
+          {titleMenu}
         </header>
       )}
-      {embedded && database.name === 'Studue Web' && <h2 className="database-section-title">Courses</h2>}
 
       <div className="database-toolbar">
         <div className="view-tabs">
           <div className="view-tabs-scroll" role="tablist" aria-label="Database views">
             {views.map((view) => (
-              <button
-                type="button" key={view.id}
-                className={`view-tab ${view.id === activeViewId ? 'is-active' : ''}`}
-                role="tab" aria-selected={view.id === activeViewId}
-                onClick={() => void switchView(view.id)}
-                title={view.locked ? `${view.name} (locked)` : view.name}
-              >
-                {VIEW_ICONS[view.type]}<span>{view.name}</span>{view.locked && <Lock size={11} aria-label="Locked view" />}
-              </button>
+              viewRenameId === view.id ? (
+                <input
+                  key={view.id} className="view-tab-input" autoFocus value={viewNameDraft} aria-label="View name"
+                  onChange={(event) => setViewNameDraft(event.target.value)}
+                  onBlur={() => void commitViewRename(view.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') { event.preventDefault(); void commitViewRename(view.id); }
+                    else if (event.key === 'Escape') { event.preventDefault(); setViewRenameId(null); }
+                  }}
+                />
+              ) : (
+                <button
+                  type="button" key={view.id}
+                  className={`view-tab ${view.id === activeViewId ? 'is-active' : ''}`}
+                  role="tab" aria-selected={view.id === activeViewId}
+                  aria-haspopup="menu" aria-expanded={viewMenuFor === view.id}
+                  onClick={(event) => {
+                    if (view.id === activeViewIdRef.current) openViewMenu(view, event.currentTarget);
+                    else void switchView(view.id);
+                  }}
+                  onContextMenu={(event) => { event.preventDefault(); openViewMenu(view, event.currentTarget); }}
+                  title={view.locked ? `${view.name} (locked)` : view.name}
+                >
+                  {VIEW_ICONS[view.type]}<span>{view.name}</span>{view.locked && <Lock size={11} aria-label="Locked view" />}
+                </button>
+              )
             ))}
           </div>
           <div className="view-add-wrap">
@@ -889,6 +1112,31 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               </div>
             )}
           </div>
+          {viewMenuFor && (() => {
+            const view = views.find((item) => item.id === viewMenuFor);
+            if (!view) return null;
+            const types: DatabaseViewType[] = ['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed'];
+            return (
+              <div className="database-popover view-tab-menu" role="menu" aria-label={`${view.name} view actions`} style={{ position: 'fixed', left: viewMenuPosition.left, top: viewMenuPosition.top }}>
+                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
+                <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onClick={() => setViewDisplayOpen((open) => !open)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
+                {viewDisplayOpen && (
+                  <div className="view-tab-submenu" role="menu" aria-label="Display as">
+                    {types.map((type) => (
+                      <button key={type} type="button" role="menuitemradio" aria-checked={view.type === type} className={view.type === type ? 'is-selected' : ''} onClick={() => void updateView(view.id, { type })}>
+                        {VIEW_ICONS[type]}<span>{type === 'table' ? 'Table' : type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Feed'}</span>{view.type === type && <Check size={12} />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button type="button" role="menuitem" onClick={() => void updateView(view.id, { locked: !view.locked })}><Lock size={14} />{view.locked ? 'Unlock view' : 'Lock view'}</button>
+                <button type="button" role="menuitem" onClick={() => void duplicateView(view.id)}><Copy size={14} />Duplicate view</button>
+                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
+                {database.pageId && onOpenPage && <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
+                <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
+              </div>
+            );
+          })()}
         </div>
         <div className="database-actions">
           {searchOpen && (
@@ -901,8 +1149,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <button type="button" className="icon-button small" onClick={() => setToolbarPopover((current) => current === 'search' ? null : 'search')} title="Search" aria-label="Search rows"><Search size={15} /></button>
           <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
           <div className="new-button-group">
-            <button type="button" className="new-button" onClick={() => void addRow(boardColumns[0])}><Plus size={14} /><span>New</span></button>
-            <button type="button" className="new-button-caret" onClick={() => void addRow(boardColumns[0])} aria-label="New row" title="New row"><ChevronDown size={13} /></button>
+            <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
+            <button type="button" className="new-button-caret" onClick={() => void addRow(...newRowAssignment())} aria-label="New row" title="New row"><ChevronDown size={13} /></button>
           </div>
           {moreOpen && (
             <div className="database-popover more-popover">
@@ -913,16 +1161,20 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" onClick={() => setToolbarPopover('subitems')}><CornerDownRight size={14} />Sub-items</button>
               <button type="button" onClick={() => setToolbarPopover('dependencies')}><Link2 size={14} />Dependencies</button>
               <div className="menu-separator" />
-              <button type="button" disabled={rows.length === 0} onClick={() => {
-                const first = rows[0];
-                if (!first || !titleColumn) return;
-                updateConfig({ template: { name: String(first.cells[titleColumn.id] ?? 'Untitled'), cells: { ...first.cells } } });
-                setToolbarPopover(null);
-              }}><FileText size={14} />Save first row as template</button>
-              {config.template && (
+              {layoutConfig?.templates !== false && (
                 <>
-                  <button type="button" onClick={() => { void addRow(); setToolbarPopover(null); }}><Plus size={14} />New from “{config.template.name}”</button>
-                  <button type="button" onClick={() => { updateConfig({ template: undefined }); setToolbarPopover(null); }}><X size={14} />Delete row template</button>
+                  <button type="button" disabled={rows.length === 0} onClick={() => {
+                    const first = rows[0];
+                    if (!first || !titleColumn) return;
+                    updateConfig({ template: { name: String(first.cells[titleColumn.id] ?? 'Untitled'), cells: { ...first.cells } } });
+                    setToolbarPopover(null);
+                  }}><FileText size={14} />Save first row as template</button>
+                  {config.template && (
+                    <>
+                      <button type="button" onClick={() => { void addRow(); setToolbarPopover(null); }}><Plus size={14} />New from “{config.template.name}”</button>
+                      <button type="button" onClick={() => { updateConfig({ template: undefined }); setToolbarPopover(null); }}><X size={14} />Delete row template</button>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -1149,7 +1401,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         <div className="board-scroll">
           <div className="board-view">
             {boardColumns.map((column, columnIndex) => {
-              const columnRows = rows.filter((row) => !groupedByStatus || String(row.cells[groupColumn!.id] ?? '') === column);
+              const columnRows = groupedByStatus && groupColumn
+                ? rows.filter((row) => String(row.cells[groupColumn.id] ?? '') === column)
+                : rows;
               const colorIndex = columnIndex % 4;
               return (
                 <section
@@ -1166,13 +1420,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 >
                   <header className="board-column-header">
                     <span className={`board-status-dot color-${colorIndex}`} />
-                    <strong dir="auto">{column}</strong>
+                    <strong dir="auto">{!groupedByStatus ? 'Items' : column || `No ${groupColumn?.name ?? 'value'}`}</strong>
                     <span className="board-count">{columnRows.length}</span>
-                    <button type="button" className="icon-button small" onClick={() => void addRow(column)} aria-label={`Add to ${column}`} title={`Add to ${column}`}><Plus size={14} /></button>
+                    <button type="button" className="icon-button small" onClick={() => void addRow(...groupAssignment(column))} aria-label={`Add to ${!groupedByStatus ? 'Items' : column || `No ${groupColumn?.name ?? 'value'}`}`} title={`Add to ${column}`}><Plus size={14} /></button>
                     <button type="button" className="icon-button small" title="Column options" aria-label={`${column} options`} onClick={() => { setToolbarPopover(null); setColumnMenu(columnMenu === column ? null : column); }}><MoreHorizontal size={14} /></button>
                     {columnMenu === column && (
                       <div className="database-popover column-popover">
-                        <button type="button" onClick={() => { void addRow(column); setColumnMenu(null); }}><Plus size={14} />Add card</button>
+                        <button type="button" onClick={() => { void addRow(...groupAssignment(column)); setColumnMenu(null); }}><Plus size={14} />Add card</button>
                         <button type="button" onClick={() => { setSortDescending((value) => !value); setColumnMenu(null); }}><ArrowDownUp size={14} />Sort by name</button>
                       </div>
                     )}
@@ -1191,9 +1445,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           if ((event.target as HTMLElement).closest('input, select, button')) return;
                           if (row.pageId) openRow(row);
                         }}
+                        onContextMenu={(event) => { event.preventDefault(); setCardMenuRowId(row.id); }}
                       >
                         <div className="board-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
-                        {completedColumn && config.cardPreview !== 'none' && <div className="board-card-property"><DatabaseCell column={completedColumn} value={row.cells[completedColumn.id] ?? false} revision={row.revision} compact onSave={(value, expectedRevision) => saveCell(row, completedColumn.id, value, expectedRevision)} /></div>}
+                        {cardPropertyPills(row).map((pill) => (
+                          <div className="board-card-pill-row" key={pill.id}>
+                            <span className={`board-card-pill${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
+                          </div>
+                        ))}
                         {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
                           <div className="card-subitems" aria-label="Sub-items">
                             {childrenByParentRows.get(row.id)!.map((child) => (
@@ -1216,13 +1475,18 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           {cardMenuRowId === row.id && (
                             <div className="database-popover board-card-menu" role="menu" aria-label="Card actions">
                               <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
+                              {onOpenPeek && row.pageId && (
+                                <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row)); }}><PanelRightOpen size={14} />Open in side peek</button>
+                              )}
+                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); void duplicateRow(row); }}><Copy size={14} />Duplicate</button>
+                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
                               <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
                             </div>
                           )}
                         </div>
                       </article>
                     ))}
-                    <button type="button" className="board-new-page" onClick={() => void addRow(column)}><Plus size={14} /><span>New page</span></button>
+                    <button type="button" className="board-new-page" onClick={() => void addRow(...groupAssignment(column))}><Plus size={14} /><span>New page</span></button>
                   </div>
                 </section>
               );
@@ -1234,13 +1498,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       {viewType === 'gallery' && (
         <div className="gallery-view">
           {rows.map((row) => {
-            const status = database.columns.find((column) => column.id === 'status');
-            const secondary = database.columns.find((column) => column.id !== 'title' && column.id !== 'done' && column.id !== 'status');
-            const propertyColumns = [status, secondary].filter((column): column is DatabaseColumn => Boolean(column)).slice(0, 2);
-            const pillTypes = ['status', 'select', 'multiSelect'];
-            const visibleProps = database.columns.some((column) => column.id === 'year')
-              ? database.columns.filter((column) => column.id === 'year' || column.id === 'term')
-              : propertyColumns;
+            const pillTypes = new Set(['status', 'select', 'multiSelect']);
             return (
               <article
                 className="gallery-card"
@@ -1258,13 +1516,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     <span className="gallery-card-title-text">{titleColumn ? String(row.cells[titleColumn.id] ?? '') : 'Untitled'}</span>
                   </div>
                   <div className="gallery-properties">
-                    {visibleProps.map((column) => {
-                      const value = String(row.cells[column.id] ?? '');
-                      if (!value) return null;
-                      return pillTypes.includes(column.type)
-                        ? <span key={column.id} className="gallery-badge">{value}</span>
-                        : <span key={column.id} className="gallery-prop">{value}</span>;
-                    })}
+                    {cardPropertyPills(row, 4).map((pill) => (
+                      pillTypes.has(database.columns.find((column) => column.id === pill.id)?.type ?? '')
+                        ? <span key={pill.id} className={`gallery-badge${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
+                        : <span key={pill.id} className="gallery-prop">{pill.label}</span>
+                    ))}
                   </div>
                   {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
                     <div className="card-subitems" aria-label="Sub-items">
@@ -1503,7 +1759,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   }}
                 >
                   <button type="button" className="database-property" onClick={(event) => openPropertyEditor(column, event.currentTarget)}>
-                    <span className="database-property-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text}</span>
+                    {layoutConfig?.propertyIcons !== false && <span className="database-property-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text}</span>}
                     <span className="database-property-name">{column.name}</span>
                   </button>
                   <div

@@ -1,0 +1,376 @@
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import type { ElectronApplication, Page } from './helpers.js';
+
+/** Open a page from the sidebar tree by its exact title. */
+async function openPageByTitle(page: Page, title: string): Promise<void> {
+  await page.locator('.page-tree-row').filter({ hasText: title }).locator('.tree-page-link').first().click();
+  await expect(page.locator('.editor-title')).toHaveValue(title);
+}
+
+/** Create a page plus a database on it through the real API, then reload the window. */
+async function seedDatabasePage(page: Page, viewType: 'board' | 'table' = 'board'): Promise<{ pageId: string; databaseId: string }> {
+  const ids = await page.evaluate(async (type) => {
+    const created = await window.alDafter.pages.create({ title: 'Courses page', icon: '🎓' });
+    const database = await window.alDafter.databases.create({
+      name: 'Courses',
+      pageId: created.page.id,
+      viewType: type,
+      viewConfig: type === 'board' ? { groupBy: 'term', boardColumns: ['Fall', 'Spring'] } : {},
+      columns: [
+        { id: 'title', name: 'Course', type: 'text', width: 240 },
+        { id: 'year', name: 'Year', type: 'select', options: ['2023', '2024'] },
+        { id: 'term', name: 'Term', type: 'select', options: ['Fall', 'Spring'] },
+        { id: 'tuition', name: 'Tuition', type: 'number' },
+        { id: 'done', name: 'Done', type: 'checkbox' },
+      ],
+    });
+    await window.alDafter.databaseRows.add(database.id, { title: 'Calculus I', year: '2023', term: 'Fall', tuition: 400 });
+    await window.alDafter.databaseRows.add(database.id, { title: 'Writing', year: '2023', term: 'Fall', tuition: 300 });
+    await window.alDafter.databaseRows.add(database.id, { title: 'Programming', year: '2024', term: 'Spring', tuition: 500 });
+    return { pageId: created.page.id, databaseId: database.id };
+  }, viewType);
+  await page.reload();
+  await page.waitForSelector('.app-shell');
+  return ids;
+}
+
+test('database title edits inline and persists across reload', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const { databaseId } = await seedDatabasePage(page);
+    await openPageByTitle(page, 'Courses page');
+
+    const title = page.locator('.database-embedded-title h2');
+    await expect(title).toHaveText('Courses');
+    await title.click();
+    const input = page.getByLabel('Database title', { exact: true });
+    await expect(input).toBeFocused();
+    await input.fill('Courses 2026');
+    await input.press('Enter');
+    await expect(page.locator('.database-embedded-title h2')).toHaveText('Courses 2026');
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Courses page');
+    await expect(page.locator('.database-embedded-title h2')).toHaveText('Courses 2026');
+    expect(await page.evaluate(async (id) => (await window.alDafter.databases.get(id)).database.name, databaseId)).toBe('Courses 2026');
+
+    // The title ••• menu is real: icon edits persist and Hide title hides the heading.
+    await page.locator('.database-title-menu-button').click();
+    const titleMenu = page.getByRole('menu', { name: 'Database title menu' });
+    for (const item of ['View database', 'Edit title', 'Edit icon', 'Edit layout', 'Hide title']) {
+      await expect(titleMenu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
+    }
+    await titleMenu.getByRole('menuitem', { name: 'Edit icon', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Choose database icon' }).getByRole('button', { name: 'Use icon 🎓', exact: true }).click();
+    await expect.poll(() => page.evaluate(async (id) => (await window.alDafter.databases.get(id)).database.icon, databaseId)).toBe('🎓');
+    await page.locator('.database-title-menu-button').click();
+    await page.getByRole('menuitem', { name: 'Hide title', exact: true }).click();
+    await expect(page.locator('.database-embedded-title h2')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('board groups strictly by the real property and never repeats a card', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const { databaseId } = await seedDatabasePage(page);
+    await openPageByTitle(page, 'Courses page');
+
+    const columns = page.locator('.board-column');
+    await expect(columns).toHaveCount(2);
+    await expect(columns.nth(0)).toContainText('Fall');
+    await expect(columns.nth(1)).toContainText('Spring');
+    await expect(columns.nth(0).locator('.board-card')).toHaveCount(2);
+    await expect(columns.nth(1).locator('.board-card')).toHaveCount(1);
+    await expect(columns.nth(0).locator('.board-count')).toHaveText('2');
+    await expect(columns.nth(1).locator('.board-count')).toHaveText('1');
+
+    // No card may be rendered twice anywhere in the board.
+    const ids = await page.locator('.board-card').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-row-id')));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(3);
+    // No unrequested checkbox control is rendered under cards.
+    await expect(page.locator('.board-card .database-checkbox')).toHaveCount(0);
+
+    // Column + New page creates a row pre-assigned to that column's value.
+    await columns.nth(1).getByRole('button', { name: /^Add to Spring/ }).click();
+    await expect(columns.nth(1).locator('.board-card')).toHaveCount(2);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const row = detail.rows.find((item) => String(item.cells.title ?? '').startsWith('Untitled'));
+      return row ? row.cells.term : null;
+    }, databaseId)).toBe('Spring');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('board card right-click menu duplicates a card through SQLite', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const { databaseId } = await seedDatabasePage(page);
+    await openPageByTitle(page, 'Courses page');
+
+    const firstCard = page.locator('.board-card').first();
+    await firstCard.click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Card actions' });
+    await expect(menu).toBeVisible();
+    for (const item of ['Open page', 'Duplicate', 'Copy link', 'Delete card']) {
+      await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
+    }
+    await menu.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
+    await expect(page.locator('.board-card')).toHaveCount(4);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      return detail.rows.filter((row) => String(row.cells.title ?? '').endsWith(' copy')).length;
+    }, databaseId)).toBe(1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('Customize layout loads real properties; Cancel discards and Apply persists', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const { pageId } = await seedDatabasePage(page, 'table');
+    await openPageByTitle(page, 'Courses page');
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Layout editor' });
+    await expect(editor).toBeVisible();
+
+    const propertyText = await editor.locator('.layout-property-line').allTextContents();
+    expect(propertyText.join('\n')).toContain('Course');
+    expect(propertyText.join('\n')).toContain('Tuition');
+    expect(propertyText.join('\n')).toContain('Term');
+    for (const fake of ['Assign', 'Link', 'Media', 'Deadline', 'Publication Date']) {
+      expect(propertyText.join('\n')).not.toContain(fake);
+    }
+    // Native selects are only a visually hidden form/automation shim, never user-visible.
+    const nativeSelects = await editor.locator('select').evaluateAll((items) => items.map((item) => {
+      const style = getComputedStyle(item);
+      const rect = item.getBoundingClientRect();
+      return { opacity: style.opacity, pointerEvents: style.pointerEvents, width: rect.width, height: rect.height };
+    }));
+    expect(nativeSelects.length).toBeGreaterThan(0);
+    for (const item of nativeSelects) {
+      expect(item.opacity).toBe('0');
+      expect(item.pointerEvents).toBe('none');
+      expect(item.width).toBeLessThanOrEqual(1);
+      expect(item.height).toBeLessThanOrEqual(1);
+    }
+
+    // Cancel reverts the draft.
+    await editor.getByLabel('Full width').check();
+    await editor.getByRole('button', { name: '× Cancel', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    expect(await page.evaluate(async (id) => (await window.alDafter.pages.get(id)).page.fullWidth, pageId)).toBe(false);
+
+    // Apply persists.
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    const second = page.getByRole('dialog', { name: 'Layout editor' });
+    await second.getByLabel('Full width').check();
+    await second.getByLabel('Property icons').uncheck();
+    await second.getByLabel('Database templates').uncheck();
+    await second.getByRole('button', { name: /Apply to all pages/ }).click();
+    await expect(second).toHaveCount(0);
+    expect(await page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return { fullWidth: detail.page.fullWidth, icons: detail.page.layout.propertyIcons, templates: detail.page.layout.databaseTemplates };
+    }, pageId)).toEqual({ fullWidth: true, icons: false, templates: false });
+
+    // Property icons toggle is real: table headers drop their type glyphs.
+    await expect(page.locator('.database-property-icon')).toHaveCount(0);
+    // Database templates toggle is real: the row-template menu items disappear.
+    await page.getByRole('button', { name: 'More database actions', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save first row as template', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'More database actions', exact: true }).click();
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('cover gallery thumbnails load offline and an applied cover persists', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const pageId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Cover target' })).page.id);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Cover target');
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Add cover', exact: true }).click();
+    const menu = page.getByRole('dialog', { name: 'Page cover' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('tab', { name: 'Gallery', exact: true })).toHaveAttribute('aria-selected', 'true');
+    for (const heading of ['Color & gradient', 'James Webb Telescope', 'NASA Archive', 'Curated · Local']) {
+      await expect(menu.locator('.cover-gallery-heading').filter({ hasText: heading })).toBeVisible();
+    }
+    const images = menu.locator('.cover-grid img');
+    await expect(images.first()).toBeVisible();
+    const loaded = await images.evaluateAll((items) => items.map((item) => (item as HTMLImageElement).complete && (item as HTMLImageElement).naturalWidth > 0));
+    expect(loaded.length).toBeGreaterThanOrEqual(8);
+    expect(loaded.every(Boolean)).toBe(true);
+
+    await images.first().click();
+    await expect(page.locator('.page-cover')).toBeVisible();
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Cover target');
+    await expect(page.locator('.page-cover-image')).toBeVisible();
+    expect(await page.evaluate(async (id) => (await window.alDafter.pages.get(id)).page.cover, pageId)).toContain('/covers/');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('view tab menu renames, changes display, duplicates and deletes views', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await seedDatabasePage(page);
+    await openPageByTitle(page, 'Courses page');
+
+    const tabs = page.locator('.view-tabs-scroll .view-tab');
+    await expect(tabs).toHaveCount(1);
+    const firstName = (await tabs.first().textContent())?.trim() ?? '';
+    await tabs.first().click();
+    const menu = page.getByRole('menu', { name: `${firstName} view actions` });
+    await expect(menu).toBeVisible();
+    for (const item of ['Rename', 'Display as', 'Lock view', 'Duplicate view', 'Copy link to view', 'Open as full page', 'Delete view']) {
+      await expect(menu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
+    }
+
+    // Rename inline.
+    await menu.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+    const input = page.getByLabel('View name', { exact: true });
+    await expect(input).toBeFocused();
+    await input.fill('Term board');
+    await input.press('Enter');
+    await expect(page.locator('.view-tabs-scroll .view-tab').first()).toContainText('Term board');
+
+    // Display as → Table changes the real rendered view.
+    await page.locator('.view-tabs-scroll .view-tab').first().click();
+    await page.getByRole('menu', { name: 'Term board view actions' }).getByRole('menuitem', { name: 'Display as', exact: true }).click();
+    await page.getByRole('menu', { name: 'Display as' }).getByRole('menuitemradio', { name: 'Table', exact: true }).click();
+    await expect(page.locator('.data-table')).toBeVisible();
+
+    // Duplicate, then delete the copy; the last view cannot be deleted.
+    await page.locator('.view-tabs-scroll .view-tab').first().click();
+    await page.getByRole('menu', { name: 'Term board view actions' }).getByRole('menuitem', { name: 'Duplicate view', exact: true }).click();
+    await expect(page.locator('.view-tabs-scroll .view-tab')).toHaveCount(2);
+    const copy = page.locator('.view-tabs-scroll .view-tab').nth(1);
+    await expect(copy).toContainText('Term board copy');
+    await copy.click({ button: 'right' });
+    await page.getByRole('menu', { name: 'Term board copy view actions' }).getByRole('menuitem', { name: 'Delete view', exact: true }).click();
+    await expect(page.locator('.view-tabs-scroll .view-tab')).toHaveCount(1);
+    await page.locator('.view-tabs-scroll .view-tab').first().click();
+    await expect(page.getByRole('menu', { name: 'Term board view actions' }).getByRole('menuitem', { name: 'Delete view', exact: true })).toBeDisabled();
+    await page.locator('.view-tabs-scroll .view-tab').first().click();
+    await expect(page.getByRole('menu', { name: 'Term board view actions' })).toHaveCount(0);
+
+    // Persisted across reload.
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Courses page');
+    await expect(page.locator('.view-tabs-scroll .view-tab').first()).toContainText('Term board');
+    await expect(page.locator('.data-table')).toBeVisible();
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('pages delete cleanly while the four core views stay non-erasable', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.evaluate(async () => { await window.alDafter.pages.create({ title: 'Disposable page' }); });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    const row = page.locator('.page-tree-row').filter({ hasText: 'Disposable page' });
+    await row.hover();
+    await row.getByRole('button', { name: 'Delete, duplicate, and more for Disposable page', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
+    await expect(page.locator('.page-tree-row').filter({ hasText: 'Disposable page' })).toHaveCount(0);
+
+    // Core views remain in the nav and are not page records.
+    const nav = page.locator('.sidebar-nav');
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
+      await expect(nav.getByRole('button', { name: label, exact: true })).toBeVisible();
+    }
+    const coreTitles = await page.evaluate(async () => (await window.alDafter.pages.list(true)).map((item) => item.title));
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) expect(coreTitles).not.toContain(label);
+
+    await page.getByRole('button', { name: 'Quick actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Trash', exact: true }).click();
+    await expect(page.locator('.trash-view')).toBeVisible();
+    await page.getByRole('button', { name: 'Empty Trash', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm empty Trash', exact: true }).click();
+    await expect(page.locator('.trash-row')).toHaveCount(0);
+    expect(await page.evaluate(async () => (await window.alDafter.pages.list(true)).some((item) => item.title === 'Disposable page'))).toBe(false);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('Home, Graph, Library and Meetings stay overflow-free at mobile widths', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const nav = page.locator('.sidebar-nav');
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
+      await nav.getByRole('button', { name: label, exact: true }).click();
+      await page.waitForTimeout(400);
+      for (const [width, height] of [[390, 844], [412, 915]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(350);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${label} at ${width}px`).toBeLessThanOrEqual(1);
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.waitForTimeout(250);
+    }
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

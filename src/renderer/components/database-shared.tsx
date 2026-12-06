@@ -116,7 +116,7 @@ export function formatCellDate(value: CellValue): string {
 
 export function viewLabel(database: DatabaseDetail['database'], type: DatabaseViewType): string {
   if (database.name === 'Notes & drafts') return 'Important notes';
-  if (database.name === 'Studue Web') return 'All courses';
+  if (database.name === 'Courses') return 'All courses';
   if (database.name === 'Graphic Design') return 'All tasks';
   return type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : type === 'feed' ? 'Feed' : 'Table';
 }
@@ -140,13 +140,17 @@ export function normalizeFilters(value: unknown): DatabaseFilterRule[] {
 export function normalizeSavedConfig(database: DatabaseDetail['database'], type: DatabaseViewType, value: unknown): Record<string, unknown> {
   const config = value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
   if (type === 'board') {
-    const statusOptions = database.columns.find((column) => column.id === 'status')?.options ?? ['Not started', 'In progress', 'Done'];
-    if (typeof config.groupBy !== 'string' || !database.columns.some((column) => column.id === config.groupBy)) config.groupBy = 'status';
+    const fallbackGroup = database.columns.find((column) => column.type === 'status')?.id
+      ?? database.columns.find((column) => column.type === 'select')?.id
+      ?? database.columns[0]?.id;
+    if (typeof config.groupBy !== 'string' || !database.columns.some((column) => column.id === config.groupBy)) {
+      if (fallbackGroup) config.groupBy = fallbackGroup; else delete config.groupBy;
+    }
     const groupColumn = database.columns.find((column) => column.id === config.groupBy);
     const columns = Array.isArray(config.boardColumns)
       ? config.boardColumns.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map((item) => item.trim()).slice(0, 50)
       : [];
-    config.boardColumns = columns.length > 0 ? columns : groupColumn?.options ?? statusOptions;
+    config.boardColumns = columns.length > 0 ? columns : groupColumn?.options ?? [];
   }
   if (type === 'gallery') {
     if (typeof config.cover !== 'string') delete config.cover;

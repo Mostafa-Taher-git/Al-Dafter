@@ -708,6 +708,23 @@ export class Vault {
     });
   }
 
+  updateDatabase(id: string, patch: { name?: string; description?: string; icon?: string; expectedUpdatedAt?: number }): DatabaseRecord {
+    return this.transaction(() => {
+      const current = asRow<DatabaseRow | undefined>(this.db.prepare('SELECT * FROM databases WHERE id = ?').get(id));
+      if (!current) throw new VaultError('not_found', `Database ${id} was not found.`);
+      if (patch.expectedUpdatedAt !== undefined && patch.expectedUpdatedAt !== current.updated_at) {
+        throw new VaultError('conflict', 'This database changed in another window. Reload it before saving.');
+      }
+      const name = (patch.name ?? current.name).trim() || 'Untitled database';
+      const description = patch.description ?? current.description;
+      const icon = patch.icon ?? current.icon;
+      const now = Math.max(Date.now(), current.updated_at + 1);
+      this.db.prepare('UPDATE databases SET name = ?, description = ?, icon = ?, updated_at = ? WHERE id = ?')
+        .run(name, description, icon, now, id);
+      return mapDatabase(asRow<DatabaseRow>(this.db.prepare('SELECT * FROM databases WHERE id = ?').get(id)));
+    });
+  }
+
   updateDatabaseColumns(id: string, input: DatabaseColumn[], expectedUpdatedAt?: number): DatabaseRecord {
     return this.transaction(() => {
       const current = asRow<DatabaseRow | undefined>(this.db.prepare('SELECT * FROM databases WHERE id = ?').get(id));

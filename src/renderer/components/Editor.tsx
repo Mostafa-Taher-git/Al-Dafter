@@ -24,7 +24,7 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
-import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, COVER_UNSPLASH, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_GRADIENTS, COVER_SOLIDS, COVER_UNSPLASH, COVER_JAMES_WEBB, COVER_NASA, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
 import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
@@ -89,6 +89,7 @@ export function Editor({
   const [reactionContext, setReactionContext] = useState<{ blockIds: string[]; quote: string } | null>(null);
   const [recentColors, setRecentColors] = useState<AppliedColor[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<'properties' | 'discussions'>('properties');
   const [pendingCommentAnchor, setPendingCommentAnchor] = useState<{ blockId: string; text: string } | null>(null);
   const [hasLocalContent, setHasLocalContent] = useState(false);
   // Live DOM text keeps the blank state responsive even when the shell's
@@ -612,7 +613,23 @@ export function Editor({
               </button>
             ))}
           </div>
-          <div className="cover-gallery-heading">Gallery</div>
+          <div className="cover-gallery-heading">James Webb Telescope</div>
+          <div className="cover-grid">
+            {COVER_JAMES_WEBB.map((cover) => (
+              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <img src={coverUrl(cover.value)} alt={cover.name} />
+              </button>
+            ))}
+          </div>
+          <div className="cover-gallery-heading">NASA Archive</div>
+          <div className="cover-grid">
+            {COVER_NASA.map((cover) => (
+              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                <img src={coverUrl(cover.value)} alt={cover.name} />
+              </button>
+            ))}
+          </div>
+          <div className="cover-gallery-heading">Curated · Local</div>
           <div className="cover-grid">
             {COVER_OPTIONS.map((cover) => (
               <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
@@ -807,16 +824,13 @@ export function Editor({
         </div>
       </header>
 
-      {!database && detail.page.pageDiscussions && layout.discussions !== 'off' && (
-        <div className={`comments-section comments-${layout.discussions}`}>
-          <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} onDismiss={() => setCommentsOpen(false)} />
-        </div>
-      )}
-
-      <div className="editor-body">
-        {database && <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek}
-          layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties }} />}
-        {(!database || renderedBlocks.length > 0) && (
+      {(() => {
+        const commentsSection = !database && detail.page.pageDiscussions && layout.discussions !== 'off' ? (
+          <div className={`comments-section comments-${layout.discussions}`} key="discussions">
+            <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} onDismiss={() => setCommentsOpen(false)} />
+          </div>
+        ) : null;
+        const blocksSection = (!database || renderedBlocks.length > 0) ? (
           <div
             className="page-blocks" ref={blocksRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
             onCopy={(event) => copySelectedBlocks(event)} onCut={(event) => copySelectedBlocks(event, true)}
@@ -850,54 +864,95 @@ export function Editor({
               />
             ))}
           </div>
-        )}
-
-        {/* Section 0.5: no fake `Subpages` box. Subpages are inline `page` blocks in the body. */}
-
-        {isBlank && (
-          <div className="get-started">
-            <span className="get-started-label">Get started with</span>
-            <div className="get-started-options">
-              {/* Offline-only get-started bar: no Ask AI, no transcription, no cloud sharing. */}
-              <button type="button" onClick={() => void onCreateDatabase()}><span>▦</span>Database</button>
-              <div className="template-wrap">
-                <button type="button" onClick={() => setTemplateMenu((open) => !open)} aria-expanded={templateMenu}><span>▧</span>Templates<ChevronDown size={12} /></button>
-                {templateMenu && (
-                  <div className="template-menu">
-                    {TEMPLATES.map((template) => (
-                      <button type="button" key={template.name} onClick={() => { setTemplateMenu(false); void onInsertBlocks(template.blocks); }}>
-                        <strong>{template.name}</strong><span>{template.description}</span>
+        ) : null;
+        const propertiesSection = database ? (
+          <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek}
+            layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties, propertyIcons: databaseLayout.propertyIcons, templates: databaseLayout.databaseTemplates }}
+            onCustomizeLayout={() => onCustomizeLayout?.({ left: window.innerWidth / 2 - 160, top: 120 })} />
+        ) : null;
+        const sectionNodes: Record<'properties' | 'discussions' | 'content', React.ReactNode> = {
+          properties: propertiesSection,
+          discussions: commentsSection,
+          content: blocksSection,
+        };
+        const panel = layout.panelSections;
+        const activePanelTab = panel.includes(panelTab) ? panelTab : panel[0];
+        return (
+          <>
+            {layout.sections.filter((section) => section !== 'heading').map((section) => {
+              if (section === 'properties' || section === 'discussions') {
+                if (panel.includes(section)) return null;
+                return <Fragment key={section}>{sectionNodes[section]}</Fragment>;
+              }
+              return (
+                <div className="editor-body" key={section}>
+                  {sectionNodes.content}
+                  {isBlank && (
+                    <div className="get-started">
+                      <span className="get-started-label">Get started with</span>
+                      <div className="get-started-options">
+                        {/* Offline-only get-started bar: no Ask AI, no transcription, no cloud sharing. */}
+                        <button type="button" onClick={() => void onCreateDatabase()}><span>▦</span>Database</button>
+                        <div className="template-wrap">
+                          <button type="button" onClick={() => setTemplateMenu((open) => !open)} aria-expanded={templateMenu}><span>▧</span>Templates<ChevronDown size={12} /></button>
+                          {templateMenu && (
+                            <div className="template-menu">
+                              {TEMPLATES.map((template) => (
+                                <button type="button" key={template.name} onClick={() => { setTemplateMenu(false); void onInsertBlocks(template.blocks); }}>
+                                  <strong>{template.name}</strong><span>{template.description}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <button type="button" aria-label="Import content" onClick={() => onImport?.()}><Upload size={14} />Import</button>
+                        <div className="template-wrap">
+                          <button type="button" aria-label="More get started options" aria-expanded={getStartedMenu} onClick={() => setGetStartedMenu((open) => !open)}>•••</button>
+                          {getStartedMenu && (
+                            <div className="template-menu">
+                              <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]); }}><strong>Whiteboard</strong><span>Transparent, resizable canvas</span></button>
+                              <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([
+                                { kind: 'heading2', content: '<p>Form</p>' },
+                                { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
+                                { kind: 'checklist', content: '<p>Question 1</p>' },
+                                { kind: 'checklist', content: '<p>Question 2</p>' },
+                              ]); }}><strong>Form</strong><span>Questions and checklists</span></button>
+                              <button type="button" onClick={() => { setGetStartedMenu(false); focusComments(); }}><strong>Add comment</strong><span>Start a local discussion</span></button>
+                              <button type="button" onClick={(event) => {
+                                setGetStartedMenu(false);
+                                const rect = event.currentTarget.getBoundingClientRect();
+                                onCustomizeLayout?.({ left: rect.left, top: rect.top });
+                              }}><strong>Customize layout</strong><span>Header, properties and modules</span></button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <span className="editor-save-indicator">{saving ? 'Saving…' : 'Saved locally'}</span>
+                </div>
+              );
+            })}
+            {panel.length > 0 && (
+              <div className={`editor-panel${layout.structure === 'tabbed' ? ' is-tabbed' : ' is-stacked'}`}>
+                {layout.structure === 'tabbed' && (
+                  <div className="editor-panel-tablist" role="tablist" aria-label="Page panel">
+                    {panel.map((section) => (
+                      <button key={section} type="button" role="tab" aria-selected={activePanelTab === section}
+                        className={activePanelTab === section ? 'is-active' : ''} onClick={() => setPanelTab(section)}>
+                        {section === 'properties' ? 'Properties' : 'Discussions'}
                       </button>
                     ))}
                   </div>
                 )}
+                {layout.structure === 'tabbed'
+                  ? <div className="editor-panel-body" role="tabpanel">{activePanelTab ? sectionNodes[activePanelTab] : null}</div>
+                  : panel.map((section) => <Fragment key={section}>{sectionNodes[section]}</Fragment>)}
               </div>
-              <button type="button" aria-label="Import content" onClick={() => onImport?.()}><Upload size={14} />Import</button>
-              <div className="template-wrap">
-                <button type="button" aria-label="More get started options" aria-expanded={getStartedMenu} onClick={() => setGetStartedMenu((open) => !open)}>•••</button>
-                {getStartedMenu && (
-                  <div className="template-menu">
-                    <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]); }}><strong>Whiteboard</strong><span>Transparent, resizable canvas</span></button>
-                    <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([
-                      { kind: 'heading2', content: '<p>Form</p>' },
-                      { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
-                      { kind: 'checklist', content: '<p>Question 1</p>' },
-                      { kind: 'checklist', content: '<p>Question 2</p>' },
-                    ]); }}><strong>Form</strong><span>Questions and checklists</span></button>
-                    <button type="button" onClick={() => { setGetStartedMenu(false); focusComments(); }}><strong>Add comment</strong><span>Start a local discussion</span></button>
-                    <button type="button" onClick={(event) => {
-                      setGetStartedMenu(false);
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      onCustomizeLayout?.({ left: rect.left, top: rect.top });
-                    }}><strong>Customize layout</strong><span>Header, properties and modules</span></button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-        <span className="editor-save-indicator">{saving ? 'Saving…' : 'Saved locally'}</span>
-      </div>
+            )}
+          </>
+        );
+      })()}
 
       {selectionTools && (
         <div className="format-toolbar" data-selected-count={selectionTools.blockIds.length} style={{ left: selectionTools.left, top: selectionTools.top }} role="toolbar" aria-label="Text formatting">
@@ -914,7 +969,7 @@ export function Editor({
                 ))}
               </div>
             )}
-            {detail.page.pageDiscussions && (
+            {detail.page.pageDiscussions && layout.inlineComments && (
               <button
                 type="button"
                 className="format-comment"

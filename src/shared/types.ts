@@ -61,6 +61,8 @@ export interface PageLayout {
   databaseTemplates: boolean;
   /** Ordered wireframe sections shown in the layout editor canvas. */
   sections: Array<'heading' | 'properties' | 'discussions' | 'content'>;
+  /** Sections moved into the side panel (Notion "Add to panel"). */
+  panelSections: Array<'properties' | 'discussions'>;
 }
 
 export function defaultPageLayout(): PageLayout {
@@ -68,8 +70,9 @@ export function defaultPageLayout(): PageLayout {
     showIcon: true, showCover: true, showDescription: true,
     discussions: 'expanded', backlinks: 'popover', subpages: 'list',
     propertiesMode: 'list', properties: [],
-    structure: 'simple', inlineComments: false, propertyIcons: true, databaseTemplates: true,
+    structure: 'simple', inlineComments: true, propertyIcons: true, databaseTemplates: true,
     sections: ['heading', 'properties', 'discussions', 'content'],
+    panelSections: [],
   };
 }
 
@@ -108,6 +111,10 @@ export function normalizePageLayout(value: unknown): PageLayout {
       ? source.sections.filter((item): item is PageLayout['sections'][number] =>
         item === 'heading' || item === 'properties' || item === 'discussions' || item === 'content')
       : base.sections,
+    panelSections: Array.isArray(source.panelSections)
+      ? Array.from(new Set(source.panelSections.filter((item): item is PageLayout['panelSections'][number] =>
+        item === 'properties' || item === 'discussions')))
+      : base.panelSections,
   };
 }
 
@@ -276,6 +283,13 @@ export interface DatabaseRecord {
   columns: DatabaseColumn[];
   createdAt: number;
   updatedAt: number;
+}
+
+export interface DatabasePatch {
+  name?: string;
+  description?: string;
+  icon?: string;
+  expectedUpdatedAt?: number;
 }
 
 export interface DatabaseRowRecord {

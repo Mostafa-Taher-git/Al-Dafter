@@ -516,8 +516,9 @@ export function normalizeViewConfig(viewType: DatabaseViewType, value: Record<st
     if (columns !== undefined && (!Array.isArray(columns) || columns.some((column) => typeof column !== 'string' || !column.trim()))) {
       throw new VaultError('validation', 'boardColumns must be an array of non-empty strings.');
     }
-    config.groupBy = 'status';
-    config.boardColumns = Array.isArray(columns) ? columns.map((column) => String(column).trim()).slice(0, 50) : ['Not started', 'In progress', 'Done'];
+    // Preserve the property the user grouped by; only a missing value defaults to status.
+    config.groupBy = typeof config.groupBy === 'string' && config.groupBy.trim() ? config.groupBy.trim() : 'status';
+    config.boardColumns = Array.isArray(columns) ? columns.map((column) => String(column).trim()).slice(0, 50) : [];
   }
   if (viewType === 'gallery') {
     if (config.cover !== undefined && typeof config.cover !== 'string') {
