@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CellValue, DatabaseColumn } from '../../shared/types.js';
 import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass , formatNumberCell } from './database-shared';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import { NotionSelect } from './NotionSelect';
+import { NotionPopover } from './RadixUI';
 
 /** Notion-style option picker: clean pill badge (no native select arrows) + popover + option creation. */
 function StatusSelect({
@@ -15,32 +15,7 @@ function StatusSelect({
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [newOption, setNewOption] = useState('');
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLSpanElement>(null);
   const options = column.options ?? [];
-
-  const place = (): void => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = 240;
-    const height = Math.min(320, 64 + options.length * 30);
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-    const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
-    setPosition({ left, top });
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', place);
-    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('resize', place); };
-  }, [open]);
 
   const addOption = async (): Promise<void> => {
     const value = newOption.trim();
@@ -52,23 +27,29 @@ function StatusSelect({
   };
 
   return (
-    <span ref={rootRef} className="status-select-wrap">
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`database-status status-select-trigger ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
-        aria-label={column.name}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={disabled}
-        title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
-        aria-invalid={statusSaveFailed}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        onClick={() => { if (!open) place(); setOpen((value) => !value); }}
-      ><span className="status-pill-label">{draft || '—'}</span><ChevronDown size={12} aria-hidden="true" /></button>
-      {open && createPortal(
-        <span ref={popoverRef} className="status-select-popover" role="listbox" aria-label={`${column.name} options`} style={{ left: position.left, top: position.top }}>
+    <span className="status-select-wrap">
+      <NotionPopover
+        open={open}
+        onOpenChange={setOpen}
+        className="status-select-popover"
+        role="listbox"
+        ariaLabel={`${column.name} options`}
+        side="bottom"
+        align="start"
+        trigger={
+          <button
+            type="button"
+            className={`database-status status-select-trigger ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
+            aria-label={column.name}
+            aria-haspopup="listbox"
+            disabled={disabled}
+            title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
+            aria-invalid={statusSaveFailed}
+            onFocus={onFocus}
+            onBlur={onBlur}
+          ><span className="status-pill-label">{draft || '—'}</span><ChevronDown size={12} aria-hidden="true" /></button>
+        }
+      >
           <button type="button" role="option" aria-selected={draft === ''} className="status-select-option" onClick={() => { onChoose(''); setOpen(false); }}>—</button>
           {options.map((option) => (
             <button type="button" role="option" key={option} aria-selected={draft === option} className="status-select-option" onClick={() => { onChoose(option); setOpen(false); }}>
@@ -85,9 +66,7 @@ function StatusSelect({
             />
             {newOption.trim() && <button type="button" onClick={() => void addOption()} aria-label="Add option"><Plus size={13} /></button>}
           </span>
-        </span>,
-        document.body,
-      )}
+      </NotionPopover>
     </span>
   );
 }
@@ -99,42 +78,26 @@ function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string)
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
     return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   });
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLSpanElement>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
   const current = formatCellDate(value);
   const selectedMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
   const selectedKey = selectedMatch ? `${selectedMatch[1]}-${selectedMatch[2]}-${selectedMatch[3]}` : '';
 
-  const place = (): void => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const width = 252;
-    const height = 330;
-    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-    const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
-    setPosition({ left, top });
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', place);
-    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('resize', place); };
-  }, [open]);
-
   return (
-    <span ref={rootRef} className="date-cell-wrap">
-      <button ref={triggerRef} type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) place(); setOpen((value) => !value); }}>
-        {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}
-      </button>
-      {open && createPortal(
-        <span ref={popoverRef} className="date-cell-popover" role="dialog" aria-label="Pick a date" style={{ left: position.left, top: position.top }}>
+    <span className="date-cell-wrap">
+      <NotionPopover
+        open={open}
+        onOpenChange={setOpen}
+        className="date-cell-popover"
+        role="dialog"
+        ariaLabel="Pick a date"
+        side="bottom"
+        align="start"
+        trigger={
+          <button type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog">
+            {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}
+          </button>
+        }
+      >
           <span className="date-cell-popover-header">
             <button type="button" aria-label="Previous month" onClick={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}><ChevronDown size={14} style={{ transform: 'rotate(90deg)' }} /></button>
             <strong>{month.toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}</strong>
@@ -151,9 +114,7 @@ function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string)
             <button type="button" onClick={() => { onSave(dateKey(new Date())); setOpen(false); }}>Today</button>
             <button type="button" onClick={() => { onSave(''); setOpen(false); }}>Clear</button>
           </span>
-        </span>,
-        document.body,
-      )}
+      </NotionPopover>
     </span>
   );
 }

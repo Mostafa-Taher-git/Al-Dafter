@@ -515,11 +515,11 @@ test('edits database property types and resizes columns with theme-aware styles'
     await page.setViewportSize({ width: 390, height: 390 });
     await page.getByRole('button', { name: 'Add property', exact: true }).click();
     const lightEditor = page.getByRole('dialog', { name: 'Property settings' });
-    const editorBox = await lightEditor.boundingBox();
-    expect(editorBox?.x).toBeGreaterThanOrEqual(0);
-    expect(editorBox?.y).toBeGreaterThanOrEqual(0);
-    expect((editorBox?.x ?? 0) + (editorBox?.width ?? 0)).toBeLessThanOrEqual(390);
-    expect((editorBox?.y ?? 0) + (editorBox?.height ?? 0)).toBeLessThanOrEqual(390);
+    await expect.poll(async () => {
+      const box = await lightEditor.boundingBox();
+      if (!box) return false;
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 390;
+    }).toBe(true);
     expect(await lightEditor.locator('label').first().evaluate((element) => getComputedStyle(element).color)).toBe('rgb(111, 108, 103)');
     await lightEditor.getByRole('button', { name: 'Close property settings', exact: true }).click();
     await page.setViewportSize({ width: 1280, height: 800 });

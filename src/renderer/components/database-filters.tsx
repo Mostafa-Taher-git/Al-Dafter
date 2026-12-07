@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { DatabaseColumn, DatabaseFilterGroup, DatabaseFilterRule } from '../../shared/types.js';
 import {
@@ -9,6 +8,7 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 import type { FilterOperator } from './database-shared';
 import { NotionSelect } from './NotionSelect';
+import { NotionPopover } from './RadixUI';
 
 export function PropertyEditor({
   draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName, freeze, visibility,
@@ -28,16 +28,9 @@ export function PropertyEditor({
 }): React.ReactElement {
   const [optionDraft, setOptionDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const editorRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = editorRef.current;
-    if (!element) return;
-    const rect = element.getBoundingClientRect();
-    const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - rect.width - 12));
-    const top = Math.min(Math.max(12, rect.top), Math.max(12, window.innerHeight - rect.height - 12));
-    element.style.left = `${left}px`;
-    element.style.top = `${top}px`;
-  }, []);
+  const anchor = {
+    getBoundingClientRect: () => ({ x: position.left, y: position.top, top: position.top, left: position.left, right: position.left, bottom: position.top, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect,
+  };
   const options = draft.options ?? [];
   const supportsOptions = draft.type === 'status' || draft.type === 'select' || draft.type === 'multiSelect';
   const addOption = (): void => {
@@ -46,9 +39,17 @@ export function PropertyEditor({
     onChange({ ...draft, options: [...options, value] });
     setOptionDraft('');
   };
-  return createPortal(
-    <>
-    <div ref={editorRef} className="property-editor" role="dialog" aria-label="Property settings" style={position}>
+  return (
+    <NotionPopover
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      anchor={anchor}
+      className="property-editor"
+      role="dialog"
+      ariaLabel="Property settings"
+      side="bottom"
+      align="start"
+    >
       <div className="property-editor-title">{draft.id ? 'Edit property' : 'New property'}</div>
       <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
       <label>Type<NotionSelect value={draft.type} onChange={(event) => {
@@ -100,16 +101,14 @@ export function PropertyEditor({
         <button type="button" className="primary-button" disabled={!draft.name.trim()} onClick={onSave}>Save</button>
       </div>
       <button type="button" className="property-editor-close" aria-label="Close property settings" onClick={onClose}><X size={14} /></button>
-    </div>
-    {confirmDelete && (
-      <ConfirmDialog
-        title={`Delete this property for everyone on ${databaseName?.trim() || 'this database'}?`}
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => { setConfirmDelete(false); onDelete(); }}
-      />
-    )}
-    </>,
-    document.body,
+      {confirmDelete && (
+        <ConfirmDialog
+          title={`Delete this property for everyone on ${databaseName?.trim() || 'this database'}?`}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => { setConfirmDelete(false); onDelete(); }}
+        />
+      )}
+    </NotionPopover>
   );
 }
 

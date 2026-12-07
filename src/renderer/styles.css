@@ -30,7 +30,7 @@
   --z-sidebar: 90;
   --z-modal: 300;
   --z-layout-editor: 310;
-  --z-alert: 400;
+  --z-alert: 600; /* above menus so a destructive confirm raised from any popover stays reachable */
   --z-menu: 500;
   --z-tooltip: 650;
   --z-toast: 700;
@@ -2070,6 +2070,9 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
   /* Migrated Radix sidebar menus become viewport sheets on mobile. */
   [data-radix-popper-content-wrapper]:has(.sidebar-popover) { right: 8px; bottom: 8px; left: 8px !important; top: auto !important; transform: none !important; max-width: none; }
   .sidebar-popover { width: 100%; max-width: none; max-height: 70dvh; }
+  /* Property editor becomes a viewport sheet on small screens. */
+  [data-radix-popper-content-wrapper]:has(.property-editor) { top: 8px !important; right: 8px; bottom: 8px; left: 8px !important; transform: none !important; max-width: none; }
+  .property-editor { width: auto; height: 100%; max-height: none; }
   .sidebar-footer-icon { width: 44px; height: 44px; flex-basis: 44px; }
   .sidebar-group-add-form { align-items: stretch; flex-direction: column; }
   .sidebar-group-add-form button { justify-self: start; }
@@ -2604,6 +2607,7 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 
 /* Radix portals popper content into body: keep every portaled menu above modals/layout editor. */
 [data-radix-popper-content-wrapper] { z-index: var(--z-menu) !important; min-width: 0 !important; max-width: calc(100vw - 8px); }
+.property-editor { max-height: min(calc(100dvh - 24px), var(--radix-popper-available-height, calc(100dvh - 24px))); }
 
 /* Radix triggers inherit the geometry of the controls they replaced. */
 .setting-row .notion-select-trigger, .settings-select-field .notion-select-trigger, .device-access-row .notion-select-trigger { min-width: 132px; height: 33px; padding: 0 9px; border-color: var(--line-strong); border-radius: var(--radius); background: var(--bg); font-size: 11px; }

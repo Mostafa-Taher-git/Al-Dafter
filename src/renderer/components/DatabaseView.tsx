@@ -14,6 +14,7 @@ import type {
 } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
+import { NotionPopover } from './RadixUI';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
@@ -70,6 +71,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+  const titleMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [iconMenuOpen, setIconMenuOpen] = useState(false);
   const [viewMenuFor, setViewMenuFor] = useState<string | null>(null);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -1059,27 +1061,37 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   };
   const titleMenu = (
     <div className="database-title-menu-wrap">
-      <button type="button" className="database-title-menu-button" aria-label="Database title menu" aria-expanded={titleMenuOpen} onClick={() => setTitleMenuOpen((open) => !open)}><MoreHorizontal size={16} /></button>
-      {titleMenuOpen && (
-        <div className="database-popover database-title-menu" role="menu" aria-label="Database title menu">
-          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>
-          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); beginTitleEdit(); }}><FileText size={14} />Edit title</button>
-          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>
-          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><SlidersHorizontal size={14} />Edit layout</button>
-          <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>
+      <NotionPopover
+        open={titleMenuOpen}
+        onOpenChange={setTitleMenuOpen}
+        className="database-popover database-title-menu"
+        role="menu"
+        ariaLabel="Database title menu"
+        trigger={<button ref={titleMenuButtonRef} type="button" className="database-title-menu-button" aria-label="Database title menu" aria-expanded={titleMenuOpen}><MoreHorizontal size={16} /></button>}
+      >
+        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>
+        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); beginTitleEdit(); }}><FileText size={14} />Edit title</button>
+        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>
+        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><SlidersHorizontal size={14} />Edit layout</button>
+        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>
+      </NotionPopover>
+      <NotionPopover
+        open={iconMenuOpen}
+        onOpenChange={setIconMenuOpen}
+        className="database-popover database-icon-popover"
+        role="dialog"
+        ariaLabel="Choose database icon"
+        onFocusOutside={(event) => event.preventDefault()}
+        anchor={titleMenuButtonRef.current ?? undefined}
+      >
+        <div className="popover-title">Icon</div>
+        <div className="database-icon-grid">
+          {['🗂️', '📄', '📊', '📋', '📅', '🎓', '💡', '📌', '✅', '🌐', '🧪', '💼'].map((name) => (
+            <button key={name} type="button" className={database.icon === name ? 'is-active' : ''} aria-label={`Use icon ${name}`} onClick={() => void saveDatabaseIcon(name)}><PageIcon name={name} size={20} /></button>
+          ))}
         </div>
-      )}
-      {iconMenuOpen && (
-        <div className="database-popover database-icon-popover" role="dialog" aria-label="Choose database icon">
-          <div className="popover-title">Icon</div>
-          <div className="database-icon-grid">
-            {['🗂️', '📄', '📊', '📋', '📅', '🎓', '💡', '📌', '✅', '🌐', '🧪', '💼'].map((name) => (
-              <button key={name} type="button" className={database.icon === name ? 'is-active' : ''} aria-label={`Use icon ${name}`} onClick={() => void saveDatabaseIcon(name)}><PageIcon name={name} size={20} /></button>
-            ))}
-          </div>
-          <button type="button" className="database-icon-remove" onClick={() => void saveDatabaseIcon('')}>Remove icon</button>
-        </div>
-      )}
+        <button type="button" className="database-icon-remove" onClick={() => void saveDatabaseIcon('')}>Remove icon</button>
+      </NotionPopover>
     </div>
   );
 

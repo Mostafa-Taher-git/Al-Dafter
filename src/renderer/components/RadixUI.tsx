@@ -164,7 +164,6 @@ export function NotionPopover({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={8}
-          collisionBoundary={document.documentElement}
           avoidCollisions
           style={contentStyle}
           onOpenAutoFocus={onOpenAutoFocus}
