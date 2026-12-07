@@ -1173,6 +1173,11 @@ img { max-width: 100%; }
 .board-card { position: relative; min-height: 58px; padding: 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-raised); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
 .board-card { transition: border-color .12s ease, background .12s ease, box-shadow .12s ease; }
 .board-card:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--hover) 70%, var(--panel-raised)); box-shadow: 0 3px 10px rgb(0 0 0 / 16%); }
+/* dnd-kit board states: drop-target highlight, lifted source slot and DragOverlay ghost. */
+.board-column.is-drop-target { background: color-mix(in srgb, var(--blue) 8%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 45%, transparent); }
+.board-card { touch-action: manipulation; }
+.board-card.is-dragging { opacity: 0.35; }
+.board-card-overlay { pointer-events: none; cursor: grabbing; transform: rotate(2deg) scale(1.02); box-shadow: 0 14px 32px rgb(0 0 0 / 30%); }
 .board-card-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .board-card-title .database-input { font-weight: 500; }
 .board-card-property { margin: 7px 0 0 24px; }
@@ -1252,6 +1257,13 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 :root[data-theme='light'] .gallery-new-card { border-color: var(--line); box-shadow: none; }
 .gallery-new-card:hover { color: var(--text); }
 .table-scroll { width: 100%; overflow-x: auto; border: 0; border-radius: 0; }
+/* Large databases: bounded scroll container + sticky header so @tanstack/react-virtual can window rows. */
+.table-scroll.is-virtualized { max-height: 70vh; overflow-y: auto; }
+.table-scroll.is-virtualized .data-table thead th { position: sticky; top: 0; background: var(--bg); }
+.table-scroll.is-virtualized .data-table thead th:not(.is-frozen) { z-index: 2; }
+.data-table .table-virtual-spacer { pointer-events: none; }
+.data-table .table-virtual-spacer td { padding: 0; border: 0; }
+.data-table th.is-reordering { z-index: 6; }
 .has-database .editor-body { max-width: min(1200px, 100%); }
 .data-table { min-width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .data-table th, .data-table td { min-width: 120px; }

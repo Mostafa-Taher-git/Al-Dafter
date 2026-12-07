@@ -5,8 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import {
-  aggregateRows, dateRange, evaluateFilterGroup, filterGroupFromRules, flattenFilterRules,
-  groupDatabaseRows, sortDatabaseRows,
+  dateRange, evaluateFilterGroup, filterGroupFromRules, flattenFilterRules, groupDatabaseRows, sortDatabaseRows,
 } from '../../shared/database-query.js';
 import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup,
@@ -17,8 +16,8 @@ import { PageIcon } from './PageIcon';
 import { NotionPopover } from './RadixUI';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
-import { FilterGroupEditor, FragmentRows, PropertyEditor } from './database-filters';
-import { CALC_LABELS, COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
+import { FilterGroupEditor, PropertyEditor } from './database-filters';
+import { FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors';
 import {
   CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
@@ -30,6 +29,9 @@ import {
 import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
 import { NotionSelect } from './NotionSelect';
+import { DatabaseTableView } from './database/DatabaseTableView';
+import { DatabaseBoardView } from './database/DatabaseBoardView';
+import { applyCardOrder, buildBoardColumns, groupAssignmentFor, reorderDatabaseColumns } from './database/database-dnd';
 
 interface Props {
   databaseId: string;
@@ -65,8 +67,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [hideCompleted, setHideCompleted] = useState(false);
   const [sortDescending, setSortDescending] = useState(false);
   const [timelineAnchor, setTimelineAnchor] = useState(() => new Date());
-  const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
-  const [columnMenu, setColumnMenu] = useState<string | null>(null);
   const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -83,7 +83,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [viewMenuAnchor, setViewMenuAnchor] = useState<HTMLElement | null>(null);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [viewDisplayOpen, setViewDisplayOpen] = useState(false);
-  const [columnMenuAnchor, setColumnMenuAnchor] = useState<HTMLElement | null>(null);
   const [cardMenuAnchor, setCardMenuAnchor] = useState<HTMLElement | null>(null);
   const [dependencyMenuAnchor, setDependencyMenuAnchor] = useState<HTMLElement | null>(null);
   const [viewRenameId, setViewRenameId] = useState<string | null>(null);
@@ -91,14 +90,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
   const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
-  const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
   // A→Z "Bulk edit multiple rows" (help/tables#bulk-edit-multiple-rows): select
   // rows with checkboxes, then edit one property across the whole selection.
   const [bulkSelected, setBulkSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkPropertyId, setBulkPropertyId] = useState('');
   const [bulkValue, setBulkValue] = useState('');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
-  const resizeRef = useRef<{ id: string; startX: number; startWidth: number; width: number } | null>(null);
   const requestRef = useRef(0);
   const versionRef = useRef(-1);
   const viewsRef = useRef<SavedDatabaseView[]>([]);
@@ -255,15 +252,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   };
 
   // Bulk edit (A→Z): helpers for row selection + applying one property to many rows.
-  const toggleBulkRow = (rowId: string): void => setBulkSelected((current) => {
-    const next = new Set(current);
-    if (next.has(rowId)) next.delete(rowId); else next.add(rowId);
-    return next;
-  });
-  const toggleBulkAll = (): void => setBulkSelected((current) => {
-    const all = rows.length > 0 && rows.every((row) => current.has(row.id));
-    return all ? new Set() : new Set(rows.map((row) => row.id));
-  });
   const setBulkProperty = (columnId: string): void => {
     setBulkPropertyId(columnId);
     const column = database.columns.find((item) => item.id === columnId);
@@ -399,34 +387,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const deleteProperty = async (): Promise<void> => {
     if (!detail || !propertyDraft || detail.database.columns.length <= 1) return;
     await mutateColumns((columns) => columns.length <= 1 ? columns : columns.filter((column) => column.id !== propertyDraft.id));
-  };
-
-  const startColumnResize = (column: DatabaseColumn, event: React.PointerEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    resizeRef.current = { id: column.id, startX: event.clientX, startWidth: columnWidths[column.id] ?? columnWidth(column), width: columnWidths[column.id] ?? columnWidth(column) };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const moveColumnResize = (event: React.PointerEvent<HTMLDivElement>): void => {
-    const resize = resizeRef.current;
-    if (!resize) return;
-    const width = Math.max(80, Math.min(600, resize.startWidth + event.clientX - resize.startX));
-    resize.width = width;
-    setColumnWidths((current) => ({ ...current, [resize.id]: width }));
-  };
-  const finishColumnResize = async (): Promise<void> => {
-    const resize = resizeRef.current;
-    resizeRef.current = null;
-    if (!resize || !detail) return;
-    const width = resize.width;
-    if (!width || width === resize.startWidth) return;
-    await mutateColumns((columns) => columns.map((column) => column.id === resize.id ? { ...column, width } : column));
-  };
-
-  const resizeColumnBy = async (column: DatabaseColumn, delta: number): Promise<void> => {
-    if (!detail) return;
-    const width = Math.max(80, Math.min(600, (columnWidths[column.id] ?? columnWidth(column)) + delta));
-    setColumnWidths((current) => ({ ...current, [column.id]: width }));
-    await mutateColumns((columns) => columns.map((item) => item.id === column.id ? { ...item, width } : item));
   };
 
   const removeRow = async (rowId: string): Promise<void> => {
@@ -617,10 +577,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       .filter((row) => !hideCompleted || !completedColumn || !row.cells[completedColumn.id])
       .filter((row) => !normalized || detail.database.columns.some((column) => String(row.cells[column.id] ?? '').toLowerCase().includes(normalized)));
     const sorted = sortDatabaseRows(evaluateFilterGroup(filtered, detail.database.columns, filterGroup), detail.database.columns, sorts);
+    // Board card order (dnd-kit) applies only when the view has no explicit sort.
+    const cardOrder = !active?.sorts?.length && Array.isArray(active?.config.cardOrder)
+      ? (active.config.cardOrder as unknown[]).filter((id): id is string => typeof id === 'string')
+      : [];
+    const ordered = cardOrder.length > 0 ? applyCardOrder(sorted, cardOrder) : sorted;
     // Sub-items (help/sub-items-and-dependencies): filter options + card display
     // exclusion + parent→sub-item ordering.
     const activeViewType = views.find((view) => view.id === activeViewId)?.type ?? detail.database.viewType;
-    return transformSubitemRows(sorted, subitemLinks, subitems, activeViewType, {
+    return transformSubitemRows(ordered, subitemLinks, subitems, activeViewType, {
       filtersActive: activeViewFilters.length > 0 || hideCompleted,
       collapsed: collapsedSubitems,
     }).rows;
@@ -720,17 +685,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   // Board grouping must come from the real configured property — never invent
   // Not started/In progress/Done columns or repeat rows in every column.
   const groupColumn = config.groupBy ? database.columns.find((column) => column.id === config.groupBy) : undefined;
-  const boardColumnValues = groupColumn
-    ? Array.from(new Set([
-      ...(groupColumn.options ?? []),
-      ...rows.map((row) => String(row.cells[groupColumn.id] ?? '')),
-    ]))
-    : [];
-  const boardColumns = groupColumn ? (boardColumnValues.length > 0 ? boardColumnValues : ['']) : ['__all__'];
+  const boardColumns = groupColumn
+    ? buildBoardColumns(rows, groupColumn, config.boardColumns).map((column) => column.key)
+    : ['__all__'];
   const groupedByStatus = Boolean(groupColumn);
   /** Status/extra cells for a row created into a board column (never writes a fake column id). */
   const groupAssignment = (value: string): [string | undefined, Record<string, CellValue> | undefined] =>
-    groupedByStatus && groupColumn ? [groupColumn.id === 'status' ? value : undefined, { [groupColumn.id]: value }] : [undefined, undefined];
+    groupedByStatus ? groupAssignmentFor(groupColumn, value) : [undefined, undefined];
   // The main New button keeps Notion's behavior: pre-fill the first option of the
   // database's status/select property even when the current view is not a board.
   const defaultGroupColumn = database.columns.find((column) => column.id === 'status' && (column.type === 'status' || column.type === 'select'))
@@ -975,32 +936,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const tableGroups = config.groupBy && groupColumn
     ? groupDatabaseRows(rows, groupColumn, config.boardColumns)
     : [{ key: '', label: '', rows }];
-
-  const handleGridKeyDown = (event: React.KeyboardEvent<HTMLTableCellElement>, row: DatabaseRowRecord, columnIndex: number): void => {
-    if (event.target !== event.currentTarget) return;
-    const table = event.currentTarget.closest('table');
-    if (!table) return;
-    const rowElements = Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr[data-row-id]'));
-    const rowIndex = rowElements.indexOf(event.currentTarget.closest('tr')!);
-    let nextRow = rowIndex;
-    let nextColumn = columnIndex;
-    if (event.key === 'ArrowUp') nextRow = Math.max(0, rowIndex - 1);
-    else if (event.key === 'ArrowDown') nextRow = Math.min(rowElements.length - 1, rowIndex + 1);
-    else if (event.key === 'ArrowLeft') nextColumn = Math.max(0, columnIndex - 1);
-    else if (event.key === 'ArrowRight') nextColumn = Math.min(database.columns.length - 1, columnIndex + 1);
-    else if (event.key === 'Enter') {
-      event.preventDefault();
-      event.currentTarget.querySelector<HTMLElement>('input,select,button')?.focus();
-      return;
-    } else return;
-    event.preventDefault();
-    const nextRowId = rowElements[nextRow]?.dataset.rowId;
-    const nextColumnId = database.columns[nextColumn]?.id;
-    if (!nextRowId || !nextColumnId) return;
-    setActiveCell({ rowId: nextRowId, columnId: nextColumnId });
-    const cell = table.querySelector<HTMLElement>(`tbody tr[data-row-id="${CSS.escape(nextRowId)}"] td[data-column-id="${CSS.escape(nextColumnId)}"]`);
-    cell?.focus();
-  };
 
   const beginTitleEdit = (): void => { setTitleDraft(database.name); setTitleEditing(true); };
   const saveDatabaseIcon = async (icon: string): Promise<void> => {
@@ -1506,89 +1441,25 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       </div>
 
       {viewType === 'board' && (
-        <div className="board-scroll">
-          <div className="board-view">
-            {boardColumns.map((column, columnIndex) => {
-              const columnRows = groupedByStatus && groupColumn
-                ? rows.filter((row) => String(row.cells[groupColumn.id] ?? '') === column)
-                : rows;
-              const colorIndex = columnIndex % 4;
-              return (
-                <section
-                  className="board-column"
-                  key={column}
-                  aria-label={column}
-                  onDragOver={(event) => { if (groupedByStatus) event.preventDefault(); }}
-                  onDrop={() => {
-                    if (!groupedByStatus || !draggedRowId || !groupColumn) return;
-                    const row = detail.rows.find((item) => item.id === draggedRowId);
-                    if (row && row.cells[groupColumn.id] !== column) void saveCell(row, groupColumn.id, column, row.revision);
-                    setDraggedRowId(null);
-                  }}
-                >
-                  <header className="board-column-header">
-                    <span className={`board-status-dot color-${colorIndex}`} />
-                    <strong dir="auto">{!groupedByStatus ? 'Items' : column || `No ${groupColumn?.name ?? 'value'}`}</strong>
-                    <span className="board-count">{columnRows.length}</span>
-                    <button type="button" className="icon-button small" onClick={() => void addRow(...groupAssignment(column))} aria-label={`Add to ${!groupedByStatus ? 'Items' : column || `No ${groupColumn?.name ?? 'value'}`}`} title={`Add to ${column}`}><Plus size={14} /></button>
-                    <button type="button" className="icon-button small" title="Column options" aria-label={`${column} options`} onClick={(event) => { setToolbarPopover(null); setColumnMenuAnchor(event.currentTarget); setColumnMenu(columnMenu === column ? null : column); }}><MoreHorizontal size={14} /></button>
-                    {columnMenu === column && columnMenuAnchor && (
-                      <NotionPopover
-                        open
-                        onOpenChange={(open) => { if (!open) setColumnMenu(null); }}
-                        anchor={columnMenuAnchor}
-                        className="database-popover column-popover"
-                        side="bottom"
-                        align="end"
-                      >
-                        <button type="button" onClick={() => { void addRow(...groupAssignment(column)); setColumnMenu(null); }}><Plus size={14} />Add card</button>
-                        <button type="button" onClick={() => { setSortDescending((value) => !value); setColumnMenu(null); }}><ArrowDownUp size={14} />Sort by name</button>
-                      </NotionPopover>
-                    )}
-                  </header>
-                  <div className="board-cards">
-                    {columnRows.map((row) => (
-                      <article
-                        className="board-card"
-                        data-row-id={row.id}
-                        key={row.id}
-                        style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
-                        draggable
-                        onDragStart={() => setDraggedRowId(row.id)}
-                        onDragEnd={() => setDraggedRowId(null)}
-                        onClick={(event) => {
-                          if ((event.target as HTMLElement).closest('input, select, button')) return;
-                          if (row.pageId) openRow(row);
-                        }}
-                        onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
-                      >
-                        <div className="board-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
-                        {cardPropertyPills(row).map((pill) => (
-                          <div className="board-card-pill-row" key={pill.id}>
-                            <span className={`board-card-pill${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
-                          </div>
-                        ))}
-                        {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
-                          <div className="card-subitems" aria-label="Sub-items">
-                            {childrenByParentRows.get(row.id)!.map((child) => (
-                              <button
-                                type="button" key={child.id} className="card-subitem"
-                                aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
-                                onClick={(event) => { event.stopPropagation(); openRow(child); }}
-                              ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
-                            ))}
-                          </div>
-                        ) : null}
-                        {cardActions(row)}
-                      </article>
-                    ))}
-                    <button type="button" className="board-new-page" onClick={() => void addRow(...groupAssignment(column))}><Plus size={14} /><span>New page</span></button>
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        </div>
+        <DatabaseBoardView
+          rows={rows}
+          groupColumn={groupColumn}
+          optionOrder={config.boardColumns}
+          viewType={viewType}
+          titleColumn={titleColumn}
+          subitems={subitems}
+          childrenByParentRows={childrenByParentRows}
+          conditionalRowColors={conditionalRowColors}
+          renderTitle={renderTitle}
+          cardActions={cardActions}
+          cardPropertyPills={cardPropertyPills}
+          openRow={openRow}
+          onCardContextMenu={(row, element) => { setCardMenuAnchor(element); setCardMenuRowId(row.id); }}
+          onAddRow={addRow}
+          onMoveRow={(row, columnId, value) => saveCell(row, columnId, value, row.revision)}
+          onReorderCards={(nextOrder) => updateConfig({ cardOrder: nextOrder })}
+          onSortByName={() => setSortDescending((value) => !value)}
+        />
       )}
 
       {viewType === 'gallery' && (
@@ -1834,182 +1705,52 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       )}
 
       {viewType === 'table' && (
-        <div className="table-scroll">
-          <table className="data-table" style={{ width: database.columns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 68 }}>
-            <colgroup><col className="table-select-col" style={{ width: 28 }} />{tableColumns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}<col style={{ width: 40 }} /></colgroup>
-            <thead><tr>
-              <th className="table-select-cell">
-                <input
-                  type="checkbox" aria-label="Select all rows"
-                  checked={rows.length > 0 && rows.every((row) => bulkSelected.has(row.id))}
-                  ref={(element) => { if (element) element.indeterminate = rows.length > 0 && rows.some((row) => bulkSelected.has(row.id)) && !rows.every((row) => bulkSelected.has(row.id)); }}
-                  onChange={toggleBulkAll}
-                />
-              </th>
-              {tableColumns.map((column) => (
-                <th
-                  key={column.id}
-                  className={frozenIds.has(column.id) ? 'is-frozen' : undefined}
-                  style={{
-                    width: columnWidths[column.id] ?? columnWidth(column),
-                    ...(frozenLeft.has(column.id) ? { left: frozenLeft.get(column.id)! } : {}),
-                  }}
-                >
-                  <button type="button" className="database-property" onClick={(event) => openPropertyEditor(column, event.currentTarget)}>
-                    {layoutConfig?.propertyIcons !== false && <span className="database-property-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text}</span>}
-                    <span className="database-property-name">{column.name}</span>
-                  </button>
-                  <div
-                    className="column-resize-handle" role="separator" tabIndex={0} aria-label={`Resize ${column.name}`} aria-orientation="vertical"
-                    onPointerDown={(event) => startColumnResize(column, event)} onPointerMove={moveColumnResize}
-                    onPointerUp={() => void finishColumnResize()} onPointerCancel={() => void finishColumnResize()}
-                    onKeyDown={(event) => {
-                      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                        event.preventDefault(); void resizeColumnBy(column, event.key === 'ArrowLeft' ? -10 : 10);
-                      }
-                    }}
-                  />
-                </th>
-              ))}
-              <th className="add-property-cell"><button type="button" aria-label="Add property" title="Add property" onClick={(event) => openPropertyEditor(null, event.currentTarget)}><Plus size={14} /></button></th>
-            </tr></thead>
-            <tbody>
-              {tableGroups.map((group) => (
-                <FragmentRows key={group.key} groupLabel={group.label} columnCount={database.columns.length + 2}>
-                  {group.rows.map((row) => (
-                    <tr
-                      key={row.id}
-                      data-row-id={row.id}
-                      data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}
-                      className={`${bulkSelected.has(row.id) ? 'is-bulk-selected' : ''}${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}`}
-                      style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
-                      onClick={(event) => {
-                        if ((event.target as HTMLElement).closest('input, select, button')) return;
-                        openRow(row);
-                      }}
-                    >
-                      <td className="table-select-cell" onClick={(event) => event.stopPropagation()}>
-                        <input
-                          type="checkbox" aria-label={`Select row ${String(row.cells[titleColumn?.id ?? 'title'] ?? '').slice(0, 40) || 'Untitled'}`}
-                          checked={bulkSelected.has(row.id)}
-                          onChange={() => toggleBulkRow(row.id)}
-                        />
-                      </td>
-                      {tableColumns.map((column, columnIndex) => (
-                        <td
-                          key={column.id}
-                          data-column-id={column.id}
-                          className={`${column.id === 'title' ? 'title-cell' : `col-${column.type}`}${frozenIds.has(column.id) ? ' is-frozen' : ''}`}
-                          style={{
-                            ...(conditionalCellColors.get(`${row.id}:${column.id}`) ? { backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) } : {}),
-                            ...(column.id === titleColumn?.id && subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
-                              ? { paddingLeft: `${12 + (subitemMeta.get(row.id)?.depth ?? 0) * 22}px` }
-                              : {}),
-                            ...(frozenIds.has(column.id) ? {
-                              left: frozenLeft.get(column.id)!,
-                              backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) ?? conditionalRowColors.get(row.id) ?? 'var(--bg)',
-                            } : {}),
-                          }}
-                          tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
-                          onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
-                          onKeyDown={(event) => handleGridKeyDown(event, row, columnIndex)}
-                        >
-                          {column.id === titleColumn?.id && subitems.enabled && subitems.showNestingToggle && subitemDisplayFor(subitems, viewType) === 'nested' && subitemMeta.get(row.id)?.hasChildren ? (
-                            <button
-                              type="button"
-                              className={`row-action row-nest-toggle title-nest-toggle ${collapsedSubitems.has(row.id) ? 'is-collapsed' : ''}`}
-                              aria-label={`${collapsedSubitems.has(row.id) ? 'Show' : 'Hide'} sub-items of ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
-                              onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
-                            ><ChevronDown size={13} /></button>
-                          ) : null}
-                          {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={18} />}
-                          {column.id === titleColumn?.id && showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
-                            <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
-                          ) : null}
-                          {(() => {
-                            const value = row.cells[column.id];
-                            const hideWhenEmpty = layoutRules.get(column.id)?.visibility === 'hideWhenEmpty'
-                              && (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0));
-                            return hideWhenEmpty ? null : (
-                              <DatabaseCell column={column} value={value ?? ''} revision={row.revision} readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(next, expectedRevision) => saveCell(row, column.id, next, expectedRevision)} onAddOption={(columnId, next) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), next] } : item)).then(() => undefined)} />
-                            );
-                          })()}
-                          {column.id === titleColumn?.id && row.pageId && (
-                            <button
-                              type="button" className="row-quick row-quick-open" aria-label="Open in side peek"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                const pageId = row.pageId;
-                                if (!pageId) return;
-                                if (onOpenPeek) onOpenPeek(pageId, 'side', navFor(row));
-                                else onOpenPage?.(pageId);
-                              }}
-                            ><span className="row-quick-face"><span>Open</span><PanelRightOpen size={16} aria-hidden="true" /></span></button>
-                          )}
-                          {column.id !== titleColumn?.id && !['checkbox', 'status', 'select', 'date'].includes(column.type) && (
-                            <button
-                              type="button" className="row-quick row-quick-copy" aria-label="Copy to Clipboard"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                void navigator.clipboard?.writeText(String(row.cells[column.id] ?? '')).catch(() => undefined);
-                              }}
-                            ><Copy size={16} aria-hidden="true" /></button>
-                          )}
-                        </td>
-                      ))}
-                      <td className="row-actions-cell">{renderRowActions(row)}</td>
-                    </tr>
-                  ))}
-                </FragmentRows>
-              ))}
-              <tr className="table-new-row"><td colSpan={database.columns.length + 2}><button type="button" onClick={() => void addRow()}><Plus size={14} />New page</button></td></tr>
-            </tbody>
-            <tfoot>
-              <tr>
-                <td className="footer-select" aria-hidden="true" />
-                {tableColumns.map((column) => {
-                  const aggregation = config.aggregations?.[column.id];
-                  return (
-                    <td className="footer-calc" key={column.id}>
-                      {aggregation && (
-                        <span className="calc-label" aria-hidden="true">{CALC_LABELS[aggregation] ?? aggregation}<span className="calc-value aggregation-value">{aggregateRows(rows, column, aggregation)}</span></span>
-                      )}
-                      <NotionSelect aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => updateConfig({ aggregations: { ...(config.aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
-                        <option value="">Calculate</option>
-                        {(['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'earliest', 'latest', 'dateRange', 'sum', 'average', 'median', 'min', 'max', 'range'] as DatabaseAggregation[]).map((type) => <option key={type} value={type}>{type.replace(/([A-Z])/g, ' $1')}</option>)}
-                      </NotionSelect>
-                    </td>
-                  );
-                })}
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-          {bulkSelected.size > 0 && (
-            <div className="bulk-edit-bar" role="toolbar" aria-label="Bulk edit selected rows">
-              <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
-              <NotionSelect aria-label="Bulk edit property" value={bulkPropertyId} onChange={(event) => setBulkProperty(event.target.value)}>
-                <option value="">Edit property…</option>
-                {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type)).map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </NotionSelect>
-              {bulkColumn && (bulkColumn.type === 'select' || bulkColumn.type === 'status') ? (
-                <NotionSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
-                  <option value="">Empty</option>
-                  {(bulkColumn.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                </NotionSelect>
-              ) : bulkColumn?.type === 'checkbox' ? (
-                <NotionSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></NotionSelect>
-              ) : bulkColumn?.type === 'date' ? (
-                <input type="date" aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} />
-              ) : bulkColumn ? (
-                <input aria-label="Bulk edit value" placeholder="New value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} />
-              ) : null}
-              <button type="button" className="bulk-edit-apply" disabled={!bulkColumn} onClick={() => void applyBulkEdit()}>Apply</button>
-              <button type="button" className="text-button" onClick={() => { setBulkSelected(new Set()); setBulkPropertyId(''); setBulkValue(''); }}>Clear</button>
-            </div>
-          )}
-          {rows.length === 0 && <div className="table-empty-message">No rows match the current filters.</div>}
-        </div>
+        <DatabaseTableView
+          database={database}
+          rows={rows}
+          tableColumns={tableColumns}
+          columnWidths={columnWidths}
+          onColumnWidthsChange={setColumnWidths}
+          hiddenColumnIds={hiddenColumnIds}
+          showPropertyIcons={layoutConfig?.propertyIcons !== false}
+          frozenIds={frozenIds}
+          frozenLeft={frozenLeft}
+          layoutRules={layoutRules}
+          subitemMeta={subitemMeta}
+          subitems={subitems}
+          viewType={viewType}
+          collapsedSubitems={collapsedSubitems}
+          conditionalRowColors={conditionalRowColors}
+          conditionalCellColors={conditionalCellColors}
+          tableGroups={tableGroups}
+          aggregations={config.aggregations}
+          bulkSelected={bulkSelected}
+          onBulkSelectedChange={setBulkSelected}
+          bulkEdit={{
+            column: bulkColumn,
+            propertyId: bulkPropertyId,
+            value: bulkValue,
+            onPropertyChange: setBulkProperty,
+            onValueChange: setBulkValue,
+            onApply: () => void applyBulkEdit(),
+            onClear: () => { setBulkSelected(new Set()); setBulkPropertyId(''); setBulkValue(''); },
+          }}
+          titleColumn={titleColumn}
+          showSubitemCount={showSubitemCount}
+          onToggleSubitemCollapse={toggleSubitemCollapse}
+          onOpenRow={openRow}
+          onOpenPeek={(pageId, mode, nav) => { if (onOpenPeek) onOpenPeek(pageId, mode, nav); else onOpenPage?.(pageId); }}
+          onOpenPage={(pageId) => onOpenPage?.(pageId)}
+          navFor={navFor}
+          onSaveCell={saveCell}
+          onAddOption={(columnId, next) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), next] } : item)).then(() => undefined)}
+          onResizeColumn={(columnId, width) => mutateColumns((columns) => columns.map((column) => column.id === columnId ? { ...column, width } : column)).then(() => undefined)}
+          onReorderColumns={(activeId, overId) => mutateColumns((columns) => reorderDatabaseColumns(columns, activeId, overId)).then(() => undefined)}
+          onOpenPropertyEditor={openPropertyEditor}
+          renderRowActions={renderRowActions}
+          onAddRow={() => void addRow()}
+          onUpdateConfig={updateConfig}
+        />
       )}
       {propertyDraft && (
         <PropertyEditor
