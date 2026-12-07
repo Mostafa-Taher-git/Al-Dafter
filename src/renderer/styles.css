@@ -1085,6 +1085,8 @@ img { max-width: 100%; }
 .new-button:hover, .new-button-caret:hover { background: var(--blue-hover); }
 .new-button-caret { display: inline-grid; place-items: center; width: 24px; height: 30px; padding: 0; border: 1px solid var(--blue); border-left: 1px solid rgb(255 255 255 / 22%); border-radius: 0 6px 6px 0; background: var(--blue); color: #fff; }
 .database-popover { position: absolute; z-index: 45; top: 31px; right: 0; width: 190px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel-raised); box-shadow: var(--shadow); }
+/* Radix owns placement through its popper wrapper transform; drop the legacy absolute offsets inside it. */
+[data-radix-popper-content-wrapper] .database-popover { position: relative; inset: auto; }
 .view-menu { left: 0; right: auto; width: 276px; }
 .view-menu-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 2px; }
 .view-menu-item { display: flex !important; flex-direction: column; align-items: center !important; gap: 5px !important; height: 58px !important; padding: 8px 4px !important; border-radius: 6px; color: var(--text); font-size: 11px !important; }
@@ -2109,7 +2111,7 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
   .block-menu, .block-color-menu { top: 30px; left: 0; }
   .block-menu.is-slash { width: min(317px, calc(100vw - 24px)); }
   /* Mobile bottom sheets (Notion mobile parity). Inline positions are overridden with !important. */
-  .more-popover { position: fixed; z-index: 130; top: auto !important; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom)); left: 8px; width: auto; max-height: 72dvh; overflow-y: auto; padding: 4px 10px 10px; border-radius: 14px; }
+  .more-popover, [data-radix-popper-content-wrapper] .database-popover.more-popover { position: fixed; z-index: 130; top: auto !important; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom)); left: 8px; width: auto; max-height: 72dvh; overflow-y: auto; padding: 4px 10px 10px; border-radius: 14px; }
   .more-popover .mobile-sheet-handle { display: block; width: 36px; height: 4px; margin: 6px auto 10px; border-radius: 2px; background: var(--line-strong); }
   .more-popover button { height: 44px; font-size: 14px; }
   .more-popover kbd { display: none; }

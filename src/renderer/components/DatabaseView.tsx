@@ -73,11 +73,19 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
   const titleMenuButtonRef = useRef<HTMLButtonElement>(null);
   const newCaretRef = useRef<HTMLButtonElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const colorButtonRef = useRef<HTMLButtonElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const sortButtonRef = useRef<HTMLButtonElement>(null);
+  const groupButtonRef = useRef<HTMLButtonElement>(null);
   const [iconMenuOpen, setIconMenuOpen] = useState(false);
   const [viewMenuFor, setViewMenuFor] = useState<string | null>(null);
+  const [viewMenuAnchor, setViewMenuAnchor] = useState<HTMLElement | null>(null);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
-  const [viewMenuPosition, setViewMenuPosition] = useState({ left: 0, top: 0 });
   const [viewDisplayOpen, setViewDisplayOpen] = useState(false);
+  const [columnMenuAnchor, setColumnMenuAnchor] = useState<HTMLElement | null>(null);
+  const [cardMenuAnchor, setCardMenuAnchor] = useState<HTMLElement | null>(null);
+  const [dependencyMenuAnchor, setDependencyMenuAnchor] = useState<HTMLElement | null>(null);
   const [viewRenameId, setViewRenameId] = useState<string | null>(null);
   const [viewNameDraft, setViewNameDraft] = useState('');
   const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
@@ -142,41 +150,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
   useEffect(() => { void load(); }, [load]);
 
-  // Every database surface dismisses on outside click and Escape.
-  useEffect(() => {
-    const anyOpen = Boolean(toolbarPopover || cardMenuRowId || columnMenu || titleMenuOpen || iconMenuOpen || viewMenuFor || newMenuOpen || propertyDraft);
-    if (!anyOpen) return;
-    const closeAll = (): void => {
-      setToolbarPopover(null);
-      setCardMenuRowId(null);
-      setColumnMenu(null);
-      setTitleMenuOpen(false);
-      setIconMenuOpen(false);
-      setViewMenuFor(null);
-      setViewDisplayOpen(false);
-      setNewMenuOpen(false);
-      setPropertyDraft(null);
-    };
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Element | null;
-      if (target?.closest('.database-popover, .notion-select-menu, .new-button-group, .database-title-menu-wrap, .view-tabs, .database-toolbar, .board-card-actions, .property-editor, .confirm-dialog, .modal-backdrop')) return;
-      closeAll();
-    };
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      // A Radix Select already handled this Escape (and unmounted its menu).
-      if (event.defaultPrevented) return;
-      event.preventDefault();
-      closeAll();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [toolbarPopover, cardMenuRowId, columnMenu, titleMenuOpen, iconMenuOpen, viewMenuFor, newMenuOpen, propertyDraft]);
-
   useEffect(() => {
     setBulkSelected(new Set());
     setBulkPropertyId('');
@@ -184,18 +157,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setDependencyMenuRowId(null);
     setCollapsedSubitems(new Set());
   }, [databaseId, activeViewId]);
-
-  // Toolbar popovers (view settings, filter, sort…) dismiss with Escape.
-  useEffect(() => {
-    if (!toolbarPopover && !dependencyMenuRowId) return;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      setToolbarPopover(null);
-      setDependencyMenuRowId(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toolbarPopover, dependencyMenuRowId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -221,13 +182,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       activeViewId: active.id,
     }).catch(() => undefined);
   }, [databaseId]);
-
-  useEffect(() => {
-    if (!propertyDraft) return;
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setPropertyDraft(null); };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [propertyDraft]);
 
   const addRow = async (status?: string, extraCells?: Record<string, CellValue>): Promise<void> => {
     if (!detail) return;
@@ -402,8 +356,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
   const openViewMenu = (view: SavedDatabaseView, element: HTMLElement): void => {
     if (viewMenuFor === view.id) { setViewMenuFor(null); setViewDisplayOpen(false); return; }
-    const rect = element.getBoundingClientRect();
-    setViewMenuPosition({ left: Math.max(8, Math.min(window.innerWidth - 244, rect.left)), top: rect.bottom + 4 });
+    setViewMenuAnchor(element);
     setViewMenuFor(view.id);
     setViewDisplayOpen(false);
   };
@@ -912,12 +865,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <button
             type="button" className="row-action row-dependency"
             aria-label={`Add dependency for ${title}`} title="Add dependency"
-            onClick={(event) => { event.stopPropagation(); setDependencyMenuRowId((current) => current === row.id ? null : row.id); }}
+            onClick={(event) => { event.stopPropagation(); setDependencyMenuAnchor(event.currentTarget); setDependencyMenuRowId((current) => current === row.id ? null : row.id); }}
           ><Link2 size={13} />{blockers.length > 0 ? <span className="row-dependency-count">{blockers.length}</span> : null}</button>
         ) : null}
         <button type="button" className="row-delete" onClick={() => void removeRow(row.id)} aria-label={`Delete ${title}`} title="Delete row"><Trash2 size={13} /></button>
-        {dependencyMenuRowId === row.id ? (
-          <div className="database-popover row-popover dependency-popover" role="dialog" aria-label="Add dependency" onClick={(event) => event.stopPropagation()}>
+        {dependencyMenuRowId === row.id && dependencyMenuAnchor ? (
+          <NotionPopover
+            open
+            onOpenChange={(open) => { if (!open) setDependencyMenuRowId(null); }}
+            anchor={dependencyMenuAnchor}
+            className="database-popover row-popover dependency-popover"
+            role="dialog"
+            ariaLabel="Add dependency"
+            side="bottom"
+            align="end"
+          >
             <div className="popover-title">Add dependency</div>
             {blockers.length > 0 ? (
               <div className="dependency-current">
@@ -944,7 +906,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               })}
               {(detail?.rows ?? []).length <= 1 ? <div className="dependency-empty">Add another row first.</div> : null}
             </div>
-          </div>
+          </NotionPopover>
         ) : null}
       </>
     );
@@ -965,9 +927,18 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         )}
         {renderRowActions(row)}
         <button type="button" className="row-action board-card-more" aria-label={`More actions for ${title}`} title="More actions"
-          onClick={(event) => { event.stopPropagation(); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
-        {cardMenuRowId === row.id && (
-          <div className="database-popover board-card-menu" role="menu" aria-label="Card actions">
+          onClick={(event) => { event.stopPropagation(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
+        {cardMenuRowId === row.id && cardMenuAnchor && (
+          <NotionPopover
+            open
+            onOpenChange={(open) => { if (!open) setCardMenuRowId(null); }}
+            anchor={cardMenuAnchor}
+            className="database-popover board-card-menu"
+            role="menu"
+            ariaLabel="Card actions"
+            side="bottom"
+            align="end"
+          >
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
             {onOpenPeek && row.pageId && (
               <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row)); }}><PanelRightOpen size={14} />Open in side peek</button>
@@ -975,7 +946,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); void duplicateRow(row); }}><Copy size={14} />Duplicate</button>
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
-          </div>
+          </NotionPopover>
         )}
       </div>
     );
@@ -1147,9 +1118,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             ))}
           </div>
           <div className="view-add-wrap">
-            <button type="button" className="view-add-button" onClick={() => setToolbarPopover((current) => current === 'view' ? null : 'view')} aria-label="Add view" title="Add view" aria-expanded={viewMenu}><Plus size={15} /></button>
-            {viewMenu && (
-              <div className="database-popover view-menu" role="dialog" aria-label="Add a new view">
+            <NotionPopover
+              open={viewMenu}
+              onOpenChange={(open) => setToolbarPopover(open ? 'view' : null)}
+              trigger={<button type="button" className="view-add-button" aria-label="Add view" title="Add view" aria-expanded={viewMenu}><Plus size={15} /></button>}
+              className="database-popover view-menu"
+              role="dialog"
+              ariaLabel="Add a new view"
+              side="bottom"
+              align="start"
+            >
                 <div className="popover-title">Add a new view</div>
                 <div className="view-menu-grid">
                   {(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed'] as DatabaseViewType[]).map((type) => (
@@ -1162,15 +1140,23 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <div className="menu-separator" />
                 <button type="button" className="view-menu-secondary" onClick={() => void duplicateView()}><Copy size={14} />Duplicate current view</button>
                 <button type="button" className="view-menu-secondary" aria-label={activeView?.locked ? 'Unlock current view' : 'Lock current view'} onClick={() => { setActiveViewLocked(!activeView?.locked); setToolbarPopover(null); }}><Lock size={14} />{activeView?.locked ? 'Unlock current view' : 'Lock current view'}</button>
-              </div>
-            )}
+            </NotionPopover>
           </div>
           {viewMenuFor && (() => {
             const view = views.find((item) => item.id === viewMenuFor);
             if (!view) return null;
             const types: DatabaseViewType[] = ['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed'];
             return (
-              <div className="database-popover view-tab-menu" role="menu" aria-label={`${view.name} view actions`} style={{ position: 'fixed', left: viewMenuPosition.left, top: viewMenuPosition.top }}>
+              <NotionPopover
+                open
+                onOpenChange={(open) => { if (!open) { setViewMenuFor(null); setViewDisplayOpen(false); } }}
+                anchor={viewMenuAnchor ?? undefined}
+                className="database-popover view-tab-menu"
+                role="menu"
+                ariaLabel={`${view.name} view actions`}
+                side="bottom"
+                align="start"
+              >
                 <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
                 <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onClick={() => setViewDisplayOpen((open) => !open)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
                 {viewDisplayOpen && (
@@ -1187,20 +1173,20 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
                 {database.pageId && onOpenPage && <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
                 <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
-              </div>
+              </NotionPopover>
             );
           })()}
         </div>
         <div className="database-actions">
           {searchOpen && (
-            <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
+            <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setToolbarPopover(null); } }} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
           )}
-          <button type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'color' ? null : 'color')} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
-          <button type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
-          <button type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
-          <button type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
+          <button ref={colorButtonRef} type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'color' ? null : 'color')} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
+          <button ref={filterButtonRef} type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
+          <button ref={sortButtonRef} type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
+          <button ref={groupButtonRef} type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
           <button type="button" className="icon-button small" onClick={() => setToolbarPopover((current) => current === 'search' ? null : 'search')} title="Search" aria-label="Search rows"><Search size={15} /></button>
-          <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
+          <button ref={moreButtonRef} type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
           <div className="new-button-group">
             <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
             <button ref={newCaretRef} type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
@@ -1231,8 +1217,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 )}
             </NotionPopover>
           </div>
-          {moreOpen && (
-            <div className="database-popover more-popover">
+          <NotionPopover
+            open={moreOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'more' : null)}
+            anchor={moreButtonRef.current ?? undefined}
+            className="database-popover more-popover"
+            side="bottom"
+            align="end"
+          >
               <button type="button" onClick={() => { setHideCompleted((value) => !value); setToolbarPopover(null); }}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); setToolbarPopover(null); }}><X size={14} />Clear filters</button>
               <button type="button" onClick={exportViewCsv}><Download size={14} />Export view as CSV</button>
@@ -1256,11 +1248,19 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   )}
                 </>
               )}
-            </div>
-          )}
+          </NotionPopover>
 
-          {subitemsOpen && (
-            <div className="database-popover subitems-popover" role="dialog" aria-label="Sub-items">
+          <NotionPopover
+            open={subitemsOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'subitems' : null)}
+            anchor={moreButtonRef.current ?? undefined}
+            className="database-popover subitems-popover"
+            role="dialog"
+            ariaLabel="Sub-items"
+            side="bottom"
+            align="end"
+            onFocusOutside={(event) => event.preventDefault()}
+          >
               <div className="popover-title">Sub-items</div>
               {!subitems.enabled ? (
                 <>
@@ -1324,11 +1324,19 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   >Turn off sub-items</button>
                 </>
               )}
-            </div>
-          )}
+          </NotionPopover>
 
-          {dependenciesOpen && (
-            <div className="database-popover dependencies-popover" role="dialog" aria-label="Dependencies">
+          <NotionPopover
+            open={dependenciesOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'dependencies' : null)}
+            anchor={moreButtonRef.current ?? undefined}
+            className="database-popover dependencies-popover"
+            role="dialog"
+            ariaLabel="Dependencies"
+            side="bottom"
+            align="end"
+            onFocusOutside={(event) => event.preventDefault()}
+          >
               <div className="popover-title">Dependencies</div>
               <fieldset className="popover-fieldset">
                 <legend>Automatic date shifting</legend>
@@ -1341,10 +1349,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" className="popover-primary" onClick={() => updateDependencies({ enabled: !dependencies.enabled })}>
                 {dependencies.enabled ? 'Turn off dependencies' : 'Turn on dependencies'}
               </button>
-            </div>
-          )}
-          {colorOpen && (
-            <div className="database-popover color-popover" role="dialog" aria-label="View settings">
+          </NotionPopover>
+          <NotionPopover
+            open={colorOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'color' : null)}
+            anchor={colorButtonRef.current ?? undefined}
+            className="database-popover color-popover"
+            role="dialog"
+            ariaLabel="View settings"
+            side="bottom"
+            align="end"
+          >
               <div className="popover-title">View settings</div>
               {tableColumns.length < database.columns.length && (
                 <>
@@ -1416,10 +1431,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   ))}
                 </>
               ) : null}
-            </div>
-          )}
-          {filterOpen && (
-            <div className="database-popover filter-popover">
+          </NotionPopover>
+          <NotionPopover
+            open={filterOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'filter' : null)}
+            anchor={filterButtonRef.current ?? undefined}
+            className="database-popover filter-popover"
+            side="bottom"
+            align="end"
+          >
               <div className="popover-title">Filter</div>
               {activeView?.locked ? (
                 <>
@@ -1434,10 +1454,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); }}><X size={14} />Clear filters</button>
                 </>
               )}
-            </div>
-          )}
-          {sortOpen && (
-            <div className="database-popover sort-popover">
+          </NotionPopover>
+          <NotionPopover
+            open={sortOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'sort' : null)}
+            anchor={sortButtonRef.current ?? undefined}
+            className="database-popover sort-popover"
+            side="bottom"
+            align="end"
+          >
               <div className="popover-title">Sort</div>
               {activeView?.locked ? (
                 <>
@@ -1458,10 +1483,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" onClick={() => updateSorts([...activeSorts, { id: `sort-${crypto.randomUUID()}`, columnId: titleColumn?.id ?? database.columns[0]?.id ?? 'title', direction: 'asc' }])}><Plus size={14} />Add sort</button>
                 </>
               )}
-            </div>
-          )}
-          {groupOpen && (
-            <div className="database-popover group-popover">
+          </NotionPopover>
+          <NotionPopover
+            open={groupOpen}
+            onOpenChange={(open) => setToolbarPopover(open ? 'group' : null)}
+            anchor={groupButtonRef.current ?? undefined}
+            className="database-popover group-popover"
+            side="bottom"
+            align="end"
+          >
               <div className="popover-title">Group</div>
               <NotionSelect aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
                 const column = database.columns.find((item) => item.id === event.target.value);
@@ -1471,8 +1501,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
               </NotionSelect>
               {config.groupBy && <button type="button" onClick={() => updateConfig({ groupBy: undefined, boardColumns: [] })}><X size={14} />Remove grouping</button>}
-            </div>
-          )}
+          </NotionPopover>
         </div>
       </div>
 
@@ -1502,12 +1531,19 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     <strong dir="auto">{!groupedByStatus ? 'Items' : column || `No ${groupColumn?.name ?? 'value'}`}</strong>
                     <span className="board-count">{columnRows.length}</span>
                     <button type="button" className="icon-button small" onClick={() => void addRow(...groupAssignment(column))} aria-label={`Add to ${!groupedByStatus ? 'Items' : column || `No ${groupColumn?.name ?? 'value'}`}`} title={`Add to ${column}`}><Plus size={14} /></button>
-                    <button type="button" className="icon-button small" title="Column options" aria-label={`${column} options`} onClick={() => { setToolbarPopover(null); setColumnMenu(columnMenu === column ? null : column); }}><MoreHorizontal size={14} /></button>
-                    {columnMenu === column && (
-                      <div className="database-popover column-popover">
+                    <button type="button" className="icon-button small" title="Column options" aria-label={`${column} options`} onClick={(event) => { setToolbarPopover(null); setColumnMenuAnchor(event.currentTarget); setColumnMenu(columnMenu === column ? null : column); }}><MoreHorizontal size={14} /></button>
+                    {columnMenu === column && columnMenuAnchor && (
+                      <NotionPopover
+                        open
+                        onOpenChange={(open) => { if (!open) setColumnMenu(null); }}
+                        anchor={columnMenuAnchor}
+                        className="database-popover column-popover"
+                        side="bottom"
+                        align="end"
+                      >
                         <button type="button" onClick={() => { void addRow(...groupAssignment(column)); setColumnMenu(null); }}><Plus size={14} />Add card</button>
                         <button type="button" onClick={() => { setSortDescending((value) => !value); setColumnMenu(null); }}><ArrowDownUp size={14} />Sort by name</button>
-                      </div>
+                      </NotionPopover>
                     )}
                   </header>
                   <div className="board-cards">
@@ -1524,7 +1560,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           if ((event.target as HTMLElement).closest('input, select, button')) return;
                           if (row.pageId) openRow(row);
                         }}
-                        onContextMenu={(event) => { event.preventDefault(); setCardMenuRowId(row.id); }}
+                        onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
                       >
                         <div className="board-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
                         {cardPropertyPills(row).map((pill) => (
@@ -1568,7 +1604,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   if ((event.target as HTMLElement).closest('input, select, button')) return;
                   if (row.pageId) openRow(row);
                 }}
-                onContextMenu={(event) => { event.preventDefault(); setCardMenuRowId(row.id); }}
+                onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
               >
                 {row.cover ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
                 <div className="gallery-card-body">
