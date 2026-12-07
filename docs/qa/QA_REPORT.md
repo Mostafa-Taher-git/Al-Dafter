@@ -42,3 +42,27 @@
 
 **Phase 1 APPROVED. Advancing to Phase 2 (Complete Radix UI Migration).**
 
+---
+
+## Phase 2 — Complete Radix UI Migration
+
+### Attempt 1 — Commits `b624980`, `c8d10e7`, `6fda10e`, `8f724de`, `6151a9b`, `b897fd8` — **VERDICT: `PASS`**
+
+#### Static & Architectural Audit (`HEAD b897fd8`):
+- All 6 Radix primitives installed in `package.json`: `@radix-ui/react-alert-dialog`, `@radix-ui/react-dialog`, `@radix-ui/react-dropdown-menu`, `@radix-ui/react-popover`, `@radix-ui/react-select`, `@radix-ui/react-tooltip`.
+- Shared Radix shell in `src/renderer/components/RadixUI.tsx` (`NotionDialog`, `NotionAlertDialog`, `NotionPopover`, `NotionDropdownMenu`, `NotionTooltip`, `useRovingMenuFocus`) backed by a unified CSS z-index scale (`--z-sidebar: 90`, `--z-modal: 300`, `--z-layout-editor: 310`, `--z-alert: 400`, `--z-menu: 500`, `--z-tooltip: 650`, `--z-toast: 700`).
+- Zero native `<select>` elements anywhere in `src/renderer/`.
+- Zero CSS `data-tooltip` pseudo-element hacks anywhere in `src/renderer/` (`Home | Graph | Library | Meetings` use real `NotionTooltip`).
+- Manual `createPortal` calls remain ONLY in `AppBanners.tsx` (toast notification) and `editor-shared.tsx` (caret-tracking `SlashMenu` / `MentionMenu`, scheduled for Phase 4 BlockNote).
+
+#### Live Electron Ground-Truth Verification (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- `nativeSelectCount: 0` in live DOM.
+- Sidebar nav tooltip (`Home`), `Inbox` popover, sidebar footer Quick-actions popover, Database `Filter` popover, Database Board/Gallery card `•••` menu, Topbar `•••` page actions menu, Page `Cover` picker popover, and `IconPicker` popover ALL verified live: `found: true`, rendered inside `[data-radix-popper-content-wrapper]` as direct child of `document.body` (`inPopper: true`, `inBody: true`, `zIndex: "500"`).
+- `Settings` modal verified live: `open: true`, `backdropZ: 300`, `modalZ: 301` (strictly above sidebar with backdrop blur), `Escape` closes cleanly (`settingsEscClosed: true`).
+- Guardrails preserved: cover height `360px` (`40vh` on 900px viewport), 4 non-erasable core views (`Home | Graph | Library | Meetings`), custom offline sidebar footer intact, invisible sidebar resizer edge, zero AI/auth/cloud items.
+- Visually inspected live screenshots (`01-db-card-radix.png`, `02-icon-picker-radix.png`, `03-settings-radix.png`): crisp borders, collision-aware placement, zero clipping or z-index leaks.
+- Verification confirmed: `typecheck` 0 errors, `111/111` unit tests, `npm run build` clean, **`176/176` full Playwright E2E** (including 4 new tests in `tests/e2e/radix-parity.spec.ts`), `package:win` into `release/` + `packaged-smoke.mjs` passed, `security:audit` passed, `npm audit --audit-level=high` 0 high/critical.
+
+**Phase 2 APPROVED. Advancing to Phase 3 (Database Engine Upgrade — TanStack Table + `@tanstack/react-virtual` + `dnd-kit`).**
+
+
