@@ -72,6 +72,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [titleDraft, setTitleDraft] = useState('');
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
   const titleMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const newCaretRef = useRef<HTMLButtonElement>(null);
   const [iconMenuOpen, setIconMenuOpen] = useState(false);
   const [viewMenuFor, setViewMenuFor] = useState<string | null>(null);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -1202,9 +1203,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
           <div className="new-button-group">
             <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
-            <button type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
-            {newMenuOpen && (
-              <div className="database-popover new-caret-menu" role="menu" aria-label="New page options">
+            <button ref={newCaretRef} type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
+            <NotionPopover
+              open={newMenuOpen}
+              onOpenChange={setNewMenuOpen}
+              anchor={newCaretRef.current ?? undefined}
+              className="database-popover new-caret-menu"
+              role="menu"
+              ariaLabel="New page options"
+            >
                 <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(...newRowAssignment()); }}><Plus size={14} />New page</button>
                 {layoutConfig?.templates !== false && (
                   <>
@@ -1222,8 +1229,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     )}
                   </>
                 )}
-              </div>
-            )}
+            </NotionPopover>
           </div>
           {moreOpen && (
             <div className="database-popover more-popover">
