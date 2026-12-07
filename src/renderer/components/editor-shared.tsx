@@ -23,6 +23,7 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 import { emojiLabel, emojiMatches } from './emoji-shortcodes.js';
+import { NotionPopover } from './RadixUI';
 
 export const BLOCK_LABELS: Record<BlockKind, string> = {
   paragraph: 'Text',
@@ -400,7 +401,7 @@ export function BlockPlusIcon(): React.ReactElement {
 
 export function BlockMenu({
   block, query, selectedIndex, onKind, pages, onPage, onCreatePage, onCreateDatabase, onAction, style, footer,
-  variant = 'slash', onColor, onClose, editedLabel, profileName, blockText,
+  variant = 'slash', onColor, onClose, editedLabel, profileName, blockText, anchor,
 }: {
   block: BlockRecord;
   query: string;
@@ -419,6 +420,8 @@ export function BlockMenu({
   editedLabel?: string;
   profileName?: string;
   blockText?: string;
+  /** Virtual/real anchor for the portaled action menu. */
+  anchor?: Element | null;
 }): React.ReactElement {
   const [submenu, setSubmenu] = useState<'turn' | 'color' | null>(null);
   // Help TEXT: typing /turn or /color in the slash menu opens that submenu.
@@ -504,11 +507,16 @@ export function BlockMenu({
     const words = text.trim() ? text.trim().split(/\s+/).length : 0;
     const needle = actionQuery.trim().toLowerCase();
     const matches = needle ? allKinds.filter((kind) => BLOCK_LABELS[kind].toLowerCase().includes(needle)) : [];
-    return createPortal(
-      <div
+    return (
+      <NotionPopover
+        open
+        onOpenChange={(open) => { if (!open) onClose?.(); }}
+        anchor={anchor ?? undefined}
         className="block-menu block-action-menu"
-        style={style ?? { position: 'fixed', visibility: 'hidden' }}
-        role="menu" aria-label="Block actions" aria-orientation="vertical"
+        role="menu"
+        ariaLabel="Block actions"
+        side={document.documentElement.dir === 'rtl' ? 'right' : 'left'}
+        align="center"
       >
         <div className="mobile-sheet-handle" aria-hidden="true" />
         <label className="popover-search-box block-menu-search">
@@ -552,8 +560,7 @@ export function BlockMenu({
           </>
         )}
         {submenuPanel}
-      </div>,
-      document.body,
+      </NotionPopover>
     );
   }
 
@@ -728,41 +735,33 @@ export function Backlinks({ pageId, revision, onOpenPage, onError }: {
 }): React.ReactElement | null {
   const [links, setLinks] = useState<BacklinkRecord[]>([]);
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let cancelled = false;
     void api.backlinks(pageId).then((rows) => { if (!cancelled) setLinks(rows); })
       .catch((error) => { if (!cancelled) onError(error instanceof Error ? error.message : String(error)); });
     return () => { cancelled = true; };
   }, [pageId, revision, onError]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: PointerEvent): void => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
   if (links.length === 0) return null;
   return (
-    <div className="backlinks-wrap" ref={ref}>
-      <button type="button" className="backlinks-button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{links.length} backlink{links.length === 1 ? '' : 's'}</button>
-      {open && (
-        <div className="backlinks-popover" role="dialog" aria-label="Backlinks">
-          <strong>Linked to this page</strong>
-          {links.map((link) => (
-            <button type="button" key={`${link.page.id}:${link.blockId}`} onClick={() => { setOpen(false); onOpenPage(link.page.id); }}>
-              <PageIcon name={link.page.icon} size={16} />
-              <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{link.snippet}</small></span>
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="backlinks-wrap">
+      <NotionPopover
+        open={open}
+        onOpenChange={setOpen}
+        className="backlinks-popover"
+        role="dialog"
+        ariaLabel="Backlinks"
+        side="bottom"
+        align="start"
+        trigger={<button type="button" className="backlinks-button" aria-expanded={open}>{links.length} backlink{links.length === 1 ? '' : 's'}</button>}
+      >
+        <strong>Linked to this page</strong>
+        {links.map((link) => (
+          <button type="button" key={`${link.page.id}:${link.blockId}`} onClick={() => { setOpen(false); onOpenPage(link.page.id); }}>
+            <PageIcon name={link.page.icon} size={16} />
+            <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{link.snippet}</small></span>
+          </button>
+        ))}
+      </NotionPopover>
     </div>
   );
 }

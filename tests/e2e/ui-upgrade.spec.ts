@@ -75,8 +75,10 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
       await expect(icons.getByRole('tab', { name: tab, exact: true })).toBeVisible();
     }
     await icons.getByRole('button', { name: 'Select skin tone' }).click();
-    await expect(icons.getByRole('group', { name: 'Select skin tone' }).locator('button')).toHaveCount(6);
-    await icons.getByRole('group', { name: 'Select skin tone' }).getByRole('button', { name: 'Medium', exact: true }).click();
+    // The skin-tone menu is a nested Radix popover portaled to <body>, outside the picker dialog.
+    const skinTones = page.getByRole('group', { name: 'Select skin tone' });
+    await expect(skinTones.locator('button')).toHaveCount(6);
+    await skinTones.getByRole('button', { name: 'Medium', exact: true }).click();
     await icons.getByRole('tab', { name: 'Icons', exact: true }).click();
     await expect(icons.getByLabel('Icon color')).toBeVisible();
   } finally {

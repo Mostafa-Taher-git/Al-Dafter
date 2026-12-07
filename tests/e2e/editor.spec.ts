@@ -637,7 +637,7 @@ test('formats, duplicates, transforms, and deletes a multi-block selection', asy
     expect(await topLevel.locator('.block-editor').allTextContents()).toEqual(['Alpha', 'Alpha', 'Beta', 'Beta', 'Gamma']);
     await selectBlocks(0, 1);
     await toolbar.getByRole('button', { name: /Normal Text|Text/ }).click();
-    await toolbar.getByRole('menuitem', { name: 'Heading 1', exact: true }).click();
+    await page.getByRole('menu', { name: 'Block type' }).getByRole('menuitem', { name: 'Heading 1', exact: true }).click();
     await expect(topLevel.nth(0)).toHaveClass(/block-heading1/);
     await expect(topLevel.nth(1)).toHaveClass(/block-heading1/);
     await selectBlocks(0, 1);

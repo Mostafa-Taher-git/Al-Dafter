@@ -5,6 +5,7 @@ import { api } from '../api';
 import { uploadAsset, useAssetUrl } from '../assets';
 import { renderMath } from '../../shared/math.js';
 import type { PageDetail } from '../../shared/types.js';
+import { NotionPopover } from './RadixUI';
 
 type JsonObject = Record<string, unknown>;
 
@@ -78,17 +79,6 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
   const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [altOpen, setAltOpen] = useState(false);
   const [altDraft, setAltDraft] = useState(alt);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (event: MouseEvent): void => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const escape = (event: KeyboardEvent): void => { if (event.key === 'Escape') setMenuOpen(false); };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape); };
-  }, [menuOpen]);
   const maskStyle = mask === 'circle' ? { clipPath: 'circle(50% at 50% 50%)' }
     : mask === 'rounded' ? { clipPath: 'inset(0 round 14px)' } : undefined;
   const startCrop = (): void => { setMenuOpen(false); setCropRect(null); setCropMode(true); };
@@ -250,20 +240,26 @@ export function ImageBlock({ data, onChange, onError }: { data: JsonObject; onCh
           <button type="button" aria-label="Image size medium" aria-pressed={width === 75} onClick={() => onChange({ ...value, width: 75 })}>75%</button>
           <button type="button" aria-label="Image size full" aria-pressed={width === 100} onClick={() => onChange({ ...value, width: 100 })}><Maximize2 size={14} /></button>
           <span />
-          <div className="image-block-more" ref={menuRef}>
-            <button type="button" aria-label="More image actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><MoreHorizontal size={14} /></button>
-            {menuOpen && (
-              <div className="image-block-menu" role="menu" aria-label="Image actions">
-                <button type="button" role="menuitem" data-testid="menu-crop-image" onClick={startCrop}><Crop size={13} />Crop image</button>
-                <button type="button" role="menuitem" data-testid="menu-alt-text" onClick={() => { setMenuOpen(false); setAltDraft(alt); setAltOpen(true); }}><Type size={13} />Alt text</button>
-                <button type="button" role="menuitem" data-testid="menu-download-image" onClick={downloadImage}><Download size={13} />Download image</button>
-                <div className="image-block-menu-row" role="group" aria-label="Mask shape">
-                  <button type="button" role="menuitem" aria-label="Mask none" aria-pressed={mask === 'none'} onClick={() => { onChange({ ...value, mask: 'none' }); setMenuOpen(false); }}><Shapes size={13} />None</button>
-                  <button type="button" role="menuitem" aria-label="Mask circle" aria-pressed={mask === 'circle'} onClick={() => { onChange({ ...value, mask: 'circle' }); setMenuOpen(false); }}>Circle</button>
-                  <button type="button" role="menuitem" aria-label="Mask rounded" aria-pressed={mask === 'rounded'} onClick={() => { onChange({ ...value, mask: 'rounded' }); setMenuOpen(false); }}>Rounded</button>
-                </div>
+          <div className="image-block-more">
+            <NotionPopover
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              className="image-block-menu"
+              role="menu"
+              ariaLabel="Image actions"
+              side="top"
+              align="end"
+              trigger={<button type="button" aria-label="More image actions" aria-haspopup="menu" aria-expanded={menuOpen}><MoreHorizontal size={14} /></button>}
+            >
+              <button type="button" role="menuitem" data-testid="menu-crop-image" onClick={startCrop}><Crop size={13} />Crop image</button>
+              <button type="button" role="menuitem" data-testid="menu-alt-text" onClick={() => { setMenuOpen(false); setAltDraft(alt); setAltOpen(true); }}><Type size={13} />Alt text</button>
+              <button type="button" role="menuitem" data-testid="menu-download-image" onClick={downloadImage}><Download size={13} />Download image</button>
+              <div className="image-block-menu-row" role="group" aria-label="Mask shape">
+                <button type="button" role="menuitem" aria-label="Mask none" aria-pressed={mask === 'none'} onClick={() => { onChange({ ...value, mask: 'none' }); setMenuOpen(false); }}><Shapes size={13} />None</button>
+                <button type="button" role="menuitem" aria-label="Mask circle" aria-pressed={mask === 'circle'} onClick={() => { onChange({ ...value, mask: 'circle' }); setMenuOpen(false); }}>Circle</button>
+                <button type="button" role="menuitem" aria-label="Mask rounded" aria-pressed={mask === 'rounded'} onClick={() => { onChange({ ...value, mask: 'rounded' }); setMenuOpen(false); }}>Rounded</button>
               </div>
-            )}
+            </NotionPopover>
           </div>
         </div>
       )}

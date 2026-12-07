@@ -112,8 +112,9 @@ test('Delete property shows the confirm dialog (copy per walkthrough; geometry P
     await expect(page.getByRole('alertdialog')).toBeHidden();
     await expect(page.locator('.data-table th')).toHaveCount(headersBefore);
 
-    // Delete removes it (mutation is async — assert with retry)
-    await page.locator('.data-table th .database-property').filter({ hasText: 'Status' }).click();
+    // Delete removes it (mutation is async - assert with retry). The property
+    // editor stays open behind the confirm dialog after Cancel.
+    await expect(page.getByRole('button', { name: 'Delete property' })).toBeVisible();
     await page.getByRole('button', { name: 'Delete property' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByRole('alertdialog')).toBeHidden();

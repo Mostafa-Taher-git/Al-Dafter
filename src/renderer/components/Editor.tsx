@@ -29,6 +29,7 @@ import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, ty
 import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
 import { FindInPageBar } from './FindInPage.js';
+import { NotionDialog, NotionPopover } from './RadixUI';
 function LayoutGridIcon(): React.ReactElement {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
@@ -63,13 +64,15 @@ export function Editor({
       if (!owner || event.key !== 'Escape') return;
       event.preventDefault();
       setMenuFor(null);
-      document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(owner)}"] .block-handle`)?.focus();
+      window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(owner)}"] .block-handle`)?.focus());
     };
     document.addEventListener('keydown', onEscape);
     return () => document.removeEventListener('keydown', onEscape);
   }, []);
   const [iconMenu, setIconMenu] = useState(false);
+  const [iconAnchor, setIconAnchor] = useState<HTMLElement | null>(null);
   const [coverMenu, setCoverMenu] = useState(false);
+  const [coverAnchor, setCoverAnchor] = useState<HTMLElement | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link' | 'unsplash'>('gallery');
   const [coverLink, setCoverLink] = useState('');
@@ -140,21 +143,6 @@ export function Editor({
     }, 0);
     return () => window.clearTimeout(timer);
   }, [commentsRequest, detail.page.id]);
-
-  useEffect(() => {
-    if (!coverMenu) return;
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') setCoverMenu(false); };
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as HTMLElement;
-      if (!target.closest('.cover-menu, .add-cover-button, .cover-actions')) setCoverMenu(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown);
-    };
-  }, [coverMenu]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -345,30 +333,15 @@ export function Editor({
       document.removeEventListener('al-dafter:fullscreen-block', onFullscreen);
     };
   }, [selectionTools]);
-  useEffect(() => {
-    if (!fullscreenBlock) return;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      event.stopImmediatePropagation();
-      setFullscreenBlock(null);
-    };
-    const onPointerDown = (event: PointerEvent): void => {
-      if ((event.target as HTMLElement).closest('.image-lightbox-frame')) return;
-      setFullscreenBlock(null);
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [fullscreenBlock]);
 
   const applyColor = (command: 'foreColor' | 'hiliteColor', hex: string): void => {
     format(command, hex);
     setLastAppliedColor({ command, hex });
     setRecentColors((prev) => [{ command, hex }, ...prev.filter((entry) => !(entry.command === command && entry.hex === hex))].slice(0, 5));
   };
+  // Submenus are portaled out of the toolbar: prevent mousedown inside them from
+  // collapsing the text selection the toolbar is acting on.
+  const keepTextSelection = (event: React.MouseEvent): void => event.preventDefault();
 
   const format = (command: string, value?: string): void => {
     if (!selectionTools) return;
@@ -588,8 +561,17 @@ export function Editor({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [detail.page.pageDiscussions]);
 
-  const coverPicker = coverMenu ? (
-    <div className="cover-menu" role="dialog" aria-label="Page cover">
+  const coverPicker = coverMenu && coverAnchor ? (
+    <NotionPopover
+      open
+      onOpenChange={(open) => { if (!open) setCoverMenu(false); }}
+      anchor={coverAnchor}
+      className="cover-menu"
+      role="dialog"
+      ariaLabel="Page cover"
+      side="bottom"
+      align="end"
+    >
       <div className="cover-menu-tabs" role="tablist" aria-label="Cover source">
         {(['gallery', 'upload', 'link', 'unsplash'] as const).map((tab) => (
           <button key={tab} type="button" role="tab" aria-selected={coverTab === tab} className={coverTab === tab ? 'is-active' : ''} onClick={() => setCoverTab(tab)}>
@@ -654,7 +636,7 @@ export function Editor({
         <div className="cover-link-form"><input value={coverLink} onChange={(event) => setCoverLink(event.target.value)} placeholder="Paste an image link…" aria-label="Cover image link" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') applyCoverLink(); }} /><button type="button" className="primary-button" onClick={applyCoverLink}>Apply</button></div>
       )}
       <input ref={coverInputRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Upload cover image" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) uploadCover(file); }} />
-    </div>
+    </NotionPopover>
   ) : null;
 
   const selectedKinds = selectionTools?.blockIds.map((id) => detail.blocks.find((block) => block.id === id)?.kind).filter((kind): kind is BlockKind => Boolean(kind)) ?? [];
@@ -744,7 +726,7 @@ export function Editor({
           />
           {!repositioning && !detail.page.locked && (
             <div className="cover-actions">
-              <button type="button" onClick={() => { setCoverMenu((open) => !open); }}>Change</button>
+              <button type="button" onClick={(event) => { setCoverAnchor(event.currentTarget); setCoverMenu((open) => !open); }}>Change</button>
               <button type="button" onClick={() => { setRepositioning(true); setCoverMenu(false); }}>Reposition</button>
               <button type="button" aria-label="Download cover" title="Download cover" onClick={() => {
                 const anchor = document.createElement('a');
@@ -766,7 +748,7 @@ export function Editor({
           {!detail.page.cover && layout.showCover && coverPicker}
           <div className={`editor-icon-wrap ${(icon && layout.showIcon) || iconMenu ? '' : 'is-empty'}`}>
             {icon && layout.showIcon && !detail.page.locked && (
-              <button type="button" className="page-icon-button" onClick={() => setIconMenu(true)} aria-label="Change page icon" title="Change page icon">
+              <button type="button" className="page-icon-button" onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }} aria-label="Change page icon" title="Change page icon">
                 <PageIcon name={icon} size={78} />
               </button>
             )}
@@ -774,6 +756,7 @@ export function Editor({
             {iconMenu && !detail.page.locked && (
               <IconPicker
                 value={icon}
+                anchor={iconAnchor}
                 onSelect={selectIcon}
                 onRemove={removeIcon}
                 onClose={() => setIconMenu(false)}
@@ -783,8 +766,8 @@ export function Editor({
           </div>
           {/* Dedicated flow row above the title — never absolutely positioned over it. */}
           <div className="page-header-actions">
-            {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={() => setIconMenu(true)}><span aria-hidden="true">☺</span>Add icon</button>}
-            {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={() => setCoverMenu((open) => !open)}><Image size={15} />Add cover</button>}
+            {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }}><span aria-hidden="true">☺</span>Add icon</button>}
+            {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={(event) => { setCoverAnchor(event.currentTarget); setCoverMenu((open) => !open); }}><Image size={15} />Add cover</button>}
             {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />}
             {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} />Add comment</button>}
             {!detail.page.locked && <button type="button" className="customize-layout-button" onClick={(event) => {
@@ -882,37 +865,49 @@ export function Editor({
                         {/* Offline-only get-started bar: no Ask AI, no transcription, no cloud sharing. */}
                         <button type="button" onClick={() => void onCreateDatabase()}><span>▦</span>Database</button>
                         <div className="template-wrap">
-                          <button type="button" onClick={() => setTemplateMenu((open) => !open)} aria-expanded={templateMenu}><span>▧</span>Templates<ChevronDown size={12} /></button>
-                          {templateMenu && (
-                            <div className="template-menu">
-                              {TEMPLATES.map((template) => (
-                                <button type="button" key={template.name} onClick={() => { setTemplateMenu(false); void onInsertBlocks(template.blocks); }}>
-                                  <strong>{template.name}</strong><span>{template.description}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                          <NotionPopover
+                            open={templateMenu}
+                            onOpenChange={setTemplateMenu}
+                            className="template-menu"
+                            role="menu"
+                            ariaLabel="Templates"
+                            side="top"
+                            align="start"
+                            trigger={<button type="button" aria-expanded={templateMenu}><span>▧</span>Templates<ChevronDown size={12} /></button>}
+                          >
+                            {TEMPLATES.map((template) => (
+                              <button type="button" key={template.name} onClick={() => { setTemplateMenu(false); void onInsertBlocks(template.blocks); }}>
+                                <strong>{template.name}</strong><span>{template.description}</span>
+                              </button>
+                            ))}
+                          </NotionPopover>
                         </div>
                         <button type="button" aria-label="Import content" onClick={() => onImport?.()}><Upload size={14} />Import</button>
                         <div className="template-wrap">
-                          <button type="button" aria-label="More get started options" aria-expanded={getStartedMenu} onClick={() => setGetStartedMenu((open) => !open)}>•••</button>
-                          {getStartedMenu && (
-                            <div className="template-menu">
-                              <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]); }}><strong>Whiteboard</strong><span>Transparent, resizable canvas</span></button>
-                              <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([
-                                { kind: 'heading2', content: '<p>Form</p>' },
-                                { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
-                                { kind: 'checklist', content: '<p>Question 1</p>' },
-                                { kind: 'checklist', content: '<p>Question 2</p>' },
-                              ]); }}><strong>Form</strong><span>Questions and checklists</span></button>
-                              <button type="button" onClick={() => { setGetStartedMenu(false); focusComments(); }}><strong>Add comment</strong><span>Start a local discussion</span></button>
-                              <button type="button" onClick={(event) => {
-                                setGetStartedMenu(false);
-                                const rect = event.currentTarget.getBoundingClientRect();
-                                onCustomizeLayout?.({ left: rect.left, top: rect.top });
-                              }}><strong>Customize layout</strong><span>Header, properties and modules</span></button>
-                            </div>
-                          )}
+                          <NotionPopover
+                            open={getStartedMenu}
+                            onOpenChange={setGetStartedMenu}
+                            className="template-menu"
+                            role="menu"
+                            ariaLabel="More get started options"
+                            side="top"
+                            align="start"
+                            trigger={<button type="button" aria-label="More get started options" aria-expanded={getStartedMenu}>•••</button>}
+                          >
+                            <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]); }}><strong>Whiteboard</strong><span>Transparent, resizable canvas</span></button>
+                            <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([
+                              { kind: 'heading2', content: '<p>Form</p>' },
+                              { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
+                              { kind: 'checklist', content: '<p>Question 1</p>' },
+                              { kind: 'checklist', content: '<p>Question 2</p>' },
+                            ]); }}><strong>Form</strong><span>Questions and checklists</span></button>
+                            <button type="button" onClick={() => { setGetStartedMenu(false); focusComments(); }}><strong>Add comment</strong><span>Start a local discussion</span></button>
+                            <button type="button" onClick={(event) => {
+                              setGetStartedMenu(false);
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              onCustomizeLayout?.({ left: rect.left, top: rect.top });
+                            }}><strong>Customize layout</strong><span>Header, properties and modules</span></button>
+                          </NotionPopover>
                         </div>
                       </div>
                     </div>
@@ -945,18 +940,24 @@ export function Editor({
       {selectionTools && (
         <div className="format-toolbar" data-selected-count={selectionTools.blockIds.length} style={{ left: selectionTools.left, top: selectionTools.top }} role="toolbar" aria-label="Text formatting">
           <div className="format-toolbar-panel">
-            <button type="button" className="format-block-type" aria-haspopup="menu" aria-expanded={formatTypeOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => setFormatTypeOpen((open) => !open)}>
-              <Type size={16} /><span>{selectionTypeLabel}</span><ChevronDown size={13} />
-            </button>
-            {formatTypeOpen && (
-              <div className="format-type-menu" role="menu" aria-label="Block type">
-                {(['paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'bulleted', 'numbered', 'checklist', 'quote', 'code'] as BlockKind[]).map((kind) => (
-                  <button key={kind} type="button" role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => void changeSelectedKind(kind)}>
-                    <span>{BLOCK_ICONS[kind]}</span>{BLOCK_LABELS[kind]}
-                  </button>
-                ))}
-              </div>
-            )}
+            <NotionPopover
+              open={formatTypeOpen}
+              onOpenChange={setFormatTypeOpen}
+              className="format-type-menu"
+              role="menu"
+              ariaLabel="Block type"
+              side="bottom"
+              align="start"
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onCloseAutoFocus={(event) => event.preventDefault()}
+              trigger={<button type="button" className="format-block-type" aria-haspopup="menu" aria-expanded={formatTypeOpen} onMouseDown={keepTextSelection}><Type size={16} /><span>{selectionTypeLabel}</span><ChevronDown size={13} /></button>}
+            >
+              {(['paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'bulleted', 'numbered', 'checklist', 'quote', 'code'] as BlockKind[]).map((kind) => (
+                <button key={kind} type="button" role="menuitem" onMouseDown={keepTextSelection} onClick={() => void changeSelectedKind(kind)}>
+                  <span>{BLOCK_ICONS[kind]}</span>{BLOCK_LABELS[kind]}
+                </button>
+              ))}
+            </NotionPopover>
             {detail.page.pageDiscussions && layout.inlineComments && (
               <button
                 type="button"
@@ -972,71 +973,73 @@ export function Editor({
               ><MessageSquare size={15} />Comment</button>
             )}
             <div className="format-separator" />
-              <button type="button" title="Color" aria-label="Color" aria-expanded={colorPanelOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => setColorPanelOpen((open) => !open)}>
-                <span className="format-color-a" aria-hidden="true">A</span>
-              </button>
-              {colorPanelOpen && (
-                <div
-                  ref={(element) => {
-                    if (!element) return;
-                    const toolbar = element.closest('.format-toolbar');
-                    if (!toolbar) return;
-                    const room = window.innerHeight - toolbar.getBoundingClientRect().bottom;
-                    element.classList.toggle('is-up', room < element.offsetHeight + 16);
-                  }}
-                  className="color-panel" role="dialog" aria-label="Color" onMouseDown={(event) => event.preventDefault()}
-                >
-                  {recentColors.length > 0 && (
-                    <div className="color-panel-section">
-                      <div className="color-panel-title">Recently used</div>
-                      <div className="color-panel-grid">
-                        {recentColors.map((entry, index) => (
-                          <button key={`${entry.command}-${entry.hex}-${index}`} type="button" className={`color-swatch${entry.command === 'foreColor' ? ' color-swatch-text' : ''}`} aria-label={`Recent ${entry.hex}`} style={entry.command === 'foreColor' ? { color: entry.hex } : { backgroundColor: entry.hex }} onClick={() => applyColor(entry.command, entry.hex)}>
-                            {entry.command === 'foreColor' ? 'A' : ''}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+              <NotionPopover
+                open={colorPanelOpen}
+                onOpenChange={setColorPanelOpen}
+                className="color-panel"
+                role="dialog"
+                ariaLabel="Color"
+                side="bottom"
+                align="start"
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => event.preventDefault()}
+                trigger={<button type="button" title="Color" aria-label="Color" aria-expanded={colorPanelOpen} onMouseDown={keepTextSelection}><span className="format-color-a" aria-hidden="true">A</span></button>}
+              >
+                {recentColors.length > 0 && (
                   <div className="color-panel-section">
-                    <div className="color-panel-title">Text color</div>
+                    <div className="color-panel-title">Recently used</div>
                     <div className="color-panel-grid">
-                      {TEXT_COLORS.map((color) => {
-                        const hex = currentThemeHex(color);
-                        return (
-                          <button key={color.name} type="button" className="color-swatch color-swatch-text" aria-label={`Text ${color.name}`} title={color.name} style={{ color: hex }} onClick={() => applyColor('foreColor', hex)}>A</button>
-                        );
-                      })}
+                      {recentColors.map((entry, index) => (
+                        <button key={`${entry.command}-${entry.hex}-${index}`} type="button" className={`color-swatch${entry.command === 'foreColor' ? ' color-swatch-text' : ''}`} aria-label={`Recent ${entry.hex}`} style={entry.command === 'foreColor' ? { color: entry.hex } : { backgroundColor: entry.hex }} onMouseDown={keepTextSelection} onClick={() => applyColor(entry.command, entry.hex)}>
+                          {entry.command === 'foreColor' ? 'A' : ''}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <div className="color-panel-section">
-                    <div className="color-panel-title">Background color</div>
-                    <div className="color-panel-grid">
-                      {TEXT_BACKGROUNDS.map((color) => {
-                        const hex = currentThemeHex(color);
-                        return (
-                          <button key={color.name} type="button" className="color-swatch" aria-label={`Background ${color.name}`} title={color.name} style={{ backgroundColor: hex }} onClick={() => applyColor('hiliteColor', hex)} />
-                        );
-                      })}
-                    </div>
+                )}
+                <div className="color-panel-section">
+                  <div className="color-panel-title">Text color</div>
+                  <div className="color-panel-grid">
+                    {TEXT_COLORS.map((color) => {
+                      const hex = currentThemeHex(color);
+                      return (
+                        <button key={color.name} type="button" className="color-swatch color-swatch-text" aria-label={`Text ${color.name}`} title={color.name} style={{ color: hex }} onMouseDown={keepTextSelection} onClick={() => applyColor('foreColor', hex)}>A</button>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
+                <div className="color-panel-section">
+                  <div className="color-panel-title">Background color</div>
+                  <div className="color-panel-grid">
+                    {TEXT_BACKGROUNDS.map((color) => {
+                      const hex = currentThemeHex(color);
+                      return (
+                        <button key={color.name} type="button" className="color-swatch" aria-label={`Background ${color.name}`} title={color.name} style={{ backgroundColor: hex }} onMouseDown={keepTextSelection} onClick={() => applyColor('hiliteColor', hex)} />
+                      );
+                    })}
+                  </div>
+                </div>
+              </NotionPopover>
               <button type="button" title="Bold" aria-label="Bold" onMouseDown={(event) => event.preventDefault()} onClick={() => format('bold')}><Bold size={15} /></button>
               <button type="button" title="Italic" aria-label="Italic" onMouseDown={(event) => event.preventDefault()} onClick={() => format('italic')}><Italic size={15} /></button>
               <button type="button" title="Underline" aria-label="Underline" onMouseDown={(event) => event.preventDefault()} onClick={() => format('underline')}><Underline size={15} /></button>
               <button type="button" title="Strikethrough" aria-label="Strikethrough" onMouseDown={(event) => event.preventDefault()} onClick={() => format('strikeThrough')}><Strikethrough size={15} /></button>
               <button type="button" title="Clear format" aria-label="Clear format" onMouseDown={(event) => event.preventDefault()} onClick={() => format('removeFormat')}><X size={15} /></button>
               <div className="format-separator" />
-              <span className="format-reaction-wrap" onMouseDown={(event) => event.preventDefault()}>
-                <button
-                  type="button" title="Add reaction" aria-label="Add reaction" aria-expanded={reactionPanelOpen}
-                  onClick={() => {
-                    if (selectionTools) setReactionContext({ blockIds: [...selectionTools.blockIds], quote: selectionTools.range.toString().slice(0, 160) });
-                    setReactionPanelOpen((open) => !open);
-                  }}
-                >🙂</button>
-                {reactionPanelOpen && <ReactionPicker label="Add inline reaction" onPick={applyReaction} />}
+              <span className="format-reaction-wrap" onMouseDown={keepTextSelection}>
+                <ReactionPicker
+                  label="Add inline reaction"
+                  onPick={applyReaction}
+                  open={reactionPanelOpen}
+                  onOpenChange={setReactionPanelOpen}
+                  preventSelectionLoss
+                  trigger={<button
+                    type="button" title="Add reaction" aria-label="Add reaction" aria-expanded={reactionPanelOpen}
+                    onClick={() => {
+                      if (selectionTools) setReactionContext({ blockIds: [...selectionTools.blockIds], quote: selectionTools.range.toString().slice(0, 160) });
+                    }}
+                  >🙂</button>}
+                />
               </span>
             <div className="format-separator" />
               <button type="button" title="Highlight" aria-label="Highlight" onMouseDown={(event) => event.preventDefault()} onClick={() => format('highlight')}><Highlighter size={15} /></button>
@@ -1049,7 +1052,13 @@ export function Editor({
         </div>
       )}
       {linkDialog && (
-        <div className="link-dialog" role="dialog" aria-label="Add link">
+        <NotionDialog
+          open
+          onOpenChange={(open) => { if (!open) setLinkDialog(null); }}
+          className="link-dialog"
+          ariaLabel="Add link"
+          title="Add link"
+        >
           <input
             value={linkDialog.url}
             aria-label="Page link URL"
@@ -1073,17 +1082,24 @@ export function Editor({
             if (url && url !== 'https://') format('createLink', url);
           }}>Apply</button>
           <button type="button" aria-label="Cancel link" onClick={() => setLinkDialog(null)}>Cancel</button>
-        </div>
+        </NotionDialog>
       )}
       {fullscreenBlock && fullscreenUrl && (
-        <div className="image-lightbox" role="dialog" aria-label="Full-screen preview">
+        <NotionDialog
+          open
+          onOpenChange={(open) => { if (!open) setFullscreenBlock(null); }}
+          className="image-lightbox"
+          overlayClassName="image-lightbox-backdrop"
+          ariaLabel="Full-screen preview"
+          title="Full-screen preview"
+        >
           <div className="image-lightbox-frame">
             {fullscreenBlock.kind === 'embed'
               ? <iframe src={fullscreenUrl} title="Full-screen embed" allow="fullscreen; encrypted-media" />
               : <img src={fullscreenUrl} alt="" />}
           </div>
           <button type="button" className="image-lightbox-close" aria-label="Close full-screen" onClick={() => setFullscreenBlock(null)}>✕</button>
-        </div>
+        </NotionDialog>
       )}
     </article>
   );

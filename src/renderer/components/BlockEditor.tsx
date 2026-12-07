@@ -78,7 +78,6 @@ export function BlockEditor({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionPosition, setMentionPosition] = useState<React.CSSProperties | undefined>();
-  const [actionPosition, setActionPosition] = useState<React.CSSProperties | undefined>();
   const [columnMoveOpen, setColumnMoveOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [columnPreview, setColumnPreview] = useState<ColumnSpec[] | null>(null);
@@ -87,7 +86,21 @@ export function BlockEditor({
   const [dropIndicator, setDropIndicator] = useState<'before' | 'after' | null>(null);
   const [edgeDrop, setEdgeDrop] = useState<'left' | 'right' | null>(null);
   const resizeRef = useRef<{ index: number; startX: number; width: number; columns: ColumnSpec[] } | null>(null);
+  const previousMenuRef = useRef({ menuFor, slashQuery });
   latestRef.current = block;
+
+  // Radix restores focus in a 0ms timeout after the popover unmounts; queue the
+  // handle focus behind it so dismissing the action menu returns to the gutter.
+  useEffect(() => {
+    const previous = previousMenuRef.current;
+    previousMenuRef.current = { menuFor, slashQuery };
+    const actionWasOpen = previous.menuFor === block.id && previous.slashQuery === null;
+    const actionStillOpen = menuFor === block.id && slashQuery === null;
+    if (!actionWasOpen || actionStillOpen) return;
+    // Radix restores focus in a timeout after unmount; run after it, then after paint.
+    const timer = window.setTimeout(() => window.requestAnimationFrame(() => handleRef.current?.focus()), 0);
+    return () => window.clearTimeout(timer);
+  }, [menuFor, slashQuery, block.id]);
 
   useEffect(() => {
     if (menuFor !== block.id || slashQuery !== null) return;
@@ -111,7 +124,9 @@ export function BlockEditor({
       if (event.key === 'Escape') {
         event.preventDefault();
         setMenuFor(null);
-        handleRef.current?.focus();
+        // The Radix popover still traps focus until it unmounts; focus the handle
+        // after the close commit instead of fighting the focus scope.
+        window.requestAnimationFrame(() => handleRef.current?.focus());
         return;
       }
       const buttons = Array.from(menu()?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
@@ -133,39 +148,7 @@ export function BlockEditor({
       document.removeEventListener('pointerdown', close);
       document.removeEventListener('keydown', onKeyDown);
     };
-    // `actionPosition` is a dependency because the menu is mounted hidden and only
-    // becomes focusable once the measured position is applied.
-  }, [block.id, menuFor, setMenuFor, slashQuery, actionPosition]);
-
-  useEffect(() => {
-    if (menuFor !== block.id || slashQuery !== null) {
-      setActionPosition(undefined);
-      return;
-    }
-    const rect = handleRef.current?.getBoundingClientRect() ?? blockRef.current?.getBoundingClientRect();
-    if (!rect) {
-      setActionPosition(undefined);
-      return;
-    }
-    const width = 265;
-    const estimatedHeight = 470;
-    const rtl = document.documentElement.dir === 'rtl';
-    const left = rtl
-      ? Math.max(8, Math.min(window.innerWidth - width - 8, rect.right + 5))
-      : Math.max(8, Math.min(window.innerWidth - width - 8, rect.left - width - 5));
-    const centered = rect.top + rect.height / 2 - estimatedHeight / 2;
-    const top = Math.max(8, Math.min(window.innerHeight - estimatedHeight - 8, centered));
-    setActionPosition({ position: 'fixed', top, left });
-    const frame = window.requestAnimationFrame(() => {
-      const menu = document.querySelector<HTMLElement>('.block-action-menu');
-      if (!menu) return;
-      const height = menu.getBoundingClientRect().height;
-      if (Math.abs(height - estimatedHeight) < 6) return;
-      const measuredTop = Math.max(8, Math.min(window.innerHeight - height - 8, rect.top + rect.height / 2 - height / 2));
-      setActionPosition({ position: 'fixed', top: measuredTop, left });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [block.id, menuFor, slashQuery]);
+  }, [block.id, menuFor, setMenuFor, slashQuery]);
 
   useEffect(() => {
     if (!pendingRef.current) revisionRef.current = Math.max(revisionRef.current, block.revision);
@@ -884,7 +867,7 @@ export function BlockEditor({
         {menuFor === block.id && (
           <BlockMenu
             block={block} query="" selectedIndex={0} onKind={chooseKind} pages={pages} onPage={choosePage}
-            footer={blockActionFooter} variant="action" style={actionPosition}
+            footer={blockActionFooter} variant="action" anchor={handleRef.current}
             onColor={(color) => { void saveData({ ...block.data, color }); setMenuFor(null); }}
             onClose={() => setMenuFor(null)}
             editedLabel={editedLabel(detail.page.updatedAt).replace(/^Edited /, '')}
@@ -934,7 +917,7 @@ export function BlockEditor({
         {menuFor === block.id && (
           <BlockMenu
             block={block} query="" selectedIndex={0} onKind={chooseKind} pages={pages} onPage={choosePage}
-            footer={blockActionFooter} variant="action" style={actionPosition}
+            footer={blockActionFooter} variant="action" anchor={handleRef.current}
             onColor={(color) => { void saveData({ ...block.data, color }); setMenuFor(null); }}
             onClose={() => setMenuFor(null)}
             editedLabel={editedLabel(detail.page.updatedAt).replace(/^Edited /, '')}
@@ -1118,7 +1101,8 @@ export function BlockEditor({
             if (action === 'delete') void onDeleteBlock(block.id);
             else void onDuplicateBlock(block.id);
           }}
-          style={slashQuery !== null ? slashPosition : actionPosition}
+          style={slashQuery !== null ? slashPosition : undefined}
+          anchor={slashQuery === null ? handleRef.current : undefined}
           variant={slashQuery === null ? 'action' : 'slash'}
           footer={slashQuery === null ? blockActionFooter : undefined}
           onClose={() => { setMenuFor(null); setSlashQuery(null); setSlashPosition(undefined); }}

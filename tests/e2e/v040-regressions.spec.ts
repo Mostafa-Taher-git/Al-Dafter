@@ -225,7 +225,7 @@ test('database date/status popovers are portaled and not clipped by the table sc
     await page.locator('.database-status').first().click();
     const statusBox = page.locator('.status-select-popover');
     await expect(statusBox).toBeVisible();
-    expect(await statusBox.evaluate((el) => el.parentElement === document.body)).toBe(true);
+    expect(await statusBox.evaluate((el) => el.closest('[data-radix-popper-content-wrapper]')?.parentElement === document.body)).toBe(true);
     const sBox = await statusBox.boundingBox();
     expect(sBox!.x).toBeGreaterThanOrEqual(0);
     expect(sBox!.x + sBox!.width).toBeLessThanOrEqual(1280);
@@ -233,7 +233,7 @@ test('database date/status popovers are portaled and not clipped by the table sc
     await page.locator('.database-date-trigger').first().click();
     const dateBox = page.locator('.date-cell-popover');
     await expect(dateBox).toBeVisible();
-    expect(await dateBox.evaluate((el) => el.parentElement === document.body)).toBe(true);
+    expect(await dateBox.evaluate((el) => el.closest('[data-radix-popper-content-wrapper]')?.parentElement === document.body)).toBe(true);
     const dBox = await dateBox.boundingBox();
     expect(dBox!.x).toBeGreaterThanOrEqual(0);
     expect(dBox!.x + dBox!.width).toBeLessThanOrEqual(1280);
