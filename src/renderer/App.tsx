@@ -8,6 +8,7 @@ import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
+import { NotionDialog } from './components/RadixUI';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
@@ -1601,11 +1602,8 @@ export default function App(): React.ReactElement {
     );
   })();
 
-  const peekPanel = peek ? (
-    <section
-      className={`page-peek ${peek.mode}-peek`}
-      aria-label={peek.mode === 'side' ? 'Side Peek' : 'Center Peek'}
-    >
+  const peekBody = peek ? (
+    <>
       {peek.mode === 'side' && (
         <div
           className="peek-resizer" role="separator" aria-label="Resize Side Peek" aria-orientation="vertical" tabIndex={0}
@@ -1695,7 +1693,10 @@ export default function App(): React.ReactElement {
           />
         ) : <div className="view-loading">Opening page…</div>}
       </div>
-    </section>
+    </>
+  ) : null;
+  const peekPanel = peek?.mode === 'side' ? (
+    <section className="page-peek side-peek" aria-label="Side Peek">{peekBody}</section>
   ) : null;
 
   if (loading) {
@@ -1772,9 +1773,16 @@ export default function App(): React.ReactElement {
 
       {peek?.mode === 'side' && peekPanel}
       {peek?.mode === 'center' && (
-        <div className="center-peek-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) closePeek(); }}>
-          {peekPanel}
-        </div>
+        <NotionDialog
+          open
+          onOpenChange={(open) => { if (!open) closePeek(); }}
+          className="page-peek center-peek"
+          overlayClassName="center-peek-backdrop"
+          title="Center Peek"
+          ariaLabel="Center Peek"
+        >
+          {peekBody}
+        </NotionDialog>
       )}
 
       {customizeLayoutFor && (() => {

@@ -144,7 +144,7 @@ test('Add inside page opens Center Peek with offline get-started bar', async () 
     await openPageByTitle(page, 'Parent page');
     await page.getByRole('button', { name: 'Add a page inside Parent page' }).click();
 
-    const peek = page.getByRole('region', { name: 'Center Peek' });
+    const peek = page.getByRole('dialog', { name: 'Center Peek' });
     await expect(peek).toBeVisible();
     await expect(peek.getByRole('button', { name: 'Expand to full page' })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'Add to parent page' })).toBeVisible();

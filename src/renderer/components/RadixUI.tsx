@@ -141,14 +141,15 @@ export interface NotionPopoverProps {
   onCloseAutoFocus?: (event: Event) => void;
   onEscapeKeyDown?: (event: globalThis.KeyboardEvent) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onFocusOutside?: (event: Event) => void;
   contentRef?: RefObject<HTMLDivElement | null>;
 }
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, contentRef,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef,
 }: NotionPopoverProps): ReactElement {
-  const virtualRef = anchor && !(anchor instanceof Element) ? { current: anchor } : undefined;
+  const virtualRef = anchor ? { current: anchor } : undefined;
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
@@ -163,12 +164,14 @@ export function NotionPopover({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={8}
+          collisionBoundary={document.documentElement}
           avoidCollisions
           style={contentStyle}
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={onEscapeKeyDown}
           onKeyDown={onKeyDown}
+          onFocusOutside={onFocusOutside}
         >
           {children}
         </Popover.Content>

@@ -13,7 +13,7 @@ import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
 import { SyncStatusPill } from './SyncStatusPill.js';
 import { NotionSelect } from './NotionSelect';
-import { NotionTooltip } from './RadixUI';
+import { NotionPopover, NotionTooltip } from './RadixUI';
 
 interface Props {
   pages: PageRecord[];
@@ -213,34 +213,6 @@ function SidebarFooter({
     return unsubscribe;
   }, []);
 
-  useEffect(() => {
-    if (!activeMenu) return;
-    const trigger = activeMenu === 'workspace' ? workspaceButtonRef.current : activeMenu === 'help' ? helpButtonRef.current : quickButtonRef.current;
-    const frame = window.requestAnimationFrame(() => popoverRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus());
-    const closeOnOutsidePointer = (event: PointerEvent): void => {
-      if (!footerRef.current?.contains(event.target as Node)) setActiveMenu(null);
-    };
-    const closeOnEscape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      setActiveMenu(null);
-      trigger?.focus();
-    };
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('pointerdown', closeOnOutsidePointer);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [activeMenu, quickPanel]);
-
-  const toggleMenu = (menu: 'workspace' | 'help' | 'quick'): void => {
-    setActiveMenu((current) => current === menu ? null : menu);
-    if (menu === 'quick') setQuickPanel('root');
-  };
-
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const buttons = Array.from(popoverRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
     if (buttons.length === 0) return;
@@ -281,62 +253,67 @@ function SidebarFooter({
 
   return (
     <footer ref={footerRef} className="sidebar-footer" aria-label="Notebook footer" data-popover-open={activeMenu !== null}>
-      <button
-        ref={workspaceButtonRef}
-        type="button"
-        className="workspace-button"
-        aria-label={notebookName}
-        title={notebookName}
-        aria-haspopup="menu"
-        aria-expanded={activeMenu === 'workspace'}
-        aria-controls={activeMenu === 'workspace' ? 'sidebar-notebook-menu' : undefined}
-        onClick={() => toggleMenu('workspace')}
-      >
-        <FooterWorkspaceIcon icon={workspaceIcon} name={notebookName} />
-        <span className="workspace-button-title" dir="auto">{notebookName}</span>
-        <span className={`sidebar-sync-dot sync-${p2pStatus.state}`} title={p2pStatus.message ?? (p2pStatus.state === 'synced' ? `${p2pStatus.peers} peers online` : p2pStatus.state)} aria-hidden="true" />
-        <ChevronDown className="workspace-button-chevron" size={14} aria-hidden="true" />
-      </button>
-      <button
-        ref={helpButtonRef}
-        type="button"
-        className="sidebar-footer-icon"
-        aria-label="Help and shortcuts"
-        title="Help and shortcuts"
-        aria-haspopup="menu"
-        aria-expanded={activeMenu === 'help'}
-        aria-controls={activeMenu === 'help' ? 'sidebar-help-menu' : undefined}
-        onClick={() => toggleMenu('help')}
-      ><CircleHelp size={20} /></button>
-      <button
-        ref={quickButtonRef}
-        type="button"
-        className="sidebar-footer-icon"
-        aria-label="Quick actions"
-        title="Quick actions"
-        aria-haspopup="menu"
-        aria-expanded={activeMenu === 'quick'}
-        aria-controls={activeMenu === 'quick' ? 'sidebar-quick-menu' : undefined}
-        onClick={() => toggleMenu('quick')}
-      ><Grid2X2 size={20} /></button>
-
-      {activeMenu === 'workspace' && (
-        <div ref={popoverRef} id="sidebar-notebook-menu" className="sidebar-popover workspace-popover" role="menu" aria-label="Notebook menu" onKeyDown={handleMenuKeyDown}>
-          <div className="sidebar-popover-notebook">
+      <NotionPopover
+        open={activeMenu === 'workspace'}
+        onOpenChange={(open) => setActiveMenu(open ? 'workspace' : null)}
+        className="sidebar-popover workspace-popover"
+        role="menu"
+        ariaLabel="Notebook menu"
+        side="top"
+        align="start"
+        contentRef={popoverRef}
+        onKeyDown={handleMenuKeyDown}
+        trigger={
+          <button
+            ref={workspaceButtonRef}
+            type="button"
+            className="workspace-button"
+            aria-label={notebookName}
+            title={notebookName}
+            aria-haspopup="menu"
+            aria-expanded={activeMenu === 'workspace'}
+          >
             <FooterWorkspaceIcon icon={workspaceIcon} name={notebookName} />
-            <div><strong dir="auto">{notebookName}</strong><span>Private local notebook</span><SyncStatusPill status={p2pStatus} /></div>
-          </div>
-          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('general'); }}><Settings size={16} />Notebook settings</button>
-          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sidebar'); }}><SlidersHorizontal size={16} />Customize sidebar</button>
-          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sync'); }}><Network size={16} />Sync &amp; devices</button>
-          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Download size={16} />Updates</button>
-          <div className="sidebar-popover-note">Stored on this device · No account required</div>
+            <span className="workspace-button-title" dir="auto">{notebookName}</span>
+            <span className={`sidebar-sync-dot sync-${p2pStatus.state}`} title={p2pStatus.message ?? (p2pStatus.state === 'synced' ? `${p2pStatus.peers} peers online` : p2pStatus.state)} aria-hidden="true" />
+            <ChevronDown className="workspace-button-chevron" size={14} aria-hidden="true" />
+          </button>
+        }
+      >
+        <div className="sidebar-popover-notebook">
+          <FooterWorkspaceIcon icon={workspaceIcon} name={notebookName} />
+          <div><strong dir="auto">{notebookName}</strong><span>Private local notebook</span><SyncStatusPill status={p2pStatus} /></div>
         </div>
-      )}
+        <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('general'); }}><Settings size={16} />Notebook settings</button>
+        <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sidebar'); }}><SlidersHorizontal size={16} />Customize sidebar</button>
+        <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sync'); }}><Network size={16} />Sync &amp; devices</button>
+        <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Download size={16} />Updates</button>
+        <div className="sidebar-popover-note">Stored on this device · No account required</div>
+      </NotionPopover>
 
-      {activeMenu === 'help' && (
-        <div ref={popoverRef} id="sidebar-help-menu" className="sidebar-popover help-popover" role="menu" aria-label="Help and shortcuts" onKeyDown={handleMenuKeyDown}>
-          <div className="sidebar-popover-title"><Keyboard size={15} />Help &amp; shortcuts</div>
+      <NotionPopover
+        open={activeMenu === 'help'}
+        onOpenChange={(open) => setActiveMenu(open ? 'help' : null)}
+        className="sidebar-popover help-popover"
+        role="menu"
+        ariaLabel="Help and shortcuts"
+        side="top"
+        align="start"
+        contentRef={popoverRef}
+        onKeyDown={handleMenuKeyDown}
+        trigger={
+          <button
+            ref={helpButtonRef}
+            type="button"
+            className="sidebar-footer-icon"
+            aria-label="Help and shortcuts"
+            title="Help and shortcuts"
+            aria-haspopup="menu"
+            aria-expanded={activeMenu === 'help'}
+          ><CircleHelp size={20} /></button>
+        }
+      >
+        <div className="sidebar-popover-title"><Keyboard size={15} />Help &amp; shortcuts</div>
           <div className="sidebar-shortcut-list">
             <div><span>Search</span><span><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
             <div><span>Find in page</span><span><kbd>Ctrl</kbd><kbd>F</kbd></span></div>
@@ -358,38 +335,56 @@ function SidebarFooter({
           <button type="button" role="menuitem" disabled={checkingUpdates} onClick={() => void checkUpdates()}><RefreshCw size={16} />{checkingUpdates ? 'Checking…' : 'Check for updates'}</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Settings size={16} />Update settings</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export &amp; backup</button>
-        </div>
-      )}
+      </NotionPopover>
 
-      {activeMenu === 'quick' && (
-        <div ref={popoverRef} id="sidebar-quick-menu" className="sidebar-popover quick-popover" role="menu" aria-label="Quick actions" onKeyDown={handleMenuKeyDown}>
-          {quickPanel === 'root' ? (
-            <>
-              <div className="sidebar-popover-title">Quick actions</div>
-              <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="true" onClick={() => setQuickPanel('templates')}><FileText size={16} />Templates<ChevronRight size={14} /></button>
-              <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('import'); }}><FolderInput size={16} />Import</button>
-              <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export</button>
-              <button type="button" role="menuitem" className={`sidebar-quick-trash ${trashActive ? 'is-active' : ''}`} onClick={() => { setActiveMenu(null); onOpenTrash(); }}><Trash2 size={16} />Trash</button>
-              <div className="sidebar-popover-note">Everything stays on this device</div>
-            </>
-          ) : (
-            <>
-              <div className="sidebar-popover-subheading">
-                <button type="button" role="menuitem" aria-label="Back to quick actions" onClick={() => setQuickPanel('root')}><ArrowLeft size={16} /></button>
-                <span>Create from template</span>
-              </div>
-              {SIDEBAR_TEMPLATES.map((template) => {
-                const Icon = template.icon;
-                return (
-                  <button key={template.id} type="button" role="menuitem" className="sidebar-template-item" onClick={() => { setActiveMenu(null); void onUseTemplate(template).catch(() => undefined); }}>
-                    <Icon size={17} /><span><strong>{template.title}</strong><small>{template.description}</small></span>
-                  </button>
-                );
-              })}
-            </>
-          )}
-        </div>
-      )}
+      <NotionPopover
+        open={activeMenu === 'quick'}
+        onOpenChange={(open) => { setActiveMenu(open ? 'quick' : null); if (open) setQuickPanel('root'); }}
+        className="sidebar-popover quick-popover"
+        role="menu"
+        ariaLabel="Quick actions"
+        side="top"
+        align="start"
+        contentRef={popoverRef}
+        onKeyDown={handleMenuKeyDown}
+        trigger={
+          <button
+            ref={quickButtonRef}
+            type="button"
+            className="sidebar-footer-icon"
+            aria-label="Quick actions"
+            title="Quick actions"
+            aria-haspopup="menu"
+            aria-expanded={activeMenu === 'quick'}
+          ><Grid2X2 size={20} /></button>
+        }
+      >
+        {quickPanel === 'root' ? (
+          <>
+            <div className="sidebar-popover-title">Quick actions</div>
+            <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="true" onClick={() => setQuickPanel('templates')}><FileText size={16} />Templates<ChevronRight size={14} /></button>
+            <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('import'); }}><FolderInput size={16} />Import</button>
+            <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export</button>
+            <button type="button" role="menuitem" className={`sidebar-quick-trash ${trashActive ? 'is-active' : ''}`} onClick={() => { setActiveMenu(null); onOpenTrash(); }}><Trash2 size={16} />Trash</button>
+            <div className="sidebar-popover-note">Everything stays on this device</div>
+          </>
+        ) : (
+          <>
+            <div className="sidebar-popover-subheading">
+              <button type="button" role="menuitem" aria-label="Back to quick actions" onClick={() => setQuickPanel('root')}><ArrowLeft size={16} /></button>
+              <span>Create from template</span>
+            </div>
+            {SIDEBAR_TEMPLATES.map((template) => {
+              const Icon = template.icon;
+              return (
+                <button key={template.id} type="button" role="menuitem" className="sidebar-template-item" onClick={() => { setActiveMenu(null); void onUseTemplate(template).catch(() => undefined); }}>
+                  <Icon size={17} /><span><strong>{template.title}</strong><small>{template.description}</small></span>
+                </button>
+              );
+            })}
+          </>
+        )}
+      </NotionPopover>
     </footer>
   );
 }
@@ -583,10 +578,21 @@ export function Sidebar({
         </button>
         <span className="sidebar-header-spacer" />
         <div className="sidebar-inbox-wrap">
-          <button type="button" className={`sidebar-header-button ${inboxOpen ? 'is-active' : ''}`} onClick={() => setInboxOpen((value) => !value)} aria-label="Inbox" title="Inbox" aria-expanded={inboxOpen}>
-            <Inbox size={17} />
-          </button>
-          {inboxOpen && (() => {
+          <NotionPopover
+            open={inboxOpen}
+            onOpenChange={setInboxOpen}
+            className="sidebar-popover inbox-popover"
+            role="dialog"
+            ariaLabel="Inbox"
+            side="bottom"
+            align="start"
+            trigger={
+              <button type="button" className={`sidebar-header-button ${inboxOpen ? 'is-active' : ''}`} aria-label="Inbox" title="Inbox" aria-expanded={inboxOpen}>
+                <Inbox size={17} />
+              </button>
+            }
+          >
+          {(() => {
             const visible = inboxItems.filter((item) => {
               if (inboxFilter === 'archived') return item.archived;
               if (inboxFilter === 'all') return true;
@@ -608,7 +614,7 @@ export function Sidebar({
               return `${Math.floor(seconds / 86400)}d`;
             };
             return (
-              <div className="sidebar-popover inbox-popover" role="dialog" aria-label="Inbox">
+              <>
                 <div className="sidebar-popover-title"><Inbox size={15} />Inbox{unreadCount > 0 && <span className="inbox-unread-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}</div>
                 <NotionSelect
                   className="inbox-filter"
@@ -646,9 +652,10 @@ export function Sidebar({
                   </div>
                 )}
                 <button type="button" role="menuitem" onClick={() => { setInboxOpen(false); onOpenSettings('notifications'); }}><Settings size={16} />Notification settings</button>
-              </div>
+              </>
             );
           })()}
+          </NotionPopover>
         </div>
         <button type="button" className="sidebar-header-button" onClick={() => onNewPage(null)} aria-label="New page" title="New page">
           <SquarePen size={17} />

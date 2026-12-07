@@ -7,6 +7,7 @@ import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
+import { NotionPopover } from './RadixUI';
 import { editedLabel } from '../edited-label.js';
 import logo from '../assets/al-dafter-logo.png';
 
@@ -140,18 +141,6 @@ export function Topbar({
   }, []);
 
   useEffect(() => {
-    if (!moreOpen && !privateOpen) return;
-    const close = (event: MouseEvent): void => {
-      if (!(event.target as HTMLElement).closest('.topbar-popover-wrap')) {
-        setMoreOpen(false);
-        setPrivateOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [moreOpen, privateOpen]);
-
-  useEffect(() => {
     setMoreOpen(false);
     setActionQuery('');
     setPrivateOpen(false);
@@ -170,12 +159,6 @@ export function Topbar({
       actionSearchRef.current?.focus();
     });
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setMoreOpen(false);
-        moreButtonRef.current?.focus();
-        return;
-      }
       const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
       if (document.activeElement === actionSearchRef.current) {
         if (event.key === 'ArrowDown' && buttons.length > 0) {
@@ -250,18 +233,18 @@ export function Topbar({
               {parent && <><button type="button" className="breadcrumb-parent" dir="auto" onClick={() => onOpenPage(parent.id)} title={parent.title}>{parent.title}</button><span className="breadcrumb-slash">/</span></>}
               <PageIcon name={page.icon} size={16} />
               <span className="breadcrumb-current" dir="auto">{title || 'Untitled'}</span>
-              <div className="topbar-popover-wrap">
-                <button type="button" className="private-badge" onClick={() => setPrivateOpen((open) => !open)} aria-expanded={privateOpen}>
-                  <Lock size={11} /><span>Private</span><ChevronDown size={11} />
-                </button>
-                {privateOpen && (
-                  <div className="topbar-popover private-popover">
-                    <strong>Private page</strong>
-                    <p>Only available in this local workspace.</p>
-                    <span><Lock size={13} /> Stored on this device</span>
-                  </div>
-                )}
-              </div>
+              <NotionPopover
+                open={privateOpen}
+                onOpenChange={setPrivateOpen}
+                className="topbar-popover private-popover"
+                side="bottom"
+                align="start"
+                trigger={<button type="button" className="private-badge" aria-expanded={privateOpen}><Lock size={11} /><span>Private</span><ChevronDown size={11} /></button>}
+              >
+                <strong>Private page</strong>
+                <p>Only available in this local workspace.</p>
+                <span><Lock size={13} /> Stored on this device</span>
+              </NotionPopover>
             </>
           ) : (
             <><PageIcon name={viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐' : viewKind === 'library' ? '📚' : viewKind === 'graph' ? 'network' : viewKind === 'meetings' ? '🗓️' : '🏠'} size={16} /><span className="breadcrumb-current">{title}</span></>
@@ -291,10 +274,19 @@ export function Topbar({
           </>
         )}
         {isPage && (
-          <div className="topbar-popover-wrap">
-            <button ref={moreButtonRef} type="button" className="icon-button" onClick={() => setMoreOpen((open) => !open)} aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
+          <NotionPopover
+            open={moreOpen}
+            onOpenChange={setMoreOpen}
+            className="topbar-popover more-popover"
+            role="menu"
+            ariaLabel="Page actions"
+            side="bottom"
+            align="end"
+            contentRef={menuRef}
+            trigger={<button ref={moreButtonRef} type="button" className="icon-button" aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
               <MoreHorizontal size={18} />
-            </button>
+            </button>}
+          >
             {moreOpen && (() => {
               const q = actionQuery.trim().toLowerCase();
               const matches = (label: string): boolean => !q || label.toLowerCase().includes(q);
@@ -302,7 +294,7 @@ export function Topbar({
               const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Customize layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
               const hasTrash = matches('Move to Trash');
               return (
-                <div ref={menuRef} className="topbar-popover more-popover" role="menu" aria-label="Page actions">
+                <>
                   {isMobile && <div className="mobile-sheet-handle" aria-hidden="true" />}
                   {isMobile && (
                     <div className="mobile-sheet-font-strip" role="group" aria-label="Font style">
@@ -342,7 +334,7 @@ export function Topbar({
                       disabled={page.locked}
                       title={page.locked ? 'This page must be unlocked first' : undefined}
                       onClick={() => {
-                        const rect = moreButtonRef.current?.getBoundingClientRect();
+                          const rect = moreButtonRef.current?.getBoundingClientRect();
                         setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
                         setMoreOpen(false);
                         setAppearanceOpen(true);
@@ -364,10 +356,10 @@ export function Topbar({
                   {hasTrash && <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} /><span>Move to Trash</span></button>}
                   {!hasPrimary && !hasTrash && <div className="block-menu-empty">No matching actions</div>}
                   <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
-                </div>
+                </>
               );
             })()}
-          </div>
+          </NotionPopover>
         )}
         {isPage && moveOpen && (
           <MovePageDialog page={page} pages={pages} onClose={closeMoveDialog} onMove={onMove} onError={onError} />

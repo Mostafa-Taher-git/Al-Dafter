@@ -614,7 +614,7 @@ test('opens database rows in editable Side Peek, Center Peek, and Full Page', as
     expect((focusedBlockBox?.x ?? 0) + (focusedBlockBox?.width ?? 0)).toBeLessThanOrEqual((narrowPeekBox?.x ?? 0) + (narrowPeekBox?.width ?? 0) + 1);
     await page.setViewportSize({ width: 1280, height: 800 });
     await sidePeek.getByRole('button', { name: 'Center peek', exact: true }).click();
-    const centerPeek = page.getByRole('region', { name: 'Center Peek' });
+    const centerPeek = page.getByRole('dialog', { name: 'Center Peek' });
     await expect(centerPeek).toBeVisible();
     const centerBox = await centerPeek.boundingBox();
     expect(centerBox?.width).toBe(975);

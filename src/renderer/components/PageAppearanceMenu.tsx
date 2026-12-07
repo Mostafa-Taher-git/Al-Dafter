@@ -38,6 +38,7 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
       align="start"
       sideOffset={0}
       onCloseAutoFocus={(event) => { event.preventDefault(); returnFocusRef.current?.focus(); }}
+      onFocusOutside={(event) => event.preventDefault()}
     >
       <div className="appearance-section-title">Font style</div>
       <div className="font-style-grid" role="group" aria-label="Font style">
