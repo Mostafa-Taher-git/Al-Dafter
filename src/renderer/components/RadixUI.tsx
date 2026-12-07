@@ -1,0 +1,242 @@
+import * as AlertDialog from '@radix-ui/react-alert-dialog';
+import * as Dialog from '@radix-ui/react-dialog';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import * as Popover from '@radix-ui/react-popover';
+import * as Tooltip from '@radix-ui/react-tooltip';
+import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react';
+
+/**
+ * Shared Radix UI shells. Everything is portaled to document.body, collision-aware and
+ * themed through --menu-bg / --menu-shadow, with one explicit z-index scale.
+ */
+export const Z_INDEX = {
+  sidebar: 90,
+  modal: 300,
+  layoutEditor: 310,
+  alertDialog: 400,
+  menu: 500,
+  tooltip: 650,
+  toast: 700,
+} as const;
+
+export function NotionTooltipProvider({ children }: { children: ReactNode }): ReactElement {
+  return <Tooltip.Provider delayDuration={300}>{children}</Tooltip.Provider>;
+}
+
+export function NotionTooltip({ label, shortcut, children, side = 'bottom' }: {
+  label: string;
+  shortcut?: string;
+  children: ReactElement;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+}): ReactElement {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="notion-tooltip" side={side} sideOffset={6} collisionPadding={8}>
+          <span>{label}</span>
+          {shortcut && <kbd>{shortcut}</kbd>}
+          <Tooltip.Arrow className="notion-tooltip-arrow" />
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
+export interface NotionDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  className?: string;
+  overlayClassName?: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  /** Accessible title; rendered visually hidden unless titleClassName is given. */
+  title: string;
+  titleClassName?: string;
+  description?: string;
+  contentStyle?: CSSProperties;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  onEscapeKeyDown?: (event: KeyboardEvent<HTMLDivElement> | globalThis.KeyboardEvent) => void;
+}
+
+export function NotionDialog({
+  open, onOpenChange, children, className, overlayClassName, ariaLabel, ariaLabelledBy,
+  title, titleClassName = 'visually-hidden', description, contentStyle, initialFocusRef, onEscapeKeyDown,
+}: NotionDialogProps): ReactElement {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={overlayClassName ?? 'modal-backdrop'} />
+        <Dialog.Content
+          className={className}
+          style={contentStyle}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          onEscapeKeyDown={onEscapeKeyDown as ((event: globalThis.KeyboardEvent) => void) | undefined}
+          onOpenAutoFocus={(event) => {
+            if (!initialFocusRef?.current) return;
+            event.preventDefault();
+            initialFocusRef.current.focus();
+          }}
+        >
+          <Dialog.Title className={titleClassName}>{title}</Dialog.Title>
+          {description ? <Dialog.Description className="visually-hidden">{description}</Dialog.Description> : null}
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+export interface NotionAlertDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  children?: ReactNode;
+  className?: string;
+  overlayClassName?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  onConfirm: () => void;
+  onCancel?: () => void;
+  confirmClassName?: string;
+}
+
+export function NotionAlertDialog({
+  open, onOpenChange, title, children, className, overlayClassName,
+  confirmLabel = 'Delete', cancelLabel = 'Cancel', onConfirm, onCancel, confirmClassName,
+}: NotionAlertDialogProps): ReactElement {
+  return (
+    <AlertDialog.Root open={open} onOpenChange={(next) => { if (!next) onCancel?.(); onOpenChange(next); }}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className={`confirm-dialog-backdrop ${overlayClassName ?? ''}`} />
+        <AlertDialog.Content className={className ?? 'confirm-dialog'} aria-label={title}>
+          <AlertDialog.Title className="confirm-dialog-text">{title}</AlertDialog.Title>
+          {children}
+          <div className="confirm-dialog-actions">
+            <AlertDialog.Action className={confirmClassName ?? 'confirm-dialog-confirm'} onClick={onConfirm}>{confirmLabel}</AlertDialog.Action>
+            <AlertDialog.Cancel className="secondary-button">{cancelLabel}</AlertDialog.Cancel>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
+export interface NotionPopoverProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+  role?: string;
+  anchor?: Element | { getBoundingClientRect: () => DOMRect } | null;
+  trigger?: ReactElement;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  align?: 'start' | 'center' | 'end';
+  sideOffset?: number;
+  contentStyle?: CSSProperties;
+  onOpenAutoFocus?: (event: Event) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+  onEscapeKeyDown?: (event: globalThis.KeyboardEvent) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  contentRef?: RefObject<HTMLDivElement | null>;
+}
+
+export function NotionPopover({
+  open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, contentRef,
+}: NotionPopoverProps): ReactElement {
+  const virtualRef = anchor && !(anchor instanceof Element) ? { current: anchor } : undefined;
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
+      {anchor ? <Popover.Anchor virtualRef={virtualRef as never} /> : null}
+      <Popover.Portal>
+        <Popover.Content
+          ref={contentRef}
+          className={className}
+          role={role}
+          aria-label={ariaLabel}
+          side={side}
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={8}
+          avoidCollisions
+          style={contentStyle}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
+          onEscapeKeyDown={onEscapeKeyDown}
+          onKeyDown={onKeyDown}
+        >
+          {children}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+export interface NotionDropdownMenuProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  trigger?: ReactElement;
+  className?: string;
+  ariaLabel?: string;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  align?: 'start' | 'center' | 'end';
+  contentStyle?: CSSProperties;
+}
+
+function NotionDropdownMenuRoot({ open, onOpenChange, children, trigger, className, ariaLabel, side = 'bottom', align = 'start', contentStyle }: NotionDropdownMenuProps): ReactElement {
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
+      {trigger ? <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger> : null}
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className={className}
+          aria-label={ariaLabel}
+          side={side}
+          align={align}
+          sideOffset={4}
+          collisionPadding={8}
+          style={contentStyle}
+        >
+          {children}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+export const NotionDropdownMenu = Object.assign(NotionDropdownMenuRoot, {
+  Item: DropdownMenu.Item,
+  Separator: DropdownMenu.Separator,
+  Group: DropdownMenu.Group,
+  Label: DropdownMenu.Label,
+  Sub: DropdownMenu.Sub,
+  SubTrigger: DropdownMenu.SubTrigger,
+  SubContent: DropdownMenu.SubContent,
+  Portal: DropdownMenu.Portal,
+  Root: DropdownMenu.Root,
+  Trigger: DropdownMenu.Trigger,
+  Content: DropdownMenu.Content,
+});
+
+/** Roving focus for Popover-based menus (Radix Popover has no menu keyboard model of its own). */
+export function useRovingMenuFocus(ref: RefObject<HTMLElement | null>): (event: KeyboardEvent<HTMLElement>) => void {
+  return (event) => {
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), [role="menuitem"]:not([aria-disabled="true"])') ?? []);
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    let next = current;
+    if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = current <= 0 ? items.length - 1 : current - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else return;
+    event.preventDefault();
+    items[next]?.focus();
+  };
+}

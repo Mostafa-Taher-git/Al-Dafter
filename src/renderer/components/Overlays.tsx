@@ -10,6 +10,7 @@ export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
+import { NotionDialog } from './RadixUI';
 
 export function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -88,8 +89,15 @@ export function SearchDialog({
   }, [results, today]);
 
   return (
-    <div className="modal-backdrop search-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="search-dialog" role="dialog" aria-modal="true" aria-label="Search workspace">
+    <NotionDialog
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      className="search-dialog"
+      overlayClassName="modal-backdrop search-backdrop"
+      ariaLabel="Search workspace"
+      title="Search workspace"
+      initialFocusRef={inputRef}
+    >
         <div className="search-input-wrap">
           <Search size={19} />
           <input
@@ -164,8 +172,7 @@ export function SearchDialog({
           <span className="search-footer-spacer" />
           <span><kbd>Ctrl</kbd><kbd>K</kbd> Command search</span>
         </footer>
-      </div>
-    </div>
+    </NotionDialog>
   );
 }
 
@@ -229,8 +236,13 @@ export function ShareDialog({
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="share-dialog" role="dialog" aria-modal="true" aria-label="Local export and help">
+    <NotionDialog
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      className="share-dialog"
+      ariaLabel="Local export and help"
+      title="Share & export"
+    >
         <header className="share-header">
           <div><span className="share-symbol"><ArrowUpRight size={21} /></span><div><h2>Share & export</h2><p>Your work stays on this device.</p></div></div>
           <button type="button" className="icon-button small" onClick={onClose} aria-label="Close export dialog"><X size={17} /></button>
@@ -257,8 +269,7 @@ export function ShareDialog({
           <div><span>Block commands</span><kbd>/</kbd></div>
           <div><span>Bold · Italic · Underline</span><span><kbd>Ctrl B</kbd><kbd>Ctrl I</kbd><kbd>Ctrl U</kbd></span></div>
         </section>
-      </div>
-    </div>
+    </NotionDialog>
   );
 }
 

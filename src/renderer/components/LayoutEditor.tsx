@@ -3,6 +3,7 @@ import type { DatabaseColumn, DatabaseRecord, DatabaseRowRecord, PageLayout, Pag
 import { normalizePageLayout } from '../../shared/types.js';
 import { api } from '../api';
 import { NotionSelect } from './NotionSelect';
+import { NotionPopover } from './RadixUI';
 
 type Section = PageLayout['sections'][number];
 type PanelSection = PageLayout['panelSections'][number];
@@ -61,9 +62,6 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [panelPickerOpen, setPanelPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const applyWrapRef = useRef<HTMLDivElement>(null);
-  const addWrapRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const previewRow = previewId.startsWith('row:') ? rows.find((row) => row.id === previewId.slice(4)) ?? null : null;
   const previewPage = previewRow?.pageId
     ? (pages.find((item) => item.id === previewRow.pageId) ?? page)
@@ -98,33 +96,18 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
     return () => { cancelled = true; };
   }, [previewPage.id]);
 
-  // Click-away for the apply menu, add-module menu and panel picker.
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (applyOpen && !applyWrapRef.current?.contains(target)) setApplyOpen(false);
-      if (addMenuOpen && !addWrapRef.current?.contains(target)) setAddMenuOpen(false);
-      if (panelPickerOpen && !panelRef.current?.contains(target)) setPanelPickerOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [applyOpen, addMenuOpen, panelPickerOpen]);
-
-  // Escape closes the innermost surface, then the editor itself.
+  // Escape closes the innermost surface, then the editor itself. Radix menus own
+  // their own Escape (they call preventDefault), so already-handled events are skipped.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      // A Radix Select already handled this Escape (and unmounted its menu).
       if (event.defaultPrevented) return;
-      if (applyOpen) { setApplyOpen(false); return; }
-      if (addMenuOpen) { setAddMenuOpen(false); return; }
-      if (panelPickerOpen) { setPanelPickerOpen(false); return; }
       if (selected) { setSelected(null); return; }
       onCancel();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [applyOpen, addMenuOpen, panelPickerOpen, selected, onCancel]);
+  }, [selected, onCancel]);
 
   const change = <K extends keyof PageLayout>(key: K, value: PageLayout[K]): void => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -384,17 +367,21 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         </label>
         <div className="layout-editor-actions">
           <button type="button" onClick={onCancel}>× Cancel</button>
-          <div className="layout-apply-wrap" ref={applyWrapRef}>
+          <div className="layout-apply-wrap">
             <button type="button" className="layout-apply" disabled={saving} onClick={() => void apply()}>
               ✓ {saving ? 'Applying…' : `Apply to ${applyMode === 'all' ? 'all pages' : 'this page'}`}
             </button>
-            <button type="button" className="layout-apply-caret" aria-label="Apply options" aria-expanded={applyOpen} onClick={() => setApplyOpen((open) => !open)}>▾</button>
-            {applyOpen && (
-              <div className="layout-apply-menu" role="menu" aria-label="Apply options">
-                <button type="button" role="menuitem" onClick={() => { setApplyMode('all'); setApplyOpen(false); }}>Apply to all pages</button>
-                <button type="button" role="menuitem" onClick={() => { setApplyMode('page'); setApplyOpen(false); }}>Apply to this page</button>
-              </div>
-            )}
+            <NotionPopover
+              open={applyOpen}
+              onOpenChange={setApplyOpen}
+              className="layout-apply-menu"
+              role="menu"
+              ariaLabel="Apply options"
+              trigger={<button type="button" className="layout-apply-caret" aria-label="Apply options" aria-expanded={applyOpen}>▾</button>}
+            >
+              <button type="button" role="menuitem" onClick={() => { setApplyMode('all'); setApplyOpen(false); }}>Apply to all pages</button>
+              <button type="button" role="menuitem" onClick={() => { setApplyMode('page'); setApplyOpen(false); }}>Apply to this page</button>
+            </NotionPopover>
           </div>
         </div>
       </header>
@@ -402,39 +389,46 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         <div className="layout-editor-canvas">
           <p className="layout-editor-hint">Drag sections with ⋮⋮ to reorder. Select a section to edit its module.</p>
           {draft.sections.map(renderSection)}
-          <div className="layout-add-wrap" ref={addWrapRef}>
-            <button type="button" className="layout-add-module" aria-label="Add module" aria-haspopup="menu" aria-expanded={addMenuOpen}
-              onClick={() => setAddMenuOpen((open) => !open)}>+</button>
-            {addMenuOpen && (
-              <div className="layout-add-menu" role="menu" aria-label="Add a module">
-                {availableSections.length === 0
-                  ? <span className="layout-muted" role="status">All modules added</span>
-                  : availableSections.map((section) => (
-                    <button type="button" role="menuitem" key={section} onClick={() => { addSection(section); setAddMenuOpen(false); }}>{SECTION_LABELS[section]}</button>
-                  ))}
-              </div>
-            )}
+          <div className="layout-add-wrap">
+            <NotionPopover
+              open={addMenuOpen}
+              onOpenChange={setAddMenuOpen}
+              className="layout-add-menu"
+              role="menu"
+              ariaLabel="Add a module"
+              trigger={<button type="button" className="layout-add-module" aria-label="Add module" aria-haspopup="menu" aria-expanded={addMenuOpen}>+</button>}
+            >
+              {availableSections.length === 0
+                ? <span className="layout-muted" role="status">All modules added</span>
+                : availableSections.map((section) => (
+                  <button type="button" role="menuitem" key={section} onClick={() => { addSection(section); setAddMenuOpen(false); }}>{SECTION_LABELS[section]}</button>
+                ))}
+            </NotionPopover>
           </div>
         </div>
-        <div className="layout-add-panel" ref={panelRef}
+        <div className="layout-add-panel"
           onDragOver={(event) => event.preventDefault()}
           onDrop={() => { if (dragging === 'properties' || dragging === 'discussions') moveSectionToPanel(dragging); }}
         >
-          <button type="button" aria-expanded={panelPickerOpen} onClick={() => setPanelPickerOpen((open) => !open)}>+ Add to panel</button>
-          {panelPickerOpen && (
-            <div className="layout-panel-menu" role="menu" aria-label="Add to side panel">
-              {PANEL_SECTIONS.map((section) => {
-                const inPanel = draft.panelSections.includes(section);
-                const available = draft.sections.includes(section);
-                return (
-                  <button type="button" role="menuitem" key={section} disabled={inPanel || !available}
-                    onClick={() => { moveSectionToPanel(section); setPanelPickerOpen(false); }}>
-                    {SECTION_LABELS[section]}{inPanel ? ' · already in panel' : !available ? ' · not on page' : ''}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <NotionPopover
+            open={panelPickerOpen}
+            onOpenChange={setPanelPickerOpen}
+            className="layout-panel-menu"
+            role="menu"
+            ariaLabel="Add to side panel"
+            trigger={<button type="button" aria-expanded={panelPickerOpen}>+ Add to panel</button>}
+          >
+            {PANEL_SECTIONS.map((section) => {
+              const inPanel = draft.panelSections.includes(section);
+              const available = draft.sections.includes(section);
+              return (
+                <button type="button" role="menuitem" key={section} disabled={inPanel || !available}
+                  onClick={() => { moveSectionToPanel(section); setPanelPickerOpen(false); }}>
+                  {SECTION_LABELS[section]}{inPanel ? ' · already in panel' : !available ? ' · not on page' : ''}
+                </button>
+              );
+            })}
+          </NotionPopover>
           <p className="layout-muted">Drop a property group or discussion section here to place it in the side panel.</p>
           {draft.panelSections.map((section) => (
             <div className="layout-panel-item" key={section}>

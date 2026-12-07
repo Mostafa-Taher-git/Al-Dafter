@@ -346,7 +346,7 @@ test('Layout Editor inspector edits real properties and moves modules to the pan
 
     // One-click add to the side panel (does not just collapse the drop zone).
     await editor.getByRole('button', { name: '+ Add to panel', exact: true }).click();
-    await editor.getByRole('menu', { name: 'Add to side panel' }).getByRole('menuitem', { name: /Page discussions/ }).click();
+    await page.getByRole('menu', { name: 'Add to side panel' }).getByRole('menuitem', { name: /Page discussions/ }).click();
     await expect(editor.locator('.layout-panel-item')).toContainText('Page discussions');
     // The section left the canvas.
     await expect(editor.locator('.layout-section').filter({ hasText: 'Page discussions' })).toHaveCount(0);

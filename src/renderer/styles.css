@@ -26,6 +26,14 @@
   --font-emoji: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   --radius: 4px;
   --shadow: 0 12px 36px rgb(0 0 0 / 38%), 0 2px 8px rgb(0 0 0 / 24%);
+  /* Overlay stacking scale: never fight or slip behind sidebar/modals. */
+  --z-sidebar: 90;
+  --z-modal: 300;
+  --z-layout-editor: 310;
+  --z-alert: 400;
+  --z-menu: 500;
+  --z-tooltip: 650;
+  --z-toast: 700;
   --menu-bg: #202020;
   --interactive: #262626;
   --menu-shadow: rgb(255 255 255 / 9.4%) 0 0 0 1px, rgb(15 15 15 / 20%) 0 3px 6px, rgb(15 15 15 / 40%) 0 9px 24px;
@@ -316,14 +324,6 @@ html[dir='rtl'] .sidebar.is-collapsed .inbox-popover { right: 16px; left: auto; 
 .sidebar-nav > button > span { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; transition: max-width .15s ease, opacity .12s ease, margin .15s ease; }
 .sidebar-nav > button:hover > span, .sidebar-nav > button.is-active > span, .sidebar-nav > button:focus-visible > span { max-width: 120px; margin-left: 1px; opacity: 1; }
 .sidebar-nav > button:hover, .sidebar-nav > button.is-active { background: var(--hover); color: var(--text); }
-.sidebar-nav > button[data-tooltip]::after {
-  content: attr(data-tooltip); position: absolute; z-index: 240; top: calc(100% + 7px); left: 0;
-  padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--menu-bg);
-  box-shadow: var(--menu-shadow);
-  color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.2; white-space: nowrap;
-  opacity: 0; transform: translateY(-2px); pointer-events: none; transition: opacity .1s ease, transform .1s ease;
-}
-.sidebar-nav > button[data-tooltip]:hover::after, .sidebar-nav > button[data-tooltip]:focus-visible::after { opacity: 1; transform: translateY(0); }
 .sidebar-nav small { margin-left: auto; color: var(--faint); font-size: 10px; }
 .sidebar-section-heading { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; gap: 4px; min-width: 0; height: 30px; padding: 0 8px; color: var(--muted); font-size: 16px; font-weight: 500; line-height: 24px; }
 .sidebar-section-heading .icon-button { opacity: 0; }
@@ -1396,7 +1396,32 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .calendar-undated button { height: 24px; padding: 0 7px; border: 0; border-radius: 4px; background: var(--chip); color: var(--text); font-size: 12px; }
 
 /* Search */
-.modal-backdrop { position: fixed; z-index: 300; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 9vh 20px 20px; background: rgb(0 0 0 / 55%); }
+.modal-backdrop { position: fixed; z-index: var(--z-modal); inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 9vh 20px 20px; background: rgb(0 0 0 / 55%); }
+/* Radix portals Content as a sibling of Overlay, so position each dialog explicitly above it. */
+.modal-backdrop ~ .search-dialog,
+.modal-backdrop ~ .share-dialog,
+.modal-backdrop ~ .move-page-dialog,
+.modal-backdrop ~ .link-dialog {
+  position: fixed;
+  z-index: calc(var(--z-modal) + 1);
+  top: 9vh;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.confirm-dialog-backdrop ~ .confirm-dialog {
+  position: fixed;
+  z-index: var(--z-alert);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.settings-backdrop ~ .settings-modal {
+  position: fixed;
+  z-index: calc(var(--z-modal) + 1);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
 .search-backdrop { padding-top: 9vh; }
 .search-dialog { display: flex; flex-direction: column; width: min(1006px, calc(100vw - 72px)); height: min(700px, calc(100dvh - 48px)); overflow: hidden; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--panel-raised) 90%, transparent); box-shadow: var(--line-strong) 0 0 0 1px, rgb(25 25 25 / 64%) 0 24px 48px 0, rgb(25 25 25 / 56%) 0 4px 12px 0; }
 .search-input-wrap { display: flex; align-items: center; flex: 0 0 60px; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--line); color: var(--muted); }
@@ -1560,7 +1585,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .home-widgets { display: flex; flex-direction: column; gap: 34px; }
 .home-widget { min-width: 0; }
 .home-widget-empty { display: flex; align-items: center; gap: 9px; min-height: 74px; padding: 16px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); font-size: 12px; }
-.home-customize-panel { margin-bottom: 28px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel-raised); box-shadow: 0 8px 24px rgb(0 0 0 / 8%); }
+.home-customize-panel { width: 360px; max-width: calc(100vw - 24px); max-height: min(70vh, 560px); overflow-y: auto; padding: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
 .home-customize-header { display: flex; align-items: center; justify-content: space-between; }
 .home-customize-panel > p { margin: 4px 0 12px; color: var(--muted); font-size: 11px; }
 .home-customize-row { display: flex; align-items: center; justify-content: space-between; min-height: 36px; border-top: 1px solid var(--line); }
@@ -1620,7 +1645,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
   backdrop-filter: blur(2px);
 }
 /* Confirm dialog — Batch 3. Geometry/colour PROVISIONAL (no reference source; B3-1). */
-.confirm-dialog-backdrop { position: fixed; z-index: 320; inset: 0; display: grid; place-items: center; background: rgb(15 15 15 / 60%); }
+.confirm-dialog-backdrop { position: fixed; z-index: calc(var(--z-alert) - 1); inset: 0; display: grid; place-items: center; background: rgb(15 15 15 / 60%); }
 .confirm-dialog { width: min(440px, calc(100vw - 32px)); padding: 24px; border-radius: 12px; background: var(--panel-raised); box-shadow: var(--line-strong) 0 0 0 1px, rgb(25 25 25 / 8%) 0 4px 12px -2px; }
 .confirm-dialog-text { margin: 0 0 20px; color: var(--text); font-size: 15px; line-height: 1.45; text-align: center; }
 /* VISION (walkthrough t=195): buttons stacked full-width, Delete on top with a pale
@@ -2471,7 +2496,7 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 /* A→Z Recent pages (help/navigate-with-the-sidebar). */
 
 /* Full-page Layout Editor (Notion-style dedicated view) */
-.layout-editor { position: fixed; z-index: 310; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.layout-editor { position: fixed; z-index: var(--z-layout-editor); inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
 .layout-editor-topbar { display: flex; flex: 0 0 46px; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .layout-editor-title { flex: 0 0 auto; max-width: 240px; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .layout-preview-select { position: absolute; left: 50%; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; transform: translateX(-50%); }
@@ -2562,13 +2587,21 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .notion-select-trigger[data-disabled] { cursor: not-allowed; opacity: .5; }
 .notion-select-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notion-select-chevron { flex: 0 0 auto; color: var(--muted); }
-.notion-select-menu { z-index: 600; min-width: var(--radix-select-trigger-width); max-height: var(--radix-select-content-available-height); overflow: hidden; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); outline: none; animation: notion-popover-in .1s ease-out; }
+.notion-select-menu { z-index: var(--z-menu); min-width: var(--radix-select-trigger-width); max-height: var(--radix-select-content-available-height); overflow: hidden; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); outline: none; animation: notion-popover-in .1s ease-out; }
 .notion-select-viewport { padding: 0; }
 .notion-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; outline: none; }
 .notion-select-option[data-highlighted] { background: var(--hover); }
 .notion-select-option[data-disabled] { opacity: .45; cursor: not-allowed; }
 .notion-select-option[data-state='checked'] { color: #2383e2; }
 .notion-select-check { display: inline-flex; flex: 0 0 auto; }
+
+/* Portaled Radix tooltips */
+.notion-tooltip { z-index: var(--z-tooltip); display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 8px; border-radius: 5px; background: var(--menu-bg); box-shadow: var(--menu-shadow); color: var(--text); font-size: 12px; line-height: 16px; }
+.notion-tooltip kbd { padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--muted); font-size: 10px; }
+.notion-tooltip-arrow { fill: var(--menu-bg); }
+
+/* Radix portals popper content into body: keep every portaled menu above modals/layout editor. */
+[data-radix-popper-content-wrapper] { z-index: var(--z-menu) !important; }
 
 /* Radix triggers inherit the geometry of the controls they replaced. */
 .setting-row .notion-select-trigger, .settings-select-field .notion-select-trigger, .device-access-row .notion-select-trigger { min-width: 132px; height: 33px; padding: 0 9px; border-color: var(--line-strong); border-radius: var(--radius); background: var(--bg); font-size: 11px; }

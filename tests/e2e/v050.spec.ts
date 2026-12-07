@@ -46,7 +46,11 @@ test('sidebar top: logo, inbox, compose, search pill, Home|Graph|Meetings row', 
     const meetings = nav.getByRole('button', { name: 'Meetings', exact: true });
     await meetings.hover();
     await expect(meetings).toContainText('Meetings');
-    expect(await meetings.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('Alt+3');
+    const tooltip = page.getByRole('tooltip');
+    await expect(tooltip).toContainText('Meetings');
+    await expect(tooltip).toContainText('Alt+3');
+    // Radix portals the tooltip to document.body via its popper wrapper.
+    await expect(page.locator('body [data-radix-popper-content-wrapper]').first()).toBeVisible();
     await page.keyboard.press('Alt+3');
     await expect(page.locator('.meetings-view')).toBeVisible();
   } finally { await app?.close(); removeTestDir(dataDir); }

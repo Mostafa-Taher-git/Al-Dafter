@@ -1,81 +1,131 @@
-# CURRENT_TASK.md — Phase 1: Live Notion CDP Tokens & Covers, Real `Customize layout`, Quick Bug Fixes & `release/` Cleanup
+# CURRENT_TASK.md — Phase 2: Complete Radix UI Migration
 
-**Phase:** 1 of 4 (STRICTLY scoped to Phase 1 — do NOT start Phase 2 Radix migration, Phase 3 TanStack/dnd-kit, or Phase 4 BlockNote yet)
+**Phase:** 2 of 4 (STRICTLY scoped to Phase 2 — do NOT start Phase 3 TanStack Table/dnd-kit or Phase 4 BlockNote yet)
 **Branch rule:** Stay strictly on the current branch (`main`). Local commit ONLY — do NOT create a new branch and do NOT `git push`.
-**Guardrails:** Follow `AGENTS.md` strictly (zero AI, zero auth/accounts, zero cloud backend, preserve 4 non-erasable core views `Home | Graph | Library | Meetings`, keep cover height locked at `clamp(320px, 40vh, 380px)`, keep transparent logo, keep fluid width + Full width toggle, keep custom offline sidebar footer, keep transparent resizable whiteboard).
+**Guardrails:** Follow `AGENTS.md` strictly (zero AI, zero auth/accounts, zero cloud backend, preserve 4 non-erasable core views `Home | Graph | Library | Meetings`, keep cover height locked at `clamp(320px, 40vh, 380px)`, keep transparent logo, keep fluid width + Full width toggle, keep custom offline sidebar footer, keep transparent resizable whiteboard, preserve RTL `html[dir='rtl']` mirroring, zero native `<select>` elements).
 
 ---
 
-## Pre-Extracted Live Notion Desktop CDP Assets (Ready in Repo)
+## Phase 2 Goal
 
-The Lead Architect has already connected to Live Notion Desktop (`127.0.0.1:9223`) and extracted:
-1. **CSS Tokens:** `docs/qa/notion-tokens-extracted.json` (distilled from 765 light-theme & 588 dark-theme live Notion CSS variables).
-2. **Authentic Offline Cover Gallery:** 47 optimized authentic Notion Cover Gallery images in `src/renderer/public/covers/notion-gallery/` with structured metadata in `docs/qa/notion-cover-gallery-manifest.json` (`Color & Gradient`, `James Webb Telescope`, `NASA Archive`, `Artemis II`, `The MET Museum`, `Rijksmuseum`, `Japanese Prints`, `Hudson River School` — zero `texturelabs` or dark placeholders).
+Replace **every remaining hand-coded popover, dropdown menu, context menu, dialog/modal, alert dialog, and CSS-hack tooltip** across the renderer with real **Radix UI** primitives (`portaled to document.body`, proper z-index layering, collision-aware flipping/shifting, full keyboard navigation, focus trapping/restoration, Escape ownership, and clean Light/Dark theme tokens `--menu-bg` / `--menu-shadow`).
 
----
-
-## Ground-Truth Audit Findings to Fix in Phase 1
-
-### 1. Live Notion CSS Tokens & Light-Mode Popover Fix (`src/renderer/styles.css`)
-- Align `:root` (dark) and `:root[data-theme='light']` tokens in `src/renderer/styles.css` with `docs/qa/notion-tokens-extracted.json` (`--bg`, `--sidebar`, `--panel`, `--panel-raised`, `--menu-bg`, `--menu-shadow`, `--text`, `--text-strong`, `--muted`, `--faint`, `--line`, `--line-strong`, `--hover`, `--blue`).
-- **Critical Light-Mode Bug Found:** Multiple menus/popovers hardcode `background: #252525` and dark-only border shadows (`rgb(56 56 54)`), rendering black boxes in Light theme:
-  - `.sidebar-page-menu`, `.page-appearance-menu`, `.customize-layout-panel`, `.cover-menu`, `.backlinks-popover`, `.icon-picker`, `.icon-picker-skin-popover`, `.block-menu`, `.block-submenu`, `.format-toolbar-panel`, `.format-type-menu`, `.property-editor`, `.layout-apply-menu`, `.notion-select-menu`.
-- Replace all hardcoded `#252525` menu backgrounds and dark-only ring shadows with `var(--menu-bg)` (or `var(--panel-raised)`) and `var(--menu-shadow)` so BOTH Dark and Light themes match live Notion Desktop cleanly.
-
-### 2. Authentic Offline Notion Cover Gallery (`src/renderer/components/editor-shared.tsx`, `src/renderer/components/Editor.tsx`, `src/renderer/styles.css`)
-- Wire the 47 authentic covers from `docs/qa/notion-cover-gallery-manifest.json` (`/covers/notion-gallery/*.jpg`) into the Cover Picker's **Gallery** tab grouped by Notion's real sections:
-  - **Color & Gradient:** Core Notion solid colors (`COVER_SOLIDS`) + the 7 authentic Notion gradient images (`/covers/notion-gallery/gradients-01.jpg` .. `gradients-07.jpg`).
-  - **James Webb Telescope** (4), **NASA Archive** (8), **Artemis II** (4), **The MET Museum** (8), **Rijksmuseum** (6), **Japanese Prints** (6), **Hudson River School** (4).
-- Preserve backward compatibility for existing cover URLs (`/covers/ideas.jpg`, `/covers/notion/space-1.jpg`, etc.) so existing pages in user vaults never break.
-- **Keep cover banner height LOCKED at `clamp(320px, 40vh, 380px)` on desktop** (and proportional on mobile).
-- Every thumbnail in the Cover Gallery MUST load with `naturalWidth > 0`, and selecting any cover must persist across reload.
-
-### 3. Real, Zero-Mock `Customize layout` (`src/renderer/components/LayoutEditor.tsx`, `src/renderer/App.tsx`, `src/renderer/components/Editor.tsx`, `src/renderer/styles.css`)
-Live audit of `v0.9.1` exposed 6 real defects in `LayoutEditor.tsx`:
-1. **Dead Section Inspector:** Clicking any canvas section (`Heading`, `Property group`, `Page discussions`, `Content`) sets `selected` and highlights the section in blue, yet the right sidebar never changes!
-   - **Fix:** When a section is selected, render a real Module Inspector in the right `<aside className="layout-settings">` with a `← Page settings` back button:
-     - **Heading inspector:** Controls for `showIcon` (Page icon), `showCover` (Page cover), `showDescription` (Page description), `backlinks` (`popover` | `expanded` | `off`), and `subpages` (`list` | `off`).
-     - **Property group inspector:** Control `propertiesMode` (`list` | `pinned` | `hidden`), plus for EVERY real column in `database.columns`:
-       - Visibility (`always` = Always show | `hideWhenEmpty` = Hide when empty | `alwaysHide` = Always hide)
-       - Pin to heading toggle (`pinned`)
-       - Reorder buttons (Move up / Move down) updating `order`
-       - Button to move Property group to/from side panel (`panelSections`).
-     - **Page discussions inspector:** Select `discussions` (`expanded` | `minimal` | `off`) and move to/from side panel.
-     - **Content inspector:** Toggle `fullWidth` (Full width), `smallText` (Small text), and `locked` (Lock page).
-2. **Dead `+` Add Module Button:** When all 4 sections are already present, clicking `.layout-add-module` does nothing!
-   - **Fix:** Allow removing optional sections (`properties`, `discussions`) via a subtle remove button on the section header (or in the inspector), and make clicking `+` open a real menu of available/removed modules (or clearly show disabled state `"All modules added"` with `disabled` attribute when none can be added).
-3. **Broken `+ Add to panel` Button:** Starts with `panelOpen = true`, so clicking `+ Add to panel` actually collapses the drop zone!
-   - **Fix:** Make `+ Add to panel` open/show an actionable module picker (buttons to add `Property group` or `Page discussions` directly into `panelSections` with one click, in addition to drag-and-drop), plus keep the `↩` button to move items back to the main page canvas.
-4. **Hardcoded Fake Preview Values:** `Heading` hardcodes `"No backlinks"` and `Property group` hardcodes `"Empty"` for every property.
-   - **Fix:** Pass real backlinks count and (when editing a database layout) real database rows into `LayoutEditor` so `Preview:` lets the user pick actual database rows and displays that row's **real** property values live in `Property group`, and shows real backlinks count in `Heading`!
-5. **Top-Left Visual Overlap Glitch in `.layout-editor-topbar`:** Live screenshot of `LayoutEditor` revealed two small stray overlapping circles at top-left (`~4px, 4px`) sitting on top of the page title in `.layout-editor-topbar`.
-   - **Fix:** Inspect the live DOM at `(8, 8)` when `LayoutEditor` is open, identify the offending element/pseudo-element/z-index bleed, and eliminate it cleanly so `.layout-editor-topbar` is spotless.
-6. **Apply Dropdown & Escape Handling:** `.layout-apply-menu` must close on outside click and Escape (and use `var(--menu-bg)`), and pressing Escape in `LayoutEditor` (when no menu is open) should cleanly dismiss/cancel.
-7. **End-to-End Wiring:** Verify that `Editor.tsx` and `DatabaseView.tsx` honor every `PageLayout` setting saved via `Apply` (`showIcon`, `showCover`, `showDescription`, `backlinks`, `subpages`, `discussions`, `propertiesMode`, per-property `visibility`/`pinned`/`order`, `structure`, `sections`, `panelSections`, `fullWidth`, `smallText`, `locked`, `propertyIcons`, `inlineComments`, `databaseTemplates`) and persist across reload!
-
-### 4. Database Quick Fixes, Menus, Hover States & Alignment (`src/renderer/components/DatabaseView.tsx`, `src/renderer/styles.css`)
-- **Embedded Database Alignment:** When a database is embedded on a standard-width page (not `fullWidth`), align `.database-view.is-embedded` cleanly with the page header/content column (`max-width: min(100%, 1000px); margin: 0 auto; padding: 0 56px`, responsive on mobile) so the database title (`Courses`) and view tabs line up horizontally with the page title (`Student Graphic`), and expand cleanly to full width when `Full width` is enabled!
-- **Remove Dead Control:** Remove the permanently-disabled `New data source` button from the `+` Add view popover.
-- **Wire `New ▾` Split-Button Caret (`new-button-caret`):** Clicking the caret next to `+ New` must open a real dropdown menu (`New page`, `Save first row as template`, any saved template `New from "..."`, `Delete template`), closing on click-away and Escape — NOT just duplicating `+ New`.
-- **Click-Away & Escape Dismissal for ALL Database Menus:** Ensure `cardMenuRowId` (`board-card-menu`), `columnMenu` (`column-popover`), `titleMenuOpen` (`database-title-menu`), `iconMenuOpen` (`database-icon-popover`), `viewMenuFor` (`view-tab-menu`), and all `toolbarPopover` menus cleanly dismiss on outside click AND Escape.
-- **Gallery Card Context Menu & Hover Actions:** Give Gallery cards hover action pills (Side peek + `•••`) and right-click context menu (`Open page`, `Open in side peek`, `Duplicate`, `Copy link`, `Delete`), matching Board cards.
-- **Verify Zero Console / Page / UI Errors:** Zero `console.error`, zero `pageerror`, zero UI error banners across normal page, database views (Board, Gallery, Table), Cover Gallery, and `Customize layout`.
-
-### 5. Resolve `release/` Lock & Clean Stale Untracked Workspace Clutter
-- `release/` is now unlocked. Delete stale untracked directories from the repository root (`out-082*`, `out-083*`, `out-084*`, `out-clean`, `out-final`, `out-fix*`, `out-master`, `out-merge*`, `out-rel*`, `out-sb*`, `out-ui*`, `rel080`, `rel081`, `rel083`, `release-090`, `release-091`, `test-results-*`). Keep only normal `out/`, `release/`, `test-results/`.
-- Verify `npm run package:win -- --publish never` builds cleanly directly into `release/` without any lock error.
+No fake wrappers or leftover hand-rolled positioning/click-away listeners where Radix owns dismissal & positioning!
 
 ---
 
-## Verification & Acceptance Criteria (Must All Pass Before Reporting Done)
+## 1. Install Official Radix UI Primitives
+
+Install these `@radix-ui/*` packages in `package.json` (`dependencies`):
+- `@radix-ui/react-popover`
+- `@radix-ui/react-dropdown-menu`
+- `@radix-ui/react-dialog`
+- `@radix-ui/react-alert-dialog`
+- `@radix-ui/react-tooltip`
+- (`@radix-ui/react-select` is already installed and powering `NotionSelect.tsx`.)
+
+Run `npm audit --audit-level=high` after installing to verify zero high/critical vulnerabilities.
+
+---
+
+## 2. Create Shared Radix UI Shell Primitives & Z-Index Discipline
+
+Create a clean shared primitives module (e.g. `src/renderer/components/RadixUI.tsx` or `src/renderer/components/ui/`):
+- **`NotionDialog`**: Wraps `@radix-ui/react-dialog` (`Root`, `Portal`, `Overlay`, `Content`, `Title`, `Description`, `Close`) with proper backdrop click-away, Escape handling, focus trap, and accessible `role="dialog"` / `aria-modal="true"`.
+- **`NotionAlertDialog`**: Wraps `@radix-ui/react-alert-dialog` for destructive confirmations (`role="alertdialog"`).
+- **`NotionPopover`**: Wraps `@radix-ui/react-popover` (`Root`, `Trigger`, `Anchor`, `Portal`, `Content` with `collisionPadding={8}`, `sideOffset={4}`, `avoidCollisions`). Supports both trigger-bound and virtual/element-anchored positioning (`Popover.Anchor` with `{ getBoundingClientRect }` virtualRef for right-click / cursor-anchored popovers!).
+- **`NotionDropdownMenu`**: Wraps `@radix-ui/react-dropdown-menu` (`Root`, `Trigger`, `Portal`, `Content`, `Item`, `Sub`, `SubTrigger`, `SubContent`, `Separator`) with full arrow-key navigation, typeahead, collision flipping, and `role="menu"` / `role="menuitem"`.
+- **`NotionTooltip`**: Wraps `@radix-ui/react-tooltip` (`Provider` at app root with `delayDuration={300}`, `Root`, `Trigger`, `Portal`, `Content` with `collisionPadding={8}`).
+
+### Strict Z-Index Scale (`src/renderer/styles.css`)
+Establish explicit CSS custom properties so overlays NEVER fight or slip behind sidebars/modals:
+- Sidebar / sticky headers: `< 100`
+- Modals & Center Peek (`Dialog.Overlay` / `Dialog.Content`): `300`
+- Full-page `LayoutEditor`: `310`
+- Destructive `ConfirmDialog` (`AlertDialog`): `400` (must sit above `Settings`, `PropertyEditor`, `LayoutEditor`, and `Center Peek`)
+- Portaled Popovers & Menus (`Popover.Content`, `DropdownMenu.Content`, `NotionSelect`): `500–600` (must sit above modals & `LayoutEditor` when opened inside them!)
+- Portaled Tooltips (`Tooltip.Content`): `650`
+- Toasts (`AppBanners.tsx`): `700`
+
+Every Radix modal backdrop MUST keep modals strictly above the sidebar, sidebar resizer, and sidebar footer (with pointer events disabled on background chrome while open).
+
+---
+
+## 3. Complete Surface-by-Surface Migration Checklist
+
+Migrate EVERY remaining hand-coded overlay in `src/renderer/components/`:
+
+### A. Modals & Alert Dialogs
+1. **`ConfirmDialog.tsx`** → `AlertDialog` (`@radix-ui/react-alert-dialog`), preserving `.confirm-dialog-backdrop`, `.confirm-dialog`, `role="alertdialog"`, `aria-label={title}`.
+2. **`MovePageDialog.tsx`** → `Dialog` (`@radix-ui/react-dialog`), removing manual Tab focus-trap & Escape listeners, preserving `.move-page-dialog`, `role="dialog"`, `aria-labelledby="move-page-title"`.
+3. **`Overlays.tsx`** (`SearchDialog` and `ShareDialog`) → `Dialog` (`@radix-ui/react-dialog`), preserving `.search-dialog`, `.share-dialog`, `aria-label="Search workspace"` / `"Local export and help"`.
+4. **`SettingsView.tsx`** → `Dialog` (`@radix-ui/react-dialog`), preserving `.settings-modal`, `aria-labelledby="settings-dialog-title"`.
+5. **`Editor.tsx`** (`linkDialog` and `imageLightbox`) → `Dialog` / `Popover`, preserving `.link-dialog`, `.image-lightbox`, `aria-label="Add link"` / `"Full-screen preview"`.
+6. **`App.tsx`** (`peek?.mode === 'center'`) → `Dialog` (`@radix-ui/react-dialog`) for Center Peek modal backdrop/focus/Escape (keep Side Peek docked non-modal as before!).
+
+### B. Sidebar & Topbar Popovers / Menus
+7. **`Sidebar.tsx`**:
+   - Workspace / Notebook footer menu (`sidebar-notebook-menu`), Help & shortcuts menu (`sidebar-help-menu`), Quick actions menu (`sidebar-quick-menu`) → Radix `DropdownMenu` or `Popover` (portaled to `document.body`, collision-aware, never clipped by the 44px footer or narrow/collapsed sidebar!).
+   - Inbox popover (`inbox-popover`) → Radix `Popover` anchored to the Inbox button (works cleanly in expanded, collapsed/peek, RTL, and narrow viewports!).
+   - Remove the manual `pointerdown` / `Escape` / arrow-key focus handlers that Radix replaces.
+8. **`SidebarPageMenu.tsx`** → Radix `Popover` / `DropdownMenu` with virtual anchor (replaces manual `createPortal` + `clamp` + `pointerdown` + `Escape`).
+9. **`Topbar.tsx`**:
+   - `Private` popover (`private-popover`) → Radix `Popover`.
+   - `•••` Page actions menu (`more-popover`) → Radix `Popover` / `DropdownMenu` (keeps search box inside menu working smoothly without Radix stealing typing focus!).
+10. **`PageAppearanceMenu.tsx`** → Radix `Popover` (portaled, collision-aware, replaces manual `createPortal` + `pointerdown` + `Escape`).
+
+### C. Layout Editor & Home / Graph Popovers
+11. **`LayoutEditor.tsx`**:
+    - `Apply` options dropdown (`layout-apply-menu`), `+` Add module menu (`layout-add-menu`), `+ Add to panel` menu (`layout-panel-menu`) → Radix `DropdownMenu` / `Popover` (ensure Escape inside any submenu closes ONLY that menu, never the whole `LayoutEditor`!).
+12. **`HomeView.tsx`** (`home-customize-panel`) → Radix `Popover`.
+13. **`GraphView.tsx`** (`graph-settings`) → Radix `Popover`.
+
+### D. Database Popovers, Menus & Cell Pickers (`DatabaseView.tsx`, `database-filters.tsx`, `database-cells.tsx`)
+14. **`DatabaseView.tsx`**:
+    - Toolbar popovers: Add view (`view-menu`), View settings (`color-popover`), Filter (`filter-popover`), Sort (`sort-popover`), Group (`group-popover`), More (`more-popover`), Sub-items (`subitems-popover`), Dependencies (`dependencies-popover`), `New ▾` caret menu (`new-caret-menu`) → Radix `Popover` / `DropdownMenu` (all portaled to `document.body`, collision-aware, zero clipping inside `.board-scroll` or narrow windows!).
+    - Database title `•••` menu (`database-title-menu`) & Database icon picker (`database-icon-popover`) → Radix `DropdownMenu` / `Popover`.
+    - View tab menu (`view-tab-menu`) + `Display as` submenu (`view-tab-submenu`) → Radix `DropdownMenu` (with `DropdownMenu.Sub` for `Display as`!) supporting both clicking active tab and right-clicking any tab!
+    - Column header `•••` menu (`column-popover`), Board/Gallery card `•••` & right-click menu (`board-card-menu`), Row dependency popover (`dependency-popover`) → Radix `Popover` / `DropdownMenu` (portaled so cards near bottom/right edges flip cleanly instead of clipping!).
+15. **`database-filters.tsx`** (`PropertyEditor`) → Radix `Popover` (portaled & collision-aware; ensure opening `ConfirmDialog` for `Delete property` does NOT break!).
+16. **`database-cells.tsx`**:
+    - `StatusSelectCell` (`status-select-popover`) & `DateCell` (`date-cell-popover`) → Radix `Popover` (replaces manual `createPortal` + `getBoundingClientRect` + `pointerdown` boilerplate; keeps option creation & date editing smooth!).
+
+### E. Editor, Cover, Icon & Media Popovers (`Editor.tsx`, `IconPicker.tsx`, `Reactions.tsx`, `BlockExtras.tsx`, `editor-shared.tsx`)
+17. **`Editor.tsx`**:
+    - Cover picker (`cover-menu`) → Radix `Popover` (portaled, collision-aware, all 47 authentic covers + tabs intact!).
+    - Backlinks popover (`backlinks-popover`) → Radix `Popover`.
+    - Text selection toolbar sub-menus (`format-type-menu`, `color-panel`, `reaction-picker`) → Radix `Popover` (ensure `onOpenAutoFocus={(e) => e.preventDefault()}` so opening them NEVER destroys the user's text selection!).
+    - Empty page `Templates` & `•••` (`get-started-menu`) → Radix `Popover` / `DropdownMenu`.
+18. **`IconPicker.tsx`** → Radix `Popover` (main picker + hand-button skin-tone popover both portaled & collision-aware!).
+19. **`Reactions.tsx`** → Radix `Popover` (portaled & collision-aware).
+20. **`BlockExtras.tsx`** (`image-block-menu`) → Radix `DropdownMenu`.
+21. **`editor-shared.tsx` / `BlockEditor.tsx`**:
+    - `BlockMenu` (action menu on `⋮⋮` handle click, including `Turn into` and `Color` submenus) → Radix `Popover` (keeping `Search actions…` auto-focus, `265px` width, submenus, and last-edited meta intact!).
+    - Keep `SlashMenu` / `MentionMenu` caret-positioned cleanly without stealing typing focus (note Phase 4 replaces the editor with BlockNote).
+
+### F. Tooltips (`@radix-ui/react-tooltip`)
+22. Wrap the app root in `<Tooltip.Provider delayDuration={300}>`.
+23. Replace the CSS `data-tooltip::after` pseudo-element hack on the 4 core sidebar nav buttons (`Home`, `Graph`, `Library`, `Meetings`) in `Sidebar.tsx` (and remove dead `.sidebar-nav > button[data-tooltip]::after` rules from `styles.css`) with real portaled `<NotionTooltip>` components. Also apply `<NotionTooltip>` to key icon-only toolbar/topbar/sidebar header buttons where helpful (preserving `title`/`aria-label` so existing accessible selectors never break!).
+
+---
+
+## 4. Cleanliness & Dead-Code Removal (Phase 2 Scope)
+
+- Delete obsolete manual portal/positioning/outside-click/focus-trap code from migrated components (every migrated component should rely on Radix's built-in collision positioning, portal, focus trap, and Escape handling).
+- Verify **0 native `<select>` elements** remain anywhere in `src/renderer/`.
+- Verify **0 remaining hand-coded `.modal-backdrop` / manual `createPortal` menus** (except toasts in `AppBanners.tsx` and caret-tracking `SlashMenu`/`MentionMenu` which are replaced in Phase 4).
+
+---
+
+## 5. Verification & Acceptance Criteria (Must All Pass Before Reporting Done)
 
 1. `npm run typecheck` — 0 errors.
-2. `npm test` — all unit tests pass (add unit tests covering `LayoutEditor` real controls & new Cover Gallery manifest).
+2. `npm test` — all unit tests pass (add unit tests covering Radix primitives / zero native `<select>` / z-index discipline if appropriate).
 3. `npm run build` — clean main/preload/renderer/OTA/MCP builds.
-4. E2E tests pass with zero `console.error` and zero `pageerror`:
+4. Full E2E suite passes with **zero `console.error` and zero `pageerror`**:
    `PLAYWRIGHT_BROWSERS_PATH="D:/playwright-browsers" npm run test:e2e -- --workers=1`
-   (Add E2E assertions for: authentic Cover Gallery loading `naturalWidth > 0` + 40vh cover height preserved; `Customize layout` section inspector changing right panel, `+ Add to panel` moving modules, per-property visibility/pinning persisting across reload; `New ▾` split menu; Light theme popovers not dark `#252525`.)
-5. `npm run package:win -- --publish never` succeeds cleanly into `release/` + `node scripts/packaged-smoke.mjs` passes.
+   - Add/update E2E assertions verifying Radix portaling (`[data-radix-popper-content-wrapper]` / Radix portal roots on `document.body`), collision flipping near viewport edges, keyboard navigation (ArrowDown/Enter/Escape), modal-over-sidebar layering (`ConfirmDialog`, `SettingsView`, `MovePageDialog`, `SearchDialog`, `Center Peek`), and portaled Tooltip rendering on `Home | Graph | Library | Meetings`.
+5. `npm run package:win -- --publish never` into `release/` + `node scripts/packaged-smoke.mjs` passes.
 6. `npm run security:audit` passes + `npm audit --audit-level=high` reports 0 high/critical.
-7. Commit all Phase 1 changes cleanly on `main` (local commit ONLY — do NOT push, do NOT create a branch).
-8. Report back concisely with commit SHA, files changed, and exact verification outputs.
+7. Commit all Phase 2 changes cleanly on `main` (local commit ONLY — do NOT push, do NOT create a branch).
+8. Report back with commit SHA, exact list of migrated surfaces, and full verification outputs.

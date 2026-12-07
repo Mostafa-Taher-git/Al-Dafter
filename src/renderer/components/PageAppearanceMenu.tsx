@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef } from 'react';
 import { ALargeSmall, ArrowLeftRight, Link2, Lock, MessageSquare } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
+import { NotionPopover } from './RadixUI';
 
 interface Props {
   page: PageRecord;
@@ -17,45 +17,28 @@ const FONTS: Array<{ id: PageFontStyle; label: string; sample: string }> = [
 ];
 
 export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): React.ReactElement {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus());
-    const onPointerDown = (event: PointerEvent): void => {
-      if (!menuRef.current?.contains(event.target as Node)) onCloseRef.current();
-    };
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
-      const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      let next = current;
-      if (event.key === 'ArrowDown') next = (current + 1) % buttons.length;
-      else if (event.key === 'ArrowUp') next = (current - 1 + buttons.length) % buttons.length;
-      else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = buttons.length - 1;
-      else return;
-      event.preventDefault();
-      buttons[next]?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, []);
+  const returnFocusRef = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const left = typeof style.left === 'number' ? style.left : 0;
+  const top = typeof style.top === 'number' ? style.top : 0;
+  const anchor = {
+    getBoundingClientRect: () => ({ x: left, y: top, top, left, right: left, bottom: top, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect,
+  };
 
   const change = (patch: PagePatch): void => { void onChange(patch); };
 
-  return createPortal(
-    <div ref={menuRef} className="page-appearance-menu" style={style} role="dialog" aria-modal="false" aria-label="Appearance and layout">
+  return (
+    <NotionPopover
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      anchor={anchor}
+      className="page-appearance-menu"
+      role="dialog"
+      ariaLabel="Appearance and layout"
+      side="bottom"
+      align="start"
+      sideOffset={0}
+      onCloseAutoFocus={(event) => { event.preventDefault(); returnFocusRef.current?.focus(); }}
+    >
       <div className="appearance-section-title">Font style</div>
       <div className="font-style-grid" role="group" aria-label="Font style">
         {FONTS.map((font) => (
@@ -87,7 +70,6 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
       <button type="button" className="appearance-row" role="switch" aria-checked={page.locked} onClick={() => change({ locked: !page.locked })}>
         <Lock size={17} /><span>Lock page</span><span className={`appearance-switch ${page.locked ? 'is-on' : ''}`}><span /></span>
       </button>
-    </div>,
-    document.body,
+    </NotionPopover>
   );
 }

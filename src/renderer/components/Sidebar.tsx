@@ -13,6 +13,7 @@ import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
 import { SyncStatusPill } from './SyncStatusPill.js';
 import { NotionSelect } from './NotionSelect';
+import { NotionTooltip } from './RadixUI';
 
 interface Props {
   pages: PageRecord[];
@@ -661,18 +662,26 @@ export function Sidebar({
       </button>
 
       <nav className="sidebar-nav" aria-label="Main navigation">
-        <button type="button" className={special === 'home' ? 'is-active' : ''} onClick={onOpenHome} data-tooltip="Home  Alt+1" aria-label="Home">
-          <HomeIcon size={16} strokeWidth={1.8} /><span>Home</span>
-        </button>
-        <button type="button" className={special === 'graph' ? 'is-active' : ''} onClick={onOpenGraph} data-tooltip="Graph  Alt+2" aria-label="Graph">
-          <Network size={16} strokeWidth={1.8} /><span>Graph</span>
-        </button>
-        <button type="button" className={special === 'library' ? 'is-active' : ''} onClick={onOpenLibrary} data-tooltip="Library" aria-label="Library">
-          <BookOpen size={16} /><span>Library</span>
-        </button>
-        <button type="button" className={special === 'meetings' ? 'is-active' : ''} onClick={onOpenMeetings} data-tooltip="Meetings  Alt+3" aria-label="Meetings">
-          <CalendarDays size={16} strokeWidth={1.8} /><span>Meetings</span>
-        </button>
+        <NotionTooltip label="Home" shortcut="Alt+1">
+          <button type="button" className={special === 'home' ? 'is-active' : ''} onClick={onOpenHome} aria-label="Home">
+            <HomeIcon size={16} strokeWidth={1.8} /><span>Home</span>
+          </button>
+        </NotionTooltip>
+        <NotionTooltip label="Graph" shortcut="Alt+2">
+          <button type="button" className={special === 'graph' ? 'is-active' : ''} onClick={onOpenGraph} aria-label="Graph">
+            <Network size={16} strokeWidth={1.8} /><span>Graph</span>
+          </button>
+        </NotionTooltip>
+        <NotionTooltip label="Library">
+          <button type="button" className={special === 'library' ? 'is-active' : ''} onClick={onOpenLibrary} aria-label="Library">
+            <BookOpen size={16} /><span>Library</span>
+          </button>
+        </NotionTooltip>
+        <NotionTooltip label="Meetings" shortcut="Alt+3">
+          <button type="button" className={special === 'meetings' ? 'is-active' : ''} onClick={onOpenMeetings} aria-label="Meetings">
+            <CalendarDays size={16} strokeWidth={1.8} /><span>Meetings</span>
+          </button>
+        </NotionTooltip>
       </nav>
 
       <div className="sidebar-tree">

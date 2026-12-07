@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Network, Plus, Scan, Search, SlidersHorizontal, X } from 'lucide-react';
 import { api } from '../api';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
+import { NotionPopover } from './RadixUI';
 
 interface GraphNode {
   id: string; title: string; icon: string; x: number; y: number;
@@ -168,13 +169,10 @@ export function GraphView({ pages, onOpenPage, onError }: {
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, scale: 1 });
   const [isPanning, setIsPanning] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
-  const settingsRef = useRef<HTMLElement>(null);
-  const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const pagesRef = useRef(pages);
   const onErrorRef = useRef(onError);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; view: ViewTransform } | null>(null);
-  const settingsId = useId();
   pagesRef.current = pages;
   onErrorRef.current = onError;
 
@@ -277,25 +275,12 @@ export function GraphView({ pages, onOpenPage, onError }: {
 
   const closeSettings = useCallback((): void => {
     setSettingsOpen(false);
-    settingsButtonRef.current?.focus();
   }, []);
   useEffect(() => {
     if (!settingsOpen) return;
-    searchRef.current?.focus();
-    const handleOutside = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (!settingsRef.current?.contains(target) && !settingsButtonRef.current?.contains(target)) setSettingsOpen(false);
-    };
-    const handleKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') { event.preventDefault(); closeSettings(); }
-    };
-    document.addEventListener('pointerdown', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('pointerdown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [settingsOpen, closeSettings]);
+    const frame = window.requestAnimationFrame(() => searchRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [settingsOpen]);
 
   const stopPanning = (event: React.PointerEvent<SVGSVGElement>): void => {
     if (dragRef.current?.pointerId !== event.pointerId) return;
@@ -403,14 +388,14 @@ export function GraphView({ pages, onOpenPage, onError }: {
         <span className="graph-zoom-level" aria-label={`Zoom ${Math.round(view.scale * 100)} percent`}>{Math.round(view.scale * 100)}%</span>
         <button type="button" className="graph-button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.2)}><Plus size={16} aria-hidden="true" /></button>
         <button type="button" className="graph-button" aria-label="Fit graph to view" title="Fit graph to view" onClick={fitGraph}><Scan size={16} aria-hidden="true" /></button>
-        <button ref={settingsButtonRef} type="button" className="graph-button" aria-label="Graph settings" title="Graph settings"
-          aria-expanded={settingsOpen} aria-controls={settingsId} onClick={() => setSettingsOpen((open) => !open)}>
-          <SlidersHorizontal size={16} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="graph-hint">Drag to pan · Scroll to zoom</div>
-      {settingsOpen && (
-        <section ref={settingsRef} id={settingsId} className="graph-settings" role="dialog" aria-label="Graph settings">
+        <NotionPopover
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          className="graph-settings"
+          role="dialog"
+          ariaLabel="Graph settings"
+          trigger={<button type="button" className="graph-button" aria-label="Graph settings" title="Graph settings" aria-expanded={settingsOpen}><SlidersHorizontal size={16} aria-hidden="true" /></button>}
+        >
           <div className="graph-settings-header">
             <strong>Graph settings</strong>
             <button type="button" className="graph-button graph-settings-close" aria-label="Close graph settings" onClick={closeSettings}><X size={16} aria-hidden="true" /></button>
@@ -424,8 +409,9 @@ export function GraphView({ pages, onOpenPage, onError }: {
           <label className="graph-setting"><span className="graph-setting-label">Show labels</span><input className="graph-toggle" type="checkbox" checked={showLabels} onChange={(event) => setShowLabels(event.target.checked)} /></label>
           <label className="graph-setting"><span className="graph-setting-label">Orphans only</span><input className="graph-toggle" type="checkbox" checked={orphansOnly} onChange={(event) => setOrphansOnly(event.target.checked)} /></label>
           <p className="graph-settings-note">Trashed and hidden pages are not included.</p>
-        </section>
-      )}
+        </NotionPopover>
+      </div>
+      <div className="graph-hint">Drag to pan · Scroll to zoom</div>
       {visibleNodes.length === 0 && (
         <div className="graph-state graph-no-results" role="status">
           <Search size={24} aria-hidden="true" /><strong>No matching pages</strong><span>Try another search or show all pages.</span>

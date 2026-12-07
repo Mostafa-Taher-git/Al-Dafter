@@ -20,6 +20,7 @@ import type {
 } from '../../shared/types.js';
 import { P2PSyncPanel } from './P2PSyncPanel.js';
 import { NotionSelect } from './NotionSelect';
+import { NotionDialog } from './RadixUI';
 
 interface Props {
   settings: AppSettings;
@@ -351,13 +352,11 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [workspaceIconSaving, setWorkspaceIconSaving] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [dragging, setDragging] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const contentHeadingRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workspaceIconInputRef = useRef<HTMLInputElement>(null);
   const profileDirtyRef = useRef(false);
@@ -381,41 +380,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
       .then(([nextStatus, nextIntegrity, nextAgent]) => { setStatus(nextStatus); setIntegrity(nextIntegrity); setAgent(nextAgent); })
       .catch((error) => onError(messageOf(error)));
   }, [onDataChanged, onError]);
-
-  useEffect(() => {
-    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  }, []);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => closeRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (isMobile && mobileNavOpen) { setMobileNavOpen(false); menuRef.current?.focus(); }
-        else onClose();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
-        .filter((element) => element.tabIndex >= 0 && element.offsetParent !== null)
-        .filter((element) => !(window.innerWidth <= 760 && element.closest('.settings-nav') && !element.closest('.settings-nav.is-open')));
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isMobile, mobileNavOpen, onClose]);
-
-  useEffect(() => () => previousFocusRef.current?.focus(), []);
 
   const filteredSections = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -833,8 +797,22 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   };
 
   return (
-    <div className="settings-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-dialog-title" ref={dialogRef}>
+    <NotionDialog
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      className="settings-modal"
+      overlayClassName="settings-backdrop"
+      ariaLabelledBy="settings-dialog-title"
+      title="Settings"
+      initialFocusRef={closeRef}
+      onEscapeKeyDown={(event) => {
+        if (isMobile && mobileNavOpen) {
+          event.preventDefault();
+          setMobileNavOpen(false);
+          menuRef.current?.focus();
+        }
+      }}
+    >
         <header className="settings-modal-header">
           <button type="button" className="icon-button settings-mobile-menu" ref={menuRef} aria-label="Open settings navigation" aria-controls="settings-navigation" aria-expanded={mobileNavOpen} onClick={() => { setMobileNavOpen(true); window.requestAnimationFrame(() => searchRef.current?.focus()); }}><Menu size={19} /></button>
           <div className="settings-modal-breadcrumb"><WorkspaceGlyph icon={settings.workspaceIcon} size={18} /><strong dir="auto">{settings.workspaceName}</strong><ChevronRight size={13} /><h1 id="settings-dialog-title">{activeDefinition.label}</h1></div>
@@ -866,7 +844,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
             <footer className="settings-content-footer"><span>AL-Dafter</span><span>Local-first workspace</span></footer>
           </main>
         </div>
-      </div>
-    </div>
+    </NotionDialog>
   );
 }

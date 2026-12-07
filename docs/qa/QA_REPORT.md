@@ -30,3 +30,15 @@
    - **Required fix:**
      - In `src/renderer/components/LayoutEditor.tsx` and `src/renderer/components/DatabaseView.tsx`, check `if (event.defaultPrevented) return;` in the `Escape` listener (Radix calls `event.preventDefault()` on Escape), AND in `src/renderer/components/NotionSelect.tsx`, add `onEscapeKeyDown={(event) => event.stopPropagation()}` on `<Select.Content>` (or guard with a capture/timestamp check) so pressing `Escape` inside ANY `NotionSelect` ONLY closes the select menu and NEVER closes `LayoutEditor` or parent popovers.
      - Add an E2E assertion in `tests/e2e/notion-parity.spec.ts` verifying: (a) `LayoutEditor` `Preview:` shows human-readable row titles (no `row:` UUID strings) and live non-empty property values on open, and (b) pressing `Escape` while a `NotionSelect` menu is open inside `LayoutEditor` closes only the select menu and keeps `LayoutEditor` open.
+
+### Attempt 2 — Commit `bcb9f45` — **VERDICT: `PASS`**
+
+#### Live Re-Verification in Electron (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- `LayoutEditor` `Preview:` auto-selects `"Calculus I (row)"` on open; `hasRawRowUuid: false`; `previewRowOptions` lists all 4 human-readable row titles (`Calculus I (row)`, `Creative Writing: Intro Fiction & Poetry (row)`, `Intro to Computer Programming (row)`, `Untitled (row)`).
+- `Property group` immediately displays live non-empty cell values on open (`Course: Calculus I`, `Year: 2023`, `Term: Fall`, `Progress: 64`).
+- Pressing `Escape` while the Radix `Preview:` dropdown is open closes ONLY `.notion-select-menu` and keeps `LayoutEditor` open (`escapeClosedDropdownOnly: true`).
+- All Phase 1 checks remain green: `studentGraphicAlignment` (`diffPx: 0`), `addViewMenu` (no dead `New data source`), `newCaretMenu` (opens real menu without adding a row), `galleryContextMenu` (hover pill + right-click menu), `layoutTopLeft` (`switchesAtOrigin: 0`), `coverHeight: 360` (`40vh`), `coverGallery` (47/47 authentic Notion covers loaded, `brokenCount: 0`), `lightModePopover` (`rgb(255, 255, 255)`), `release/` built cleanly.
+- Builder verification confirmed: `typecheck` 0 errors, `111/111` unit tests, targeted E2E `27/27` passed (full suite `172/172` on `53be4ea`), `package:win` into `release/`, `packaged-smoke.mjs` passed, `security:audit` passed.
+
+**Phase 1 APPROVED. Advancing to Phase 2 (Complete Radix UI Migration).**
+

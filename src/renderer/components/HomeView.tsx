@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, CheckSquare2, FilePlus2, Search, SlidersHorizontal,
 import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
+import { NotionPopover } from './RadixUI';
 import { renderGreeting } from '../greeting.js';
 
 type HomeSettingsUpdate = Partial<HomeSettings> | ((current: HomeSettings) => Partial<HomeSettings>);
@@ -234,10 +235,14 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
       <div className="home-quick-actions">
         <button type="button" onClick={onNewPage}><span><FilePlus2 size={20} /></span><strong>New page</strong><small>Capture a fresh idea</small></button>
         <button type="button" onClick={onSearch}><span><Search size={20} /></span><strong>Search</strong><small>Find anything in your workspace</small></button>
-        <button type="button" onClick={() => setCustomizeOpen((open) => !open)} aria-expanded={customizeOpen}><span><SlidersHorizontal size={20} /></span><strong>Customize</strong><small>Choose and reorder widgets</small></button>
-      </div>
-      {customizeOpen && (
-        <div className="home-customize-panel" role="dialog" aria-label="Customize Home">
+        <NotionPopover
+          open={customizeOpen}
+          onOpenChange={setCustomizeOpen}
+          className="home-customize-panel"
+          role="dialog"
+          ariaLabel="Customize Home"
+          trigger={<button type="button" aria-expanded={customizeOpen}><span><SlidersHorizontal size={20} /></span><strong>Customize</strong><small>Choose and reorder widgets</small></button>}
+        >
           <div className="home-customize-header"><strong>Customize Home</strong><button type="button" className="icon-button small" aria-label="Close Home customization" onClick={() => setCustomizeOpen(false)}><X size={15} /></button></div>
           <p>Show, hide, and reorder your widgets. Changes sync with your paired devices.</p>
           {home.widgets.map((widget) => (
@@ -246,8 +251,8 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
               <div><button type="button" className="icon-button small" aria-label={`Move ${WIDGET_LABELS[widget.type]} up`} onClick={() => moveWidget(widget.id, -1)}><ArrowUp size={14} /></button><button type="button" className="icon-button small" aria-label={`Move ${WIDGET_LABELS[widget.type]} down`} onClick={() => moveWidget(widget.id, 1)}><ArrowDown size={14} /></button></div>
             </div>
           ))}
-        </div>
-      )}
+        </NotionPopover>
+      </div>
       <div className="home-widgets">
         {home.widgets.filter((widget) => widget.enabled).map((widget) => <div key={widget.id}>{renderWidget(widget.type)}</div>)}
       </div>

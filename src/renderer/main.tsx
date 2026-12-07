@@ -6,6 +6,7 @@ import '@fontsource/noto-sans-arabic/500.css';
 import '@fontsource/noto-sans-arabic/600.css';
 import '@fontsource/noto-sans-arabic/700.css';
 import App from './App';
+import { NotionTooltipProvider } from './components/RadixUI';
 import { prepareRuntimeApi } from './api';
 import { registerPwa } from './pwa';
 
@@ -17,7 +18,7 @@ const root = createRoot(container);
 async function bootstrap(): Promise<void> {
   await prepareRuntimeApi();
   if (!Capacitor.isNativePlatform()) registerPwa();
-  root.render(<StrictMode><App /></StrictMode>);
+  root.render(<StrictMode><NotionTooltipProvider><App /></NotionTooltipProvider></StrictMode>);
 }
 
 void bootstrap().catch((error) => {
