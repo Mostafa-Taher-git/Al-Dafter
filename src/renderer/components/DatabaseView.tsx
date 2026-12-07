@@ -72,6 +72,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
   const [iconMenuOpen, setIconMenuOpen] = useState(false);
   const [viewMenuFor, setViewMenuFor] = useState<string | null>(null);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [viewMenuPosition, setViewMenuPosition] = useState({ left: 0, top: 0 });
   const [viewDisplayOpen, setViewDisplayOpen] = useState(false);
   const [viewRenameId, setViewRenameId] = useState<string | null>(null);
@@ -138,27 +139,40 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
   useEffect(() => { void load(); }, [load]);
 
+  // Every database surface dismisses on outside click and Escape.
   useEffect(() => {
-    if (!titleMenuOpen && !iconMenuOpen) return;
-    const close = (event: PointerEvent): void => {
-      if ((event.target as HTMLElement).closest('.database-title-menu-wrap')) return;
+    const anyOpen = Boolean(toolbarPopover || cardMenuRowId || columnMenu || titleMenuOpen || iconMenuOpen || viewMenuFor || newMenuOpen || propertyDraft);
+    if (!anyOpen) return;
+    const closeAll = (): void => {
+      setToolbarPopover(null);
+      setCardMenuRowId(null);
+      setColumnMenu(null);
       setTitleMenuOpen(false);
       setIconMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [titleMenuOpen, iconMenuOpen]);
-
-  useEffect(() => {
-    if (!viewMenuFor) return;
-    const close = (event: PointerEvent): void => {
-      if ((event.target as HTMLElement).closest('.view-tab-menu, .view-tab')) return;
       setViewMenuFor(null);
       setViewDisplayOpen(false);
+      setNewMenuOpen(false);
+      setPropertyDraft(null);
     };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [viewMenuFor]);
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Element | null;
+      if (target?.closest('.database-popover, .notion-select-menu, .new-button-group, .database-title-menu-wrap, .view-tabs, .database-toolbar, .board-card-actions, .property-editor, .confirm-dialog, .modal-backdrop')) return;
+      closeAll();
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      // Radix Select owns Escape while its menu is open.
+      if (document.querySelector('.notion-select-menu')) return;
+      event.preventDefault();
+      closeAll();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toolbarPopover, cardMenuRowId, columnMenu, titleMenuOpen, iconMenuOpen, viewMenuFor, newMenuOpen, propertyDraft]);
 
   useEffect(() => {
     setBulkSelected(new Set());
@@ -937,6 +951,33 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     <DatabaseCell column={titleColumn} value={row.cells[titleColumn.id] ?? ''} revision={row.revision} compact={card} onSave={(value, expectedRevision) => saveCell(row, titleColumn.id, value, expectedRevision)} />
   ) : <span>Untitled</span>;
 
+  /** Shared Board/Gallery card hover pill and right-click menu. */
+  const cardActions = (row: DatabaseRowRecord): React.ReactElement => {
+    const title = String(row.cells[titleColumn?.id ?? 'title'] ?? 'row');
+    return (
+      <div className="board-card-actions" onPointerDown={(event) => event.stopPropagation()}>
+        {row.pageId && (
+          <button type="button" className="row-action board-card-peek" aria-label={`Peek at ${title}`} title="Open in peek"
+            onClick={(event) => { event.stopPropagation(); if (onOpenPeek) onOpenPeek(row.pageId!, 'side', navFor(row)); else openRow(row); }}><Maximize2 size={13} /></button>
+        )}
+        {renderRowActions(row)}
+        <button type="button" className="row-action board-card-more" aria-label={`More actions for ${title}`} title="More actions"
+          onClick={(event) => { event.stopPropagation(); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
+        {cardMenuRowId === row.id && (
+          <div className="database-popover board-card-menu" role="menu" aria-label="Card actions">
+            <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
+            {onOpenPeek && row.pageId && (
+              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row)); }}><PanelRightOpen size={14} />Open in side peek</button>
+            )}
+            <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); void duplicateRow(row); }}><Copy size={14} />Duplicate</button>
+            <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
+            <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   /** Real, non-empty properties of a row for card previews (never fake or repeated values). */
   const cardPropertyPills = (row: DatabaseRowRecord, limit = 3): Array<{ id: string; label: string; tone: string }> => {
     const visibleIds = Array.isArray(config.visibleColumns) ? config.visibleColumns : null;
@@ -1106,7 +1147,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   ))}
                 </div>
                 <div className="menu-separator" />
-                <button type="button" className="view-menu-secondary" disabled title="Local single-source database"><Plus size={14} />New data source</button>
                 <button type="button" className="view-menu-secondary" onClick={() => void duplicateView()}><Copy size={14} />Duplicate current view</button>
                 <button type="button" className="view-menu-secondary" aria-label={activeView?.locked ? 'Unlock current view' : 'Lock current view'} onClick={() => { setActiveViewLocked(!activeView?.locked); setToolbarPopover(null); }}><Lock size={14} />{activeView?.locked ? 'Unlock current view' : 'Lock current view'}</button>
               </div>
@@ -1150,7 +1190,28 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <button type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
           <div className="new-button-group">
             <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
-            <button type="button" className="new-button-caret" onClick={() => void addRow(...newRowAssignment())} aria-label="New row" title="New row"><ChevronDown size={13} /></button>
+            <button type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
+            {newMenuOpen && (
+              <div className="database-popover new-caret-menu" role="menu" aria-label="New page options">
+                <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(...newRowAssignment()); }}><Plus size={14} />New page</button>
+                {layoutConfig?.templates !== false && (
+                  <>
+                    <button type="button" role="menuitem" disabled={rows.length === 0} onClick={() => {
+                      const first = rows[0];
+                      if (!first || !titleColumn) return;
+                      updateConfig({ template: { name: String(first.cells[titleColumn.id] ?? 'Untitled'), cells: { ...first.cells } } });
+                      setNewMenuOpen(false);
+                    }}><FileText size={14} />Save first row as template</button>
+                    {config.template && (
+                      <>
+                        <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(); }}><Plus size={14} />New from “{config.template.name}”</button>
+                        <button type="button" role="menuitem" onClick={() => { updateConfig({ template: undefined }); setNewMenuOpen(false); }}><X size={14} />Delete template</button>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
           {moreOpen && (
             <div className="database-popover more-popover">
@@ -1464,26 +1525,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                             ))}
                           </div>
                         ) : null}
-                        <div className="board-card-actions" onPointerDown={(event) => event.stopPropagation()}>
-                          {row.pageId && (
-                            <button type="button" className="row-action board-card-peek" aria-label={`Peek at ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'row')}`} title="Open in peek"
-                              onClick={(event) => { event.stopPropagation(); if (onOpenPeek) onOpenPeek(row.pageId!, 'side', navFor(row)); else openRow(row); }}><Maximize2 size={13} /></button>
-                          )}
-                          {renderRowActions(row)}
-                          <button type="button" className="row-action board-card-more" aria-label={`More actions for ${String(row.cells[titleColumn?.id ?? 'title'] ?? 'row')}`} title="More actions"
-                            onClick={(event) => { event.stopPropagation(); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
-                          {cardMenuRowId === row.id && (
-                            <div className="database-popover board-card-menu" role="menu" aria-label="Card actions">
-                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
-                              {onOpenPeek && row.pageId && (
-                                <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row)); }}><PanelRightOpen size={14} />Open in side peek</button>
-                              )}
-                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); void duplicateRow(row); }}><Copy size={14} />Duplicate</button>
-                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
-                              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
-                            </div>
-                          )}
-                        </div>
+                        {cardActions(row)}
                       </article>
                     ))}
                     <button type="button" className="board-new-page" onClick={() => void addRow(...groupAssignment(column))}><Plus size={14} /><span>New page</span></button>
@@ -1508,6 +1550,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   if ((event.target as HTMLElement).closest('input, select, button')) return;
                   if (row.pageId) openRow(row);
                 }}
+                onContextMenu={(event) => { event.preventDefault(); setCardMenuRowId(row.id); }}
               >
                 {row.cover ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
                 <div className="gallery-card-body">
@@ -1534,7 +1577,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     </div>
                   ) : null}
                 </div>
-                {renderRowActions(row)}
+                {cardActions(row)}
               </article>
             );
           })}

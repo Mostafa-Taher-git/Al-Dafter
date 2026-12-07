@@ -7,7 +7,7 @@ import type { ElectronApplication } from './helpers.js';
 // or MISSING (see MISSING_REFERENCES.md B2-1).
 
 const RING_DARK = 'rgba(255, 255, 235, 0.1)';
-const LINE_LIGHT = 'rgb(230, 229, 227)';
+const LINE_LIGHT = 'rgb(240, 239, 237)';
 
 async function seedFullPageGallery(page: Awaited<ReturnType<typeof launch>>['page']): Promise<void> {
   await page.evaluate(async () => {

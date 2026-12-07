@@ -64,7 +64,7 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
       await expect(cover.getByRole('tab', { name: tab, exact: true })).toBeVisible();
     }
     await expect(cover.getByText('Texturelabs')).toHaveCount(0);
-    await expect(cover.getByText('Color', { exact: true })).toBeVisible();
+    await expect(cover.getByText('Color & Gradient', { exact: true })).toBeVisible();
     await cover.getByRole('tab', { name: 'Unsplash', exact: true }).click();
     await expect(cover.getByText('Curated · Space & nature')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -187,7 +187,7 @@ test('full-page Layout Editor persists structure and options', async () => {
     await expect(editor.getByRole('button', { name: 'Add module' })).toBeVisible();
     await editor.getByRole('button', { name: 'Tabbed' }).click();
     await editor.getByLabel('Full width').check();
-    await editor.getByLabel('Page discussions').uncheck();
+    await editor.getByRole('checkbox', { name: 'Page discussions' }).uncheck();
     await editor.getByRole('button', { name: /Apply to all pages/ }).click();
     await expect(editor).toHaveCount(0);
 

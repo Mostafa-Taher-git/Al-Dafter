@@ -68,7 +68,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       expect(await openPill.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(32, 32, 32)');
       expect(await openPill.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('6px');
       const face = openPill.locator('.row-quick-face');
-      expect(await face.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(37, 37, 37)');
+      expect(await face.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(38, 38, 38)');
       expect(await face.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('4px');
       expect(await face.evaluate((el) => getComputedStyle(el).fontSize)).toBe('14px');
       expect(await face.evaluate((el) => getComputedStyle(el).textTransform)).toBe('uppercase');

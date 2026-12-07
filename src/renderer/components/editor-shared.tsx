@@ -161,13 +161,31 @@ export const COVER_OPTIONS = [
   { name: 'Writing', value: '/covers/course-writing.jpg' },
 ];
 
-// Notion-style Color & Gradient gallery is retired: the Gallery tab now shows only
-// core cover colors plus real bundled photos (see COVER_SOLIDS / COVER_JAMES_WEBB).
+// Authentic Notion Cover Gallery, extracted from Notion Desktop and bundled offline.
+// Legacy cover URLs above/elsewhere stay valid so existing vaults never break.
+const gallery = (slug: string, count: number, label: string): Array<{ name: string; value: string }> =>
+  Array.from({ length: count }, (_, index) => ({ name: `${label} ${index + 1}`, value: `/covers/notion-gallery/${slug}-${String(index + 1).padStart(2, '0')}.jpg` }));
 
-/** Bundled offline gallery covers, grouped like Notion's cover picker. */
-export const COVER_JAMES_WEBB = [1, 2, 3, 4].map((index) => ({ name: `James Webb ${index}`, value: `/covers/notion/space-${index}.jpg` }));
-export const COVER_NASA = [5, 6, 7, 8].map((index) => ({ name: `NASA Archive ${index - 4}`, value: `/covers/notion/space-${index}.jpg` }));
+export const COVER_GRADIENTS = gallery('gradients', 7, 'Gradient');
+export const COVER_JAMES_WEBB = gallery('webb', 4, 'James Webb Telescope');
+export const COVER_NASA = gallery('nasa', 8, 'NASA Archive');
+export const COVER_ARTEMIS = gallery('artemis', 4, 'Artemis II');
+export const COVER_MET = gallery('met', 8, 'The MET Museum');
+export const COVER_RIJKSMUSEUM = gallery('rijksmuseum', 6, 'Rijksmuseum');
+export const COVER_WOODCUTS = gallery('woodcuts', 6, 'Japanese Prints');
+export const COVER_HUDSON = gallery('hudsonriverschool', 4, 'Hudson River School');
 export const COVER_UNSPLASH = [...COVER_JAMES_WEBB, ...COVER_NASA];
+
+/** Gallery sections in Notion's order (Color & Gradient is rendered with COVER_SOLIDS). */
+export const COVER_GALLERY_SECTIONS: Array<{ title: string; items: Array<{ name: string; value: string }> }> = [
+  { title: 'James Webb Telescope', items: COVER_JAMES_WEBB },
+  { title: 'NASA Archive', items: COVER_NASA },
+  { title: 'Artemis II', items: COVER_ARTEMIS },
+  { title: 'The MET Museum', items: COVER_MET },
+  { title: 'Rijksmuseum', items: COVER_RIJKSMUSEUM },
+  { title: 'Japanese Prints', items: COVER_WOODCUTS },
+  { title: 'Hudson River School', items: COVER_HUDSON },
+];
 
 // Notion-style core cover colors. The Gallery tab intentionally keeps only these
 // reliable solids plus the bundled Notion space photos and curated local covers.

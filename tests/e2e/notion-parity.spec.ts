@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir, selectOption, collectPageErrors } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 /** Open a page from the sidebar tree by its exact title. */
@@ -219,13 +219,13 @@ test('cover gallery thumbnails load offline and an applied cover persists', asyn
     const menu = page.getByRole('dialog', { name: 'Page cover' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('tab', { name: 'Gallery', exact: true })).toHaveAttribute('aria-selected', 'true');
-    for (const heading of ['Color', 'James Webb Telescope', 'NASA Archive', 'Curated · Local']) {
+    for (const heading of ['Color & Gradient', 'James Webb Telescope', 'NASA Archive', 'Artemis II', 'The MET Museum', 'Rijksmuseum', 'Japanese Prints', 'Hudson River School']) {
       await expect(menu.locator('.cover-gallery-heading').filter({ hasText: heading })).toBeVisible();
     }
     const images = menu.locator('.cover-grid img');
     await expect(images.first()).toBeVisible();
     const loaded = await images.evaluateAll((items) => items.map((item) => (item as HTMLImageElement).complete && (item as HTMLImageElement).naturalWidth > 0));
-    expect(loaded.length).toBeGreaterThanOrEqual(8);
+    expect(loaded.length).toBe(47);
     expect(loaded.every(Boolean)).toBe(true);
 
     await images.first().click();
@@ -300,6 +300,106 @@ test('view tab menu renames, changes display, duplicates and deletes views', asy
     await openPageByTitle(page, 'Courses page');
     await expect(page.locator('.view-tabs-scroll .view-tab').first()).toContainText('Term board');
     await expect(page.locator('.data-table')).toBeVisible();
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('Layout Editor inspector edits real properties and moves modules to the panel', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const { pageId } = await seedDatabasePage(page, 'table');
+    const { errors } = collectPageErrors(page);
+    await openPageByTitle(page, 'Courses page');
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Layout editor' });
+    await expect(editor).toBeVisible();
+
+    // Clicking a canvas section opens its real inspector instead of doing nothing.
+    await editor.locator('.layout-section').filter({ hasText: 'Property group' }).click();
+    const inspector = editor.locator('.layout-settings');
+    await expect(inspector).toContainText('Property group');
+    await expect(inspector.locator('.layout-property-row')).toHaveCount(5);
+    await selectOption(inspector.getByLabel('Visibility for Term'), 'hideWhenEmpty');
+    await inspector.getByRole('button', { name: 'Pin Year', exact: true }).click();
+
+    // One-click add to the side panel (does not just collapse the drop zone).
+    await editor.getByRole('button', { name: '+ Add to panel', exact: true }).click();
+    await editor.getByRole('menu', { name: 'Add to side panel' }).getByRole('menuitem', { name: /Page discussions/ }).click();
+    await expect(editor.locator('.layout-panel-item')).toContainText('Page discussions');
+    // The section left the canvas.
+    await expect(editor.locator('.layout-section').filter({ hasText: 'Page discussions' })).toHaveCount(0);
+
+    // Structure + apply.
+    await editor.getByRole('button', { name: '← Page settings', exact: true }).click();
+    await editor.getByRole('button', { name: 'Tabbed', exact: true }).click();
+    await editor.getByRole('button', { name: /Apply to all pages/ }).click();
+    await expect(editor).toHaveCount(0);
+
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      const layout = detail.page.layout;
+      return {
+        term: layout.properties.find((entry) => entry.id === 'term')?.visibility,
+        pinned: layout.properties.find((entry) => entry.id === 'year')?.pinned,
+        panel: layout.panelSections,
+        structure: layout.structure,
+      };
+    }, pageId)).toMatchObject({ term: 'hideWhenEmpty', pinned: true, panel: ['discussions'], structure: 'tabbed' });
+
+    // The page honors the tabbed panel after reload.
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Courses page');
+    await expect(page.locator('.editor-panel.is-tabbed')).toBeVisible();
+    await expect(page.locator('.editor-panel-tablist')).toContainText('Discussions');
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('database New caret menu and light-theme menus are real', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-parity-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const { databaseId } = await seedDatabasePage(page, 'table');
+    const { errors } = collectPageErrors(page);
+    await openPageByTitle(page, 'Courses page');
+
+    const caret = page.getByRole('button', { name: 'New page options', exact: true });
+    await caret.click();
+    const menu = page.getByRole('menu', { name: 'New page options' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'New page', exact: true })).toBeVisible();
+    await menu.getByRole('menuitem', { name: /Save first row as template/ }).click();
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const views = detail.database.viewConfig.views as Array<{ config?: { template?: { name?: string } } }> | undefined;
+      return views?.find((view) => view.config?.template)?.config?.template?.name ?? '';
+    }, databaseId)).toBe('Calculus I');
+    // Escape closes the menu.
+    await caret.click();
+    await expect(menu.getByRole('menuitem', { name: /New from/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    // Light theme: menus must be white, never the dark #252525 box.
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await page.locator('.database-title-menu-button').click();
+    const background = await page.getByRole('menu', { name: 'Database title menu' }).evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(background).toBe('rgb(255, 255, 255)');
+    expect(errors).toEqual([]);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

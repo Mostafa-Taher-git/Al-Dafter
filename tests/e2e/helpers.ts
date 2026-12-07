@@ -12,6 +12,14 @@ export async function selectOption(trigger: Locator, value: string): Promise<voi
   await trigger.page().locator(`.notion-select-option[data-value="${value}"]`).click();
 }
 
+/** Collect console errors and uncaught page errors so a test can assert a zero-error UI. */
+export function collectPageErrors(page: Page): { errors: string[] } {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console.error: ${message.text()}`); });
+  return { errors };
+}
+
 export function removeTestDir(path: string): void {
   try {
     rmSync(path, { recursive: true, force: true });

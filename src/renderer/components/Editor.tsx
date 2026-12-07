@@ -24,7 +24,7 @@ import { PageComments } from './PageComments';
 import { editedLabel } from '../edited-label';
 import { WhiteboardView } from './WhiteboardView';
 
-import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_SOLIDS, COVER_UNSPLASH, COVER_JAMES_WEBB, COVER_NASA, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
+import { BLOCK_LABELS, BLOCK_ICONS, BLOCK_GROUPS, BLOCK_SHORTCUTS, SlashItem, slashItems, BLOCK_COLORS, CODE_LANGUAGES, COVER_OPTIONS, COVER_SOLIDS, COVER_UNSPLASH, COVER_GRADIENTS, COVER_GALLERY_SECTIONS, TEMPLATES, PendingSave, ColumnSpec, columnSpecs, EditorProps, plainText, escapeHtml, htmlFragment, insertHtmlAtRange, convertInlineMathAtCaret, wrapSelectionInMath, mentionTriggerAtCaret, textBoundary, BlockHandleIcon, BlockPlusIcon, BlockMenu, MentionMenu, Backlinks, BreadcrumbBlock, InlinePageBlock, databaseDescription } from './editor-shared.js';
 import { TEXT_BACKGROUNDS, TEXT_COLORS, currentThemeHex, setLastAppliedColor, type AppliedColor } from './text-colors.js';
 import { ReactionPicker } from './Reactions';
 import { BlockEditor } from './BlockEditor.js';
@@ -600,38 +600,31 @@ export function Editor({
       </div>
       {coverTab === 'gallery' && (
         <>
-          <div className="cover-gallery-heading">Color</div>
+          <div className="cover-gallery-heading">Color &amp; Gradient</div>
           <div className="cover-grid">
             {COVER_SOLIDS.map((cover) => (
               <button type="button" key={cover.value} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
                 <span style={{ backgroundColor: cover.value }} />
               </button>
             ))}
-          </div>
-          <div className="cover-gallery-heading">James Webb Telescope</div>
-          <div className="cover-grid">
-            {COVER_JAMES_WEBB.map((cover) => (
+            {COVER_GRADIENTS.map((cover) => (
               <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-                <img src={coverUrl(cover.value)} alt={cover.name} />
+                <img src={coverUrl(cover.value)} alt={cover.name} loading="lazy" />
               </button>
             ))}
           </div>
-          <div className="cover-gallery-heading">NASA Archive</div>
-          <div className="cover-grid">
-            {COVER_NASA.map((cover) => (
-              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-                <img src={coverUrl(cover.value)} alt={cover.name} />
-              </button>
-            ))}
-          </div>
-          <div className="cover-gallery-heading">Curated · Local</div>
-          <div className="cover-grid">
-            {COVER_OPTIONS.map((cover) => (
-              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-                <img src={coverUrl(cover.value)} alt={cover.name} />
-              </button>
-            ))}
-          </div>
+          {COVER_GALLERY_SECTIONS.map((section) => (
+            <Fragment key={section.title}>
+              <div className="cover-gallery-heading">{section.title}</div>
+              <div className="cover-grid">
+                {section.items.map((cover) => (
+                  <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
+                    <img src={coverUrl(cover.value)} alt={cover.name} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            </Fragment>
+          ))}
         </>
       )}
       {coverTab === 'unsplash' && (
