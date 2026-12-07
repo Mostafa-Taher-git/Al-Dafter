@@ -1,0 +1,32 @@
+# QA_REPORT.md — AL-Dafter Strict Ground-Truth QA/QC Log
+
+## Phase 1 — Live Notion CDP Extraction, Quick Bug Fixes & Real `Customize layout`
+
+### Attempt 1 — Commit `53be4ea` — **VERDICT: `FAIL` (2 concrete live bugs found)**
+
+#### Verified Passing Live in Electron (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- Embedded database horizontal alignment on `Student Graphic`: `titleLeft=406`, `dbLeft=406`, `diffPx=0` (pixel-aligned).
+- `+` Add view menu: dead `New data source` removed; Escape closes cleanly.
+- `New ▾` split-button caret: opens real menu (`New page`, `Save first row as template`) without silently adding a row; Escape closes cleanly.
+- Gallery view (`All courses`): hover action pill + right-click context menu (`Open page`, `Open in side peek`, `Duplicate`, `Copy link`, `Delete card`); Escape closes cleanly.
+- `LayoutEditor` top-left visual overlap: 100% resolved (`switchesAtOrigin=0`).
+- `LayoutEditor` section inspectors (`Heading`, `Property group`, `Page discussions`, `Content`), `+ Add to panel` one-click picker, and `Cancel` work cleanly.
+- Cover banner height locked at `360px` (`40vh` on 900px viewport).
+- Authentic Cover Gallery: all 47 offline Notion covers load (`brokenCount=0`) across all 8 sections (`Color & Gradient` + 7 authentic sets).
+- Light theme popovers: `.cover-menu` background is crisp white `rgb(255, 255, 255)` (no dark `#252525` slabs).
+- Repository root cleaned of stale `out-*` / `test-results-*` / `rel08*` / `release-09*` folders; `release/AL-Dafter-Setup-0.9.1.exe` built cleanly directly into `release/`.
+
+#### Concrete Defects Causing `FAIL` (Must Fix Before Phase 2):
+1. **Raw UUIDs shown in `LayoutEditor` `Preview:` dropdown (`src/renderer/components/NotionSelect.tsx:26` & `src/renderer/components/LayoutEditor.tsx:370`):**
+   - **Observed live:** Opening `Preview:` in `LayoutEditor` on `Student Graphic` shows `"row:fe081be3-e570-430d-8106-a1f4f00edd92"`, `"row:ae7f71b0-b220-4c5d-a6a3-f99cc28d4fb6"`, etc. instead of `"Calculus I (row)"`, `"Creative Writing... (row)"`.
+   - **Root cause:** In `LayoutEditor.tsx:370`, `{String(...)} (row)` creates an array of two JSX children (`["Calculus I", " (row)"]`). In `NotionSelect.tsx:26`, `typeof props.children === 'string'` evaluates to `false` for arrays and falls back to `value` (`row:<uuid>`).
+   - **Required fix:**
+     - Fix `readOptions` in `src/renderer/components/NotionSelect.tsx` to join string/number array children cleanly (`Array.isArray(props.children) ? props.children.filter((c) => typeof c === 'string' || typeof c === 'number').join('') : ...`).
+     - In `src/renderer/components/LayoutEditor.tsx`, also pass a single string label for each row option AND when `database && rows.length > 0` loads while `previewId === page.id`, default `previewId` to the first row (`row:${rows[0].id}`) so `Property group` immediately previews real non-empty cell values (e.g. `Calculus I`, `2023`, `Fall`, `64`) without manual dropdown switching.
+
+2. **Pressing `Escape` to close a `NotionSelect` menu inside `LayoutEditor` closes the ENTIRE `LayoutEditor` (`src/renderer/components/LayoutEditor.tsx:105-116`, `src/renderer/components/DatabaseView.tsx:162-167`, `src/renderer/components/NotionSelect.tsx:60-66`):**
+   - **Observed live:** Opening the `Preview:` Radix Select inside `LayoutEditor` and pressing `Escape` closes the dropdown AND immediately discards & closes the entire `LayoutEditor` dialog (`escapeClosedEntireLayoutEditor: true`).
+   - **Root cause:** Radix Select closes & unmounts `.notion-select-menu` during its own `Escape` handler BEFORE the event bubbles to `document`'s `keydown` listener, so `document.querySelector('.notion-select-menu')` is already `null`.
+   - **Required fix:**
+     - In `src/renderer/components/LayoutEditor.tsx` and `src/renderer/components/DatabaseView.tsx`, check `if (event.defaultPrevented) return;` in the `Escape` listener (Radix calls `event.preventDefault()` on Escape), AND in `src/renderer/components/NotionSelect.tsx`, add `onEscapeKeyDown={(event) => event.stopPropagation()}` on `<Select.Content>` (or guard with a capture/timestamp check) so pressing `Escape` inside ANY `NotionSelect` ONLY closes the select menu and NEVER closes `LayoutEditor` or parent popovers.
+     - Add an E2E assertion in `tests/e2e/notion-parity.spec.ts` verifying: (a) `LayoutEditor` `Preview:` shows human-readable row titles (no `row:` UUID strings) and live non-empty property values on open, and (b) pressing `Escape` while a `NotionSelect` menu is open inside `LayoutEditor` closes only the select menu and keeps `LayoutEditor` open.

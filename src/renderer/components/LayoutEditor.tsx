@@ -64,8 +64,10 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   const applyWrapRef = useRef<HTMLDivElement>(null);
   const addWrapRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const previewPage = pages.find((item) => item.id === previewId) ?? page;
   const previewRow = previewId.startsWith('row:') ? rows.find((row) => row.id === previewId.slice(4)) ?? null : null;
+  const previewPage = previewRow?.pageId
+    ? (pages.find((item) => item.id === previewRow.pageId) ?? page)
+    : (pages.find((item) => item.id === previewId) ?? page);
   const previewTitle = previewRow ? String(previewRow.cells.title ?? previewRow.cells[database?.columns.find((column) => column.type === 'text')?.id ?? 'title'] ?? 'Untitled') : previewPage.title;
 
   // Real database rows for live property previews.
@@ -77,6 +79,14 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
       .catch((error) => { if (!cancelled) onError(error instanceof Error ? error.message : String(error)); });
     return () => { cancelled = true; };
   }, [database?.id, onError]);
+
+  // Open on a real row so the property group shows live values immediately.
+  const autoPreviewedRef = useRef(false);
+  useEffect(() => {
+    if (autoPreviewedRef.current || !database || rows.length === 0) return;
+    autoPreviewedRef.current = true;
+    setPreviewId(`row:${rows[0]!.id}`);
+  }, [database, rows]);
 
   // Real backlink count for the previewed page.
   useEffect(() => {
@@ -104,8 +114,8 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      // Radix Select owns Escape while its menu is open.
-      if (document.querySelector('.notion-select-menu')) return;
+      // A Radix Select already handled this Escape (and unmounted its menu).
+      if (event.defaultPrevented) return;
       if (applyOpen) { setApplyOpen(false); return; }
       if (addMenuOpen) { setAddMenuOpen(false); return; }
       if (panelPickerOpen) { setPanelPickerOpen(false); return; }
@@ -366,9 +376,10 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             {pages.filter((item) => !item.hiddenInTree).slice(0, 100).map((item) => (
               <option key={item.id} value={item.id}>{item.title || 'Untitled'}</option>
             ))}
-            {rows.filter((row) => row.pageId).slice(0, 100).map((row) => (
-              <option key={`row-${row.id}`} value={`row:${row.id}`}>{String(row.cells.title ?? row.cells[database?.columns.find((column) => column.type === 'text')?.id ?? 'title'] ?? 'Untitled')} (row)</option>
-            ))}
+            {rows.filter((row) => row.pageId).slice(0, 100).map((row) => {
+              const label = String(row.cells.title ?? row.cells[database?.columns.find((column) => column.type === 'text')?.id ?? 'title'] ?? 'Untitled');
+              return <option key={`row-${row.id}`} value={`row:${row.id}`}>{`${label} (row)`}</option>;
+            })}
           </NotionSelect>
         </label>
         <div className="layout-editor-actions">

@@ -161,8 +161,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      // Radix Select owns Escape while its menu is open.
-      if (document.querySelector('.notion-select-menu')) return;
+      // A Radix Select already handled this Escape (and unmounted its menu).
+      if (event.defaultPrevented) return;
       event.preventDefault();
       closeAll();
     };

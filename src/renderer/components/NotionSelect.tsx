@@ -14,16 +14,24 @@ type Option = { value: string; label: string; disabled: boolean };
 /** Radix Select cannot use an empty string as an item value, so map it to a sentinel. */
 const EMPTY_VALUE = '__al_dafter_empty_option__';
 
-function readOptions(children: ReactNode): Option[] {
+/** Plain text of a React children tree (strings, numbers and arrays thereof). */
+function textOf(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children);
+  if (Array.isArray(children)) return children.map(textOf).join('');
+  return '';
+}
+
+export function readOptions(children: ReactNode): Option[] {
   return Children.toArray(children).flatMap((child): Option[] => {
     if (!child || typeof child !== 'object' || !('props' in child)) return [];
     const element = child as ReactElement<{ value?: string | number; disabled?: boolean; children?: ReactNode }>;
     // Flatten fragments so grouped <option> lists are not silently dropped.
     if (element.type === Fragment) return readOptions(element.props.children);
     const props = element.props;
-    if (props.value === undefined && typeof props.children !== 'string') return [];
-    const value = String(props.value ?? props.children ?? '');
-    const label = typeof props.children === 'string' ? props.children : value;
+    if (props.value === undefined && textOf(props.children) === '') return [];
+    const value = String(props.value ?? textOf(props.children));
+    // JSX like {title} (row) yields an array of strings; join it instead of showing the raw value.
+    const label = textOf(props.children) || value;
     return [{ value, label, disabled: props.disabled === true }];
   });
 }
@@ -63,6 +71,10 @@ export function NotionSelect({ value, onChange, children, className, style, id, 
           sideOffset={4}
           collisionPadding={8}
           aria-label={ariaLabel}
+          onEscapeKeyDown={(event) => {
+            // Escape belongs to the dropdown only; never let it reach page/editor handlers.
+            event.stopPropagation();
+          }}
         >
           <Select.Viewport className="notion-select-viewport">
             {options.map((option) => (

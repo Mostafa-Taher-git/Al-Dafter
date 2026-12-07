@@ -321,6 +321,21 @@ test('Layout Editor inspector edits real properties and moves modules to the pan
     const editor = page.getByRole('dialog', { name: 'Layout editor' });
     await expect(editor).toBeVisible();
 
+    // Preview auto-selects a real row, renders a human-readable label (no raw UUID),
+    // and the property group shows that row's live values.
+    const previewTrigger = editor.getByLabel('Preview page', { exact: true });
+    await expect(previewTrigger).toContainText('Calculus I (row)');
+    await expect(previewTrigger).not.toContainText('row:');
+    await expect(editor.locator('.layout-property-line').filter({ hasText: 'Term' })).toContainText('Fall');
+    await expect(editor.locator('.layout-property-line').filter({ hasText: 'Tuition' })).toContainText('400');
+
+    // Escape inside an open dropdown closes only the dropdown, never the whole editor.
+    await previewTrigger.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(editor).toBeVisible();
+
     // Clicking a canvas section opens its real inspector instead of doing nothing.
     await editor.locator('.layout-section').filter({ hasText: 'Property group' }).click();
     const inspector = editor.locator('.layout-settings');
