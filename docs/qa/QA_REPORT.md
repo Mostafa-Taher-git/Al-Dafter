@@ -159,7 +159,50 @@
 
 **ALL 4 PHASES APPROVED (`PASS`). Ready for final delivery with `%TEMP%\al-dafter-review` launched on screen.**
 
+---
+
+## User Visual QA Polish Pass A — BlockNote CSS, Sidebar Resizer, Comments, Home & Layout Editor
+
+### Attempt 1 — Commit `4af32c0` — **VERDICT: `PASS` (2 tiny slash-menu polish items queued into Pass B)**
+
+#### Independent Live Electron Visual QA (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- **Home Page (`01-home-polish.png`, `02-home-emoji-picker.png`):** `"Welcome back, Local user"` renders as a seamless borderless Notion heading (zero box, zero resize grip); clicking `👋` opens our Radix `IconPicker` popover cleanly (`Emojis | Icons | Upload | Remove`) and syncs `HomeSettings.icon`.
+- **BlockNote Slash Menu (`03-blocknote-slash-menu.png`):** `@blocknote/ariakit/style.css` imported before `styles.css`; slash menu renders inside a solid dark rounded menu surface with border, shadow, scrollbar, and deduplicated group headers (`BASIC BLOCKS`, `HEADINGS`, `MEDIA`). *(Minor visual polish queued into Pass B: add Lucide icons to custom slash items `Callout`/`Toggle`/`Heading 4`/`Whiteboard`/etc. and prevent 2-line subtitle `Code block with syntax highlighting` from touching `Divider`.)*
+- **Comments (`04-comments-notion.png`):** Clicking topbar `💬` opens & focuses the single-row Notion comment bar cleanly even on an embedded-database page (`L` avatar + borderless `"Add a comment..."` + `🔗 @ ↑ ×` + 1px bottom hairline).
+- **Sidebar Resizer:** 8px transparent hit target with 1px `::after` hairline on hover (2px while dragging); zero thick gray slab over footer.
+- **Verification:** `typecheck` 0 errors, `139/139` unit tests, `npm run build` clean, `41/41` targeted E2E passed, `security:audit` passed.
+
+**Polish Pass A APPROVED. Advancing to Polish Pass B (Full Notion Database Parity: Board Colors/Headers/Cards/`+ New group`/View Settings Drawer + Table/Add Property/Property Visibility/Gallery Polish + Final Full E2E & Packaging).**
 
 
 
 
+
+
+
+---
+
+## User Visual QA Polish Pass B - Full Notion Database Parity (Board, Table, Gallery, View Settings & Property Visibility) + Final Packaging
+
+### Attempt 1 - Commit `f5c0319` - **VERDICT: `PASS`**
+
+#### Verified Gates (final build, `main`, local commit only):
+- `npm run typecheck`: 0 errors.
+- `npm test`: **143/143 passed** (25 files; 4 new board color / hidden group / new group option unit tests in `tests/database-engine.test.ts`).
+- `npm run build`: clean (electron-vite + OTA manifest 147 assets + MCP).
+- Full Playwright E2E (`--workers=1`): **161/161 passed** (0 skipped, 0 failed, 13.5m; 2 new live Electron tests in `tests/e2e/database-engine.spec.ts`).
+- `npm run package:win -- --publish never`: fresh `release/AL-Dafter-Setup-0.9.1.exe` + blockmap + `release/win-unpacked/AL-Dafter.exe`.
+- `node scripts/packaged-smoke.mjs`: passed (MCP 24 tools, GUI loaded without errors, updater 0.9.1, encrypted P2P room).
+- `npm run package:ota`: 147 assets, `13,629,452` bytes.
+- `npm run security:audit`: passed.
+- `npm audit --audit-level=high`: exit 0 (0 high/critical; 10 moderate transitive only).
+- Review vault re-seeded: **19 pages, 10 databases, 68 database rows** into `%TEMP%\al-dafter-review`.
+
+#### Delivered:
+- **Slash menu:** crisp Lucide icons on every custom AL-Dafter item (`Callout`, `Toggle`, `Heading 4`, `Whiteboard`, `Equation`, `Bookmark`, `Web embed`, `TOC`, `Synced block`, `Breadcrumb`, `Subpage`, `Inline database/board`, 2-5 columns) and 40px min-height rows with ellipsized subtitles so 2-line descriptions never touch the next row.
+- **Board:** per-column Radix `•••` menu with `Add card`, `Edit groups`, `Hide/Show aggregation`, `Hide group`, `Sort by name`, `Move to Trash` / `Delete group option`, and the 10-color Notion `Colors` section persisted in `viewConfig.columnColors`; colored header pill badge (replacing the square dot), tinted column fill/border/cards and `+ New page`; hidden-groups unhide chip; inline `+ New group` input with blue `Done ↵` persisted to SQLite + Yjs; clean `Pencil` + `•••` card hover pill that never covers the title and no dark title box.
+- **View settings:** wide right-side Radix panel with view name, 3-column layout grid (Table/Board/Timeline/Calendar/List/Gallery/Feed), `Show page icon` / `Wrap all content` / `Color columns` toggles, `Group by`, `Open pages in`, `Card preview`, `Card size`, `Property visibility` and `Conditional color` - zero AI items.
+- **Table:** hover-revealed gutter checkboxes (opacity only, still Playwright-clickable), `[<< OPEN]` pill, no permanent `v` chevrons on Select/Status cells at rest, right-aligned tabular numbers, hover-only empty `Calculate` footers with clean active aggregation labels, 2-column Notion `Add property` picker (name + searchable type grid, zero AI Autofill/Summarize/Translate), and a `Property visibility` panel (search, Shown/Hidden sections with drag handles and eye toggles, persisted through `updateConfig({ hiddenColumns })` + `mutateColumns`).
+- **Gallery & view tabs:** Notion pill active tab, polished view-tab menu (incl. `Edit view`) and `+ Add a new view` grid, gallery card hairline/ring preserved with subtle hover elevation, card size and cover-preview settings.
+
+**Polish Pass B complete: all gates green, clean working tree, committed on `main` (`f5c0319`), not pushed.**
