@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-table';
 import type { CellContext, ColumnDef, ColumnOrderState, ColumnSizingState, HeaderContext, RowSelectionState, VisibilityState } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, Copy, PanelRightOpen, Plus } from 'lucide-react';
+import { ChevronDown, Copy, MoreHorizontal, PanelRightOpen, Plus } from 'lucide-react';
 import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseRowRecord,
 } from '../../../shared/types.js';
@@ -74,6 +74,7 @@ export interface DatabaseTableViewProps {
   onColumnWidthsChange: Dispatch<SetStateAction<Record<string, number>>>;
   hiddenColumnIds: ReadonlySet<string>;
   showPropertyIcons: boolean;
+  showPageIcon: boolean;
   frozenIds: ReadonlySet<string>;
   frozenLeft: ReadonlyMap<string, number>;
   layoutRules: Map<string, LayoutPropertyRule>;
@@ -100,6 +101,7 @@ export interface DatabaseTableViewProps {
   onResizeColumn: (columnId: string, width: number) => Promise<void>;
   onReorderColumns: (activeId: string, overId: string) => Promise<void>;
   onOpenPropertyEditor: (column: DatabaseColumn | null, element: HTMLElement) => void;
+  onOpenPropertyVisibility: (element: HTMLElement) => void;
   renderRowActions: (row: DatabaseRowRecord) => React.ReactElement;
   onAddRow: () => void;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
@@ -155,11 +157,11 @@ function SortableHeader({
 
 export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactElement {
   const {
-    database, rows, tableColumns, columnWidths, onColumnWidthsChange, hiddenColumnIds, showPropertyIcons, frozenIds, frozenLeft,
+    database, rows, tableColumns, columnWidths, onColumnWidthsChange, hiddenColumnIds, showPropertyIcons, showPageIcon, frozenIds, frozenLeft,
     layoutRules, subitemMeta, subitems, viewType, collapsedSubitems, conditionalRowColors, conditionalCellColors,
     tableGroups, aggregations, bulkSelected, onBulkSelectedChange, bulkEdit, titleColumn, showSubitemCount,
     onToggleSubitemCollapse, onOpenRow, onOpenPeek, onOpenPage, navFor, onSaveCell, onAddOption, onResizeColumn,
-    onReorderColumns, onOpenPropertyEditor, renderRowActions, onAddRow, onUpdateConfig,
+    onReorderColumns, onOpenPropertyEditor, onOpenPropertyVisibility, renderRowActions, onAddRow, onUpdateConfig,
   } = props;
 
   const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
@@ -215,7 +217,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
             onClick={(event) => { event.stopPropagation(); onToggleSubitemCollapse(row.id); }}
           ><ChevronDown size={13} /></button>
         ) : null}
-        {column.id === titleColumn?.id && <PageIcon name={row.icon ?? '📄'} size={18} />}
+        {column.id === titleColumn?.id && showPageIcon && <PageIcon name={row.icon ?? '📄'} size={18} />}
         {column.id === titleColumn?.id && showSubitemCount && (meta?.childIds.length ?? 0) > 0 ? (
           <span className="subitem-count" aria-label={`${meta!.childIds.length} sub-items`}>{meta!.childIds.length}</span>
         ) : null}
@@ -273,7 +275,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     }
     defs.push({
       id: TRAILING_COLUMN_ID,
-      size: 40,
+      size: 68,
       enableResizing: false,
       enableSorting: false,
       header: noopCell,
@@ -398,7 +400,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   };
 
   const sortableColumnIds = tableColumns.map((column) => column.id);
-  const tableWidth = tableColumns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 68;
+  const tableWidth = tableColumns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 96;
 
   return (
     <div ref={scrollRef} className={`table-scroll${isVirtualized ? ' is-virtualized' : ''}`}>
@@ -407,7 +409,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           <colgroup>
             <col className="table-select-col" style={{ width: 28 }} />
             {tableColumns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}
-            <col style={{ width: 40 }} />
+            <col style={{ width: 68 }} />
           </colgroup>
           <thead><tr>
             <th className="table-select-cell">
@@ -440,7 +442,10 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                 );
               })}
             </SortableContext>
-            <th className="add-property-cell"><button type="button" aria-label="Add property" title="Add property" onClick={(event) => onOpenPropertyEditor(null, event.currentTarget)}><Plus size={14} /></button></th>
+            <th className="add-property-cell">
+              <button type="button" aria-label="Add property" title="Add property" onClick={(event) => onOpenPropertyEditor(null, event.currentTarget)}><Plus size={14} /></button>
+              <button type="button" className="property-visibility-trigger" aria-label="Show or hide properties" title="Show or hide properties" onClick={(event) => onOpenPropertyVisibility(event.currentTarget)}><MoreHorizontal size={14} /></button>
+            </th>
           </tr></thead>
           <tbody>
             {paddingTop > 0 && <tr className="table-virtual-spacer" aria-hidden="true"><td colSpan={columnCount} style={{ height: paddingTop }} /></tr>}

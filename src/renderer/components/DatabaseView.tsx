@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, Check, ChevronDown, ChevronRight, Columns3, Copy, CornerDownRight, FileText, Filter, Link2, List,
-  Download, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Plus, Search, SlidersHorizontal, Smile, Trash2, X,
+  ArrowDownUp, ArrowLeft, Check, ChevronDown, ChevronRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
+  Download, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -17,8 +17,7 @@ import { NotionPopover } from './RadixUI';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, PropertyEditor } from './database-filters';
-import { FILTER_OPERATOR_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, filterOperators, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
-import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors';
+import { READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
 import {
   CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
   normalizeSubitemLinks, normalizeSubitemSettings, planDependencyShift, pruneSubitemState,
@@ -31,6 +30,7 @@ import type { SavedDatabaseView } from './database-shared';
 import { NotionSelect } from './NotionSelect';
 import { DatabaseTableView } from './database/DatabaseTableView';
 import { DatabaseBoardView } from './database/DatabaseBoardView';
+import { ViewSettingsPanel } from './database/ViewSettingsPanel';
 import { applyCardOrder, buildBoardColumns, groupAssignmentFor, reorderDatabaseColumns } from './database/database-dnd';
 
 interface Props {
@@ -90,6 +90,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
   const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const [viewSettingsPanel, setViewSettingsPanel] = useState<'main' | 'properties'>('main');
+  const [viewSettingsAnchor, setViewSettingsAnchor] = useState<HTMLElement | null>(null);
   // A→Z "Bulk edit multiple rows" (help/tables#bulk-edit-multiple-rows): select
   // rows with checkboxes, then edit one property across the whole selection.
   const [bulkSelected, setBulkSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -552,6 +554,22 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     void persistViews(nextViews, viewId);
   };
 
+  // Property visibility: hide/show columns of the active view and reorder them.
+  const setHiddenColumns = (ids: string[]): void => updateConfig({ hiddenColumns: ids.length > 0 ? ids : undefined });
+  const toggleHiddenColumn = (columnId: string, hidden: boolean): void => {
+    const current = new Set(Array.isArray(activeView?.config.hiddenColumns)
+      ? (activeView.config.hiddenColumns as unknown[]).filter((id): id is string => typeof id === 'string')
+      : []);
+    if (hidden) current.add(columnId); else current.delete(columnId);
+    setHiddenColumns([...current]);
+  };
+
+  const openViewSettings = (panel: 'main' | 'properties' = 'main', anchor?: HTMLElement | null): void => {
+    setViewSettingsPanel(panel);
+    setViewSettingsAnchor(anchor ?? null);
+    setToolbarPopover('color');
+  };
+
   const subitems = useMemo(() => normalizeSubitemSettings(viewConfig.subitems), [detail]);
   const subitemLinks = useMemo(() => normalizeSubitemLinks(viewConfig.subitemLinks), [detail]);
   const dependencies = useMemo(() => normalizeDependencySettings(viewConfig.dependencies), [detail]);
@@ -652,6 +670,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     frozenUpTo?: string;
     /** A→Z Feed view: property visibility (feed cards). */
     visibleColumns?: string[];
+    /** Board column color overrides keyed by group value. */
+    columnColors?: Record<string, string>;
+    /** Board groups hidden from the board (unhide chip at the right end). */
+    hiddenGroups?: string[];
+    /** Board aggregation badge visibility. */
+    hideBoardCount?: boolean;
+    /** Toggles from the View settings panel. */
+    colorColumns?: boolean;
+    showPageIcon?: boolean;
+    wrapContent?: boolean;
   };
   const conditionalColors = Array.isArray(config.conditionalColors) ? config.conditionalColors : [];
   // A→Z Freeze columns (help/views-filters-and-sorts#freeze-column): freeze the
@@ -692,6 +720,49 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   /** Status/extra cells for a row created into a board column (never writes a fake column id). */
   const groupAssignment = (value: string): [string | undefined, Record<string, CellValue> | undefined] =>
     groupedByStatus ? groupAssignmentFor(groupColumn, value) : [undefined, undefined];
+
+  /** `+ New group`: add the option to the grouping property, then show the column. */
+  const createBoardGroup = async (value: string): Promise<boolean> => {
+    const trimmed = value.trim();
+    if (!trimmed || !groupColumn || !detail) return false;
+    if (!(groupColumn.options ?? []).includes(trimmed)) {
+      const saved = await mutateColumns((columns) => columns.map((column) => column.id === groupColumn.id
+        ? { ...column, options: [...(column.options ?? []), trimmed] }
+        : column));
+      if (!saved) return false;
+    }
+    const current = Array.isArray(config.boardColumns)
+      ? config.boardColumns.filter((entry): entry is string => typeof entry === 'string')
+      : groupColumn.options ?? [];
+    updateConfig({ boardColumns: [...new Set([...current, trimmed])] });
+    return true;
+  };
+
+  /** Group `•••` → Delete group option / Move to Trash (rows in the group are deleted). */
+  const deleteBoardGroup = async (key: string): Promise<void> => {
+    if (!groupColumn) return;
+    const groupRows = rows.filter((row) => String(row.cells[groupColumn.id] ?? '') === key);
+    try {
+      for (const row of groupRows) await api.databaseRows.delete(row.id);
+      if ((groupColumn.options ?? []).includes(key)) {
+        await mutateColumns((columns) => columns.map((column) => column.id === groupColumn.id
+          ? { ...column, options: (column.options ?? []).filter((option) => option !== key) }
+          : column));
+      }
+      const patch: Record<string, unknown> = {};
+      const current = Array.isArray(config.boardColumns)
+        ? config.boardColumns.filter((entry): entry is string => typeof entry === 'string')
+        : [];
+      if (current.includes(key)) patch.boardColumns = current.filter((entry) => entry !== key);
+      const hidden = Array.isArray(config.hiddenGroups)
+        ? config.hiddenGroups.filter((entry): entry is string => typeof entry === 'string' && entry !== key)
+        : [];
+      if (hidden.length !== (Array.isArray(config.hiddenGroups) ? config.hiddenGroups.length : 0)) patch.hiddenGroups = hidden;
+      if (Object.keys(patch).length > 0) updateConfig(patch);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
   // The main New button keeps Notion's behavior: pre-fill the first option of the
   // database's status/select property even when the current view is not a board.
   const defaultGroupColumn = database.columns.find((column) => column.id === 'status' && (column.type === 'status' || column.type === 'select'))
@@ -882,11 +953,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const title = String(row.cells[titleColumn?.id ?? 'title'] ?? 'row');
     return (
       <div className="board-card-actions" onPointerDown={(event) => event.stopPropagation()}>
-        {row.pageId && (
-          <button type="button" className="row-action board-card-peek" aria-label={`Peek at ${title}`} title="Open in peek"
-            onClick={(event) => { event.stopPropagation(); if (onOpenPeek) onOpenPeek(row.pageId!, 'side', navFor(row)); else openRow(row); }}><Maximize2 size={13} /></button>
-        )}
-        {renderRowActions(row)}
+        <button type="button" className="row-action board-card-edit" aria-label="Open in side peek" title="Open"
+          onClick={(event) => { event.stopPropagation(); openRow(row); }}><Pencil size={13} /></button>
         <button type="button" className="row-action board-card-more" aria-label={`More actions for ${title}`} title="More actions"
           onClick={(event) => { event.stopPropagation(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
         {cardMenuRowId === row.id && cardMenuAnchor && (
@@ -1003,7 +1071,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   );
 
   return (
-    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}`} aria-label={database.name}>
+    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
       {embedded ? (
         <div className="database-embedded-title">
           <div className="database-title-block">{titleField(true)}</div>
@@ -1103,6 +1171,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     ))}
                   </div>
                 )}
+                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void switchView(view.id).then(() => openViewSettings('main')); }}><SlidersHorizontal size={14} />Edit view</button>
                 <button type="button" role="menuitem" onClick={() => void updateView(view.id, { locked: !view.locked })}><Lock size={14} />{view.locked ? 'Unlock view' : 'Lock view'}</button>
                 <button type="button" role="menuitem" onClick={() => void duplicateView(view.id)}><Copy size={14} />Duplicate view</button>
                 <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
@@ -1116,7 +1185,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {searchOpen && (
             <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setToolbarPopover(null); } }} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
           )}
-          <button ref={colorButtonRef} type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'color' ? null : 'color')} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
+          <button ref={colorButtonRef} type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => { if (colorOpen) setToolbarPopover(null); else openViewSettings('main'); }} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
           <button ref={filterButtonRef} type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
           <button ref={sortButtonRef} type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
           <button ref={groupButtonRef} type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
@@ -1287,85 +1356,33 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           </NotionPopover>
           <NotionPopover
             open={colorOpen}
-            onOpenChange={(open) => setToolbarPopover(open ? 'color' : null)}
-            anchor={colorButtonRef.current ?? undefined}
-            className="database-popover color-popover"
+            onOpenChange={(open) => { setToolbarPopover(open ? 'color' : null); if (!open) setViewSettingsAnchor(null); }}
+            anchor={viewSettingsAnchor ?? colorButtonRef.current ?? undefined}
+            className="database-popover color-popover view-settings-popover"
             role="dialog"
             ariaLabel="View settings"
             side="bottom"
             align="end"
           >
-              <div className="popover-title">View settings</div>
-              {tableColumns.length < database.columns.length && (
-                <>
-                  <div className="color-popover-heading">Hidden properties</div>
-                  {database.columns.filter((column) => hiddenColumnIds.has(column.id)).map((column) => (
-                    <button type="button" key={column.id} onClick={() => {
-                      const next = new Set(hiddenColumnIds);
-                      next.delete(column.id);
-                      updateConfig({ hiddenColumns: next.size > 0 ? [...next] : undefined });
-                    }}><span className="filter-checkbox is-checked"><Check size={11} /></span>{column.name}</button>
-                  ))}
-                </>
-              )}
-              <div className="color-popover-heading">Conditional color</div>
-              {conditionalColors.map((rule, index) => {
-                const column = database.columns.find((item) => item.id === rule.columnId);
-                const operators = filterOperators(column);
-                const patch = (changes: Partial<ConditionalColorRule>): void => updateConditionalColors(conditionalColors.map((item) => item.id === rule.id ? { ...item, ...changes } : item));
-                return (
-                  <div className="color-rule" key={rule.id}>
-                    <NotionSelect aria-label={`Color by property ${index + 1}`} value={rule.columnId} onChange={(event) => {
-                      const nextColumn = database.columns.find((item) => item.id === event.target.value);
-                      const nextOperators = filterOperators(nextColumn);
-                      patch({ columnId: event.target.value, operator: nextOperators.includes(rule.operator) ? rule.operator : nextOperators[0] ?? 'is' });
-                    }}>
-                      {database.columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </NotionSelect>
-                    <NotionSelect aria-label={`Color rule ${index + 1}`} value={rule.operator} onChange={(event) => patch({ operator: event.target.value as ConditionalColorRule['operator'] })}>
-                      {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
-                    </NotionSelect>
-                    {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
-                      <input aria-label={`Color rule value ${index + 1}`} value={rule.value} placeholder="Value" onChange={(event) => patch({ value: event.target.value })} />
-                    )}
-                    <div className="color-swatches" role="group" aria-label={`Page background color ${index + 1}`}>
-                      {TEXT_BACKGROUNDS.map((color) => (
-                        <button key={color.name} type="button" className={`color-swatch ${rule.color === color.name ? 'is-active' : ''}`} aria-label={color.name} title={color.name} style={{ background: currentThemeHex(color) }} onClick={() => patch({ color: color.name })} />
-                      ))}
-                    </div>
-                    {viewType === 'table' && (
-                      <NotionSelect aria-label={`Apply to ${index + 1}`} value={rule.apply} onChange={(event) => patch({ apply: event.target.value as ConditionalColorRule['apply'] })}>
-                        <option value="row">Row</option>
-                        <option value="property">Property</option>
-                      </NotionSelect>
-                    )}
-                    <button type="button" className="icon-button small" aria-label="Delete color setting" onClick={() => updateConditionalColors(conditionalColors.filter((item) => item.id !== rule.id))}><Trash2 size={13} /></button>
-                  </div>
-                );
-              })}
-              <button type="button" className="view-menu-secondary" onClick={addConditionalColor}><Plus size={14} />New color setting</button>
-              {viewType === 'feed' ? (
-                <>
-                  <div className="menu-separator" />
-                  <div className="color-popover-heading">Property visibility</div>
-                  {database.columns.filter((column) => column.id !== titleColumn?.id).map((column) => (
-                    <label key={column.id} className="popover-check">
-                      <input
-                        type="checkbox"
-                        aria-label={`Show property ${column.name}`}
-                        checked={feedVisibleColumns.some((item) => item.id === column.id)}
-                        onChange={(event) => {
-                          const visible = event.target.checked
-                            ? [...(Array.isArray(config.visibleColumns) ? config.visibleColumns : database.columns.map((item) => item.id)), column.id]
-                            : (Array.isArray(config.visibleColumns) ? config.visibleColumns : database.columns.map((item) => item.id)).filter((id) => id !== column.id);
-                          updateConfig({ visibleColumns: visible });
-                        }}
-                      />
-                      {column.name}
-                    </label>
-                  ))}
-                </>
-              ) : null}
+            <ViewSettingsPanel
+              view={activeView ?? { id: activeViewId, name: 'Table', type: viewType, config: {} }}
+              database={database}
+              hiddenColumnIds={hiddenColumnIds}
+              orderedColumns={tableColumns}
+              conditionalColors={conditionalColors}
+              feedVisibleColumns={feedVisibleColumns}
+              initialPanel={viewSettingsPanel}
+              onClose={() => setToolbarPopover(null)}
+              onRenameView={(name) => { if (activeView) void updateView(activeView.id, { name }); }}
+              onUpdateView={(patch) => { if (activeView) void updateView(activeView.id, patch); }}
+              onUpdateConfig={updateConfig}
+              onUpdateConditionalColors={updateConditionalColors}
+              onAddConditionalColor={addConditionalColor}
+              onToggleHiddenColumn={toggleHiddenColumn}
+              onHideAllColumns={() => setHiddenColumns(database.columns.filter((column) => column.id !== titleColumn?.id).map((column) => column.id))}
+              onShowAllColumns={() => setHiddenColumns([])}
+              onReorderColumns={(activeId, overId) => { void mutateColumns((columns) => reorderDatabaseColumns(columns, activeId, overId)); }}
+            />
           </NotionPopover>
           <NotionPopover
             open={filterOpen}
@@ -1459,11 +1476,22 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onMoveRow={(row, columnId, value) => saveCell(row, columnId, value, row.revision)}
           onReorderCards={(nextOrder) => updateConfig({ cardOrder: nextOrder })}
           onSortByName={() => setSortDescending((value) => !value)}
+          columnColors={config.columnColors}
+          colorColumns={config.colorColumns !== false}
+          hiddenGroups={config.hiddenGroups}
+          hideBoardCount={config.hideBoardCount === true}
+          showPageIcon={config.showPageIcon !== false}
+          cardPreview={config.cardPreview}
+          cardSize={config.cardSize}
+          onUpdateConfig={updateConfig}
+          onEditGroups={() => setToolbarPopover('group')}
+          onCreateGroup={(value) => createBoardGroup(value)}
+          onDeleteGroup={(key) => deleteBoardGroup(key)}
         />
       )}
 
       {viewType === 'gallery' && (
-        <div className="gallery-view">
+        <div className={`gallery-view${config.cardSize ? ` gallery-size-${config.cardSize}` : ''}`}>
           {rows.map((row) => {
             const pillTypes = new Set(['status', 'select', 'multiSelect']);
             return (
@@ -1477,10 +1505,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 }}
                 onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
               >
-                {row.cover ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
+                {row.cover && config.cardPreview !== 'none' ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
                 <div className="gallery-card-body">
                   <div className="gallery-card-title">
-                    <PageIcon name={row.icon ?? '📄'} size={17} />
+                    {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={17} />}
                     <span className="gallery-card-title-text">{titleColumn ? String(row.cells[titleColumn.id] ?? '') : 'Untitled'}</span>
                   </div>
                   <div className="gallery-properties">
@@ -1574,7 +1602,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
                   ><ChevronDown size={13} /></button>
                 ) : null}
-                <PageIcon name={row.icon ?? '📄'} size={22} />{renderTitle(row)}
+                {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={22} />}{renderTitle(row)}
                 {showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
                   <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
                 ) : null}
@@ -1713,6 +1741,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onColumnWidthsChange={setColumnWidths}
           hiddenColumnIds={hiddenColumnIds}
           showPropertyIcons={layoutConfig?.propertyIcons !== false}
+          showPageIcon={config.showPageIcon !== false}
           frozenIds={frozenIds}
           frozenLeft={frozenLeft}
           layoutRules={layoutRules}
@@ -1747,6 +1776,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onResizeColumn={(columnId, width) => mutateColumns((columns) => columns.map((column) => column.id === columnId ? { ...column, width } : column)).then(() => undefined)}
           onReorderColumns={(activeId, overId) => mutateColumns((columns) => reorderDatabaseColumns(columns, activeId, overId)).then(() => undefined)}
           onOpenPropertyEditor={openPropertyEditor}
+          onOpenPropertyVisibility={(element) => openViewSettings('properties', element)}
           renderRowActions={renderRowActions}
           onAddRow={() => void addRow()}
           onUpdateConfig={updateConfig}

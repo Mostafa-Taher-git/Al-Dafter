@@ -5,17 +5,20 @@ import {
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDownUp, MoreHorizontal, Plus } from 'lucide-react';
+import { ArrowDownUp, Check, ChevronRight, Eye, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import type { CellValue, DatabaseColumn, DatabaseRowRecord } from '../../../shared/types.js';
+import { AssetImage } from '../../assets';
 import { PageIcon } from '../PageIcon';
 import { NotionPopover } from '../RadixUI';
 import type { SavedDatabaseView } from '../database-shared';
 import type { SubitemSettings } from '../subitems';
 import { subitemDisplayFor } from '../subitems';
 import {
-  BOARD_ALL_COLUMN, boardColumnDroppableId, boardRowsByColumn, buildBoardColumns, groupAssignmentFor,
-  parseBoardColumnDroppableId, reorderCardIds,
+  BOARD_ALL_COLUMN, BOARD_COLOR_NAMES, boardColumnDroppableId, boardRowsByColumn, buildBoardColumns, groupAssignmentFor,
+  normalizeBoardColor, normalizeColumnColors, normalizeHiddenGroups, parseBoardColumnDroppableId, reorderCardIds,
+  resolveColumnColor, splitHiddenBoardColumns,
 } from './database-dnd';
+import type { BoardColorName } from './database-dnd';
 
 export interface BoardCardPill {
   id: string;
@@ -41,6 +44,21 @@ export interface DatabaseBoardViewProps {
   onMoveRow: (row: DatabaseRowRecord, columnId: string, value: string) => Promise<boolean>;
   onReorderCards: (nextOrder: string[]) => void;
   onSortByName: () => void;
+  /** Per-column color overrides persisted in `viewConfig.columnColors`. */
+  columnColors?: Record<string, string>;
+  /** `viewConfig.colorColumns !== false` tints columns with their Notion palette. */
+  colorColumns?: boolean;
+  /** Group keys hidden from this board (`viewConfig.hiddenGroups`). */
+  hiddenGroups?: string[];
+  /** `viewConfig.hideBoardCount` hides the per-column count badge. */
+  hideBoardCount?: boolean;
+  showPageIcon?: boolean;
+  cardPreview?: string;
+  cardSize?: string;
+  onUpdateConfig: (patch: Record<string, unknown>) => void;
+  onEditGroups: () => void;
+  onCreateGroup: (value: string) => Promise<boolean>;
+  onDeleteGroup: (key: string) => Promise<void>;
 }
 
 interface DragCardData {
@@ -54,6 +72,11 @@ function cardColumnKey(over: DragEndEvent['over'] | DragOverEvent['over']): stri
   if (data?.columnKey !== undefined) return data.columnKey;
   return parseBoardColumnDroppableId(over.id);
 }
+
+const BOARD_COLOR_LABELS: Record<BoardColorName, string> = {
+  default: 'Default', gray: 'Gray', brown: 'Brown', orange: 'Orange', yellow: 'Yellow',
+  green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red',
+};
 
 function BoardCardPreview({
   row, title, pills, color,
@@ -121,6 +144,8 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
   const {
     rows, groupColumn, optionOrder, viewType, titleColumn, subitems, childrenByParentRows, conditionalRowColors,
     renderTitle, cardActions, cardPropertyPills, openRow, onCardContextMenu, onAddRow, onMoveRow, onReorderCards, onSortByName,
+    columnColors, colorColumns = true, hiddenGroups, hideBoardCount = false, showPageIcon = true, cardPreview, cardSize,
+    onUpdateConfig, onEditGroups, onCreateGroup, onDeleteGroup,
   } = props;
 
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -128,7 +153,14 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
   const [optimistic, setOptimistic] = useState<Record<string, string>>({});
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
   const [columnMenuAnchor, setColumnMenuAnchor] = useState<HTMLElement | null>(null);
+  const [hiddenGroupsAnchor, setHiddenGroupsAnchor] = useState<HTMLElement | null>(null);
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
+  const [newGroupDraft, setNewGroupDraft] = useState('');
+  const [newGroupSaving, setNewGroupSaving] = useState(false);
   const pendingRef = useRef(0);
+
+  const normalizedColors = useMemo(() => normalizeColumnColors(columnColors), [columnColors]);
+  const hiddenGroupKeys = useMemo(() => normalizeHiddenGroups(hiddenGroups), [hiddenGroups]);
 
   const effectiveRows = useMemo(() => {
     if (!groupColumn || Object.keys(optimistic).length === 0) return rows;
@@ -137,9 +169,13 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
       : row);
   }, [rows, optimistic, groupColumn]);
 
-  const boardColumns = useMemo(
+  const allBoardColumns = useMemo(
     () => buildBoardColumns(effectiveRows, groupColumn, optionOrder),
     [effectiveRows, groupColumn, optionOrder],
+  );
+  const { visible: boardColumns, hidden: hiddenColumnGroups } = useMemo(
+    () => splitHiddenBoardColumns(allBoardColumns, hiddenGroupKeys),
+    [allBoardColumns, hiddenGroupKeys],
   );
   const rowsByColumn = useMemo(
     () => boardRowsByColumn(effectiveRows, groupColumn, optionOrder),
@@ -147,6 +183,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
   );
   const rowsById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
   const activeRow = activeId ? rowsById.get(activeId) : undefined;
+  const canCreateGroup = Boolean(groupColumn && ['select', 'status', 'multiSelect'].includes(groupColumn.type));
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -195,6 +232,27 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
     if (nextOrder.join('\u0000') !== currentOrder.join('\u0000')) onReorderCards(nextOrder);
   };
 
+  const setColumnColor = (key: string, color: BoardColorName): void => {
+    const next = { ...normalizedColors };
+    if (color === 'default') delete next[key]; else next[key] = color;
+    onUpdateConfig({ columnColors: Object.keys(next).length > 0 ? next : undefined });
+  };
+
+  const commitNewGroup = async (): Promise<void> => {
+    const value = newGroupDraft.trim();
+    if (!value || newGroupSaving) return;
+    setNewGroupSaving(true);
+    try {
+      const created = await onCreateGroup(value);
+      if (created) {
+        setNewGroupDraft('');
+        setNewGroupOpen(false);
+      }
+    } finally {
+      setNewGroupSaving(false);
+    }
+  };
+
   return (
     <DndContext
       sensors={sensors}
@@ -204,19 +262,20 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div className="board-scroll">
+      <div className={`board-scroll${cardSize ? ` board-card-size-${cardSize}` : ''}`}>
         <div className="board-view">
-          {boardColumns.map((column, columnIndex) => {
+          {boardColumns.map((column) => {
             const columnRows = rowsByColumn.get(column.key) ?? [];
             const label = column.key === BOARD_ALL_COLUMN ? 'Items' : column.key || `No ${groupColumn?.name ?? 'value'}`;
             const [status, extraCells] = groupAssignmentFor(groupColumn, column.key);
+            const color = column.key === '' ? 'default' : resolveColumnColor(normalizedColors, column.key, colorColumns);
             return (
               <BoardColumn
                 key={column.key}
                 columnKey={column.key}
                 label={label}
                 count={column.count}
-                colorIndex={columnIndex % 4}
+                color={color}
                 highlighted={overColumnKey === column.key && activeId !== null}
                 columnRows={columnRows}
                 titleColumn={titleColumn}
@@ -238,9 +297,80 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                   setColumnMenu((current) => current === column.key ? null : column.key);
                 }}
                 onSortByName={onSortByName}
+                onEditGroups={() => { setColumnMenu(null); onEditGroups(); }}
+                hideCount={hideBoardCount}
+                onToggleCount={() => onUpdateConfig({ hideBoardCount: !hideBoardCount })}
+                onHideGroup={() => { onUpdateConfig({ hiddenGroups: [...hiddenGroupKeys, column.key] }); setColumnMenu(null); }}
+                canDeleteGroup={Boolean(groupColumn) && column.key !== BOARD_ALL_COLUMN}
+                canDeleteOption={Boolean(groupColumn?.options?.includes(column.key))}
+                onDeleteGroup={() => { setColumnMenu(null); void onDeleteGroup(column.key); }}
+                columnColor={color}
+                onSetColor={(next) => setColumnColor(column.key, next)}
+                showPageIcon={showPageIcon}
+                cardPreview={cardPreview}
               />
             );
           })}
+          {canCreateGroup && (
+            <div className="board-new-group">
+              {newGroupOpen ? (
+                <div className="board-new-group-editor">
+                  <input
+                    autoFocus
+                    value={newGroupDraft}
+                    placeholder="New group"
+                    aria-label="New group name"
+                    onChange={(event) => setNewGroupDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') { event.preventDefault(); void commitNewGroup(); }
+                      if (event.key === 'Escape') { event.preventDefault(); setNewGroupOpen(false); setNewGroupDraft(''); }
+                    }}
+                  />
+                  <button type="button" className="board-new-group-done" disabled={!newGroupDraft.trim() || newGroupSaving} onClick={() => void commitNewGroup()}>Done ↵</button>
+                </div>
+              ) : (
+                <button type="button" className="board-new-group-trigger" onClick={() => setNewGroupOpen(true)}><Plus size={14} /><span>New group</span></button>
+              )}
+            </div>
+          )}
+          {hiddenColumnGroups.length > 0 && (
+            <div className="board-hidden-groups">
+              <button
+                type="button"
+                className="board-hidden-groups-trigger"
+                aria-label={`Hidden groups (${hiddenColumnGroups.length})`}
+                onClick={(event) => setHiddenGroupsAnchor((current) => current ? null : event.currentTarget)}
+              ><Eye size={13} /><span>Hidden groups ({hiddenColumnGroups.length})</span></button>
+              {hiddenGroupsAnchor && (
+                <NotionPopover
+                  open
+                  onOpenChange={(open) => { if (!open) setHiddenGroupsAnchor(null); }}
+                  anchor={hiddenGroupsAnchor}
+                  className="database-popover hidden-groups-popover"
+                  role="menu"
+                  ariaLabel="Hidden groups"
+                  side="bottom"
+                  align="end"
+                >
+                  {hiddenColumnGroups.map((column) => (
+                    <button
+                      key={column.key}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onUpdateConfig({ hiddenGroups: hiddenGroupKeys.filter((key) => key !== column.key) });
+                        setHiddenGroupsAnchor(null);
+                      }}
+                    >
+                      <span className={`board-color-swatch board-color-${normalizeBoardColor(normalizedColors[column.key])}`} aria-hidden="true" />
+                      {column.key || `No ${groupColumn?.name ?? 'value'}`}
+                      <Eye size={13} className="hidden-group-show" />
+                    </button>
+                  ))}
+                </NotionPopover>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <DragOverlay dropAnimation={null}>
@@ -258,14 +388,15 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
 }
 
 function BoardColumn({
-  columnKey, label, count, colorIndex, highlighted, columnRows, titleColumn, subitems, viewType, childrenByParentRows,
+  columnKey, label, count, color, highlighted, columnRows, titleColumn, subitems, viewType, childrenByParentRows,
   conditionalRowColors, renderTitle, cardActions, cardPropertyPills, openRow, onCardContextMenu, onAddRow,
-  menuOpen, menuAnchor, onMenuOpenChange, onOpenMenu, onSortByName,
+  menuOpen, menuAnchor, onMenuOpenChange, onOpenMenu, onSortByName, onEditGroups, hideCount, onToggleCount,
+  onHideGroup, canDeleteGroup, canDeleteOption, onDeleteGroup, columnColor, onSetColor, showPageIcon, cardPreview,
 }: {
   columnKey: string;
   label: string;
   count: number;
-  colorIndex: number;
+  color: BoardColorName;
   highlighted: boolean;
   columnRows: DatabaseRowRecord[];
   titleColumn?: DatabaseColumn;
@@ -284,17 +415,35 @@ function BoardColumn({
   onMenuOpenChange: (open: boolean) => void;
   onOpenMenu: (element: HTMLElement) => void;
   onSortByName: () => void;
+  onEditGroups: () => void;
+  hideCount: boolean;
+  onToggleCount: () => void;
+  onHideGroup: () => void;
+  canDeleteGroup: boolean;
+  canDeleteOption: boolean;
+  onDeleteGroup: () => void;
+  columnColor: BoardColorName;
+  onSetColor: (color: BoardColorName) => void;
+  showPageIcon: boolean;
+  cardPreview?: string;
 }): React.ReactElement {
   const { setNodeRef, isOver } = useDroppable({
     id: boardColumnDroppableId(columnKey),
     data: { columnKey },
   });
+  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
-    <section ref={setNodeRef} className={`board-column${isOver || highlighted ? ' is-drop-target' : ''}`} aria-label={label}>
+    <section
+      ref={setNodeRef}
+      className={`board-column board-color-${columnColor}${isOver || highlighted ? ' is-drop-target' : ''}`}
+      aria-label={label}
+      data-color={columnColor}
+    >
       <header className="board-column-header">
-        <span className={`board-status-dot color-${colorIndex}`} />
-        <strong dir="auto">{label}</strong>
-        <span className="board-count">{count}</span>
+        <span className={`board-column-pill board-color-${color}`}>
+          <strong dir="auto">{label}</strong>
+        </span>
+        {!hideCount && <span className="board-count">{count}</span>}
         <button type="button" className="icon-button small" onClick={onAddRow} aria-label={`Add to ${label}`} title={`Add to ${columnKey}`}><Plus size={14} /></button>
         <button type="button" className="icon-button small" title="Column options" aria-label={`${columnKey} options`} onClick={(event) => onOpenMenu(event.currentTarget)}><MoreHorizontal size={14} /></button>
         {menuOpen && menuAnchor && (
@@ -307,7 +456,42 @@ function BoardColumn({
             align="end"
           >
             <button type="button" onClick={onAddRow}><Plus size={14} />Add card</button>
+            <button type="button" onClick={onEditGroups}><ChevronRight size={14} />Edit groups</button>
+            <button type="button" onClick={onToggleCount}>{hideCount ? <Eye size={14} /> : <Eye size={14} />}{hideCount ? 'Show aggregation' : 'Hide aggregation'}</button>
+            <button type="button" onClick={onHideGroup}><Eye size={14} />Hide group</button>
             <button type="button" onClick={() => { onSortByName(); onMenuOpenChange(false); }}><ArrowDownUp size={14} />Sort by name</button>
+            <div className="menu-separator" />
+            <div className="column-color-heading">Colors</div>
+            <div className="column-color-grid" role="group" aria-label="Column color">
+              {BOARD_COLOR_NAMES.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={`column-color-option${columnColor === name ? ' is-active' : ''}`}
+                  aria-label={BOARD_COLOR_LABELS[name]}
+                  aria-pressed={columnColor === name}
+                  onClick={() => onSetColor(name)}
+                >
+                  <span className={`board-color-swatch board-color-${name}`} aria-hidden="true" />
+                  <span>{BOARD_COLOR_LABELS[name]}</span>
+                  {columnColor === name && <Check size={12} />}
+                </button>
+              ))}
+            </div>
+            <div className="menu-separator" />
+            {confirmDelete ? (
+              <div className="column-delete-confirm" role="alertdialog" aria-label="Delete group">
+                <span>Delete {count} page{count === 1 ? '' : 's'}?</span>
+                <div>
+                  <button type="button" className="danger-menu-item" onClick={() => { setConfirmDelete(false); onDeleteGroup(); }}><Trash2 size={13} />Delete</button>
+                  <button type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="danger-menu-item" disabled={!canDeleteGroup} onClick={() => setConfirmDelete(true)}>
+                <Trash2 size={14} />{canDeleteOption ? 'Delete group option' : 'Move to Trash'}
+              </button>
+            )}
           </NotionPopover>
         )}
       </header>
@@ -322,7 +506,8 @@ function BoardColumn({
               onClick={() => openRow(row)}
               onContextMenu={(event) => { event.preventDefault(); onCardContextMenu(row, event.currentTarget); }}
             >
-              <div className="board-card-title"><PageIcon name={row.icon ?? '📄'} size={17} />{renderTitle(row, true)}</div>
+              {cardPreview === 'cover' && row.cover ? <div className="board-card-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
+              <div className="board-card-title">{showPageIcon && <PageIcon name={row.icon ?? '📄'} size={17} />}{renderTitle(row, true)}</div>
               {cardPropertyPills(row).map((pill) => (
                 <div className="board-card-pill-row" key={pill.id}>
                   <span className={`board-card-pill${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>

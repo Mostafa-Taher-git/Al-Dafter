@@ -191,3 +191,73 @@ export function columnKeyForCard(
   }
   return null;
 }
+
+/** Notion's 10 board colors (Default first), used by the column `•••` → Colors menu. */
+export const BOARD_COLOR_NAMES = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
+export type BoardColorName = typeof BOARD_COLOR_NAMES[number];
+
+/** Unknown/missing values fall back to Default instead of leaking into class names. */
+export function normalizeBoardColor(value: unknown): BoardColorName {
+  return typeof value === 'string' && (BOARD_COLOR_NAMES as readonly string[]).includes(value)
+    ? value as BoardColorName
+    : 'default';
+}
+
+/**
+ * `viewConfig.columnColors` is a `Record<groupKey, color>` persisted to SQLite +
+ * Yjs. Default entries and invalid colors are dropped so the stored map stays
+ * minimal and stable across reloads.
+ */
+export function normalizeColumnColors(value: unknown): Record<string, BoardColorName> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([key, color]) => Boolean(key) && normalizeBoardColor(color) !== 'default')
+    .map(([key, color]) => [key, normalizeBoardColor(color)] as const);
+  return Object.fromEntries(entries);
+}
+
+/** Effective color of one board column (`Default` when coloring is off). */
+export function resolveColumnColor(
+  columnColors: Record<string, BoardColorName> | undefined,
+  key: string,
+  colorColumns = true,
+): BoardColorName {
+  if (!colorColumns || !key) return 'default';
+  return normalizeBoardColor(columnColors?.[key]);
+}
+
+/** `viewConfig.hiddenGroups` is an ordered, de-duplicated list of group keys. */
+export function normalizeHiddenGroups(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(new Set(value.filter((item): item is string => typeof item === 'string')));
+}
+
+/** Splits board columns into rendered and hidden groups (hidden chip at the end). */
+export function splitHiddenBoardColumns<T extends { key: string }>(
+  columns: T[],
+  hiddenGroups: readonly string[],
+): { visible: T[]; hidden: T[] } {
+  const hiddenKeys = new Set(hiddenGroups);
+  return {
+    visible: columns.filter((column) => !hiddenKeys.has(column.key)),
+    hidden: columns.filter((column) => hiddenKeys.has(column.key)),
+  };
+}
+
+/**
+ * `+ New group` appends the option to the grouping property once. Existing
+ * options and their order are preserved.
+ */
+export function appendGroupOption(columns: DatabaseColumn[], columnId: string, option: string): DatabaseColumn[] {
+  const value = option.trim();
+  if (!value) return columns;
+  let changed = false;
+  const next = columns.map((column) => {
+    if (column.id !== columnId) return column;
+    const options = column.options ?? [];
+    if (options.includes(value)) return column;
+    changed = true;
+    return { ...column, options: [...options, value] };
+  });
+  return changed ? next : columns;
+}

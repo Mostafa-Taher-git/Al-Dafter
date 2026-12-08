@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import type { DatabaseColumn, DatabaseRowRecord } from '../src/shared/types.js';
 import {
-  BOARD_ALL_COLUMN, applyCardOrder, arrayMove, boardColumnDroppableId, boardColumnLabel, boardRowsByColumn,
+  BOARD_ALL_COLUMN, appendGroupOption, applyCardOrder, arrayMove, boardColumnDroppableId, boardColumnLabel, boardRowsByColumn,
   buildBoardColumns, cellGroupKey, columnKeyForCard, computeCrossColumnDrop, groupAssignmentFor,
-  isBoardColumnDroppableId, parseBoardColumnDroppableId, reorderCardIds, reorderColumnIds, reorderDatabaseColumns,
+  isBoardColumnDroppableId, normalizeBoardColor, normalizeColumnColors, normalizeHiddenGroups, parseBoardColumnDroppableId,
+  reorderCardIds, reorderColumnIds, reorderDatabaseColumns, resolveColumnColor, splitHiddenBoardColumns,
 } from '../src/renderer/components/database/database-dnd.js';
 
 function row(id: string, cells: Record<string, string | number | boolean | null>, revision = 1): DatabaseRowRecord {
@@ -166,5 +167,44 @@ describe('dnd id helpers', () => {
     expect(parseBoardColumnDroppableId('row-123')).toBeNull();
     expect(isBoardColumnDroppableId('col:')).toBe(true);
     expect(isBoardColumnDroppableId('row-123')).toBe(false);
+  });
+});
+
+describe('board colors, hidden groups and new group options', () => {
+  test('normalizes the 10 Notion colors and drops defaults/invalid values', () => {
+    expect(normalizeBoardColor('blue')).toBe('blue');
+    expect(normalizeBoardColor('neon')).toBe('default');
+    expect(normalizeBoardColor(undefined)).toBe('default');
+    expect(normalizeColumnColors({ Todo: 'brown', Done: 'purple', Bad: 'neon', Empty: 'default' })).toEqual({ Todo: 'brown', Done: 'purple' });
+    expect(normalizeColumnColors(null)).toEqual({});
+    expect(normalizeColumnColors(['brown'])).toEqual({});
+  });
+
+  test('resolves per-column color and honors the Color columns toggle', () => {
+    const colors = normalizeColumnColors({ Todo: 'brown' });
+    expect(resolveColumnColor(colors, 'Todo')).toBe('brown');
+    expect(resolveColumnColor(colors, 'Done')).toBe('default');
+    expect(resolveColumnColor(colors, 'Todo', false)).toBe('default');
+    expect(resolveColumnColor(colors, '')).toBe('default');
+  });
+
+  test('hidden groups de-duplicate and split columns without losing order', () => {
+    const rows = [row('a', { status: 'Todo' }), row('b', { status: 'Done' })];
+    const columns = buildBoardColumns(rows, statusColumn);
+    expect(normalizeHiddenGroups(['Done', 'Done', 3, 'Todo'])).toEqual(['Done', 'Todo']);
+    expect(normalizeHiddenGroups('Done')).toEqual([]);
+    const split = splitHiddenBoardColumns(columns, ['Done']);
+    expect(split.visible.map((column) => column.key)).toEqual(['Todo', 'Doing']);
+    expect(split.hidden.map((column) => column.key)).toEqual(['Done']);
+  });
+
+  test('+ New group appends the option once and preserves existing order', () => {
+    const columns: DatabaseColumn[] = [{ id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Done'] }];
+    expect(appendGroupOption(columns, 'status', 'Doing')[0]!.options).toEqual(['Todo', 'Done', 'Doing']);
+    expect(appendGroupOption(columns, 'status', 'Todo')[0]!.options).toEqual(['Todo', 'Done']);
+    expect(appendGroupOption(columns, 'status', '   ')[0]!.options).toEqual(['Todo', 'Done']);
+    expect(appendGroupOption(columns, 'missing', 'X')).toBe(columns);
+    // Persisted view config round-trips the new option order.
+    expect(normalizeColumnColors({ Doing: 'green' })).toEqual({ Doing: 'green' });
   });
 });

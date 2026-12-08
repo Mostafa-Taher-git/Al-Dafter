@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import type { DatabaseColumn, DatabaseFilterGroup, DatabaseFilterRule } from '../../shared/types.js';
 import {
-  FILTER_OPERATOR_LABELS, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES,
+  COLUMN_TYPE_ICONS, FILTER_OPERATOR_LABELS, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES,
   columnWidth, filterOperators,
 } from './database-shared';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -28,11 +28,27 @@ export function PropertyEditor({
 }): React.ReactElement {
   const [optionDraft, setOptionDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [typeQuery, setTypeQuery] = useState('');
   const anchor = {
     getBoundingClientRect: () => ({ x: position.left, y: position.top, top: position.top, left: position.left, right: position.left, bottom: position.top, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect,
   };
   const options = draft.options ?? [];
   const supportsOptions = draft.type === 'status' || draft.type === 'select' || draft.type === 'multiSelect';
+  const isNew = !draft.id;
+  // Notion's 2-column picker order (row-major): Text/Number, Select/Multi-select…
+  const pickerTypes: DatabaseColumn['type'][] = [
+    'text', 'number', 'select', 'multiSelect', 'status', 'date', 'checkbox', 'filesMedia',
+    'phone', 'url', 'relation', 'email', 'formula', 'rollup', 'id', 'lastEditedTime', 'createdTime',
+  ];
+  const applyType = (type: DatabaseColumn['type']): void => {
+    onChange({
+      ...draft,
+      type,
+      format: type === 'number' ? (draft.format ?? 'number') : undefined,
+      ...(type === 'status' || type === 'select' || type === 'multiSelect' ? { options: options.length > 0 ? options : ['Option 1'] } : { options: undefined }),
+    });
+  };
+  const visiblePickerTypes = pickerTypes.filter((type) => !typeQuery.trim() || PROPERTY_TYPE_LABELS[type].toLowerCase().includes(typeQuery.trim().toLowerCase()));
   const addOption = (): void => {
     const value = optionDraft.trim();
     if (!value || options.includes(value)) return;
@@ -50,12 +66,45 @@ export function PropertyEditor({
       side="bottom"
       align="start"
     >
-      <div className="property-editor-title">{draft.id ? 'Edit property' : 'New property'}</div>
-      <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
-      <label>Type<NotionSelect value={draft.type} onChange={(event) => {
-        const type = event.target.value as DatabaseColumn['type'];
-        onChange({ ...draft, type, format: type === 'number' ? (draft.format ?? 'number') : undefined, ...(type === 'status' || type === 'select' || type === 'multiSelect' ? { options: options.length > 0 ? options : ['Option 1'] } : { options: undefined }) });
-      }} aria-label="Property type">
+      {isNew ? (
+        <>
+          <div className="property-picker-name">
+            <span className="property-picker-name-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[draft.type]}</span>
+            <input
+              autoFocus
+              value={draft.name}
+              placeholder="Type property name..."
+              aria-label="Property name"
+              onChange={(event) => onChange({ ...draft, name: event.target.value })}
+            />
+          </div>
+          <div className="property-type-heading">Select type</div>
+          <div className="property-type-search">
+            <Search size={13} aria-hidden="true" />
+            <input value={typeQuery} onChange={(event) => setTypeQuery(event.target.value)} placeholder="Search types" aria-label="Filter types" />
+          </div>
+          <div className="property-type-grid" role="group" aria-label="Type choices">
+            {visiblePickerTypes.map((type) => (
+              <button
+                key={type}
+                type="button"
+                className={`property-type-item${draft.type === type ? ' is-active' : ''}`}
+                aria-pressed={draft.type === type}
+                onClick={() => applyType(type)}
+              >
+                {COLUMN_TYPE_ICONS[type]}<span>{PROPERTY_TYPE_LABELS[type]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="menu-separator" />
+        </>
+      ) : (
+        <div className="property-editor-title">Edit property</div>
+      )}
+      {!isNew && (
+        <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
+      )}
+      <label>Type<NotionSelect value={draft.type} onChange={(event) => applyType(event.target.value as DatabaseColumn['type'])} aria-label="Property type">
         {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{PROPERTY_TYPE_LABELS[type]}</option>)}
       </NotionSelect></label>
       {draft.type === 'number' && (

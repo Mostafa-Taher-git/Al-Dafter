@@ -8,6 +8,7 @@ import type {
   DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors.js';
+import { normalizeColumnColors, normalizeHiddenGroups } from './database/database-dnd.js';
 
 export type FilterOperator = DatabaseFilterOperator;
 
@@ -151,11 +152,21 @@ export function normalizeSavedConfig(database: DatabaseDetail['database'], type:
       ? config.boardColumns.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map((item) => item.trim()).slice(0, 50)
       : [];
     config.boardColumns = columns.length > 0 ? columns : groupColumn?.options ?? [];
+    const columnColors = normalizeColumnColors(config.columnColors);
+    if (Object.keys(columnColors).length > 0) config.columnColors = columnColors; else delete config.columnColors;
+    const hiddenGroups = normalizeHiddenGroups(config.hiddenGroups).slice(0, 50);
+    if (hiddenGroups.length > 0) config.hiddenGroups = hiddenGroups; else delete config.hiddenGroups;
+    if (config.hideBoardCount !== true) delete config.hideBoardCount;
+    if (!['small', 'medium', 'large'].includes(String(config.cardSize))) delete config.cardSize;
+    if (!['cover', 'none'].includes(String(config.cardPreview))) delete config.cardPreview;
   }
   if (type === 'gallery') {
     if (typeof config.cover !== 'string') delete config.cover;
     if (!['small', 'medium', 'large'].includes(String(config.cardSize))) delete config.cardSize;
-    if (typeof config.cardPreview !== 'string') delete config.cardPreview;
+    if (!['cover', 'none'].includes(String(config.cardPreview))) delete config.cardPreview;
+  }
+  for (const key of ['colorColumns', 'showPageIcon', 'wrapContent'] as const) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') delete config[key];
   }
   if (type === 'calendar' || type === 'timeline') {
     if (typeof config.dateColumnId !== 'string') delete config.dateColumnId;

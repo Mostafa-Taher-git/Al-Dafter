@@ -251,6 +251,142 @@ test('board engine groups by the real property and persists dnd-kit cross-column
   }
 });
 
+test('board column colors and inline + New group persist to view config', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-engine-board-colors-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectPageErrors(page);
+    const { databaseId } = await seedBoardDatabase(page);
+
+    // Column ••• → Colors → Brown tints the column and persists in viewConfig.columnColors.
+    await page.getByRole('button', { name: 'Todo options' }).click();
+    const columnMenu = page.locator('.column-popover');
+    await expect(columnMenu).toBeVisible();
+    await expect(columnMenu.getByText('Colors', { exact: true })).toBeVisible();
+    await expect(columnMenu.getByRole('button', { name: 'Default' })).toHaveAttribute('aria-pressed', 'true');
+    await columnMenu.getByRole('button', { name: 'Brown' }).click();
+    const todoColumn = page.locator('.board-column').filter({ has: page.locator('.board-column-header strong', { hasText: 'Todo' }) });
+    await expect(todoColumn).toHaveAttribute('data-color', 'brown');
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const views = detail.database.viewConfig.views as Array<{ config?: { columnColors?: Record<string, string> } }> | undefined;
+      return views?.[0]?.config?.columnColors;
+    }, databaseId)).toEqual({ Todo: 'brown' });
+    // The header pill badge replaces the old square dot.
+    await expect(todoColumn.locator('.board-column-pill strong')).toHaveText('Todo');
+    await expect(todoColumn.locator('.board-status-dot')).toHaveCount(0);
+
+    // + New group: inline input with Done ↵ appends the option and the column.
+    await page.getByRole('button', { name: 'New group' }).click();
+    const newGroupInput = page.getByLabel('New group name');
+    await newGroupInput.fill('Review');
+    await page.getByRole('button', { name: 'Done ↵' }).click();
+    await expect(page.locator('.board-column-header strong').filter({ hasText: 'Review' })).toBeVisible();
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const status = detail.database.columns.find((column) => column.id === 'status');
+      const views = detail.database.viewConfig.views as Array<{ config?: { boardColumns?: string[] } }> | undefined;
+      return { options: status?.options, boardColumns: views?.[0]?.config?.boardColumns };
+    }, databaseId)).toEqual({ options: ['Todo', 'Doing', 'Done', 'Review'], boardColumns: ['Todo', 'Doing', 'Done', 'Review'] });
+
+    // Both survive a full reload (SQLite + Yjs, not local state).
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openDatabaseRow(page, 'Engine board DB');
+    await expect(page.locator('.board-column')).toHaveCount(4);
+    await expect(page.locator('.board-column').filter({ has: page.locator('.board-column-header strong', { hasText: 'Todo' }) })).toHaveAttribute('data-color', 'brown');
+    await expect(page.locator('.board-column-header strong').filter({ hasText: 'Review' })).toBeVisible();
+
+    await expect(page.locator('.toast.error')).toHaveCount(0);
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('table hides dropdown chevrons at rest, keeps empty Calculate quiet and persists property visibility', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-engine-table-polish-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectPageErrors(page);
+    const databaseId = await page.evaluate(async () => {
+      const database = await window.alDafter.databases.create({
+        name: 'Polish table DB', pageId: null, viewType: 'table',
+        columns: [
+          { id: 'title', name: 'Name', type: 'text', width: 240 },
+          { id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Done'] },
+          { id: 'score', name: 'Score', type: 'number', width: 120 },
+        ],
+      });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Alpha', status: 'Todo', score: 4 });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Beta', status: 'Done', score: 8 });
+      return database.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openDatabaseRow(page, 'Polish table DB');
+    await expect(page.locator('.data-table')).toBeVisible();
+
+    // Status pills render without a permanent ▾ at rest; hover reveals it.
+    const statusTrigger = page.locator('.data-table tbody .status-select-trigger').first();
+    expect(await statusTrigger.locator('svg').evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
+    await statusTrigger.hover();
+    await expect.poll(() => statusTrigger.locator('svg').evaluate((element) => getComputedStyle(element).opacity)).toBe('0.65');
+
+    // Empty Calculate footers are whisper-quiet at rest and reveal on hover.
+    const footerCell = page.locator('.data-table tfoot td.footer-calc').first();
+    const footerTrigger = footerCell.locator('.notion-select-trigger');
+    expect(await footerTrigger.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
+    await footerCell.hover();
+    await expect.poll(() => footerTrigger.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
+
+    // Row selection checkboxes stay in the DOM (opacity 0 at rest, 1 on hover/selected).
+    const rowCheckbox = page.locator('.data-table tbody tr[data-row-id] .table-select-cell input').first();
+    expect(await rowCheckbox.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
+    await rowCheckbox.check();
+    expect(await rowCheckbox.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
+    await rowCheckbox.uncheck();
+
+    // Table ••• next to + opens the Property visibility panel; hiding persists across reload.
+    await page.getByRole('button', { name: 'Show or hide properties' }).click();
+    const settings = page.getByRole('dialog', { name: 'View settings' });
+    await expect(settings.getByPlaceholder('Search for a property...')).toBeVisible();
+    await expect(settings.getByText('Shown in table')).toBeVisible();
+    await settings.getByRole('button', { name: 'Hide Score' }).click();
+    await expect(page.locator('.data-table th .database-property').filter({ hasText: 'Score' })).toHaveCount(0);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      const views = detail.database.viewConfig.views as Array<{ config?: { hiddenColumns?: string[] } }> | undefined;
+      return views?.[0]?.config?.hiddenColumns;
+    }, databaseId)).toEqual(['score']);
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openDatabaseRow(page, 'Polish table DB');
+    await expect(page.locator('.data-table th .database-property').filter({ hasText: 'Score' })).toHaveCount(0);
+
+    // Show it again from View settings → Property visibility.
+    await page.getByRole('button', { name: 'View settings' }).click();
+    await page.getByRole('dialog', { name: 'View settings' }).getByRole('button', { name: 'Show or hide properties' }).click();
+    await page.getByRole('dialog', { name: 'View settings' }).getByRole('button', { name: 'Show Score' }).click();
+    await expect(page.locator('.data-table th .database-property').filter({ hasText: 'Score' })).toBeVisible();
+
+    await expect(page.locator('.toast.error')).toHaveCount(0);
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
 test('inline database title, hide title and view tab menu stay Notion-parity', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-engine-title-'));
   let app: ElectronApplication | undefined;

@@ -16,6 +16,10 @@ import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } fro
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { EditorUIContext } from './editor-context.js';
 import { NotionDialog } from '../RadixUI';
+import {
+  Bookmark, ChevronRight, Columns2, Columns3, Columns4, FilePlus, Globe, Heading4, ListTree,
+  MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2,
+} from 'lucide-react';
 
 export interface BlockNoteWorkspaceEditorProps {
   pageId: string;
@@ -584,34 +588,42 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     const custom: DefaultReactSuggestionItem[] = [
       {
         title: 'Whiteboard', subtext: 'Transparent, resizable canvas', group: 'Advanced', aliases: ['canvas', 'draw'],
+        icon: <PenTool size={16} />,
         onItemClick: () => insertBlock({ type: 'whiteboard', props: { data: '{"elements":[]}' } }),
       },
       {
         title: 'Callout', group: 'Basic blocks', aliases: ['info', 'note'],
+        icon: <MessageSquare size={16} />,
         onItemClick: () => insertBlock({ type: 'callout', props: { icon: '💡', color: 'yellow' } }),
       },
       {
         title: 'Toggle', group: 'Basic blocks', aliases: ['collapse'],
+        icon: <ChevronRight size={16} />,
         onItemClick: () => insertBlock({ type: 'toggle' }),
       },
       {
         title: 'Equation', subtext: 'KaTeX formula', group: 'Advanced',
+        icon: <Sigma size={16} />,
         onItemClick: () => insertBlock({ type: 'equation' }),
       },
       {
         title: 'Bookmark', group: 'Media',
+        icon: <Bookmark size={16} />,
         onItemClick: () => insertBlock({ type: 'bookmark' }),
       },
       {
         title: 'Web embed', group: 'Media',
+        icon: <Globe size={16} />,
         onItemClick: () => insertBlock({ type: 'embed' }),
       },
       {
         title: 'Table of contents', group: 'Advanced',
+        icon: <ListTree size={16} />,
         onItemClick: () => insertBlock({ type: 'toc' }),
       },
       {
         title: 'Synced block', group: 'Advanced',
+        icon: <RefreshCw size={16} />,
         onItemClick: () => {
           insertBlock({ type: 'syncedBlock', props: { syncOriginal: true } });
           // The source id is the block's own id so duplicated copies can point
@@ -624,14 +636,17 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       },
       {
         title: 'Breadcrumb', group: 'Advanced',
+        icon: <Milestone size={16} />,
         onItemClick: () => insertBlock({ type: 'breadcrumb' }),
       },
       {
         title: 'Heading 4', group: 'Basic blocks',
+        icon: <Heading4 size={16} />,
         onItemClick: () => insertBlock({ type: 'heading', props: { level: 4 } }),
       },
       {
         title: 'Subpage', subtext: 'Create a child page card', group: 'Advanced',
+        icon: <FilePlus size={16} />,
         onItemClick: () => {
           editor.updateBlock(editor.getTextCursorPosition().block, { content: [] });
           void onCreatePage().then((page) => {
@@ -641,26 +656,32 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       },
       {
         title: 'Inline database', subtext: 'Table view', group: 'Advanced',
+        icon: <Table2 size={16} />,
         onItemClick: () => { editor.updateBlock(editor.getTextCursorPosition().block, { content: [] }); void onCreateDatabase('table'); },
       },
       {
         title: 'Inline board', subtext: 'Board view', group: 'Advanced',
+        icon: <Columns3 size={16} />,
         onItemClick: () => { editor.updateBlock(editor.getTextCursorPosition().block, { content: [] }); void onCreateDatabase('board'); },
       },
       {
         title: '2 columns', group: 'Advanced',
+        icon: <Columns2 size={16} />,
         onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '2' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }] }),
       },
       {
         title: '3 columns', group: 'Advanced',
+        icon: <Columns3 size={16} />,
         onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '3' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }] }),
       },
       {
         title: '4 columns', group: 'Advanced',
+        icon: <Columns4 size={16} />,
         onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '4' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }] }),
       },
       {
         title: '5 columns', group: 'Advanced',
+        icon: <Columns4 size={16} />,
         onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '5' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }] }),
       },
     ];
