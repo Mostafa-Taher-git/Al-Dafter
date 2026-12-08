@@ -20,6 +20,9 @@ import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
 import { resolvedTheme, syncSettingsSnapshot } from './settings-snapshot';
+// BlockNote's own UI stylesheet must load before our theme so the Notion
+// overrides in styles.css win the cascade (slash menu, side menu, toolbars).
+import '@blocknote/ariakit/style.css';
 import './styles.css';
 
 export default function App(): React.ReactElement {
@@ -1393,8 +1396,11 @@ export default function App(): React.ReactElement {
     onDuplicateBlock: (id: string) => (target ? duplicateBlock(target, id) : Promise.resolve()),
   });
 
+  // The topbar 💬 button must always open the inline comment bar, even when
+  // Page discussions is off or the page hosts an embedded database. The
+  // Editor force-shows the discussions section for this request.
   const focusPageComments = useCallback((): void => {
-    if (!detail || !detail.page.pageDiscussions) return;
+    if (!detail) return;
     setCommentsRequest({ pageId: detail.page.id, token: Date.now() });
   }, [detail]);
 

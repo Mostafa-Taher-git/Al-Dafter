@@ -107,8 +107,19 @@ test('keeps Home live editable and customizable without account or AI UI', async
     await expect(page.locator('.home-view-live')).toBeVisible();
     await expect(page.getByRole('button', { name: /Sign In|Sign Up|Log Out/ })).toHaveCount(0);
     const greeting = page.getByRole('textbox', { name: 'Home greeting' });
+    // The greeting is a seamless heading, never a bordered resizable box.
+    await expect(greeting).toHaveCSS('resize', 'none');
+    await expect(greeting).toHaveCSS('border-top-width', '0px');
     await greeting.fill('Hello from Home');
     await greeting.press('Tab');
+    // The Home emoji is a real IconPicker, persisted through HomeSettings.
+    await page.getByRole('button', { name: 'Change home icon' }).click();
+    const homeIconPicker = page.getByRole('dialog', { name: 'Choose page icon' });
+    await expect(homeIconPicker).toBeVisible();
+    await homeIconPicker.getByRole('tab', { name: 'Icons', exact: true }).click();
+    await homeIconPicker.getByRole('gridcell', { name: 'Rocket', exact: true }).click();
+    await expect(homeIconPicker).toHaveCount(0);
+    await expect.poll(() => page.evaluate(async () => (await window.alDafter.settings.get('app-settings', {} as { home?: { icon?: string } })).home?.icon)).toBe('icon:rocket:default');
     const note = page.getByRole('textbox', { name: 'Home quick notes' });
     await note.fill('A persistent scratchpad thought.');
     await page.getByRole('button', { name: 'Customize', exact: false }).click();
@@ -120,6 +131,7 @@ test('keeps Home live editable and customizable without account or AI UI', async
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Home greeting' })).toHaveValue('Hello from Home');
     await expect(page.getByRole('textbox', { name: 'Home quick notes' })).toHaveValue('A persistent scratchpad thought.');
+    await expect.poll(() => page.evaluate(async () => (await window.alDafter.settings.get('app-settings', {} as { home?: { icon?: string } })).home?.icon)).toBe('icon:rocket:default');
     await expect(page.locator('[data-home-widget="recent"]')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Customize', exact: false }).click();
@@ -289,7 +301,16 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await page.setViewportSize({ width: 1151, height: 793 });
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(270);
     await expect.poll(() => page.locator('.main-pane').evaluate((el) => el.getBoundingClientRect().x)).toBe(270);
-    await expect(page.locator('.sidebar-resizer')).toHaveCSS('width', '12px');
+    await expect(page.locator('.sidebar-resizer')).toHaveCSS('width', '8px');
+    // The hit target itself never paints: only ::after draws the 1px hairline.
+    await page.locator('.sidebar-resizer').hover();
+    await expect(page.locator('.sidebar-resizer')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const hairline = await page.locator('.sidebar-resizer').evaluate((element) => {
+      const style = getComputedStyle(element, '::after');
+      return { width: style.width, background: style.backgroundColor };
+    });
+    expect(hairline.width).toBe('1px');
+    expect(hairline.background).not.toBe('rgba(0, 0, 0, 0)');
 
     await page.locator('.sidebar-resizer').focus();
     for (let index = 0; index < 10; index += 1) await page.locator('.sidebar-resizer').press('ArrowRight');

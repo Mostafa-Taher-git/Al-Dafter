@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, CheckSquare2, FilePlus2, Search, SlidersHorizontal,
 import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
+import { IconPicker } from './IconPicker';
 import { NotionPopover } from './RadixUI';
 import { renderGreeting } from '../greeting.js';
 
@@ -11,6 +12,7 @@ type HomeSettingsUpdate = Partial<HomeSettings> | ((current: HomeSettings) => Pa
 const DEFAULT_HOME: HomeSettings = {
   greeting: 'Welcome back, {name}',
   quickNote: '',
+  icon: '👋',
   widgets: [
     { id: 'recent', type: 'recent', enabled: true },
     { id: 'tasks', type: 'tasks', enabled: true },
@@ -56,12 +58,23 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
   const [greeting, setGreeting] = useState(home.greeting);
   const [note, setNote] = useState(home.quickNote);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [iconMenu, setIconMenu] = useState(false);
+  const [iconAnchor, setIconAnchor] = useState<HTMLElement | null>(null);
   const [tasks, setTasks] = useState<HomeTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const greetingRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { if (document.activeElement !== noteRef.current) setNote(home.quickNote); }, [home.quickNote]);
   useEffect(() => setGreeting(home.greeting), [home.greeting]);
+
+  // The greeting is a seamless heading: grow with its content, never a box.
+  useEffect(() => {
+    const input = greetingRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+  }, [greeting, profileName]);
 
   useEffect(() => {
     if (note === persistedNote) return;
@@ -215,8 +228,25 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
   return (
     <section className="home-view home-view-live">
       <header className="home-header home-header-editable">
-        <span className="home-greeting-icon">👋</span>
+        <div className="home-greeting-icon-wrap">
+          <button type="button" className="home-greeting-icon" aria-label="Change home icon" title="Change home icon"
+            onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }}>
+            <PageIcon name={home.icon || '👋'} size={40} />
+          </button>
+          {iconMenu && (
+            <IconPicker
+              value={home.icon || '👋'}
+              anchor={iconAnchor}
+              onSelect={(icon) => { setIconMenu(false); void saveHome({ icon }); }}
+              onRemove={() => { setIconMenu(false); void saveHome({ icon: '👋' }); }}
+              onClose={() => setIconMenu(false)}
+              onError={onError}
+            />
+          )}
+        </div>
         <textarea
+          ref={greetingRef}
+          className="home-greeting-input"
           rows={1}
           value={renderGreeting(greeting, profileName)}
           onChange={(event) => setGreeting(event.target.value)}

@@ -762,8 +762,8 @@ export function Sidebar({
     {!isMobile && isCollapsed && !peekOpen && <div className="sidebar-peek-edge" aria-hidden="true" onMouseEnter={onPeekOpen} onMouseLeave={onPeekClose} />}
     {!isMobile && !isCollapsed && (
       <div
-        className="sidebar-resizer"
-        style={{ left: width - 6 }}
+        className={`sidebar-resizer${resizing ? ' is-resizing' : ''}`}
+        style={{ left: width - 4 }}
         role="separator"
         aria-label="Resize sidebar"
         aria-orientation="vertical"

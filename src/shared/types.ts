@@ -379,6 +379,8 @@ export interface HomeSettings {
   greeting: string;
   quickNote: string;
   widgets: HomeWidgetConfig[];
+  /** Greeting emoji/icon, changeable like any page icon. Defaults to 👋. */
+  icon?: string;
 }
 
 /** A→Z Inbox (help/updates-and-notifications#inbox): a persisted local notification. */

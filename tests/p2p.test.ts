@@ -104,6 +104,7 @@ describe('serverless P2P sync', () => {
     base.home = {
       greeting: 'Welcome back, {name}',
       quickNote: '',
+      icon: '👋',
       widgets: [
         { id: 'recent', type: 'recent', enabled: true },
         { id: 'tasks', type: 'tasks', enabled: true },
@@ -115,6 +116,7 @@ describe('serverless P2P sync', () => {
     firstSnapshot.home!.quickNote = 'Remember the offline merge';
     applySnapshotToDoc(first, firstSnapshot);
     const secondSnapshot = structuredClone(base);
+    secondSnapshot.home!.icon = '🌙';
     secondSnapshot.home!.widgets = [
       { id: 'tasks', type: 'tasks', enabled: true },
       { id: 'recent', type: 'recent', enabled: false },

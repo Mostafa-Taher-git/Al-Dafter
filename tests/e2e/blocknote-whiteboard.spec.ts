@@ -43,12 +43,31 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     await page.keyboard.type('/');
     const slashMenu = page.locator('.bn-suggestion-menu');
     await expect(slashMenu).toBeVisible();
+    // The imported BlockNote stylesheet + Notion overrides give the menu a real
+    // card surface, a bounded scroll area, and one label per group.
+    const menuSurface = await slashMenu.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, maxHeight: style.maxHeight, overflowY: style.overflowY };
+    });
+    expect(menuSurface.background).not.toBe('rgba(0, 0, 0, 0)');
+    expect(menuSurface.background).not.toBe('transparent');
+    expect(menuSurface.maxHeight).not.toBe('none');
+    expect(menuSurface.overflowY).toMatch(/auto|scroll/);
+    const groupLabels = (await slashMenu.locator('.bn-suggestion-menu-label').allTextContents()).map((label) => label.trim()).filter(Boolean);
+    expect(groupLabels.length).toBeGreaterThan(0);
+    expect(new Set(groupLabels).size).toBe(groupLabels.length);
     const slashTitles = await slashMenu.locator('.bn-ak-suggestion-menu-item-title').allTextContents();
     expect(slashTitles).toContain('Whiteboard');
     expect(slashTitles).toContain('Callout');
     expect(slashTitles).toContain('Equation');
     expect(slashTitles.filter((title) => /\bAI\b|Ask AI|Improve writing|Summarize|Continue writing|Translate/i.test(title))).toEqual([]);
     await page.keyboard.press('Escape');
+
+    // The gutter +/⋮⋮ controls are quiet icon buttons at rest, never gray slabs.
+    await firstBlock.hover();
+    const sideMenuButton = page.locator('.bn-side-menu button:visible').first();
+    await expect(sideMenuButton).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(sideMenuButton).toHaveCSS('width', '22px');
 
     // The get-started bar inserts real blocks into the blank page and the
     // BlockNote document mirrors them.

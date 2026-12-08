@@ -668,10 +668,22 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       const text = `${item.title} ${item.aliases?.join(' ') ?? ''}`.toLowerCase();
       return !text.includes('ai') || text.includes('plain') || text.includes('caption') || text.includes('mail');
     });
-    return [...custom, ...defaults].filter((item) => {
+    const matching = [...custom, ...defaults].filter((item) => {
       const haystack = `${item.title} ${item.aliases?.join(' ') ?? ''} ${item.group ?? ''}`.toLowerCase();
       return haystack.includes(query.toLowerCase());
     });
+    // Group labels render whenever consecutive items change group. Sort by a
+    // canonical Notion order so every group appears once instead of repeating
+    // "Advanced" / "Basic blocks" between interleaved custom and default items.
+    const groupOrder = ['Basic blocks', 'Headings', 'Lists', 'Media', 'Advanced'];
+    const rank = (group?: string): number => {
+      const index = groupOrder.indexOf(group ?? '');
+      return index === -1 ? groupOrder.length : index;
+    };
+    return matching
+      .map((item, index) => ({ item, index }))
+      .sort((first, second) => rank(first.item.group) - rank(second.item.group) || first.index - second.index)
+      .map(({ item }) => item);
   }, [editor, onCreatePage, onCreateDatabase]);
 
   return (

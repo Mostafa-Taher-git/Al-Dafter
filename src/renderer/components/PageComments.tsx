@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, Check, Link, MoreHorizontal, Reply, Send, Trash2, X } from 'lucide-react';
+import { ArrowUp, AtSign, Check, Link, MoreHorizontal, Reply, Send, Trash2, X } from 'lucide-react';
 import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -8,7 +8,7 @@ import { CommentReactions } from './Reactions';
 // A→Z inline comments (help/comments-mentions-and-reminders#comments): a
 // comment made on selected text stores the anchor (block + quoted text) and the
 // quoted passage is painted with the CSS Custom Highlight API — no DOM spans,
-// because BlockEditor writes innerHTML back on every keystroke.
+// because the editor writes innerHTML back on every keystroke.
 const ANCHOR_HIGHLIGHT = 'al-dafter-comment';
 
 interface HighlightHost {
@@ -146,11 +146,20 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);
   }, [comments]);
+
   useEffect(() => {
     if (!open) return;
     const frame = window.requestAnimationFrame(() => composerRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
+
+  // Auto-grow the single-line composer without ever showing a resize grip.
+  useEffect(() => {
+    const input = composerRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+  }, [draft, open, pendingAnchor]);
 
   const roots = useMemo(() => comments.filter((comment) => comment.parentId === null), [comments]);
 
@@ -167,6 +176,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       document.removeEventListener('pointerdown', onPointer);
     };
   }, [open, roots.length, draft, onDismiss]);
+
   const replies = useMemo(() => {
     const grouped = new Map<string, PageComment[]>();
     for (const comment of comments) {
@@ -253,7 +263,18 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
         {editingId !== comment.id && <CommentReactions comment={comment} onToggle={(emoji) => void toggleReaction(comment.id, emoji)} />}
         {editingId !== comment.id && (
           <div className="page-comment-actions">
-            <div className="topbar-popover-wrap"><button type="button" className="icon-button small" aria-label="Comment actions" onClick={() => setMenuId(menuId === comment.id ? null : comment.id)}><MoreHorizontal size={15} /></button>{menuId === comment.id && <div className="topbar-popover comment-menu">{!nested && <button type="button" onClick={() => { setReplyTo(comment.id); setMenuId(null); }}><Reply size={14} />Reply</button>}<button type="button" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>{!nested && <button type="button" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}<button type="button" className="danger-menu-item" onClick={() => void remove(comment.id)}><Trash2 size={14} />Delete</button></div>}</div>
+            {!nested && <button type="button" className="icon-button small" aria-label={comment.resolved ? 'Reopen comment' : 'Resolve comment'} title={comment.resolved ? 'Reopen' : 'Resolve'} onClick={() => void resolve(comment)}><Check size={14} /></button>}
+            {!nested && <button type="button" className="icon-button small" aria-label="Reply to comment" title="Reply" onClick={() => setReplyTo(comment.id)}><Reply size={14} /></button>}
+            <div className="topbar-popover-wrap">
+              <button type="button" className="icon-button small" aria-label="Comment actions" onClick={() => setMenuId(menuId === comment.id ? null : comment.id)}><MoreHorizontal size={15} /></button>
+              {menuId === comment.id && (
+                <div className="topbar-popover comment-menu">
+                  <button type="button" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>
+                  {!nested && <button type="button" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}
+                  <button type="button" className="danger-menu-item" onClick={() => void remove(comment.id)}><Trash2 size={14} />Delete</button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -264,18 +285,34 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
 
   return (
     <section ref={sectionRef} className="page-comments" aria-label="Page comments">
-      {roots.map((comment) => renderComment(comment))}
       <div className="page-comments-composer">
         <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
-        <div>
-        {pendingAnchor && (
-          <div className="comment-anchor-chip" data-testid="comment-anchor-chip">
-            <span title={pendingAnchor.text}>Commenting on: “{pendingAnchor.text.length > 80 ? `${pendingAnchor.text.slice(0, 80)}…` : pendingAnchor.text}”</span>
-            <button type="button" aria-label="Clear comment anchor" onClick={() => onClearPendingAnchor?.()}><X size={12} /></button>
-          </div>
-        )}
-        <textarea ref={composerRef} value={draft} placeholder="Add a comment…" aria-label="Add a comment" dir="auto" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }} /><div className="page-comment-composer-footer"><button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button><button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button><button type="button" className="comment-dismiss" aria-label="Dismiss empty comment" title="Dismiss" onClick={() => onDismiss?.()}><X size={14} /></button><button type="button" className="comment-save" aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><Send size={14} /></button></div></div>
+        <div className="page-comments-input">
+          {pendingAnchor && (
+            <div className="comment-anchor-chip" data-testid="comment-anchor-chip">
+              <span title={pendingAnchor.text}>Commenting on: “{pendingAnchor.text.length > 80 ? `${pendingAnchor.text.slice(0, 80)}…` : pendingAnchor.text}”</span>
+              <button type="button" aria-label="Clear comment anchor" onClick={() => onClearPendingAnchor?.()}><X size={12} /></button>
+            </div>
+          )}
+          <textarea
+            ref={composerRef}
+            rows={1}
+            value={draft}
+            placeholder="Add a comment…"
+            aria-label="Add a comment"
+            dir="auto"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }}
+          />
+        </div>
+        <div className="page-comments-actions">
+          <button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button>
+          <button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button>
+          <button type="button" className={`comment-send${draft.trim() ? ' is-active' : ''}`} aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><ArrowUp size={14} /></button>
+          {roots.length === 0 && !draft.trim() && <button type="button" className="comment-dismiss" aria-label="Dismiss empty comment" title="Dismiss" onClick={() => onDismiss?.()}><X size={13} /></button>}
+        </div>
       </div>
+      {roots.length > 0 && <div className="page-comments-threads">{roots.map((comment) => renderComment(comment))}</div>}
     </section>
   );
 }

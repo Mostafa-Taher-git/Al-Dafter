@@ -47,7 +47,8 @@ function normalizeHomeSettings(value: unknown): HomeSettings | undefined {
     ids.add(item.id);
     return [{ id: item.id.slice(0, 120), type: item.type as HomeWidgetConfig['type'], enabled: item.enabled }];
   }).slice(0, 32);
-  return { greeting: value.greeting.slice(0, 300), quickNote: value.quickNote.slice(0, 100_000), widgets };
+  const icon = typeof value.icon === 'string' && value.icon.trim() ? value.icon.slice(0, 120) : undefined;
+  return { greeting: value.greeting.slice(0, 300), quickNote: value.quickNote.slice(0, 100_000), widgets, ...(icon ? { icon } : {}) };
 }
 
 export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
@@ -260,6 +261,9 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
       const home = doc.getMap<unknown>('home') as unknown as YMap;
       updateText(ensureText(home, 'greeting'), snapshot.home.greeting);
       updateText(ensureText(home, 'quickNote'), snapshot.home.quickNote);
+      // The icon is a single choice, so last-write-wins on the home map field
+      // (a Y.Text would merge two concurrently picked emoji into nonsense).
+      if (snapshot.home.icon !== undefined && home.get('icon') !== snapshot.home.icon) home.set('icon', snapshot.home.icon);
       const widgets = ensureMap(home, 'widgets');
       removeMissing(widgets, new Set(snapshot.home.widgets.map((widget) => widget.id)));
       for (const widget of snapshot.home.widgets) setFields(ensureMap(widgets, widget.id), widget as unknown as Record<string, unknown>);
@@ -361,7 +365,12 @@ function homeFromMap(value: YMap): HomeSettings | undefined {
     if (typeof type !== 'string' || !HOME_WIDGET_TYPES.has(type as HomeWidgetConfig['type']) || typeof enabled !== 'boolean') continue;
     result.push({ id, type: type as HomeWidgetConfig['type'], enabled });
   }
-  return normalizeHomeSettings({ greeting: greeting.toString(), quickNote: quickNote.toString(), widgets: result });
+  return normalizeHomeSettings({
+    greeting: greeting.toString(),
+    quickNote: quickNote.toString(),
+    widgets: result,
+    icon: typeof value.get('icon') === 'string' ? value.get('icon') : undefined,
+  });
 }
 
 function assetFromMap(id: string, value: YMap): WorkspaceAsset | null {

@@ -70,6 +70,42 @@ test('Appearance & layout toggles page discussions and show-backlinks, persisted
   }
 });
 
+test('topbar Comments always opens the composer, even with discussions off or an embedded database', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  const launched = await launch(dataDir);
+  try {
+    const { page } = launched;
+    await page.evaluate(async () => {
+      const plain = await window.alDafter.pages.create({ title: 'No discussions page' });
+      await window.alDafter.pages.update(plain.page.id, { pageDiscussions: false });
+      const hosted = await window.alDafter.pages.create({ title: 'Database host page' });
+      await window.alDafter.databases.create({
+        name: 'Hosted database',
+        pageId: hosted.page.id,
+        viewType: 'table',
+        columns: [{ id: 'title', name: 'Name', type: 'text' }],
+      });
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+
+    await page.locator('.page-tree-row').filter({ hasText: 'No discussions page' }).locator('.tree-page-link').click();
+    await expect(page.locator('.editor-title')).toHaveValue('No discussions page');
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await expect(page.locator('.page-comments-composer textarea')).toBeFocused();
+    await page.keyboard.press('Escape');
+
+    await page.locator('.page-tree-row').filter({ hasText: 'Database host page' }).locator('.tree-page-link').click();
+    await expect(page.locator('.editor-title')).toHaveValue('Database host page');
+    await expect(page.locator('.database-view')).toBeVisible();
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await expect(page.locator('.page-comments-composer textarea')).toBeFocused();
+  } finally {
+    await launched.app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
 test('ctrl+shift+M focuses the page comment composer (help TEXT)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   const launched = await launch(dataDir);

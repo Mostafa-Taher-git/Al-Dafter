@@ -78,6 +78,7 @@ describe('Android IndexedDB storage adapter', () => {
     const home = {
       greeting: 'Welcome back, {name}',
       quickNote: 'Offline note',
+      icon: '🚀',
       widgets: [{ id: 'recent', type: 'recent' as const, enabled: true }],
     };
     const snapshot = await api.p2p.snapshot();

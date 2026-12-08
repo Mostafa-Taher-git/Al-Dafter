@@ -51,6 +51,10 @@ export function Editor({
   const coverAssetUrl = useAssetUrl(detail.page.cover);
   const [fullscreenBlock, setFullscreenBlock] = useState<{ url: string; kind: string } | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // Explicit user request (topbar 💬 or "Add comment") force-shows the
+  // discussions module even when the page has it disabled or hosts an
+  // embedded database. Reset when navigating to another page.
+  const [commentsForced, setCommentsForced] = useState(false);
   const [panelTab, setPanelTab] = useState<'properties' | 'discussions'>('properties');
   const [pendingCommentAnchor, setPendingCommentAnchor] = useState<{ blockId: string; text: string } | null>(null);
   const [localText, setLocalText] = useState<string | null>(null);
@@ -67,6 +71,7 @@ export function Editor({
 
   useEffect(() => {
     setPendingCommentAnchor(null);
+    setCommentsForced(false);
   }, [detail.page.id]);
 
   useEffect(() => {
@@ -93,6 +98,7 @@ export function Editor({
 
   useEffect(() => {
     if (!commentsRequest || commentsRequest.pageId !== detail.page.id) return;
+    setCommentsForced(true);
     setCommentsOpen(true);
     const timer = window.setTimeout(() => {
       document.querySelector('.page-comments')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -213,6 +219,7 @@ export function Editor({
   };
 
   const focusComments = (): void => {
+    setCommentsForced(true);
     setCommentsOpen(true);
     window.setTimeout(() => {
       document.querySelector('.page-comments')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -466,7 +473,10 @@ export function Editor({
       </header>
 
       {(() => {
-        const commentsSection = !database && detail.page.pageDiscussions && layout.discussions !== 'off' ? (
+        // An explicit 💬 / Add comment request always shows the discussions
+        // module, even when the page has it off or hosts an embedded database.
+        const showDiscussions = commentsForced || (!database && detail.page.pageDiscussions && layout.discussions !== 'off');
+        const commentsSection = showDiscussions ? (
           <div className={`comments-section comments-${layout.discussions}`} key="discussions">
             <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} onDismiss={() => setCommentsOpen(false)} />
           </div>
@@ -506,10 +516,14 @@ export function Editor({
           content: blocksSection,
         };
         const panel = layout.panelSections;
-        const activePanelTab = panel.includes(panelTab) ? panelTab : panel[0];
+        const activePanelTab = commentsForced && panel.includes('discussions') ? 'discussions' : (panel.includes(panelTab) ? panelTab : panel[0]);
+        // A forced comment request also re-inserts a discussions section that
+        // the stored layout dropped, so 💬 can never silently do nothing.
+        const sectionsToRender = [...layout.sections.filter((section) => section !== 'heading')];
+        if (showDiscussions && !sectionsToRender.includes('discussions') && !panel.includes('discussions')) sectionsToRender.push('discussions');
         return (
           <>
-            {layout.sections.filter((section) => section !== 'heading').map((section) => {
+            {sectionsToRender.map((section) => {
               if (section === 'properties' || section === 'discussions') {
                 if (panel.includes(section)) return null;
                 return <Fragment key={section}>{sectionNodes[section]}</Fragment>;
