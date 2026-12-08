@@ -174,6 +174,24 @@
 
 **Polish Pass A APPROVED. Advancing to Polish Pass B (Full Notion Database Parity: Board Colors/Headers/Cards/`+ New group`/View Settings Drawer + Table/Add Property/Property Visibility/Gallery Polish + Final Full E2E & Packaging).**
 
+---
+
+## User Visual QA Polish Pass B — Notion Database Parity & Final Release Polish
+
+### Attempt 1 — Commits `f5c0319`, `f6adff2` + Lead Architect 2-Line CSS Specificity Fix — **VERDICT: `PASS`**
+
+#### Independent Live Electron Visual QA (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- **Slash Menu (`01-slash-menu-icons.png`):** Every custom AL-Dafter block item now displays its crisp Lucide icon inside a uniform rounded box; 2-line descriptions (`Code block with syntax highlighting`) have clean row height and zero overlap with adjacent items (`Divider`).
+- **Board View & Column Colors (`02-board-colors-menu.png`, `03-view-settings-drawer.png`):** Column `•••` menu renders `Add card`, `Edit groups`, `Hide aggregation`, `Hide group`, `Sort by name`, all **10 Notion `Colors`** (`Default`, `Gray`, `Brown`, `Orange`, `Yellow`, `Green`, `Blue`, `Purple`, `Pink`, `Red`), and `Delete group option`; selecting `Green` immediately tints the column header pill, column container, 1px hairline border, cards, and `+ New page` button.
+- **View Settings Panel (`03-view-settings-drawer.png`):** Clean right-side Notion panel with View name, 3-column layout grid (`Table`, `Board`, `Timeline`, `Calendar`, `List`, `Gallery`, `Feed`), `Show page icon` / `Wrap all content` / `Color columns` toggles, `Group by`, `Open pages in`, `Card preview`, `Card size`, and `Show or hide properties` — zero AI items.
+- **Table, 2-Column Add Property & Property Visibility (`04-table-add-property.png`, `05-table-property-visibility.png`):**
+  - Caught & fixed 2 CSS specificity issues directly in `src/renderer/styles.css` during live screenshot inspection: `.database-popover button { width: 100%; }` was stretching `.pv-drag` inside `Property visibility`, and `.property-type-item` needed direct styling outside `.database-popover` for `.property-popover`.
+  - Rebuilt and re-verified live screenshots: 2-column `SELECT TYPE` grid renders with transparent Notion dark items (zero browser-default buttons, `addPropHasAi: false`); `Property visibility` aligns `⋮⋮ icon Name 👁` cleanly with blue `Hide all` and zero horizontal scrollbar.
+  - Table cells show zero resting `▾` chevrons, right-aligned tabular numbers, hover-only gutter checkboxes, and hover-only empty `Calculate` footers.
+- **Final Verification Gates:** `typecheck` 0 errors, `143/143` unit tests, `161/161` full Playwright E2E (plus targeted `database-engine.spec.ts` re-verified after the 2-line CSS fix), fresh `package:win` into `release/`, `packaged-smoke.mjs`, `package:ota`, `security:audit`, `npm audit --audit-level=high` (0 high/critical).
+
+**Polish Pass B APPROVED (`PASS`). Ready for live user review and push approval.**
+
 
 
 

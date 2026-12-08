@@ -2755,22 +2755,22 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .pv-search input { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 5px; outline: 0; background: var(--bg); color: var(--text); font-size: 12px; }
 .pv-search input:focus { border-color: var(--blue); }
 .pv-section-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 2px 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.pv-section-head button { border: 0; background: transparent; color: var(--muted); font-size: 11px; text-transform: none; letter-spacing: 0; }
-.pv-section-head button:hover { color: var(--text); }
-.pv-list { display: flex; flex-direction: column; }
-.pv-sortable { display: flex; align-items: center; border-radius: 4px; }
+.database-popover .pv-section-head button, .pv-section-head button { width: auto; height: auto; padding: 2px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--blue); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.database-popover .pv-section-head button:hover, .pv-section-head button:hover { background: var(--hover); color: var(--blue); }
+.pv-list { display: flex; flex-direction: column; gap: 1px; }
+.pv-sortable { display: flex; align-items: center; gap: 2px; width: 100%; min-width: 0; border-radius: 4px; }
 .pv-sortable.is-dragging { opacity: .6; }
-.pv-drag { display: grid; place-items: center; width: 20px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--faint); cursor: grab; }
-.pv-drag:hover { color: var(--text); }
+.database-popover .pv-drag, .pv-drag { display: grid; flex: 0 0 20px; place-items: center; width: 20px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--faint); cursor: grab; }
+.database-popover .pv-drag:hover, .pv-drag:hover { background: transparent; color: var(--text); }
 .pv-row { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; height: 30px; padding-right: 4px; border-radius: 4px; font-size: 12px; }
 .pv-sortable:hover, .pv-row:hover { background: var(--hover); }
 .pv-row.is-hidden { opacity: .55; }
-.pv-icon { display: inline-flex; color: var(--muted); }
+.pv-icon { display: inline-flex; flex: 0 0 auto; color: var(--muted); }
 .pv-icon svg { width: 14px; height: 14px; }
 .pv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pv-eye { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
-.pv-eye:hover:not(:disabled) { background: var(--hover); color: var(--text); }
-.pv-eye:disabled { opacity: .3; }
+.database-popover .pv-eye, .pv-eye { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+.database-popover .pv-eye:hover:not(:disabled), .pv-eye:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.database-popover .pv-eye:disabled, .pv-eye:disabled { opacity: .3; }
 .pv-empty { padding: 8px; color: var(--muted); font-size: 12px; }
 /* 2-column Add property picker. */
 .property-picker-name { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); }
@@ -2781,9 +2781,10 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .property-type-search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--muted); }
 .property-type-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }
 .property-type-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; max-height: 224px; margin-top: 6px; overflow-y: auto; }
-.database-popover .property-type-item { height: 28px; gap: 7px; padding: 0 7px; font-size: 12px; }
-.property-type-item svg { width: 14px; height: 14px; color: var(--muted); }
-.property-type-item.is-active { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+.property-type-item, .database-popover .property-type-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 12.5px; text-align: left; }
+.property-type-item:hover, .property-type-item:focus-visible, .database-popover .property-type-item:hover { background: var(--hover); outline: 0; }
+.property-type-item svg { width: 14px; height: 14px; flex: 0 0 14px; color: var(--muted); }
+.property-type-item.is-active, .database-popover .property-type-item.is-active { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--text); }
 /* Table polish. */
 .data-table .table-select-cell input[type='checkbox']:focus-visible,
 .data-table tr:focus-within .table-select-cell input[type='checkbox'],
