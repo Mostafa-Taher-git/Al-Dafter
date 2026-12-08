@@ -27,4 +27,18 @@ describe('authentic Notion cover gallery', () => {
       expect(item.height).toBeGreaterThan(0);
     }
   });
+
+  it('starts Color & Gradient with gradients and keeps broken space images out of Unsplash', () => {
+    const chrome = readFileSync(join('src', 'renderer', 'components', 'page-chrome.tsx'), 'utf8');
+    const editor = readFileSync(join('src', 'renderer', 'components', 'Editor.tsx'), 'utf8');
+    // Solid Black→Green swatches were removed from the Gallery tab.
+    expect(chrome).not.toContain('COVER_SOLIDS');
+    expect(editor).not.toContain('COVER_SOLIDS');
+    // The Unsplash tab no longer repeats the James Webb / NASA block that
+    // rendered broken <img> tags; those covers live in Gallery.
+    expect(chrome).not.toContain('COVER_UNSPLASH');
+    expect(editor).not.toContain('COVER_UNSPLASH');
+    // Every cover thumbnail goes through coverUrl() (never a raw value).
+    expect(editor).not.toContain('src={cover.value}');
+  });
 });

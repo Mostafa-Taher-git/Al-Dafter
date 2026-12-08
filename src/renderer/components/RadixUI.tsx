@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
 import * as Tooltip from '@radix-ui/react-tooltip';
+import { createContext, useContext, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react';
 
 /**
@@ -60,15 +61,24 @@ export interface NotionDialogProps {
   onEscapeKeyDown?: (event: KeyboardEvent<HTMLDivElement> | globalThis.KeyboardEvent) => void;
 }
 
+/**
+ * DOM host of the nearest modal dialog. Nested popovers portal into it so they
+ * stay inside the dialog's focus scope (otherwise Radix pulls focus back and
+ * the popover closes the moment it opens).
+ */
+const ModalLayerContext = createContext<HTMLElement | null>(null);
+
 export function NotionDialog({
   open, onOpenChange, children, className, overlayClassName, ariaLabel, ariaLabelledBy,
   title, titleClassName = 'visually-hidden', description, contentStyle, initialFocusRef, onEscapeKeyDown,
 }: NotionDialogProps): ReactElement {
+  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className={overlayClassName ?? 'modal-backdrop'} />
         <Dialog.Content
+          ref={setContentElement}
           className={className}
           style={contentStyle}
           aria-label={ariaLabel}
@@ -82,7 +92,7 @@ export function NotionDialog({
         >
           <Dialog.Title className={titleClassName}>{title}</Dialog.Title>
           {description ? <Dialog.Description className="visually-hidden">{description}</Dialog.Description> : null}
-          {children}
+          <ModalLayerContext.Provider value={contentElement}>{children}</ModalLayerContext.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -143,18 +153,21 @@ export interface NotionPopoverProps {
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onFocusOutside?: (event: Event) => void;
   contentRef?: RefObject<HTMLDivElement | null>;
+  /** Override the portal target; defaults to the nearest modal dialog when there is one. */
+  portalContainer?: HTMLElement | null;
 }
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef, portalContainer,
 }: NotionPopoverProps): ReactElement {
   const virtualRef = anchor ? { current: anchor } : undefined;
+  const modalHost = useContext(ModalLayerContext);
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}
       {anchor ? <Popover.Anchor virtualRef={virtualRef as never} /> : null}
-      <Popover.Portal>
+      <Popover.Portal container={portalContainer ?? modalHost ?? undefined}>
         <Popover.Content
           ref={contentRef}
           className={className}

@@ -65,8 +65,17 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
     }
     await expect(cover.getByText('Texturelabs')).toHaveCount(0);
     await expect(cover.getByText('Color & Gradient', { exact: true })).toBeVisible();
+    // Color & Gradient starts with gradients: the old Black→Green solids are gone.
+    await expect(cover.locator('.cover-swatch')).toHaveCount(0);
+    const brokenCovers = async (): Promise<number> => cover.locator('.cover-grid img').evaluateAll(async (images) => {
+      await Promise.all(images.map((image) => (image as HTMLImageElement).decode().catch(() => undefined)));
+      return images.filter((image) => (image as HTMLImageElement).naturalWidth === 0).length;
+    });
+    await expect.poll(brokenCovers).toBe(0);
     await cover.getByRole('tab', { name: 'Unsplash', exact: true }).click();
-    await expect(cover.getByText('Curated · Space & nature')).toBeVisible();
+    await expect(cover.getByText('Museum collection · local')).toBeVisible();
+    await expect(cover.getByText('Curated · Space & nature')).toHaveCount(0);
+    await expect.poll(brokenCovers).toBe(0);
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Add icon', exact: true }).click();

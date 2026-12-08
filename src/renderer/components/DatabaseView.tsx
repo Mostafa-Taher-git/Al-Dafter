@@ -32,6 +32,7 @@ import { DatabaseTableView } from './database/DatabaseTableView';
 import { DatabaseBoardView } from './database/DatabaseBoardView';
 import { ViewSettingsPanel } from './database/ViewSettingsPanel';
 import { applyCardOrder, buildBoardColumns, groupAssignmentFor, reorderDatabaseColumns } from './database/database-dnd';
+import { galleryPreviewLines, type GalleryPreviewLine } from './database/gallery-preview';
 
 interface Props {
   databaseId: string;
@@ -632,6 +633,34 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     }
     return map;
   }, [detail, subitemLinks]);
+
+  // Gallery content previews: load each row page's first blocks once, cache by page id.
+  const [galleryPreviews, setGalleryPreviews] = useState<Record<string, GalleryPreviewLine[]>>({});
+  const galleryPreviewLoadedRef = useRef(new Set<string>());
+  const galleryPreviewInFlightRef = useRef(new Set<string>());
+  const galleryPreviewKey = rows.map((row) => row.pageId ?? '').join('|');
+  const galleryPreviewMode = String((((views.find((view) => view.id === activeViewId)?.config ?? detail?.database.viewConfig) ?? {}) as Record<string, unknown>).cardPreview ?? 'cover');
+  useEffect(() => {
+    if (!detail || galleryPreviewMode === 'none') return;
+    const pending = rows.filter((row) => row.pageId && !galleryPreviewLoadedRef.current.has(row.pageId) && !galleryPreviewInFlightRef.current.has(row.pageId)).slice(0, 40);
+    if (pending.length === 0) return;
+    for (const row of pending) galleryPreviewInFlightRef.current.add(row.pageId!);
+    void (async () => {
+      for (const row of pending) {
+        const pageId = row.pageId!;
+        try {
+          const pageDetail = await api.pages.get(pageId);
+          const lines = galleryPreviewLines(pageDetail.blocks);
+          galleryPreviewLoadedRef.current.add(pageId);
+          setGalleryPreviews((current) => ({ ...current, [pageId]: lines }));
+        } catch {
+          // A card whose page vanished keeps the empty preview; the row itself still works.
+        } finally {
+          galleryPreviewInFlightRef.current.delete(pageId);
+        }
+      }
+    })();
+  }, [detail, galleryPreviewKey, galleryPreviewMode, rows]);
 
   if (loading && !detail) return <div className="view-loading">Loading database…</div>;
   if (!detail) return <div className="empty-state"><h2>Database not found</h2><p>This view may have been removed.</p></div>;
@@ -1491,9 +1520,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       )}
 
       {viewType === 'gallery' && (
-        <div className={`gallery-view${config.cardSize ? ` gallery-size-${config.cardSize}` : ''}`}>
+        <div className={`gallery-view${config.cardSize ? ` gallery-size-${config.cardSize}` : ''}${config.cardPreview === 'none' ? ' no-preview' : ''}`}>
           {rows.map((row) => {
             const pillTypes = new Set(['status', 'select', 'multiSelect']);
+            const showPreview = config.cardPreview !== 'none';
+            // Notion: an explicit cover preview wins; otherwise the card shows a
+            // real snippet of the page body (never an empty stretched box).
+            const coverPreview = showPreview && config.cardPreview !== 'content' && Boolean(row.cover);
+            const previewLines = row.pageId ? galleryPreviews[row.pageId] ?? [] : [];
             return (
               <article
                 className="gallery-card"
@@ -1505,7 +1539,20 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 }}
                 onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
               >
-                {row.cover && config.cardPreview !== 'none' ? <div className="gallery-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
+                {showPreview && (
+                  <div className="gallery-preview">
+                    {coverPreview ? (
+                      <AssetImage reference={row.cover!} alt="" loading="lazy" />
+                    ) : (
+                      <div className="gallery-preview-content" dir="auto" data-preview-lines={previewLines.length}>
+                        {previewLines.map((line, index) => (
+                          <div key={`${line.kind}-${index}`} className={`gallery-preview-line is-${line.kind}`}>{line.text}</div>
+                        ))}
+                      </div>
+                    )}
+                    {cardActions(row)}
+                  </div>
+                )}
                 <div className="gallery-card-body">
                   <div className="gallery-card-title">
                     {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={17} />}
@@ -1530,7 +1577,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     </div>
                   ) : null}
                 </div>
-                {cardActions(row)}
+                {!showPreview && cardActions(row)}
               </article>
             );
           })}

@@ -44,16 +44,34 @@ test('zooms the app with ctrl+= and ctrl+-', async () => {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    expect(await page.evaluate(() => window.alDafter.zoom.level())).toBe(0);
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1);
     await page.keyboard.press('Control+=');
-    expect(await page.evaluate(() => window.alDafter.zoom.level())).toBe(0.5);
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1.1);
     await page.keyboard.press('Control+=');
-    expect(await page.evaluate(() => window.alDafter.zoom.level())).toBe(1);
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1.2);
     await page.keyboard.press('Control+-');
-    expect(await page.evaluate(() => window.alDafter.zoom.level())).toBe(0.5);
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1.1);
     await page.keyboard.press('Control+Shift+0');
     // ctrl+shift+0 is a block-kind shortcut (text) — zoom must be unchanged by it.
-    expect(await page.evaluate(() => window.alDafter.zoom.level())).toBe(0.5);
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1.1);
+    await page.keyboard.press('Control+0');
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1);
+    await expect(page.locator('.zoom-indicator')).toHaveText('100%');
+
+    // Ctrl+Wheel zooms the same factor and shows the indicator.
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up('Control');
+    expect(await page.evaluate(() => window.alDafter.zoom.factor())).toBe(1.1);
+    await expect(page.locator('.zoom-indicator')).toHaveText('110%');
+
+    // The factor persists in settings and is restored on the next launch.
+    await expect.poll(() => page.evaluate(async () => (await window.alDafter.settings.get('app-settings', {})).zoomFactor)).toBe(1.1);
+    await app.close();
+    app = undefined;
+    const relaunched = await launch(dataDir);
+    app = relaunched.app;
+    await expect.poll(() => relaunched.page.evaluate(() => window.alDafter.zoom.factor())).toBe(1.1);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

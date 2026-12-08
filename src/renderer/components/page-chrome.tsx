@@ -34,9 +34,8 @@ export const COVER_MET = gallery('met', 8, 'The MET Museum');
 export const COVER_RIJKSMUSEUM = gallery('rijksmuseum', 6, 'Rijksmuseum');
 export const COVER_WOODCUTS = gallery('woodcuts', 6, 'Japanese Prints');
 export const COVER_HUDSON = gallery('hudsonriverschool', 4, 'Hudson River School');
-export const COVER_UNSPLASH = [...COVER_JAMES_WEBB, ...COVER_NASA];
 
-/** Gallery sections in Notion's order (Color & Gradient is rendered with COVER_SOLIDS). */
+/** Gallery sections in Notion's order (Color & Gradient is rendered with COVER_GRADIENTS). */
 export const COVER_GALLERY_SECTIONS: Array<{ title: string; items: Array<{ name: string; value: string }> }> = [
   { title: 'James Webb Telescope', items: COVER_JAMES_WEBB },
   { title: 'NASA Archive', items: COVER_NASA },
@@ -45,13 +44,6 @@ export const COVER_GALLERY_SECTIONS: Array<{ title: string; items: Array<{ name:
   { title: 'Rijksmuseum', items: COVER_RIJKSMUSEUM },
   { title: 'Japanese Prints', items: COVER_WOODCUTS },
   { title: 'Hudson River School', items: COVER_HUDSON },
-];
-
-// Notion-style core cover colors. The Gallery tab intentionally keeps only these
-// reliable solids plus the bundled Notion space photos and curated local covers.
-export const COVER_SOLIDS = [
-  { name: 'Black', value: '#191919' }, { name: 'Gray', value: '#9b9a97' }, { name: 'White', value: '#ffffff' },
-  { name: 'Red', value: '#e03e3e' }, { name: 'Blue', value: '#2383e2' }, { name: 'Green', value: '#448361' },
 ];
 
 export const TEMPLATES: Array<{ name: string; description: string; blocks: NewBlockInput[] }> = [

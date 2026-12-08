@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   sidebarCollapsed: false,
   sidebarWidth: 270,
+  zoomFactor: 1,
   profileName: 'Local user',
   workspaceName: 'My workspace',
   workspaceIcon: 'logo',

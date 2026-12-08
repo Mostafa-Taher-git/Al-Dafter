@@ -84,6 +84,76 @@ test('center peek geometry over the page (REFERENCE) with edit isolation', async
   }
 });
 
+test('Center Peek and Side Peek header actions work: cover, icon, comment, customize layout', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(async () => {
+      const database = await window.alDafter.databases.create({
+        name: 'Peek cover DB', pageId: null, viewType: 'gallery',
+        columns: [{ id: 'title', name: 'Name', type: 'text', width: 280 }],
+      });
+      await window.alDafter.databaseRows.add(database.id, { title: 'Coverless row' }, { icon: '📄' });
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.database-row').filter({ hasText: 'Peek cover DB' }).click();
+    await expect(page.locator('.gallery-card')).toHaveCount(1);
+    await page.locator('.gallery-card').first().click({ position: { x: 160, y: 16 } });
+
+    // ── Center Peek ────────────────────────────────────────────────────────
+    const center = page.locator('.center-peek');
+    await expect(center).toBeVisible();
+    await expect(center.getByRole('button', { name: 'Add cover', exact: true })).toBeVisible();
+    await center.getByRole('button', { name: 'Add cover', exact: true }).click();
+    const coverMenu = page.locator('.cover-menu');
+    await expect(coverMenu).toBeVisible();
+    await coverMenu.getByRole('tab', { name: 'Gallery', exact: true }).click();
+    await coverMenu.locator('.cover-grid button').first().click();
+    await expect(center.locator('.page-cover-image')).toBeVisible();
+
+    // Switch the same preview to Side Peek and change the cover from there.
+    await center.getByRole('button', { name: 'Side peek', exact: true }).click();
+    const side = page.locator('.page-peek.side-peek');
+    await expect(side).toBeVisible();
+    await side.locator('.page-cover').hover();
+    await side.locator('.cover-actions button').filter({ hasText: 'Change' }).click();
+    await expect(coverMenu).toBeVisible();
+    await coverMenu.getByRole('tab', { name: 'Unsplash', exact: true }).click();
+    await coverMenu.locator('.cover-grid button').first().click();
+    await expect(side.locator('.page-cover-image')).toBeVisible();
+
+    // Icon, comment and layout editor from the peek header.
+    await side.getByRole('button', { name: 'Change page icon' }).click();
+    const iconPicker = page.getByRole('dialog', { name: 'Choose page icon' });
+    await expect(iconPicker).toBeVisible();
+    await iconPicker.getByRole('tab', { name: 'Icons', exact: true }).click();
+    await iconPicker.getByLabel('Filter icons').fill('rocket');
+    await iconPicker.getByRole('gridcell', { name: 'Rocket', exact: true }).click();
+    await expect(iconPicker).toBeHidden();
+    await side.getByRole('button', { name: 'Add comment', exact: true }).click();
+    await expect(side.locator('.page-comments')).toBeVisible();
+    await side.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    const layout = page.locator('.layout-editor');
+    await expect(layout).toBeVisible();
+    await layout.getByRole('button', { name: /Cancel/ }).click();
+    await expect(layout).toBeHidden();
+
+    // The changed cover persisted: reopening the card shows it again.
+    await page.keyboard.press('Escape');
+    await expect(side).toBeHidden();
+    await page.locator('.gallery-card').first().click({ position: { x: 160, y: 16 } });
+    await expect(page.locator('.center-peek .page-cover-image')).toBeVisible();
+  } finally {
+    await app?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('Delete property shows the confirm dialog (copy per walkthrough; geometry PROVISIONAL)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;

@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-08 (v0.9.1, Phase 4B)
+Last updated: 2026-12-09 (v0.9.1, Final Polish Pass C)
 
 ## Scope and method
 
@@ -54,6 +54,20 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Final Polish Pass C verification record (2026-12-09, v0.9.1)
+
+Seven owner-reported fixes plus the full bug-hunt/perf/parity pass:
+
+- **Collapsed sidebar:** `.sidebar-resizer` is unmounted while the sidebar is collapsed (`!collapsed && !mobileOpen`), so no stray draggable hairline crosses the page; E2E asserts count `0`.
+- **Cover Gallery:** `Color & Gradient` starts with the gradients (the Black→Green solids are gone), the `Unsplash` tab no longer repeats the James Webb/NASA block, and every thumbnail goes through `coverUrl()`; E2E polls `naturalWidth > 0` (`brokenCount === 0`) on both tabs in the packaged `file://` build.
+- **Center/Side Peek header actions:** nested popovers portal into the owning dialog's content node (`ModalLayerContext`), so `Add cover`, `Change cover`, `Add icon`, `Add comment` and `Customize layout` all work inside both peek modes and the cover persists. E2E covers Center Peek → Side Peek → reopen.
+- **Gallery view:** Notion-style cards with a 156–176px preview canvas (row cover, otherwise a real page-content snippet), a floating top-right `✎ | •••` pill, icon + bold title + property pills in the footer, a matching full-height `+ New page` ghost card, and `Page cover` / `Page content` / `None` in View settings → Card preview.
+- **Page Outline Rail:** sticky right-edge tick stack for H1–H4 (widths `16/12/9/7px`), active-heading tracking, hover popover with indented headings, click-to-scroll/focus, auto-hide with no headings, `<960px` viewport or `<820px` editor column. Fixed during the bug-hunt: the rail originally scrolled away with the page (`position: absolute`); it is now a zero-height sticky overlay before the editor. E2E covers ticks, popover, jump and auto-hide.
+- **Fluid layout + app zoom:** `.editor-page` is a `container-type: inline-size` container with `--editor-gutter: clamp(20px, 5.6cqi, 56px)` shared by header, body, comments, embedded databases and panels. App zoom is `60%–200%` in exact 10% steps via `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl+Wheel`, persisted as `zoomFactor`, restored once at launch, with a temporary indicator pill. Fixed during the bug-hunt: a late settings-save response could re-apply the previous factor over a newer keypress; the preload is now the single live source of truth.
+- **Verification:** `npm run typecheck` clean; `npm test` **153/153** (28 files); full Playwright E2E **163/163** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` and `npm audit --audit-level=high` all pass (10 moderate electron-builder/Capacitor dev-chain advisories remain, no high/critical).
+- **Performance benchmark (live Electron, `%TEMP%\al-dafter-perf-report.json`):** cold startup to interactive `.app-shell` **1,978ms**; page switch **169ms** median normal / **197ms** heavy 60-block; BlockNote typing **14.7ms/char** round-trip; 150-row Table first render **363ms** with **28 DOM rows** (virtualized) and scroll frames averaging **76.9ms** against a **40.9ms** idle rAF baseline in the throttled automation window; renderer JS heap **42.6MB → 42.6MB (0MB growth)** across **26** page/database navigations with a **696MB** total working set.
+- **Proof captures:** `%TEMP%\al-dafter-final-proof\` (collapsed sidebar, Gallery/Unsplash cover tabs, Center Peek cover menu + applied cover, Gallery content-preview cards, outline rail + hover popover, subpage hover, 120% zoom).
 
 ## v0.9.0 verification record (2026-12-06)
 

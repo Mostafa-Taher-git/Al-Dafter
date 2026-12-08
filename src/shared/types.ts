@@ -404,6 +404,8 @@ export interface AppSettings {
   developerMode?: boolean;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
+  /** App zoom factor (0.6–2.0, step 0.1), applied to the whole window. */
+  zoomFactor?: number;
   profileName: string;
   workspaceName: string;
   workspaceIcon: string;

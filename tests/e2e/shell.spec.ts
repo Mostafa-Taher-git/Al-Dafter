@@ -333,6 +333,8 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await page.keyboard.press('Control+\\');
     await expect.poll(() => page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)).toBe(0);
     await expect.poll(() => page.locator('.main-pane').evaluate((el) => el.getBoundingClientRect().x)).toBe(0);
+    // Collapsed sidebar: the resizer must be unmounted so no stray draggable line cuts the page.
+    await expect(page.locator('.sidebar-resizer')).toHaveCount(0);
     const sidebarToggle = page.getByRole('button', { name: 'Open sidebar', exact: true });
     await expect(sidebarToggle).toBeVisible();
     await expect(sidebarToggle).toHaveCSS('width', '32px');

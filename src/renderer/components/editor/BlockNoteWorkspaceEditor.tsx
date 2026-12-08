@@ -16,6 +16,7 @@ import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } fro
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { EditorUIContext } from './editor-context.js';
 import { NotionDialog } from '../RadixUI';
+import { PageOutlineRail } from './PageOutlineRail';
 import {
   Bookmark, ChevronRight, Columns2, Columns3, Columns4, FilePlus, Globe, Heading4, ListTree,
   MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2,
@@ -710,6 +711,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   return (
     <EditorUIContext.Provider value={ui}>
       <div className="blocknote-workspace" dir="auto" data-page-id={pageId}>
+        {/* Sticky rail lives before the editor so it stays pinned while scrolling. */}
+        <PageOutlineRail editor={editor} />
         <BlockNoteView
           editor={editor}
           theme={theme}

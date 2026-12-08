@@ -1,128 +1,100 @@
-# CURRENT_TASK.md — User Visual QA Polish Pass B: Full Notion Database Parity (Board, Table, Gallery, View Settings & Property Visibility) + Final Packaging
+# CURRENT_TASK.md — Final Polish Pass C: 7 User Fixes + Full Bug-Hunt, Performance Audit & 1:1 Notion Parity Proof (Pre-Push Gate)
 
-> **Polish Pass A (`4af32c0`) APPROVED (`PASS` recorded in `docs/qa/QA_REPORT.md`).**
-> **This is Polish Pass B — addressing EVERY remaining Notion Database screenshot the user shared (`Board`, `Table`, `Add property`, `Property visibility`, `View settings`, `Gallery`, `View menus`) plus 2 tiny slash-menu polish lines, full E2E verification, fresh packaging into `release/`, and re-seeding `%TEMP%\al-dafter-review`.**
-> **Stay strictly on `main` — local commits ONLY (NO new branch, NO `git push`). Report directly back to Lead Architect thread `bbf5d9f7-69cb-4f29-b7c0-c32a1e50b553` via `t3_thread_send` when complete!**
+> **User reviewed the open packaged app and approved pushing to GitHub ONCE all 7 items below + a full bug-hunt, performance benchmark, and 1:1 Notion parity proof pass 100% cleanly!**
+> **Stay strictly on `main` — local commits ONLY (Lead Architect will run final verification & `git push origin main` once your proof passes QA). NEVER commit temp pages, review vaults, screenshots, or secrets to Git!**
+> **Report directly back to Lead Architect thread `bbf5d9f7-69cb-4f29-b7c0-c32a1e50b553` via `t3_thread_send` when complete!**
+
+---
 
 ## 0. Hard Rules & Guardrails
-- **Git Rule:** Local commits on **`main`** ONLY. NO new branch, NO `git push`.
-- **Exclusions:** ZERO AI features (NEVER add `AI Autofill`, `Summarize`, `Translate`, `Ask AI` in Add Property, View Settings, or anywhere!), ZERO auth/accounts, ZERO cloud/team features, ZERO secrets in Git.
-- **Keep all existing engines & invariants intact:** TanStack Table + `@tanstack/react-virtual` + `@dnd-kit` Board/column drag, Radix UI overlays (zero native `<select>`, zero CSS `data-tooltip`), BlockNote + native transparent Whiteboard, 4 non-erasable core views, 40vh cover banner, custom offline sidebar footer, 1px sidebar resizer hairline.
+- **Git Rule:** Local commits on **`main`** ONLY. NO new branch, NO `git push` (Lead Architect will push after inspecting your proof!).
+- **Zero Temp Data in Git:** NEVER commit `%TEMP%\al-dafter-review`, review screenshots, or personal pages to Git (`npm run security:audit` MUST pass 100%).
+- **Exclusions:** ZERO AI features, ZERO auth/accounts, ZERO cloud/team features, ZERO secrets in Git.
+- **Locked Upgrades:** 4 non-erasable core views (`Home | Graph | Library | Meetings`), 40vh cover banner, custom offline sidebar footer, transparent thin-bordered freely resizable Whiteboard, Radix overlays, TanStack Table + `@tanstack/react-virtual` + `@dnd-kit`, BlockNote editor.
 - **No Lint Claim:** There is no lint script in `package.json`.
 
 ---
 
-## 1. Quick Slash-Menu Polish from Pass A QA (5-Minute Fix)
-In `src/renderer/components/editor/BlockNoteWorkspaceEditor.tsx` & `src/renderer/styles.css`:
-1. Add crisp `lucide-react` icons to EVERY custom AL-Dafter slash-menu item (`Callout`, `Toggle`, `Heading 4`, `Whiteboard`, `Equation`, `Bookmark`, `Web embed`, `Table of contents`, `Synced block`, `Breadcrumb`, `Subpage`, `Inline database`, `Inline board`, `2/3/4/5 columns`) so every row aligns cleanly with BlockNote's built-in items!
-2. Fix `.bn-suggestion-menu-item` row spacing (`height: auto; min-height: 40px; padding: 6px 8px;`) and subtitle clipping (`white-space: nowrap; overflow: hidden; text-overflow: ellipsis;` or clean `line-height: 1.35`) so 2-line descriptions like `"Code block with syntax highlighting"` never touch or overlap the item below (`Divider`)!
+## 1. Seven Exact Fixes Requested by the User (With Exact Root Causes)
+
+### Fix 1 — Remove Stray Resizable Line When Sidebar Is Collapsed (`src/renderer/components/Sidebar.tsx:764`)
+- **Bug:** When the sidebar is collapsed (`collapsed === true`), `.sidebar-resizer` still renders at `left: width - 4` (~`236px`) as a vertical line cutting straight through the page/board, and can still be grabbed/dragged!
+- **Fix:** Render `.sidebar-resizer` **ONLY when `!collapsed`** (`{!collapsed && !mobileOpen ? <div className="sidebar-resizer"... /> : null}`). Also ensure no stray border/divider remains in the main pane when collapsed. Add an E2E assertion verifying `.sidebar-resizer` has count `0` (or is unmounted) when sidebar is collapsed!
+
+### Fix 2 — Remove Broken Images from `Unsplash` Cover Tab (`Editor.tsx:318-322`)
+- **Bug:** Under Cover Picker → `Unsplash` → `CURATED · SPACE & NATURE`, all 12 images (`James Webb Telescope 1..4`, `NASA Archive 1..8`) rendered as broken `<img>` icons because `Editor.tsx:321` wrote `<img src={cover.value} />` instead of `coverUrl(cover.value)` — AND the user explicitly asked to **remove** those 12 `James Webb Telescope` / `NASA Archive` entries from that `Unsplash` section!
+- **Fix:**
+  - Remove the `CURATED · SPACE & NATURE` (`COVER_UNSPLASH` — `James Webb Telescope 1..4` & `NASA Archive 1..8`) block from the `Unsplash` tab (keep `James Webb` & `NASA Archive` cleanly in `Gallery` where they already load via `coverUrl(cover.value)`!).
+  - Ensure EVERY `<img>` across ALL Cover Picker tabs (`Gallery`, `Unsplash`, etc.) uses `coverUrl(cover.value)` and loads with `naturalWidth > 0` (`brokenCount === 0`) in packaged `file://` Electron builds! Assert `brokenCount === 0` in E2E across BOTH `Gallery` and `Unsplash` tabs!
+
+### Fix 3 — Remove Solid Color Swatches (`Black` → `Green`) from `COLOR & GRADIENT` (`src/renderer/components/page-chrome.tsx:52-55` & `Editor.tsx:287-299`)
+- **User Request:** Remove the 6 flat solid swatches starting from Black through Green (`Black`, `Gray`, `White`, `Red`, `Blue`, `Green` — `COVER_SOLIDS`) from `Gallery` → `COLOR & GRADIENT`.
+- **Fix:** Remove `COVER_SOLIDS` from `COLOR & GRADIENT` in `Editor.tsx` (and `page-chrome.tsx` if unused) so `COLOR & GRADIENT` begins cleanly with the gradients (`COVER_GRADIENTS`)! Update any unit/E2E test that previously counted `COVER_SOLIDS` swatches cleanly.
+
+### Fix 4 — Fix `Add cover` (and Header Actions) Inside Center Peek & Side Peek (`Editor.tsx` + `RadixUI.tsx` + `App.tsx`)
+- **Bug:** Clicking `Add cover` inside **Center Peek** (and Side Peek) does nothing / fails to open the cover picker or apply a cover!
+- **Root Cause Investigation & Fix:**
+  - Inspect why `Add cover` fails inside Center Peek (`NotionDialog` has `modal={true}` + `onPointerDownOutside` / `FocusScope` + `coverMenu` Radix `NotionPopover` portal interaction or `coverAnchor` / `z-index` collision, OR `Add cover` calls `onCoverSave` vs opening `coverMenu`).
+  - Make `Add cover`, `Change cover`, `Add icon`, `Add comment`, and `Customize layout` work **100% cleanly inside BOTH Center Peek AND Side Peek** (clicking `Add cover` immediately adds a default bundled cover AND opens/allows `Change cover`, and every Radix popover inside Center Peek is interactive and layered strictly above `--z-modal` at `--z-menu: 500`!).
+  - Add an E2E test in `tests/e2e/peek-parity.spec.ts` verifying clicking `Add cover` inside Center Peek AND Side Peek actually adds a cover and persists it!
+
+### Fix 5 — Authentic Notion Gallery View Cards (`DatabaseView.tsx` + `styles.css` + vault preview text)
+- **User Screenshot Reference (Notion Gallery View):**
+  - Every Gallery card has a **tall upper preview canvas** (`height: 156px–176px` scaled by `Card size` Small/Medium/Large, elevated subtle surface `#262626` dark / `#f7f7f5` light):
+    - When `cardPreview === 'cover'` and the row has a cover → shows crisp `object-fit: cover` cover image.
+    - When `cardPreview === 'content'` (OR default when no cover is set and `cardPreview !== 'none'`) → shows a **real mini rendered text preview of the row page's body content** (clean muted 12px snippet of the page's first blocks, subtle fade at bottom, never blank/collapsed unless the page is empty — and still preserves the full preview box height so cards align evenly!).
+    - When `cardPreview === 'none'` → compact card without preview area.
+  - Floating top-right hover pill (`✎ | •••`) sits cleanly inside the top-right corner of the card preview area (`border-radius: 6px`, `background: var(--menu-bg)`, `1px solid var(--menu-border)`), NEVER overlapping the card footer title!
+  - Crisp lower card footer (`padding: 10px 12px`, slightly darker footer strip in dark mode `#202020` / `#ffffff` in light) with `PageIcon` + bold title + real property pills.
+  - Matching full-height **`+ New page`** ghost card (`min-height` matching sibling gallery cards, `1px solid var(--line)`, centered `+ New page`, subtle hover highlight).
+  - Update `View settings` → `Card preview` options to include **`Page content`**, **`Page cover`**, and **`None`** (defaulting cleanly so Gallery looks unmistakably like Notion!).
+
+### Fix 6 — Notion's Floating Right-Edge Page Outline / Table of Contents Indicator (`src/renderer/components/editor/PageOutlineRail.tsx`)
+- **User Screenshots Reference (Notion Page Outline):**
+  - On any page containing headings (`H1`, `H2`, `H3`, `H4`), render Notion's signature minimal floating vertical stack of thin horizontal tick bars (`—`) pinned cleanly on the right edge of the editor viewport (e.g., `position: fixed` or sticky right edge inside `.editor-shell`, centered vertically or upper-right at `top: 140px`, right `18px`, `z-index: 40`).
+  - Each bar's width reflects heading depth (`H1: 16px`, `H2: 12px`, `H3: 9px`, `H4: 7px`), `height: 2px`, `border-radius: 2px`, muted gray (`var(--faint)`) at rest and crisp high-contrast (`var(--text)`) for the currently visible active heading (tracked via scroll / `IntersectionObserver`).
+  - Hovering over the rail opens a sleek Notion floating popover (`background: var(--menu-bg); border: 1px solid var(--menu-border); border-radius: 10px; box-shadow: var(--menu-shadow); padding: 8px; width: 220px;`) listing every heading (indented by level, active heading highlighted Notion blue `#2383e2`, clean hover highlight on every row).
+  - Clicking any heading smoothly scrolls straight to that heading block in BlockNote and focuses/highlights it cleanly!
+  - Auto-hides cleanly when the page has 0 headings, when in mobile/narrow viewport (`< 960px`), or inside narrow Side/Center Peek.
+  - Add E2E coverage verifying the outline rail renders tick bars for headings, reveals the heading popover on hover, and scrolls to a clicked heading!
+
+### Fix 7 — Responsive Fluid Page Content Scaling + Native App Zoom (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`) Like Notion & Obsidian
+- **User Feedback:** *"why the Content of the page don't scale like notion or obsiden or any notbook"*
+- **Fix BOTH scaling dimensions cleanly:**
+  1. **Container-Aware Fluid Page Layout (`styles.css`):**
+     - Enable `container-type: inline-size` on `.main-pane` / `.editor-shell` (and `.peek-pane`), and replace rigid fixed horizontal padding (`56px`) with smooth container-responsive `clamp()` padding (e.g., `padding-inline: clamp(20px, 7cqi, 96px)`) and smooth responsive width (`max-width: min(100%, 960px)` in standard mode, `100%` in `Full width`, scaling fluidly as the window, sidebar, or Side Peek resizes without cramped content or awkward clipping!).
+     - Ensure embedded databases, BlockNote blocks, Whiteboards, tables, and covers scale fluidly with the container width at EVERY desktop/tablet/peek size!
+  2. **Smooth App Zoom (`Ctrl+=` / `Ctrl+-` / `Ctrl+0` & `Ctrl+MouseWheel`) (`src/main/index.ts` + preload + renderer):**
+     - Wire real Electron `webContents.setZoomFactor` (or `webFrame.setZoomFactor` in preload / IPC, clamped `0.6`–`2.0`, step `0.1`, persisted in local settings!) + keyboard shortcuts `Ctrl+=` / `Ctrl++` (Zoom In), `Ctrl+-` (Zoom Out), `Ctrl+0` (Reset Zoom to 100%) + `Ctrl+Wheel` zoom + subtle temporary zoom indicator pill (e.g. `110%`) — so zooming scales the entire workspace crisply just like Notion and Obsidian!
 
 ---
 
-## 2. Board View — Full Notion Parity (Per User Screenshots 1, 5, 6, 7, 8)
+## 2. Full Bug-Hunt, Performance Testing & 1:1 Notion Parity Proof (Required!)
 
-### 2.1 Per-Column Color Picker & Full Board Column `•••` Menu (User Screenshot 1)
-- In `DatabaseBoardView.tsx`, upgrade the Board column `•••` Radix popover menu to match Notion:
-  - Top actions:
-    - `Add card` / `New page`
-    - `Edit groups` (opens Group/View settings)
-    - `Hide aggregation` / `Show aggregation` (toggles showing/hiding the `.board-count` badge, persisted in `viewConfig.hideBoardCount`)
-    - `Hide group` (hides this column key in `viewConfig.hiddenGroups: string[]`, with a subtle `Hidden groups (N)` chip at the right end of the board so hidden groups can be unhidden in 1 click!)
-    - `Sort by name`
-    - `Move to Trash` / `Delete group option` (when the group is a configured option on the select/status column, removes the option or deletes cards safely)
-  - Separator + **`Colors`** section listing all **10 Notion colors** with colored square swatches and a `✓` checkmark on the active color:
-    - `Default`, `Gray`, `Brown`, `Orange`, `Yellow`, `Green`, `Blue`, `Purple`, `Pink`, `Red`
-  - Persist per-column color overrides in `viewConfig.columnColors: Record<string, string>` (saved to SQLite + Yjs!).
-  - When `viewConfig.colorColumns !== false`, each board column dynamically applies the chosen color's Notion palette tokens (subtle tinted container background, subtle 1px tinted container border, colored header pill background/text, matching subtle card tint + 1px tinted card border, and matching tinted `+ New page` button text)! When `Color columns` is toggled OFF in View settings, columns render clean neutral surfaces (`Default`).
-
-### 2.2 Authentic Notion Board Header, Card Hover & Clean Layout (User Screenshots 1, 5, 6, 7)
-- **Column Header:** Replace the crude square dot (`.board-status-dot`) with a **Notion colored rounded pill badge** around the column label (e.g. brown `Car`, blue `Entertainment`, red `Food`, yellow `Home`, green `Investment`, green `Money` — clean neutral text for `No <prop>`), followed by the muted count (`1`, `0`), with `•••` and `+` revealed cleanly on column header hover!
-- **Board Cards:**
-  - Crisp `1px solid` subtle tinted border + `8px` radius + subtle hover background (`border-color` slightly brighter on hover, Notion blue `#2383e2` outline on focus/active).
-  - **NEVER show an ugly dark box behind the hovered card title** and **NEVER let the floating hover action pill cover or obscure the card title text!**
-  - Match Notion's clean floating card hover pill at top-right: compact **Edit (`✎`) + More (`•••`)** pill (with subtle solid surface + border + shadow; move Delete inside `•••` instead of putting a destructive trash icon right on top of the title; keep side-peek / open / duplicate / copy link / delete inside `•••` AND keep clicking the card body opening the page!). Preserve any existing E2E aria-labels (`Open in side peek`, `Card actions`) cleanly so E2E stays 100% green!
-
-### 2.3 Inline `+ New group` Creator on Board (User Screenshot 8)
-- Render a clean **`+ New group`** button to the right of the last board column (when grouped by a `select`/`status` column).
-- Clicking `+ New group` reveals a sleek inline input (`placeholder="New group"`) with a blue **`Done ↵`** button (Enter commits, Escape cancels), which appends the new option to the grouping column via `mutateColumns(...)` and persists it immediately to SQLite + Yjs!
-
----
-
-## 3. Right-Side `View settings` Slide-Out Panel (User Screenshot 1 Right Side)
-- Upgrade the Database `View settings` (`SlidersHorizontal` icon / `Edit view` from view tab menu) so it opens a sleek **Notion-style right-side settings panel** (or clean wide Radix popover/drawer that doesn't block viewing the database):
-  - Top header with view title + close (`×`) + inline **View name** input (`aria-label="View name"`).
-  - **Layout 3-column icon grid** (`Table`, `Board`, `Timeline`, `Calendar`, `List`, `Gallery`, `Feed`) with active blue border highlight.
-  - Clean Notion toggles (persisted per view in `viewConfig`):
-    - **`Show page icon`** (toggles row icons on/off cleanly across Table/Board/Gallery/List!)
-    - **`Wrap all content`** (toggles cell/card text wrapping)
-    - **`Color columns`** (for Board view — toggles tinted column backgrounds/borders on/off!)
-  - Quick navigation rows:
-    - **`Group by >`** (select grouping property)
-    - **`Open pages in >`** (`Side peek` / `Center peek` / `Full page` — honored when clicking rows/cards!)
-    - **`Card preview >`** (`None` / `Page cover` — for Board & Gallery!)
-    - **`Card size >`** (`Small` / `Medium` / `Large` — for Board & Gallery!)
-    - **`Property visibility >`** (opens the Property Visibility panel — Section 4.3 below!)
-    - **`Conditional color >`** (keeps existing Conditional Color rules accessible and working!)
-  - **STRICTLY ZERO AI items anywhere.**
-
----
-
-## 4. Table View, Add Property (`+`) & Property Visibility Panel (User Screenshots 2, 3, 4)
-
-### 4.1 Crisp Notion Table Visuals (User Screenshot 2)
-- **Clean Row Hover Gutter:** Keep row selection checkboxes subtle/hidden at rest and reveal cleanly on row hover (or when any row is selected / checked!). Keep `input[type="checkbox"]` accessible for Playwright bulk-edit tests (`opacity: 0` at rest → `opacity: 1` on `tr:hover, tr:focus-within, tr.is-bulk-selected, .has-bulk-selection`, NEVER `display: none` so keyboard & E2E clicking works seamlessly!).
-- **Title Cell Hover `OPEN` Pill:** Style `.row-quick-open` cleanly like Notion's `[◫ OPEN]` compact bordered pill on the right edge of the title cell on row hover (with smooth fade/no overlap).
-- **Remove Clunky Permanent Dropdown Chevrons (`▾`) on Cells at Rest:**
-  - In `database-cells.tsx` / `styles.css`, hide the `ChevronDown` arrow inside Select/Status cells at rest so pills (`Investment`, `Money`, `Car`, `Home`, `fun`) render cleanly like Notion's colored pill badges — reveal subtle hover state only on cell hover/focus!
-  - Right-align `number` column cells cleanly (`text-align: right; font-variant-numeric: tabular-nums;`).
-- **Clean Notion Footer Aggregations (`tfoot`):**
-  - Hide empty `"Calculate ⌄"` labels at rest (`opacity: 0` at rest → `opacity: 1` on `td.footer-calc:hover, td.footer-calc:focus-within`) so empty columns stay whisper-clean like Notion, while active aggregations stay always visible in clean Notion format (`SUM -$974,040.00`, muted uppercase label + value)!
-
-### 4.2 Notion-Style 2-Column Add Property (`+`) Popover (User Screenshot 3)
-- Upgrade `PropertyEditor` (when adding a new property via the table `+` column header button) to match Notion's clean 2-column picker:
-  - Top input with property icon + `placeholder="Type property name..."`
-  - Clean `Select type` header with search filter + **2-column icon grid**:
-    - Column 1: `Text`, `Select`, `Status`, `Checkbox`, `Phone`, `Relation`, `Formula`, `ID`, `Created time`
-    - Column 2: `Number`, `Multi-select`, `Date`, `Files & media`, `URL`, `Email`, `Rollup`, `Last edited time`
-  - **STRICTLY ZERO AI Autofill / Summarize / Translate rows!**
-  - Clicking a type immediately creates/configures the property cleanly (preserving existing `PropertyEditor` edit-existing-column controls: Rename, Type, Options, Default, Freeze up to column, Hide in view, Delete property so all existing E2E tests stay 100% green!).
-
-### 4.3 Property Visibility Panel (`Show or hide properties`, User Screenshot 4)
-- Add a dedicated **`Property visibility`** view inside the Database right-side panel (accessible via a `•••` button next to table `+` with tooltip `"Show or hide properties"` AND from `View settings`!):
-  - Search input (`placeholder="Search for a property..."`)
-  - **`Shown in table`** header + **`Hide all`** action: lists visible columns with `⋮⋮` drag handle, property icon, column name, and clickable **Eye (`👁`)** hide button.
-  - **`Hidden in table`** header + **`Show all`** action: lists hidden columns with muted styling and clickable **Eye-off** show button.
-  - Persists cleanly via `updateConfig({ hiddenColumns })` and column reordering via `mutateColumns(...)`.
-
----
-
-## 5. Gallery View & View Tab Menus Polish (User Screenshots 16, 17)
-- Polish `.view-tab` pills (rounded pill background on active tab, crisp icon + label, clean hover state), `.view-tab-menu` (`Rename`, `Display as >`, `Edit view`, `Copy link to view`, `Duplicate view`, `Lock view`, `Delete view`), and `.view-menu` (`+ Add a new view` crisp icon grid).
-- Polish `.gallery-card` & `.gallery-new-card` borders (`1px solid var(--line)`), subtle hover elevation, clean cover/preview proportion, status dot pill, and non-overlapping floating hover `✎` + `•••` actions.
-
----
-
-## 6. Final Verification, Re-Seeding & Packaging (ALL Must Pass!)
-
-1. **Unit tests (`npm test`):**
-   - Add unit tests in `tests/database-engine.test.ts` covering per-column board color persistence/resolution, hidden groups, and `+ New group` option creation.
-   - All unit tests pass (`100%`).
-2. **Playwright E2E (`tests/e2e/database-engine.spec.ts` + FULL suite):**
-   - Add E2E assertions in `tests/e2e/database-engine.spec.ts` verifying:
-     - Changing a Board column's color via the column `•••` → `Colors` menu updates the column tint and persists across reload!
-     - Adding a new Board group via `+ New group` → `Done` adds the column and persists across reload!
-     - Opening `Property visibility` hides/shows a table column and persists across reload!
-     - Table cells show zero always-visible dropdown chevrons at rest and empty `Calculate` footers stay clean at rest!
-   - Run the **ENTIRE Playwright E2E suite** (`PLAYWRIGHT_BROWSERS_PATH="D:/playwright-browsers" npx -y node@24 ./node_modules/@playwright/test/cli.js test --workers=1`) — **100% passing, 0 skipped, 0 `console.error`, 0 `pageerror`, 0 UI error banners!**
-3. **Full Build, Packaging & Security Gates:**
-   - `npm run typecheck` (0 errors)
-   - `npm test` (100% pass)
-   - `npm run build` (clean)
-   - Full Playwright E2E (100% pass)
-   - `npm run package:win -- --publish never` (fresh `release/AL-Dafter-Setup-0.9.1.exe` + `release/win-unpacked/AL-Dafter.exe`)
-   - `node scripts/packaged-smoke.mjs` (pass)
-   - `npm run package:ota` (pass)
-   - `npm run security:audit` (pass)
-   - `npm audit --audit-level=high` (0 high/critical)
-4. **Re-Seed Clean-Slate `%TEMP%\al-dafter-review`** using `scripts/seed-review-vault.mjs --source "%USERPROFILE%\.t3\userdata\providers\antigravity\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\antigravity-acp\brain\3b8678f2-9277-4c52-b741-2d1a7a7bd9fc\scratch\notion-cdp\workspace-export-full.json" --target "%TEMP%\al-dafter-review"` so the review vault reflects the fresh build!
-5. **Local Commit on `main` (NO branch, NO push, clean working tree)** and send your full report directly back to Lead Architect thread `bbf5d9f7-69cb-4f29-b7c0-c32a1e50b553` via `t3_thread_send`!
+After implementing all 7 fixes above, perform a thorough, systematic QA & bug-hunt pass and **fix EVERY bug/issue you find**:
+1. **1:1 Notion Parity Audit (with Proof Screenshots in `%TEMP%\al-dafter-final-proof\` — OUTSIDE Git!):**
+   - Inspect and compare 1:1 against live Notion patterns across ALL key surfaces:
+     - **Subpages & Hover UX:** creating subpages inside a page (`/subpage`, sidebar `+`, inline page cards), hovering subpage rows in sidebar & inside pages (icon, rename, delete, drag-reorder, Center Peek on parented `+`).
+     - **BlockNote Editor:** typing, headings H1–H4, toggle, callout, checklists, code, tables, `@` mention, `[[` links, backlinks, synced blocks, slash menu, side menu `+`/`⋮⋮`, formatting toolbar, transparent resizable Whiteboard, Page Outline Rail.
+     - **All 7 Database Views:** Table (130+ rows virtualized, sticky headers, 2-column Add property, Property visibility, bulk edit), Board (10 colors, pill headers, `+ New group`, `dnd-kit` drag), Gallery (preview cards + `+ New page`), List, Calendar, Timeline, Feed, View settings drawer.
+     - **Page Chrome & Overlays:** Cover picker (Gallery without solids, Unsplash without broken images, Upload, Link), Center Peek & Side Peek (`Add cover` working!), Comments (inline bar + topbar `💬`), Home (borderless greeting + clickable emoji), Customize layout (`LayoutEditor`), Sidebar collapsed (ZERO stray resizer line!) & expanded (1px hairline), RTL Arabic (`الصلاة`), Light & Dark themes, App Zoom (`Ctrl+=`/`Ctrl+-`/`Ctrl+0`).
+2. **Performance Benchmark Script (`%TEMP%\al-dafter-perf-report.json` — OUTSIDE Git!):**
+   - Measure live in Electron against the built app:
+     - Cold startup to interactive `.app-shell` (ms)
+     - Page switch latency across normal & heavy (60+ block) pages (ms)
+     - Typing/input responsiveness in BlockNote (ms)
+     - 150-row virtualized Table render time, DOM node count (`renderedRows << 150`), and scroll FPS/frame time
+     - Memory heap (`performance.memory` / Electron process working set) after navigating 20+ pages & databases (confirm no runaway leaks!)
+   - Fix any performance bottleneck or memory/listener leak uncovered!
+3. **Zero-Error Full Release Gates (ALL Must Pass 100%):**
+   - `npm run typecheck` — 0 errors
+   - `npm test` — 100% pass (add unit tests for zoom clamping, outline heading extraction, cover gallery integrity, gallery preview text extraction)
+   - `npm run build` — clean
+   - **FULL Playwright E2E suite (`--workers=1`)** — **100% pass, 0 skipped, 0 `console.error`, 0 `pageerror`, 0 UI error banners**
+   - `npm run package:win -- --publish never` — fresh installer in `release/`
+   - `node scripts/packaged-smoke.mjs` — pass
+   - `npm run package:ota` — pass
+   - `npm run security:audit` — **pass** (zero leaks, zero temp pages, zero personal paths in Git!)
+   - `npm audit --audit-level=high` — 0 high/critical
+4. **Update `AGENTS.md` & `NOTION_BENCHMARK.md`** with any newly shipped capabilities (Page Outline Rail, App Zoom, Gallery content previews, Cover gallery updates) and verified test/perf numbers.
+5. **Commit cleanly on `main` (NO branch, NO `git push`, working tree 100% clean, ZERO temp files in Git!)** and send your full **Bug-Hunt, Performance & 1:1 Proof Report** (including exact commit SHA(s), every bug found & fixed, performance metrics, and paths to proof screenshots in `%TEMP%\al-dafter-final-proof\`) directly back to Lead Architect thread `bbf5d9f7-69cb-4f29-b7c0-c32a1e50b553` via `t3_thread_send`!

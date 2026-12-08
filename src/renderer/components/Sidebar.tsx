@@ -760,7 +760,7 @@ export function Sidebar({
       </div>
     </aside>
     {!isMobile && isCollapsed && !peekOpen && <div className="sidebar-peek-edge" aria-hidden="true" onMouseEnter={onPeekOpen} onMouseLeave={onPeekClose} />}
-    {!isMobile && !isCollapsed && (
+    {!isMobile && !collapsed && !mobileOpen && (
       <div
         className={`sidebar-resizer${resizing ? ' is-resizing' : ''}`}
         style={{ left: width - 4 }}

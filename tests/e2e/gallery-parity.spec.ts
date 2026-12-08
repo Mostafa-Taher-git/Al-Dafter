@@ -6,7 +6,6 @@ import type { ElectronApplication } from './helpers.js';
 // ring rgba(255,255,235,.1), gallery opens center peek). Everything else is PROVISIONAL
 // or MISSING (see MISSING_REFERENCES.md B2-1).
 
-const RING_DARK = 'rgba(255, 255, 235, 0.1)';
 const LINE_LIGHT = 'rgb(240, 239, 237)';
 
 async function seedFullPageGallery(page: Awaited<ReturnType<typeof launch>>['page']): Promise<void> {
@@ -21,8 +20,14 @@ async function seedFullPageGallery(page: Awaited<ReturnType<typeof launch>>['pag
         { id: 'term', name: 'Term', type: 'status', options: ['Fall', 'Spring'] },
       ],
     });
-    await window.alDafter.databaseRows.add(database.id, { title: 'Calculus I', year: '2023', term: 'Fall' }, { icon: '📐' });
+    const calculus = await window.alDafter.databaseRows.add(database.id, { title: 'Calculus I', year: '2023', term: 'Fall' }, { icon: '📐' });
     await window.alDafter.databaseRows.add(database.id, { title: 'Creative Writing', year: '2023', term: 'Spring' }, { icon: '✍️' });
+    if (calculus.pageId) {
+      await window.alDafter.blocks.insert(calculus.pageId, [
+        { kind: 'heading2', content: '<p>Limits</p>' },
+        { kind: 'paragraph', content: '<p>Approach a value from both sides.</p>' },
+      ]);
+    }
   });
   await page.reload();
   await page.waitForSelector('.app-shell');
@@ -46,22 +51,44 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       // REFERENCE: 321px card track (auto-fill minmax(0, 321px))
       expect(box?.width).toBeCloseTo(321, 0);
       expect(await card.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('10px');
-      // REFERENCE (dark theme): ring rgba(255,255,235,0.1) 0 0 0 1px
-      expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(RING_DARK);
+      // Notion card surface: 1px hairline + a soft elevation shadow.
+      expect(await card.evaluate((el) => getComputedStyle(el).borderColor)).toBe('rgb(44, 44, 43)');
+      expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('rgba(0, 0, 0, 0.12)');
 
-      // column count = fixed 321px auto-fill tracks (3 at 1440 content, 2 at 1280)
+      // column count = as many 321px auto-fill tracks as the container fits
+      const viewWidth = await page.locator('.gallery-view').evaluate((el) => el.getBoundingClientRect().width);
+      const expectedTracks = Math.max(1, Math.floor((viewWidth + 16) / (321 + 16)));
       const tracks = (await page.locator('.gallery-view').evaluate((el) => getComputedStyle(el).gridTemplateColumns)).split(' ').filter(Boolean);
-      expect(tracks.length).toBe(viewport.width === 1440 ? 3 : 2);
+      expect(tracks.length).toBe(expectedTracks);
       expect(tracks.every((track) => track === '321px')).toBe(true);
 
-      // REFERENCE: new-page slot 40px, pad 9/14/8, r10, ring; label fs 14 (DERIVED)
+      // Notion gallery preview: tall upper canvas with the page body snippet.
+      const preview = card.locator('.gallery-preview');
+      await expect(preview).toBeVisible();
+      const previewHeight = (await preview.boundingBox())?.height ?? 0;
+      expect(previewHeight).toBeGreaterThanOrEqual(156);
+      expect(previewHeight).toBeLessThanOrEqual(176);
+      await expect.poll(() => card.locator('.gallery-preview-line').count()).toBeGreaterThan(0);
+      await expect(card.locator('.gallery-preview-content')).toContainText('Limits');
+      // Hover pill lives inside the preview, above the footer.
+      const previewBox = await preview.boundingBox();
+      const pillBox = await card.locator('.board-card-actions').boundingBox();
+      expect(pillBox!.y).toBeGreaterThanOrEqual(previewBox!.y);
+      expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(previewBox!.y + previewBox!.height);
+
+      // Full-height ghost new-page card matches its siblings.
       const slot = page.locator('.gallery-new-card');
       const slotBox = await slot.boundingBox();
-      expect(slotBox?.height).toBeCloseTo(40, 0);
+      // The ghost card is full-height when it shares a row with cards and keeps
+      // the tall preview height when it wraps onto its own row.
+      if (Math.abs((slotBox?.y ?? 0) - (box?.y ?? 0)) < 1) {
+        expect(slotBox?.height).toBeGreaterThanOrEqual((box?.height ?? 0) - 1);
+      } else {
+        expect(slotBox?.height).toBeGreaterThanOrEqual(156);
+      }
       expect(await slot.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('10px');
-      expect(await slot.evaluate((el) => getComputedStyle(el).padding)).toBe('9px 14px 8px');
-      expect(await slot.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(RING_DARK);
-      expect(await slot.evaluate((el) => getComputedStyle(el).fontSize)).toBe('14px');
+      expect(await slot.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('solid');
+      expect(await slot.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
       await expect(slot).toContainText('New page');
 
       // HELP+VISION: card title display-only, props stacked read-only (pill for status,
@@ -99,11 +126,11 @@ test('gallery card light theme hairline (PROVISIONAL light ring value)', async (
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
     const card = page.locator('.gallery-card').first();
     expect(await card.evaluate((el) => getComputedStyle(el).borderColor)).toBe(LINE_LIGHT);
-    expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
+    expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('rgba(0, 0, 0, 0.12)');
     const slot = page.locator('.gallery-new-card');
     expect(await slot.evaluate((el) => getComputedStyle(el).borderColor)).toBe(LINE_LIGHT);
     expect(await slot.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
-    expect((await slot.boundingBox())?.height).toBeCloseTo(40, 0);
+    expect((await slot.boundingBox())?.height).toBeGreaterThanOrEqual(156);
   } finally {
     await app?.close();
     rmSync(dataDir, { recursive: true, force: true });

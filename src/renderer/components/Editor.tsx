@@ -9,7 +9,7 @@ import { uploadAsset, useAssetUrl } from '../assets';
 import { DatabaseView } from './DatabaseView';
 import { PageComments } from './PageComments';
 import {
-  Backlinks, COVER_GALLERY_SECTIONS, COVER_GRADIENTS, COVER_OPTIONS, COVER_SOLIDS, COVER_UNSPLASH,
+  Backlinks, COVER_GALLERY_SECTIONS, COVER_GRADIENTS, COVER_OPTIONS,
   TEMPLATES, databaseDescription, plainText,
 } from './page-chrome.js';
 import type { EditorProps } from './page-chrome.js';
@@ -287,11 +287,6 @@ export function Editor({
         <>
           <div className="cover-gallery-heading">Color &amp; Gradient</div>
           <div className="cover-grid">
-            {COVER_SOLIDS.map((cover) => (
-              <button type="button" key={cover.value} className="cover-swatch" onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-                <span style={{ backgroundColor: cover.value }} />
-              </button>
-            ))}
             {COVER_GRADIENTS.map((cover) => (
               <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
                 <img src={coverUrl(cover.value)} alt={cover.name} loading="lazy" />
@@ -314,14 +309,6 @@ export function Editor({
       )}
       {coverTab === 'unsplash' && (
         <>
-          <div className="cover-gallery-heading">Curated · Space &amp; nature</div>
-          <div className="cover-grid">
-            {COVER_UNSPLASH.map((cover) => (
-              <button type="button" key={cover.value} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
-                <img src={cover.value} alt={cover.name} />
-              </button>
-            ))}
-          </div>
           <div className="cover-gallery-heading">Museum collection · local</div>
           <div className="cover-grid">
             {COVER_OPTIONS.map((cover) => (

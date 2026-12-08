@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Copy, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
@@ -8,7 +9,6 @@ import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
-import { NotionDialog } from './components/RadixUI';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { GraphView } from './components/GraphView';
@@ -20,6 +20,7 @@ import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
 import { resolvedTheme, syncSettingsSnapshot } from './settings-snapshot';
+import { clampZoom, zoomPercent } from './zoom';
 // BlockNote's own UI stylesheet must load before our theme so the Notion
 // overrides in styles.css win the cascade (slash menu, side menu, toolbars).
 import '@blocknote/ariakit/style.css';
@@ -485,7 +486,9 @@ export default function App(): React.ReactElement {
 
   useEffect(() => {
     if (!peek) return;
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape') closePeek(); };
+    // Nested overlays (popovers, menus, selects) prevent Escape when they handle
+    // it; only close the peek when nothing inside consumed the key.
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape' && !event.defaultPrevented) closePeek(); };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [closePeek, peek]);
@@ -712,6 +715,40 @@ export default function App(): React.ReactElement {
   }, [showError]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)): Promise<boolean> => updateSettingsValue((current) => typeof patch === 'function' ? patch(current) : patch), [updateSettingsValue]);
+
+  // Notion/Obsidian-style app zoom: Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+Wheel,
+  // persisted in settings so the next launch restores the same factor.
+  const [zoomIndicator, setZoomIndicator] = useState<string | null>(null);
+  const zoomIndicatorTimerRef = useRef<number | null>(null);
+  const showZoomIndicator = useCallback((factor: number): void => {
+    setZoomIndicator(zoomPercent(factor));
+    if (zoomIndicatorTimerRef.current) window.clearTimeout(zoomIndicatorTimerRef.current);
+    zoomIndicatorTimerRef.current = window.setTimeout(() => setZoomIndicator(null), 1200);
+  }, []);
+  const persistZoom = useCallback((factor: number): void => {
+    const next = clampZoom(factor);
+    showZoomIndicator(next);
+    void updateSettings({ zoomFactor: next });
+  }, [showZoomIndicator, updateSettings]);
+  // Restore the persisted zoom exactly once, after the vault settings load.
+  // Re-applying it on every settings change would let a slow save response
+  // overwrite a newer keypress (the preload factor is the live source of truth).
+  const zoomRestoredRef = useRef(false);
+  useEffect(() => {
+    if (zoomRestoredRef.current || loading) return;
+    zoomRestoredRef.current = true;
+    api.zoom.set(settings.zoomFactor ?? 1);
+  }, [loading, settings.zoomFactor]);
+  useEffect(() => () => { if (zoomIndicatorTimerRef.current) window.clearTimeout(zoomIndicatorTimerRef.current); }, []);
+  useEffect(() => {
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      persistZoom(event.deltaY < 0 ? api.zoom.in() : api.zoom.out());
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
+  }, [persistZoom]);
   const updateSidebarTabs = useCallback((updater: (tabs: string[]) => string[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarTabs: updater(current.sidebarTabs) })), [updateSettingsValue]);
   const updateSidebarGroups = useCallback((updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarGroups: updater(current.sidebarGroups) })), [updateSettingsValue]);
 
@@ -805,15 +842,20 @@ export default function App(): React.ReactElement {
         if (parent) void openPage(parent);
         return;
       }
-      // cmd/ctrl + and cmd/ctrl - zoom the app.
+      // cmd/ctrl + / - / 0 zoom the app (Ctrl+Shift+0 stays a block-kind shortcut).
       if (mod && !event.altKey && (key === '=' || key === '+')) {
         event.preventDefault();
-        api.zoom.in();
+        persistZoom(api.zoom.in());
         return;
       }
       if (mod && !event.altKey && key === '-') {
         event.preventDefault();
-        api.zoom.out();
+        persistZoom(api.zoom.out());
+        return;
+      }
+      if (mod && !event.shiftKey && !event.altKey && key === '0') {
+        event.preventDefault();
+        persistZoom(api.zoom.reset());
         return;
       }
       // cmd/ctrl + K adds a link over selected text, otherwise opens search;
@@ -1800,17 +1842,15 @@ export default function App(): React.ReactElement {
       </main>
 
       {peek?.mode === 'side' && peekPanel}
-      {peek?.mode === 'center' && (
-        <NotionDialog
-          open
-          onOpenChange={(open) => { if (!open) closePeek(); }}
-          className="page-peek center-peek"
-          overlayClassName="center-peek-backdrop"
-          title="Center Peek"
-          ariaLabel="Center Peek"
-        >
-          {peekBody}
-        </NotionDialog>
+      {peek?.mode === 'center' && createPortal(
+        <>
+          {/* Center Peek is a preview surface, not a modal: keeping it out of a
+              Radix Dialog lets nested popovers (cover, icon, selects) keep focus
+              and close on their own Escape instead of dismissing the peek. */}
+          <div className="center-peek-backdrop" onClick={closePeek} />
+          <section className="page-peek center-peek" role="dialog" aria-label="Center Peek" aria-modal="false">{peekBody}</section>
+        </>,
+        document.body,
       )}
 
       {customizeLayoutFor && (() => {
@@ -1853,6 +1893,7 @@ export default function App(): React.ReactElement {
         toast={toast} onDismissToast={() => setToast(null)}
         notificationsEnabled={settings.notificationsEnabled}
       />
+      {zoomIndicator && <div className="zoom-indicator" role="status" aria-live="polite">{zoomIndicator}</div>}
       <span className="schema-note" title={`Schema ${status?.schemaVersion ?? 1}`} />
       {settings.developerMode && detail && (
         <div className="dev-bar" role="status" aria-label="Developer bar">

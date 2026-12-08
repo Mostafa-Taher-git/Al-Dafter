@@ -142,6 +142,7 @@ export function ViewSettingsPanel(props: ViewSettingsPanelProps): React.ReactEle
               <span>Card preview</span>
               <NotionSelect aria-label="Card preview" value={config.cardPreview ?? 'cover'} onChange={(event) => onUpdateConfig({ cardPreview: event.target.value })}>
                 <option value="cover">Page cover</option>
+                <option value="content">Page content</option>
                 <option value="none">None</option>
               </NotionSelect>
             </label>

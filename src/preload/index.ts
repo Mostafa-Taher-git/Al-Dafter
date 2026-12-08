@@ -10,12 +10,17 @@ const api: ALDafterApi = {
   showBackup: (path) => ipcRenderer.invoke('vault:show-backup', path),
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   zoom: (() => {
-    let level = 0;
-    const clamp = (value: number): number => Math.max(-8, Math.min(8, Math.round(value * 2) / 2));
+    let factor = 1;
+    const clamp = (value: number): number => Math.max(0.6, Math.min(2, Math.round(value * 10) / 10));
+    const apply = (next: number): number => { factor = clamp(next); webFrame.setZoomFactor(factor); return factor; };
     return {
-      in: (): number => { level = clamp(level + 0.5); webFrame.setZoomLevel(level); return level; },
-      out: (): number => { level = clamp(level - 0.5); webFrame.setZoomLevel(level); return level; },
-      level: (): number => level,
+      in: (): number => apply(factor + 0.1),
+      out: (): number => apply(factor - 0.1),
+      reset: (): number => apply(1),
+      set: (value: number): number => apply(value),
+      factor: (): number => factor,
+      // Legacy alias kept for older callers: the worked example is now a factor.
+      level: (): number => factor,
     };
   })(),
   pages: {
