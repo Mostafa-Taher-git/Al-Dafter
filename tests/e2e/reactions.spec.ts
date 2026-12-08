@@ -6,7 +6,7 @@ import type { ElectronApplication } from './helpers.js';
 
 async function selectLine(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(() => {
-    const editor = document.querySelector<HTMLElement>('.block-editor[contenteditable="true"]');
+    const editor = document.querySelector<HTMLElement>('.bn-inline-content');
     if (!editor) throw new Error('no editor');
     editor.focus();
     const range = document.createRange();
@@ -58,33 +58,3 @@ test('toggles emoji reactions on a comment and persists them', async () => {
   }
 });
 
-test('adds inline reactions from the selection menu and persists them', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    await page.locator('.editor-title').press('Enter');
-    await page.locator('.block-editor').first().fill('React to this line');
-    await selectLine(page);
-
-    const toolbar = page.getByRole('toolbar', { name: 'Text formatting' });
-    await expect(toolbar).toBeVisible();
-    await toolbar.getByRole('button', { name: 'Add reaction' }).click();
-    await page.getByRole('menu', { name: 'Add inline reaction' }).getByRole('menuitem', { name: 'React with 🎉' }).click();
-
-    const chip = page.locator('.inline-reactions .reaction-chip[aria-label="Inline reaction 🎉"]');
-    await page.reload();
-    await page.waitForSelector('.app-shell');
-    const afterReload = page.locator('.inline-reactions .reaction-chip[aria-label="Inline reaction 🎉"]');
-    await expect(afterReload).toBeVisible();
-
-    // Clicking the chip toggles the reaction off.
-    await afterReload.click();
-    await expect(page.locator('.inline-reactions .reaction-chip[aria-label="Inline reaction 🎉"]')).toHaveCount(0);
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});

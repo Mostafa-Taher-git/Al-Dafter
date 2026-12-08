@@ -101,11 +101,21 @@ export default function App(): React.ReactElement {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onFlushed = (): void => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
+      // The synchronous flush can land while the editor is still dirty (more
+      // keystrokes queued). Keep retrying until it is idle so the open page
+      // detail always refreshes once the save drains.
+      let attempts = 0;
+      const attempt = (): void => {
         const pageId = activePageIdRef.current;
-        if (!pageId || editorDirtyRef.current) return;
+        if (!pageId) return;
+        if (editorDirtyRef.current) {
+          attempts += 1;
+          if (attempts <= 40) timer = setTimeout(attempt, 250);
+          return;
+        }
         void api.pages.get(pageId).then((fresh) => { if (!editorDirtyRef.current) applyFreshDetail(fresh); }).catch(() => undefined);
-      }, 0);
+      };
+      timer = setTimeout(attempt, 0);
     };
     document.addEventListener('al-dafter:blocks-flushed', onFlushed);
     return () => {
@@ -308,10 +318,17 @@ export default function App(): React.ReactElement {
   }, [settings.p2pRoomId, settings.p2pEncryptionKey, showError]);
 
   useEffect(() => {
-    const refresh = (): void => { void refreshWorkspaceData(); };
+    const refresh = (): void => {
+      void refreshWorkspaceData();
+      // Remote CRDT updates already landed in the vault: refresh the open page
+      // detail in place so the editor reconciles the document instead of
+      // waiting for a page switch or a full editor reload.
+      const pageId = activePageIdRef.current;
+      if (pageId && !editorDirtyRef.current) void refreshActiveDetail(pageId);
+    };
     window.addEventListener('al-dafter:p2p-synced', refresh);
     return () => window.removeEventListener('al-dafter:p2p-synced', refresh);
-  }, [refreshWorkspaceData]);
+  }, [refreshActiveDetail, refreshWorkspaceData]);
 
   const forceP2PSync = useCallback(async (): Promise<void> => {
     if (!p2pEngineRef.current) return;
@@ -869,7 +886,12 @@ export default function App(): React.ReactElement {
             try {
               const listed = await api.pages.get(currentId);
               if (activePageIdRef.current !== currentId || pageRequestRef.current !== request) return;
-              if (!editorDirtyRef.current && listed.page.revision !== current.page.revision) await openPage(currentId);
+              // Never remount the editor while the user is working inside it:
+              // the dirty flag can lag a fast keystroke, and focus itself is a
+              // reliable signal that a delayed refresh must wait.
+              const activeElement = document.activeElement;
+              const editorFocused = activeElement instanceof Element && Boolean(activeElement.closest('.blocknote-workspace'));
+              if (!editorDirtyRef.current && !editorFocused && listed.page.revision !== current.page.revision) await openPage(currentId);
             } catch (error) {
               if (activePageIdRef.current !== currentId || pageRequestRef.current !== request) return;
               const message = error instanceof Error ? error.message : String(error);

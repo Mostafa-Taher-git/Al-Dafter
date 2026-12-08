@@ -13,9 +13,10 @@ async function openLetterLPage(page: import('@playwright/test').Page): Promise<v
   await page.locator('.page-tree-row').filter({ hasText: 'Letter L page' }).click();
   await expect(page.locator('.editor-title')).toHaveValue('Letter L page');
   await page.locator('.editor-title').press('Enter');
-  await page.waitForSelector('.block-editor[contenteditable="true"]');
-  await page.locator('.block-editor[contenteditable="true"]').press('Enter');
-  await expect(page.locator('.block-editor')).toHaveCount(2);
+  await page.waitForSelector('.bn-inline-content');
+  await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.press('Enter');
+  await expect(page.locator('.bn-inline-content').nth(1)).toBeVisible();
 }
 
 test('opens the Library from the sidebar with search', async () => {
@@ -93,11 +94,12 @@ test('renders Loom share links as inline loom.com/embed iframes', async () => {
     app = launched.app;
     const page = launched.page;
     await openLetterLPage(page);
-    const block = page.locator('.block-editor[contenteditable="true"]').nth(1);
-    await block.fill('/embed');
-    const menu = page.locator('.block-menu.is-slash');
+    const block = page.locator('.bn-inline-content').nth(1);
+    await block.click();
+    await page.keyboard.type('/embed');
+    const menu = page.locator('.bn-suggestion-menu');
     await expect(menu).toBeVisible();
-    await menu.getByRole('menuitem', { name: 'Web embed', exact: true }).click();
+    await menu.locator('.bn-suggestion-menu-item').filter({ hasText: 'Web embed' }).first().click();
     const input = page.getByRole('textbox', { name: 'Web embed URL' });
     await input.fill('https://www.loom.com/share/AbC123xyZ9');
     await expect(page.locator('iframe.embed-iframe[src="https://www.loom.com/embed/AbC123xyZ9"]')).toBeVisible();

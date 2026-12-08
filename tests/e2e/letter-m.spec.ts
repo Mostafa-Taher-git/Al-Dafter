@@ -13,14 +13,16 @@ async function openEmbedBlock(page: import('@playwright/test').Page): Promise<im
   await page.locator('.page-tree-row').filter({ hasText: 'Letter M page' }).click();
   await expect(page.locator('.editor-title')).toHaveValue('Letter M page');
   await page.locator('.editor-title').press('Enter');
-  await page.waitForSelector('.block-editor[contenteditable="true"]');
-  await page.locator('.block-editor[contenteditable="true"]').press('Enter');
-  await expect(page.locator('.block-editor')).toHaveCount(2);
-  const block = page.locator('.block-editor[contenteditable="true"]').nth(1);
-  await block.fill('/embed');
-  const menu = page.locator('.block-menu.is-slash');
+  await page.waitForSelector('.bn-inline-content');
+  await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.press('Enter');
+  await expect(page.locator('.bn-inline-content').nth(1)).toBeVisible();
+  const block = page.locator('.bn-inline-content').nth(1);
+  await block.click();
+    await page.keyboard.type('/embed');
+  const menu = page.locator('.bn-suggestion-menu');
   await expect(menu).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'Web embed', exact: true }).click();
+  await menu.locator('.bn-suggestion-menu-item').filter({ hasText: 'Web embed' }).first().click();
   return page.getByRole('textbox', { name: 'Web embed URL' });
 }
 

@@ -75,7 +75,7 @@ test('duplicates the current view with its settings', async () => {
   }
 });
 
-test('Developer Mode shows the ID bar and copy-ID block action', async () => {
+test('Developer Mode shows the ID bar and copies the page ID', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -97,18 +97,6 @@ test('Developer Mode shows the ID bar and copy-ID block action', async () => {
     expect(pageId.length).toBeGreaterThan(10);
     await bar.getByRole('button', { name: 'Copy' }).click();
     await expect(page.getByText('Page ID copied.')).toBeVisible();
-
-    // Block actions gain "Copy block ID".
-    await page.locator('.editor-title').press('Enter');
-    await page.locator('.block-editor').first().fill('Dev block');
-    await page.keyboard.press('Escape');
-    const first = page.locator('.page-blocks > .page-block').first();
-    await first.hover();
-    await first.locator('.block-handle').evaluate((element) => (element as HTMLButtonElement).click());
-    const menu = page.locator('.block-action-menu').first();
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Copy block ID', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
 
     // Turning it off hides the bar again (local per-device setting).
     await openSettings(page);

@@ -11,17 +11,14 @@ test('makes the page canvas seamless without an Add block button or editing outl
     await expect(page.getByRole('button', { name: 'Add a block', exact: true })).toHaveCount(0);
     const body = page.locator('.editor-page');
     await body.click({ position: { x: 100, y: 400 } });
-    const first = page.locator('.block-editor').first();
-    await expect(first).toBeFocused();
-    await first.fill('Typed from the page canvas');
-    await first.press('Enter');
-    const second = page.locator('.block-editor').nth(1);
-    await expect(second).toBeFocused();
-    await second.fill('Enter created the next block');
-    await body.click({ position: { x: 100, y: 650 } });
-    const third = page.locator('.block-editor').nth(2);
-    await expect(third).toBeFocused();
-    expect(await third.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none');
+    await page.keyboard.type('Typed from the page canvas');
+    await expect(page.locator('.bn-editor')).toContainText('Typed from the page canvas');
+    const before = await page.locator('.bn-block-outer[data-id]').count();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.bn-block-outer[data-id]')).toHaveCount(before + 1);
+    await page.keyboard.type('Enter created the next block');
+    await expect(page.locator('.bn-editor')).toContainText('Enter created the next block');
+    expect(await page.locator('.bn-editor').evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none');
     await expect(page.getByRole('button', { name: 'Add a block', exact: true })).toHaveCount(0);
   } finally {
     await app?.close();
@@ -54,7 +51,7 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     await expect(page.locator('.workspace-tab')).toHaveCount(4);
     await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').press('Enter');
-    const draft = page.locator('.block-editor').first();
+    const draft = page.locator('.bn-inline-content').first();
     await draft.fill('Draft survives tab switching');
     await ideasTab.click();
     await page.locator('.workspace-tab-select').filter({ hasText: 'Untitled' }).click();
@@ -237,7 +234,7 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     await expect(quickMenu.getByText('Create from template', { exact: true })).toBeVisible();
     await quickMenu.getByRole('menuitem', { name: /Meeting notes/ }).click();
     await expect(page.locator('.editor-title')).toHaveValue('Meeting notes');
-    await expect(page.locator('.page-block.block-heading2').filter({ hasText: 'Agenda' })).toBeVisible();
+    await expect(page.locator('h2.bn-inline-content').filter({ hasText: 'Agenda' })).toBeVisible();
 
     await quickButton.click();
     await page.getByRole('menuitem', { name: 'Import', exact: true }).click();

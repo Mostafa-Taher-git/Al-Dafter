@@ -419,7 +419,13 @@ function recordData(block: AnyBlock, depth: number): Json {
     case 'table': data.rows = rowsFromTableContent(block.content); break;
     case 'bookmark': data.url = String(props.url ?? ''); data.title = String(props.title ?? ''); data.description = String(props.description ?? ''); data.image = String(props.image ?? ''); break;
     case 'embed': data.url = String(props.url ?? ''); break;
-    case 'syncedBlock': data.syncSourceId = String(props.syncSourceId ?? ''); data.syncOriginal = props.syncOriginal !== false; break;
+    // The source block stores no syncSourceId (its own id is the source), so
+    // omit the empty value: a `syncSourceId: ''` key would make the source look
+    // changed on every pass and fight the vault's sync-group propagation.
+    case 'syncedBlock':
+      if (props.syncSourceId) data.syncSourceId = String(props.syncSourceId);
+      data.syncOriginal = props.syncOriginal !== false;
+      break;
     case 'inlinePage': data.pageId = String(props.pageId ?? ''); break;
     case 'columnList': data.columns = Array.from({ length: Math.max(1, Math.min(5, Number.parseInt(String(props.columns ?? '2'), 10) || 2)) }, (_, index) => ({ id: `column-${index + 1}`, width: 100 / Math.max(1, Number.parseInt(String(props.columns ?? '2'), 10) || 2) })); break;
     default: break;

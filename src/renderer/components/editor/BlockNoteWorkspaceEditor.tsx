@@ -15,6 +15,7 @@ import type { AlDafterEditor } from './schema.js';
 import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } from './blocknote-persistence.js';
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { EditorUIContext } from './editor-context.js';
+import { NotionDialog } from '../RadixUI';
 
 export interface BlockNoteWorkspaceEditorProps {
   pageId: string;
@@ -88,6 +89,10 @@ function useBlockNotePersistence(options: {
   const pageIdRef = useRef(pageId);
   pageIdRef.current = pageId;
   const seededRef = useRef(false);
+  // True between a keystroke and the moment the save loop drains: remote page
+  // detail updates must never overwrite a draft while the user is typing.
+  const dirtyRef = useRef(false);
+  const pendingExternalRef = useRef(false);
 
   useEffect(() => {
     const baseline = new Map<string, BaselineEntry>();
@@ -181,6 +186,68 @@ function useBlockNotePersistence(options: {
     void previousRecord;
     return { updates, inserts, deletes, order };
   }, [editor]);
+
+  // Live external updates (P2P sync, MCP agents, another window): when the page
+  // detail changes underneath an idle editor, reconcile the mounted BlockNote
+  // document instead of waiting for a page switch. Never runs mid-keystroke.
+  const reconcilingRef = useRef(false);
+  const reconcileFromDetail = useCallback((): void => {
+    if (runningRef.current || dirtyRef.current) { pendingExternalRef.current = true; return; }
+    const baseline = baselineRef.current;
+    const incoming = new Map<string, BaselineEntry>();
+    for (const block of blocksRef.current) {
+      const base = baseline.get(block.id);
+      // Revisions are monotonic per block: a fetched detail at or below the
+      // revision a save already acknowledged is just a normalized echo of our
+      // own write (or stale) and must never clobber the mounted document.
+      if (base && block.revision <= base.revision) { incoming.set(block.id, base); continue; }
+      incoming.set(block.id, {
+        input: { kind: block.kind, content: block.content, checked: block.checked, data: block.data },
+        revision: block.revision,
+      });
+    }
+    let changed = incoming.size !== baseline.size;
+    if (!changed) {
+      for (const [id, entry] of incoming) {
+        const base = baseline.get(id);
+        if (!base || recordSignature(base.input) !== recordSignature(entry.input)) { changed = true; break; }
+      }
+    }
+    if (!changed) return;
+    const documentText = editor.document
+      .map((block) => Array.isArray(block.content) ? block.content.map((item: { text?: string }) => item.text ?? '').join('') : '')
+      .join('').trim();
+    // A brand-new blank page is seeded by the insert effect above; never
+    // replace its single placeholder paragraph from here.
+    if (!documentText && baseline.size === 0) return;
+    reconcilingRef.current = true;
+    try {
+      editor.replaceBlocks(editor.document, blocksToBlockNote(blocksRef.current) as never);
+    } finally {
+      reconcilingRef.current = false;
+    }
+    // Adopt the editor's exact round-trip so reconciliation never writes back
+    // normalization differences the user did not make.
+    const adopted = new Map<string, BaselineEntry>();
+    for (const entry of blockNoteToBlockRecordEntries(editor.document as never, pageIdRef.current)) {
+      // Revisions are monotonic: never adopt a stale fetched revision over the
+      // fresher one a save already returned, or the next save would conflict.
+      const revision = Math.max(incoming.get(entry.id)?.revision ?? 0, baseline.get(entry.id)?.revision ?? 0);
+      adopted.set(entry.id, { input: entry.input, revision });
+    }
+    baselineRef.current = adopted;
+    idMapRef.current = new Map();
+    deletedRef.current = new Set();
+    seededRef.current = true;
+    pendingExternalRef.current = false;
+    onDirtyChange(false);
+  }, [editor, onDirtyChange]);
+  const reconcileRef = useRef(reconcileFromDetail);
+  reconcileRef.current = reconcileFromDetail;
+
+  useEffect(() => {
+    reconcileRef.current();
+  }, [blocks, editor]);
 
   const flushSync = useCallback((force = false): void => {
     if (!window.alDafter || (asyncSaveTest() && !force)) return;
@@ -293,12 +360,18 @@ function useBlockNotePersistence(options: {
       if (mountedRef.current) {
         const { updates, inserts, deletes } = collect();
         const dirty = updates.size > 0 || inserts.length > 0 || deletes.length > 0;
-        if (!dirty) onDirtyChange(false);
+        if (!dirty) {
+          dirtyRef.current = false;
+          onDirtyChange(false);
+          if (pendingExternalRef.current) reconcileRef.current();
+        }
       }
     }
   }, [collect, onDirtyChange]);
 
   const schedule = useCallback((): void => {
+    if (reconcilingRef.current) return;
+    dirtyRef.current = true;
     onDirtyChange(true);
     flushSync();
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -367,6 +440,100 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     editor, pageId, blocks,
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+
+  // Page-level editor shortcuts (help lists Ctrl+D duplicate, Ctrl+Alt+T
+  // expand/collapse all toggles and Ctrl+Enter check to-do) restored on top of
+  // BlockNote, plus the Ctrl+K link flow requested by the app shell.
+  const [linkRequest, setLinkRequest] = useState<{ range: Range; text: string } | null>(null);
+  const [linkUrl, setLinkUrl] = useState('');
+  const linkInputRef = useRef<HTMLInputElement>(null);
+  const requestLink = useCallback((): void => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+    setLinkRequest({ range: selection.getRangeAt(0).cloneRange(), text: selection.toString() });
+    setLinkUrl('');
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent): void => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest('.blocknote-workspace')) return;
+      const mod = event.ctrlKey || event.metaKey;
+      // Capture phase: ProseMirror collapses the selection on Ctrl+K, so the
+      // link request must be recorded before its keymap runs.
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestLink();
+          return;
+        }
+      }
+      if (event.defaultPrevented) return;
+      if (mod && event.altKey && event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        const toggles: Array<{ id: string; props: { collapsed?: boolean } }> = [];
+        const walk = (items: Array<{ type: string; id: string; props: { collapsed?: boolean }; children?: unknown[] }>): void => {
+          for (const item of items) {
+            if (item.type === 'toggle') toggles.push(item);
+            if (Array.isArray(item.children)) walk(item.children as never[]);
+          }
+        };
+        walk(editor.document as never[]);
+        if (toggles.length === 0) return;
+        const collapse = toggles.some((item) => !item.props.collapsed);
+        for (const item of toggles) editor.updateBlock(item.id, { props: { collapsed: collapse } } as never);
+        return;
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
+        event.preventDefault();
+        const block = editor.getTextCursorPosition().block;
+        const partial = { type: block.type, props: { ...block.props }, content: block.content, children: block.children };
+        editor.insertBlocks([partial] as never[], block.id, 'after');
+        return;
+      }
+      if (mod && !event.altKey && event.key === 'Enter') {
+        const block = editor.getTextCursorPosition().block;
+        if (block.type !== 'checkListItem') return;
+        event.preventDefault();
+        editor.updateBlock(block, { props: { checked: !block.props.checked } } as never);
+        return;
+      }
+      // Backspace at the very start of the first empty block returns the caret
+      // to the page title, exactly like Notion.
+      if (event.key === 'Backspace' && !mod && !event.altKey) {
+        const block = editor.getTextCursorPosition().block;
+        if (editor.document[0]?.id !== block.id) return;
+        const text = Array.isArray(block.content)
+          ? block.content.map((item: { text?: string }) => item.text ?? '').join('')
+          : String(block.content ?? '');
+        if (text) return;
+        const selection = window.getSelection();
+        if (!selection || !selection.isCollapsed || selection.anchorOffset !== 0) return;
+        event.preventDefault();
+        document.querySelector<HTMLInputElement | HTMLElement>('.editor-title')?.focus();
+      }
+    };
+    document.addEventListener('keydown', handler, true);
+    return () => document.removeEventListener('keydown', handler, true);
+  }, [editor, requestLink]);
+
+  useEffect(() => {
+    document.addEventListener('al-dafter:request-link', requestLink);
+    return () => document.removeEventListener('al-dafter:request-link', requestLink);
+  }, [requestLink]);
+
+  const applyLink = (): void => {
+    const url = linkUrl.trim();
+    if (!linkRequest || !/^https?:\/\//i.test(url)) return;
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(linkRequest.range);
+    editor.focus();
+    editor.createLink(url);
+    setLinkRequest(null);
+  };
 
   useEffect(() => {
     if (!focusBlockId) return;
@@ -445,7 +612,15 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       },
       {
         title: 'Synced block', group: 'Advanced',
-        onItemClick: () => insertBlock({ type: 'syncedBlock', props: { syncOriginal: true } }),
+        onItemClick: () => {
+          insertBlock({ type: 'syncedBlock', props: { syncOriginal: true } });
+          // The source id is the block's own id so duplicated copies can point
+          // back at it and the whole sync group propagates edits.
+          const created = editor.getTextCursorPosition().block;
+          if (created.type === 'syncedBlock' && !created.props.syncSourceId) {
+            editor.updateBlock(created, { props: { syncSourceId: created.id } });
+          }
+        },
       },
       {
         title: 'Breadcrumb', group: 'Advanced',
@@ -522,6 +697,33 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
         </BlockNoteView>
+        <NotionDialog
+          open={Boolean(linkRequest)}
+          onOpenChange={(open) => { if (!open) setLinkRequest(null); }}
+          className="link-dialog"
+          ariaLabel="Add link"
+          title="Add link"
+          initialFocusRef={linkInputRef}
+        >
+          <div className="link-dialog-body">
+            <label htmlFor="blocknote-link-url">Page link URL</label>
+            <input
+              ref={linkInputRef}
+              id="blocknote-link-url"
+              aria-label="Page link URL"
+              value={linkUrl}
+              dir="ltr"
+              placeholder="https://…"
+              onChange={(event) => setLinkUrl(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyLink(); } }}
+            />
+            {linkRequest?.text ? <p className="link-dialog-text" dir="auto">{linkRequest.text}</p> : null}
+            <div className="link-dialog-actions">
+              <button type="button" className="secondary-button" onClick={() => setLinkRequest(null)}>Cancel</button>
+              <button type="button" className="primary-button" onClick={applyLink} disabled={!/^https?:\/\//i.test(linkUrl.trim())}>Apply link</button>
+            </div>
+          </div>
+        </NotionDialog>
       </div>
     </EditorUIContext.Provider>
   );

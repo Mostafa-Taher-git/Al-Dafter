@@ -1150,7 +1150,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 /* Search */
 .modal-backdrop { position: fixed; z-index: var(--z-modal); inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 9vh 20px 20px; background: rgb(0 0 0 / 55%); }
 /* Radix portals Content as a sibling of Overlay, so position each dialog explicitly above it. */
-.modal-backdrop ~ .search-dialog, .modal-backdrop ~ .share-dialog, .modal-backdrop ~ .move-page-dialog {
+.modal-backdrop ~ .search-dialog, .modal-backdrop ~ .share-dialog, .modal-backdrop ~ .move-page-dialog, .modal-backdrop ~ .link-dialog {
   position: fixed;
   z-index: calc(var(--z-modal) + 1);
   top: 9vh;
@@ -2323,6 +2323,8 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 
 /* ── BlockNote workspace editor (Phase 4A) ───────────────────────────────── */
 .blocknote-workspace { width: 100%; max-width: 100%; }
+/* Keep a breathing gap between the discussions module and the block canvas. */
+.comments-section ~ .editor-body, .page-comments + .page-blocks { margin-top: 8px; }
 .blocknote-workspace .bn-container {
   --bn-colors-editor-background: transparent;
   --bn-colors-editor-text: var(--text);
@@ -2341,10 +2343,25 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
   font-family: var(--font-body);
 }
 .blocknote-workspace .bn-editor { padding: 0; background: transparent; color: var(--text); }
+/* Seamless writing canvas: the editor never paints a focus ring (Notion). */
+.blocknote-workspace .bn-editor:focus, .blocknote-workspace .bn-editor:focus-visible { outline: none; }
 .blocknote-workspace .bn-block-content { padding: 2px 0; }
 .blocknote-workspace .bn-block-group .bn-block-group { margin-left: 22px; }
 .blocknote-workspace .bn-inline-content { font-size: 16px; line-height: 1.55; }
-.blocknote-workspace .bn-block-content[data-content-type='heading'] .bn-inline-content { font-weight: 600; }
+/* Notion font styles: Serif 17/27.2, Mono 15/24 (small text still wins below). */
+.font-serif .blocknote-workspace .bn-inline-content { font-size: 17px; line-height: 1.6; }
+.font-mono .blocknote-workspace .bn-inline-content { font-size: 15px; line-height: 1.6; }
+/* Authentic Notion heading scale: H1 30px, H2 24px, H3 20px, H4 16px. BlockNote
+   renders H1 without a data-level attribute; H2+ carry data-level. BlockNote's
+   own padding-top is replaced by our Notion margins below. */
+.blocknote-workspace .bn-block-content[data-content-type='heading'] { padding-top: 0; margin-top: 24px; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'] .bn-inline-content { font-size: 30px; line-height: 1.3; font-weight: 600; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='2'] { margin-top: 18px; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='2'] .bn-inline-content { font-size: 24px; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='3'] { margin-top: 14px; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='3'] .bn-inline-content { font-size: 20px; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='4'] { margin-top: 10px; }
+.blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='4'] .bn-inline-content { font-size: 16px; }
 .blocknote-workspace .bn-block-content[data-content-type='codeBlock'] { border-radius: 5px; font-family: var(--font-mono); font-size: 13px; }
 .blocknote-workspace .bn-block-content[data-content-type='whiteboard'] { padding: 0; }
 .blocknote-workspace .bn-editor table { width: 100%; border-collapse: collapse; }
@@ -2352,7 +2369,18 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .blocknote-workspace .bn-side-menu { z-index: var(--z-menu); }
 .blocknote-workspace .bn-suggestion-menu, .blocknote-workspace .bn-formatting-toolbar, .blocknote-workspace .bn-drag-handle-menu, .blocknote-workspace .bn-link-toolbar { z-index: var(--z-menu); }
 .small-text .blocknote-workspace .bn-inline-content { font-size: 14px; }
+.small-text .blocknote-workspace .bn-block-content[data-content-type='heading'] .bn-inline-content { font-size: 26px; }
+.small-text .blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='2'] .bn-inline-content { font-size: 21px; }
+.small-text .blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='3'] .bn-inline-content { font-size: 18px; }
+.small-text .blocknote-workspace .bn-block-content[data-content-type='heading'][data-level='4'] .bn-inline-content { font-size: 14px; }
 .font-serif .blocknote-workspace .bn-inline-content { font-family: Lyon-Text, Georgia, ui-serif, serif; }
+.link-dialog { width: min(420px, calc(100vw - 32px)); padding: 16px; border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.link-dialog-body { display: flex; flex-direction: column; gap: 10px; }
+.link-dialog-body label { color: var(--muted); font-size: 12px; font-weight: 500; }
+.link-dialog-body input { width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 4px; outline: 0; background: var(--bg); color: var(--text); font-size: 13px; }
+.link-dialog-body input:focus { border-color: var(--blue); }
+.link-dialog-text { margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.link-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .font-mono .blocknote-workspace .bn-inline-content { font-family: iawriter-mono, Nitti, Menlo, Courier, monospace; }
 
 /* Native custom blocks */

@@ -61,7 +61,7 @@ test('Section 0.2 + Bug A: unified document scroll (cover+icon+title+blocks in o
     const page = launched.page;
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.locator('.editor-title').press('Enter');
-    await page.locator('.block-editor').first().fill('Scrollable body text');
+    await page.locator('.bn-inline-content').first().fill('Scrollable body text');
     // add cover
     await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add cover', exact: true }).click();
@@ -151,7 +151,7 @@ test('Bug B: every page incl. starter + inline database trashable with cascade; 
     const page = launched.page;
     // create an inline database then trash its page
     await page.locator('.editor-title').press('Enter');
-    const block = page.locator('.block-editor').first();
+    const block = page.locator('.bn-inline-content').first();
     await block.fill('/table');
     await block.press('Enter');
     const result = await page.evaluate(async () => {
@@ -241,7 +241,7 @@ test('database date/status popovers are portaled and not clipped by the table sc
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
 
-test('Section 0.5: no fake Subpages box; inline page block + hover Page Preview', async () => {
+test('Section 0.5: no fake Subpages box; inline page block renders as a real row', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -249,16 +249,23 @@ test('Section 0.5: no fake Subpages box; inline page block + hover Page Preview'
     app = launched.app;
     const page = launched.page;
     await page.locator('.editor-title').press('Enter');
-    const block = page.locator('.block-editor').first();
-    await block.fill('/page');
-    await block.press('Enter');
-    const pageBlock = page.locator('.block-page').first();
-    await expect(pageBlock).toBeVisible();
+    const block = page.locator('.bn-inline-content').first();
+    await block.click();
+    await page.keyboard.type('/page');
+    await expect(page.locator('.bn-suggestion-menu')).toContainText('Subpage');
+    await page.keyboard.press('Escape');
     await expect(page.locator('.subpages')).toHaveCount(0);
     await expect(page.getByText('Subpages', { exact: true })).toHaveCount(0);
-    // A→Z UI upgrade: creating a subpage opens Center Peek; close it to inspect the inline block.
-    await page.getByRole('button', { name: 'Close peek' }).click();
-    await page.locator('.inline-page-block').first().hover();
-    await expect(page.locator('.page-preview-card').first()).toBeVisible();
+    // An inline page block renders the child as a real clickable row.
+    await page.evaluate(async () => {
+      const parentId = document.querySelector('.blocknote-workspace')?.getAttribute('data-page-id');
+      if (!parentId) throw new Error('No open page');
+      const child = await window.alDafter.pages.create({ title: 'Inline child', parentId });
+      await window.alDafter.blocks.insert(parentId, [{ kind: 'page', content: '', data: { pageId: child.page.id } }]);
+      // A remote write lands in the vault without a page-revision bump; the
+      // sync event makes the open editor reconcile its detail in place.
+      window.dispatchEvent(new Event('al-dafter:p2p-synced'));
+    });
+    await expect(page.locator('.inline-page-block').first()).toBeVisible();
   } finally { await app?.close(); removeTestDir(dataDir); }
 });

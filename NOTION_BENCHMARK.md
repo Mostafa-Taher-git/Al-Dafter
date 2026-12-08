@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-06 (v0.9.0)
+Last updated: 2026-12-08 (v0.9.1, Phase 4B)
 
 ## Scope and method
 
@@ -18,13 +18,14 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 |---|---|---|---|
 | App shell | `270px` resizable sidebar, `44px` top bar, page tree, Quick Find | Verified | User-requested multi-tab strip is intentionally retained |
 | Page header | Icon/cover pickers, `40/48` title, font/small/full-width/lock controls | Verified | Licensed Notion fonts and complete icon library are not bundled |
-| Writing canvas | Click empty space and type; Enter creates the next block; no Add block button or blue editing outline | Verified | None known in covered desktop/mobile flows |
-| Block shortcuts | Markdown conversion, slash menu, lists, to-dos, quotes, dividers, code | Verified | Notion's complete private block ecosystem is not replicated |
-| Block action menu | `265x437` portaled menu, `Search actions…` (focused on open), `Turn into`/`Color` submenus, `Copy link`/`Duplicate`/`Move to`/`Comment`/`Delete`, last-edited meta, word/character counts | Verified | Submenu contents are limited to the block kinds AL-Dafter implements; `Close menu esc` belongs to the slash menu |
-| Block types | Headings, toggles, callouts, code, tables, media, whiteboards, columns | Verified | Rich bookmark metadata fetching and advanced image crop remain approximate |
+| Writing canvas | Click empty space and type; Enter creates the next block; no Add block button or blue editing outline | Verified on BlockNote | Focus returns from an empty first block to the title with Backspace |
+| Block shortcuts | Markdown conversion, slash menu, lists, to-dos, quotes, dividers, code, `Ctrl+D` duplicate, `Ctrl+Alt+T` toggles, `Ctrl+Enter` to-do | Verified | Notion's complete private block ecosystem is not replicated |
+| Block action menu | BlockNote side menu and drag handle; AL-Dafter overlays (dialogs, menus, selects, popovers) are Radix on one z-index scale | Verified | The legacy 265px action menu with `Search actions…` was deleted with the old editor |
+| Block types | Headings, toggles, callouts, code, tables, media, whiteboards, columns, synced blocks, inline pages | Verified | Rich bookmark metadata fetching and advanced image crop remain approximate |
 | Handles and drag/drop | Six-dot handle, plus control, insertion indicator, vertical reorder | Verified in Electron | Live Notion indicator CSS was not observable through the Browser bridge |
 | Columns | 2–5 fluid columns, `46px` gaps, resize line, cross-column moves | Verified | Notion's private layout engine is not reproduced |
-| Selection and toolbar | Multi-block selection, formatting, duplicate/delete, non-AI action card | Verified | Arbitrary partial ranges spanning blocks format whole blocks |
+| Selection and toolbar | BlockNote native selection and formatting toolbar (bold/italic/underline, colors, link, block type), no AI actions | Verified | The legacy custom action card and inline-reaction menu were removed with the old editor |
+| Editor engine | BlockNote `0.57.1` with the AL-Dafter schema and no AI package | Verified | Notion's proprietary editor engine is not reproduced |
 | Database properties | Names/types/options/widths, `36px` headers, `5px` resize hit area | Verified | Relation/Rollup aggregates and full Formula language remain limited |
 | Database views | Table, Board, Gallery, List, Calendar, Timeline | Verified | Chart, Feed, Map, and Dashboard are not implemented |
 | Calendar | Seven equal columns, `124px` cells, month navigation, weekends, No date | Verified | Drag-reschedule and multi-day event rendering remain limited |
@@ -33,6 +34,26 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 | Right-to-left | Mirrored shell, sidebar, gutter, block menus, cover actions, and side peek when the interface language is Arabic | Verified | Mirrored text alignment follows the interface direction; mixed-direction inline runs rely on `dir="auto"` |
 | Sync and agents | Full/selected device sync, mobile web, MCP database/block/page control | Verified | Linux package verification is delegated to release CI |
 | Exclusions | Notion AI, authentication, accounts, members, permissions, billing | Intentionally excluded | None; these must never be added |
+
+## Phase 4 verification record (2026-12-08, v0.9.1)
+
+Four upgrade phases landed on `main` (local commits only): live Notion CDP tokens and 47 offline covers, the complete Radix overlay migration, the TanStack Table + `@tanstack/react-virtual` + `@dnd-kit` database engine, and the clean-slate BlockNote editor with the native transparent Whiteboard.
+
+- **Editor engine:** `@blocknote/core`, `@blocknote/react` and `@blocknote/ariakit` `0.57.1` replace the custom contenteditable editor. `BlockEditor.tsx`, `block-editor-interactions.ts`, `WhiteboardView.tsx`, `BlockExtras.tsx` and `editor-shared.tsx` are permanently deleted (Phase 4A net delta `-1,106` lines). `@blocknote/xl-ai` is not installed.
+- **Heading typography:** `.blocknote-workspace` headings are H1 `30px`, H2 `24px`, H3 `20px`, H4 `16px` at `1.3` line-height / weight `600`, scaling to `26/21/18/14px` in Small text. E2E asserts H1 `>= 28px`.
+- **Synced blocks:** the vault resolves the sync-group root and rewrites the root plus every copy in one transaction; copies normalize to `syncSourceId`/`syncOriginal` and refresh in the mounted editor through the page detail.
+- **Live external updates:** P2P/MCP writes into an open, idle page reconcile the mounted BlockNote document in place (monotonic revision guard, editor round-trip adopted as the new baseline) without a page switch or reload.
+- **Whiteboard:** native BlockNote block, transparent canvas, 1px frame, right/bottom/corner resize handles persisted to SQLite + Yjs, full floating toolbar.
+- **Verification:** typecheck clean; `npm test` **139/139** (25 files); full Playwright E2E **158/158** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` and `npm audit --audit-level=high` all pass.
+- **Review vault:** `scripts/seed-review-vault.mjs` seeds a clean-slate vault from a sanitized Notion export (19 pages, 10 databases, 68 rows) and captures screenshots outside the repository for side-by-side visual review.
+
+Remaining limitations after Phase 4:
+
+- Only one embedded database renders per page (`pageDatabase` is the first database bound to the page); other databases stay reachable as standalone database views.
+- Concurrent rich-text formatting of the same block can duplicate visible content because block HTML round-trips through sanitized HTML in `Y.Text`.
+- Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
+- BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
+- Rich bookmark metadata fetching and advanced image crop remain approximate.
 
 ## v0.9.0 verification record (2026-12-06)
 

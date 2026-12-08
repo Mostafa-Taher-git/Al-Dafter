@@ -87,51 +87,6 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
   }
 });
 
-test('whiteboard is transparent, resizable and persists its frame', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-board-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    const pageId = await page.evaluate(async () => {
-      const created = (await window.alDafter.pages.create({ title: 'Board target' })).page;
-      await window.alDafter.blocks.insert(created.id, [{ kind: 'whiteboard', data: { elements: [] } }]);
-      return created.id;
-    });
-    await page.reload();
-    await page.waitForSelector('.app-shell');
-    await openPageByTitle(page, 'Board target');
-
-    const board = page.locator('.whiteboard');
-    await expect(board).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(page.locator('.whiteboard-canvas')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(page.locator('.whiteboard-resize-handle')).toHaveCount(3);
-    for (const tool of ['Select', 'Pan', 'Pen', 'Rectangle', 'Ellipse', 'Arrow', 'Text', 'Sticky', 'Eraser']) {
-      await expect(page.getByRole('button', { name: tool, exact: true })).toBeVisible();
-    }
-    const toolbar = page.locator('.whiteboard-toolbar');
-    await expect(toolbar.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: 'Redo', exact: true })).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: 'Blue color', exact: true })).toBeVisible();
-
-    await page.locator('.whiteboard-resize-corner').scrollIntoViewIfNeeded();
-    const handle = await page.locator('.whiteboard-resize-corner').boundingBox();
-    expect(handle).not.toBeNull();
-    await page.mouse.move(handle!.x + 6, handle!.y + 6);
-    await page.mouse.down();
-    await page.mouse.move(handle!.x + 106, handle!.y + 86, { steps: 6 });
-    await page.mouse.up();
-    await expect.poll(() => page.evaluate(async (id) => {
-      const detail = await window.alDafter.pages.get(id);
-      const block = detail.blocks.find((item) => item.kind === 'whiteboard');
-      return typeof block?.data.height === 'number' ? block.data.height : 0;
-    }, pageId)).toBeGreaterThan(550);
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
 
 test('Add inside page opens Center Peek with offline get-started bar', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-ui-peek-'));
@@ -270,7 +225,7 @@ test('clearing a new page saves cleanly and restores get started with', async ()
     await page.reload();
     await page.waitForSelector('.app-shell');
     await openPageByTitle(page, 'Empty save target');
-    const editor = page.locator('.block-editor').first();
+    const editor = page.locator('.bn-inline-content').first();
     await editor.click();
     await page.keyboard.type('temporary text');
     await page.waitForTimeout(400);

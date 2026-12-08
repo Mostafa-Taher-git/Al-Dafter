@@ -78,8 +78,8 @@ test('imports Markdown pages from an uploaded ZIP archive', async () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'alpha' })).toBeVisible();
     await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'alpha' }).click();
-    await expect(page.locator('.block-heading1')).toContainText('Alpha heading');
-    await expect(page.locator('.block-paragraph').first()).toContainText('Alpha body text from the zip.');
+    await expect(page.locator('h1.bn-inline-content')).toContainText('Alpha heading');
+    await expect(page.locator('p.bn-inline-content').first()).toContainText('Alpha body text from the zip.');
   } finally {
     await app?.close();
     removeTestDir(dataDir);

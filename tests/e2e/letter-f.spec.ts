@@ -15,7 +15,7 @@ test('opens find in page with cmd/ctrl+F and cycles matches', async () => {
     app = launched.app;
     const page = launched.page;
     await page.locator('.editor-title').press('Enter');
-    await page.locator('.block-editor').first().fill('needle in a haystack, another needle here');
+    await page.locator('.bn-inline-content').first().fill('needle in a haystack, another needle here');
 
     await page.keyboard.press('Control+f');
     const find = page.getByRole('search', { name: 'Find in page' });

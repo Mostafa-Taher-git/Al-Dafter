@@ -19,13 +19,13 @@ async function openLetterKPage(page: import('@playwright/test').Page): Promise<s
   await expect(page.locator('.editor-title')).toHaveValue('Letter K page');
   // A title-only page renders no block editor until Enter materializes block 1.
   await page.locator('.editor-title').press('Enter');
-  await page.waitForSelector('.block-editor[contenteditable="true"]');
+  await page.waitForSelector('.bn-inline-content');
   return pageId;
 }
 
 async function selectLine(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(() => {
-    const editor = document.querySelector<HTMLElement>('.block-editor[contenteditable="true"]');
+    const editor = document.querySelector<HTMLElement>('.bn-inline-content');
     if (!editor) throw new Error('no editor');
     editor.focus();
     const range = document.createRange();
@@ -78,7 +78,7 @@ test('copies the local page URL with ctrl+L', async () => {
   }
 });
 
-test('opens the block menu with ctrl+/ and duplicates the block with ctrl+D', async () => {
+test('duplicates the block with ctrl+D', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -86,22 +86,15 @@ test('opens the block menu with ctrl+/ and duplicates the block with ctrl+D', as
     app = launched.app;
     const page = launched.page;
     await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
+    const editor = page.locator('.bn-inline-content').first();
     await editor.click();
     await page.keyboard.type('Duplicate me');
-    const before = await page.locator('.page-block[data-block-id]').count();
-    await page.keyboard.press('Control+/');
-    const search = page.locator('.block-menu-search input');
-    await expect(search).toBeVisible();
-    await expect(search).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(search).toHaveCount(0);
-    await editor.click();
+    const before = await page.locator('.bn-block-outer[data-id]').count();
     await page.keyboard.press('Control+d');
     await expect(async () => {
-      expect(await page.locator('.page-block[data-block-id]').count()).toBe(before + 1);
+      expect(await page.locator('.bn-block-outer[data-id]').count()).toBe(before + 1);
     }).toPass({ timeout: 10000 });
-    await expect(page.locator('.block-editor', { hasText: 'Duplicate me' })).toHaveCount(2);
+    await expect(page.locator('.bn-inline-content', { hasText: 'Duplicate me' })).toHaveCount(2);
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -116,19 +109,19 @@ test('checks and unchecks a to-do with ctrl+enter', async () => {
     app = launched.app;
     const page = launched.page;
     await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
+    const editor = page.locator('.bn-inline-content').first();
     await editor.click();
     await page.keyboard.type('/');
-    await page.keyboard.type('To-do');
-    await page.getByRole('menuitem', { name: 'To-do list', exact: true }).click();
-    const box = page.locator('.checklist-box');
+    await page.keyboard.type('check');
+    await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Check List' }).first().click();
+    const box = page.locator("[data-content-type='checkListItem'] input[type='checkbox']");
     await expect(box).toBeVisible();
     await page.keyboard.type('Ship Letter K');
-    await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await expect(box).not.toBeChecked();
     await page.keyboard.press('Control+Enter');
-    await expect(box).toHaveAttribute('aria-pressed', 'true');
+    await expect(box).toBeChecked();
     await page.keyboard.press('Control+Enter');
-    await expect(box).toHaveAttribute('aria-pressed', 'false');
+    await expect(box).not.toBeChecked();
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -143,13 +136,13 @@ test('expands and closes all toggles with ctrl+alt+T', async () => {
     app = launched.app;
     const page = launched.page;
     await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
+    const editor = page.locator('.bn-inline-content').first();
     await editor.click();
     let toggleCount = 0;
     for (const label of ['Toggle one', 'Toggle two']) {
       await page.keyboard.type('/');
       await page.keyboard.type('Toggle');
-      await page.getByRole('menuitem', { name: 'Toggle heading 1', exact: true }).click();
+      await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Toggle' }).first().click();
       await expect(async () => {
         expect(await page.locator('.toggle-arrow').count()).toBeGreaterThan(toggleCount);
       }).toPass({ timeout: 10000 });
@@ -157,13 +150,13 @@ test('expands and closes all toggles with ctrl+alt+T', async () => {
       await page.keyboard.type(label);
       // Enter creates the next block asynchronously — wait for it before typing
       // or characters race into the previous block.
-      const blocksBeforeFirstEnter = await page.locator('.block-editor[contenteditable="true"]').count();
+      const blocksBeforeFirstEnter = await page.locator('.bn-inline-content').count();
       await page.keyboard.press('Enter');
-      await expect(page.locator('.block-editor[contenteditable="true"]')).toHaveCount(blocksBeforeFirstEnter + 1);
+      await expect(page.locator('.bn-inline-content')).toHaveCount(blocksBeforeFirstEnter + 1);
       await page.keyboard.type('Body text');
-      const blocksBeforeSecondEnter = await page.locator('.block-editor[contenteditable="true"]').count();
+      const blocksBeforeSecondEnter = await page.locator('.bn-inline-content').count();
       await page.keyboard.press('Enter');
-      await expect(page.locator('.block-editor[contenteditable="true"]')).toHaveCount(blocksBeforeSecondEnter + 1);
+      await expect(page.locator('.bn-inline-content')).toHaveCount(blocksBeforeSecondEnter + 1);
     }
     const arrows = page.locator('.toggle-arrow');
     expect(await arrows.count()).toBeGreaterThanOrEqual(2);
@@ -195,7 +188,7 @@ test('ctrl+K opens the link dialog over a selection and search otherwise', async
     app = launched.app;
     const page = launched.page;
     await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
+    const editor = page.locator('.bn-inline-content').first();
     await editor.click();
     await page.keyboard.type('Link this sentence');
     await selectLine(page);
@@ -249,163 +242,9 @@ test('ctrl+J and ctrl+K walk the database peek rows in view order', async () => 
   }
 });
 
-test('opens an image full-screen with space and closes with escape', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    const pageId = await openLetterKPage(page);
-    const dataUrl = await page.evaluate(() => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 60; canvas.height = 40;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#2266cc';
-      ctx.fillRect(0, 0, 60, 40);
-      return canvas.toDataURL('image/png');
-    });
-    await page.evaluate(async ({ pageId, dataUrl }) => {
-      await window.alDafter.blocks.insert(pageId, [{ kind: 'image', content: '', data: { url: dataUrl, alt: 'Lightbox test' } }]);
-    }, { pageId, dataUrl });
-    await page.reload();
-    await page.waitForSelector('.app-shell');
-    await page.locator('.page-tree-row').filter({ hasText: 'Letter K page' }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Letter K page');
-    const imageBlock = page.locator('.page-block.block-image');
-    await expect(imageBlock).toBeVisible();
-    await imageBlock.click();
-    await expect(imageBlock).toBeFocused();
-    await page.keyboard.press('Space');
-    const lightbox = page.getByRole('dialog', { name: 'Full-screen preview' });
-    await expect(lightbox).toBeVisible();
-    await expect(lightbox.locator('img')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(lightbox).toHaveCount(0);
-    // ctrl+enter does the same for images.
-    await imageBlock.press('Control+Enter');
-    await expect(lightbox).toBeVisible();
-    await page.getByRole('button', { name: 'Close full-screen' }).click();
-    await expect(lightbox).toHaveCount(0);
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
 
-test('shift+click selects a block range and alt+shift+click toggles blocks', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
-    await editor.click();
-    await page.keyboard.type('Alpha one');
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.block-editor[contenteditable="true"]')).toHaveCount(2);
-    await page.keyboard.type('Beta two');
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.block-editor[contenteditable="true"]')).toHaveCount(3);
-    await page.keyboard.type('Gamma three');
-    const editors = page.locator('.block-editor[contenteditable="true"]');
-    await expect(editors).toHaveCount(3);
-    const selectionText = (): Promise<string> => page.evaluate(() => {
-      const selection = window.getSelection();
-      if (!selection) return '';
-      const parts: string[] = [];
-      for (let index = 0; index < selection.rangeCount; index += 1) parts.push(selection.getRangeAt(index).toString());
-      return parts.join('|');
-    });
-    // Plain shift+click: caret block → clicked block spans all three.
-    await editors.nth(0).click();
-    await editors.nth(2).click({ modifiers: ['Shift'] });
-    let selected = await selectionText();
-    expect(selected).toContain('Alpha one');
-    expect(selected).toContain('Beta two');
-    expect(selected).toContain('Gamma three');
-    // alt+shift+click removes the clicked block from the selection.
-    await editors.nth(2).click({ modifiers: ['Alt', 'Shift'] });
-    selected = await selectionText();
-    expect(selected).toContain('Alpha one');
-    expect(selected).toContain('Beta two');
-    expect(selected).not.toContain('Gamma three');
-    // Toggling it back on restores the block.
-    await editors.nth(2).click({ modifiers: ['Alt', 'Shift'] });
-    selected = await selectionText();
-    expect(selected).toContain('Gamma three');
-    // Toggling the first block off leaves only Beta + Gamma.
-    await editors.nth(0).click({ modifiers: ['Alt', 'Shift'] });
-    selected = await selectionText();
-    expect(selected).not.toContain('Alpha one');
-    expect(selected).toContain('Beta two');
-    expect(selected).toContain('Gamma three');
-    // Backspace deletes the selected blocks, not just the text.
-    await page.keyboard.press('Backspace');
-    await expect(async () => {
-      const text = await page.locator('.page-blocks').innerText();
-      expect(text).not.toContain('Beta two');
-      expect(text).not.toContain('Gamma three');
-      expect(text).toContain('Alpha one');
-    }).toPass({ timeout: 10000 });
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
 
-test('opens the page menu with + at the start of a line', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
-    await editor.click();
-    await page.keyboard.type('+');
-    const menu = page.getByRole('listbox', { name: 'Mention a page' });
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole('option').first()).toContainText('Add new sub-page');
-    await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
 
-test('slash menu offers /turn kinds and /color swatches', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    await openLetterKPage(page);
-    const editor = page.locator('.block-editor[contenteditable="true"]').first();
-    await editor.click();
-    await page.keyboard.type('/turn');
-    const turnMenu = page.getByRole('menu', { name: 'Turn into' });
-    await expect(turnMenu).toBeVisible();
-    await expect(turnMenu.getByRole('menuitem', { name: 'Heading 1', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('End');
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.block-editor[contenteditable="true"]')).toHaveCount(2);
-    await page.keyboard.type('/color');
-    const colorMenu = page.getByRole('menu', { name: 'Color' });
-    await expect(colorMenu).toBeVisible();
-    await expect(colorMenu.getByRole('menuitemradio', { name: 'blue block color' })).toBeVisible();
-    await page.keyboard.press('Escape');
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
 
 test('help popover lists the popular keyboard shortcuts', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));

@@ -30,8 +30,11 @@ Core philosophy:
 | Runtime | Node.js 24 required (E2E loader); CI uses Node 24 | Builds, tests, MCP, release scripts |
 | Desktop shell | Electron `45.5.0` | Sandboxed renderer, context isolation, narrow preload IPC |
 | UI | React `19.3.1`, TypeScript `5.9.3` | Renderer and shared contracts |
+| Editor | BlockNote `0.57.1` (`@blocknote/core`, `@blocknote/react`, `@blocknote/ariakit`) | Inline block editor with a local schema; `@blocknote/xl-ai` is never installed |
+| Overlays | Radix UI primitives | Dialogs, alert dialogs, popovers, dropdown menus, selects, tooltips |
+| Database engine | TanStack Table `8.21.3`, TanStack Virtual `3.14.32`, dnd-kit `6.3.1` | Virtualized table rows, property-based board drag/drop |
 | Build | Vite `8.3.8`, electron-vite `6.0.0` | Main/preload/renderer bundles |
-| Desktop storage | `node:sqlite`, WAL, schema v8 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state, chunked local assets |
+| Desktop storage | `node:sqlite`, WAL, schema v12 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state, chunked local assets |
 | Web/mobile storage | IndexedDB v3 plus localStorage recovery copy | Atomic multi-store persistence, backups, and chunked local assets |
 | Mobile | Capacitor `8.6.3`; Android min SDK 26, compile/target SDK 36 | Native Android wrapper and barcode scanner |
 | CRDT | Yjs `13.6.33` | Shared maps, text, arrays, incremental updates |
@@ -216,6 +219,14 @@ rules below.
 - Emoji use the bundled `src/renderer/assets/NotoColorEmoji.ttf` through `--font-emoji`, so
   page icons, callouts, reactions and the icon picker render consistently on every platform.
 
+### Editor and live-sync truth pass (Phase 4)
+
+- **BlockNote is the only editor.** `src/renderer/components/editor/` owns the schema, persistence bridge, custom blocks and the native transparent Whiteboard. The legacy `BlockEditor.tsx`, `block-editor-interactions.ts`, `WhiteboardView.tsx`, `BlockExtras.tsx` and `editor-shared.tsx` are permanently deleted; do not resurrect contenteditable adapters.
+- **Authentic heading scale.** `.blocknote-workspace` headings are H1 `30px`, H2 `24px`, H3 `20px`, H4 `16px` at `line-height: 1.3` / weight `600`, with `24/18/14/10px` top margins; `.small-text` scales them to `26/21/18/14px`. Never reintroduce the flat `16px` inline-content override. `tests/e2e/blocknote-whiteboard.spec.ts` asserts H1 `>= 28px`.
+- **Synced blocks are one group.** The vault's `updateBlock` resolves the sync root, rewrites content on the root and every copy in one transaction, and normalizes `syncSourceId`/`syncOriginal` (root stores no source id). The editor tags an inserted original with its own id; duplicated blocks become copies. The mounted editor refreshes sibling copies from the page detail; never add a second renderer-side propagation that would fight the vault's revision bumps.
+- **External updates merge in place when idle.** `al-dafter:p2p-synced` refreshes the open page detail, and `BlockNoteWorkspaceEditor` reconciles the mounted document only when `!dirty`. The merge guard is monotonic: a fetched detail whose block revision is not newer than the local baseline is a normalized echo of our own save and is ignored. After replacing blocks it adopts the editor's exact round-trip as the baseline so it cannot write back normalization-only changes. Never reconcile mid-keystroke or overwrite a draft with an older snapshot.
+- **Known limits to keep documented:** one embedded database renders per page (`pageDatabase` is the first database bound to the page); BlockNote's rich-text model round-trips through sanitized HTML, so concurrent rich-text formatting of the same block can still duplicate content.
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.
@@ -239,7 +250,7 @@ rules below.
 - Block metadata and row cells use nested Yjs maps so concurrent keys merge instead of overwriting the whole object.
 - Block HTML is stored in `Y.Text`. Concurrent plain-text edits merge; concurrent rich-text formatting of the same serialized HTML block can still duplicate visible content. Do not hide this limitation.
 - In collapsed/peek mode the Inbox popover is viewport-anchored (not to the 0px sidebar) and closes on Escape; sidebar header buttons never shrink.
-- The block action menu (`⋮⋮` handle click) is a portaled 265px panel with a `Search actions…` field, a `Text` section, expandable `Turn into` and `Color` submenus, `Copy link`/`Duplicate`/`Move to`/`Comment`/`Delete` actions, and last-edited meta (avatar, name, timestamp) with word & character counts. The slash menu (`+` or `/` trigger) is a 317px portaled panel with a `Close menu esc` footer. Both are positioned via the `actionPosition`/`slashPosition` effect in `BlockEditor`; the action menu is mounted into `document.body` so it is never clipped by the page column. Opening either menu focuses its search field, matching Notion.
+- BlockNote owns the block side menu, drag handle, slash menu and formatting toolbar; all AL-Dafter overlays around them (dialogs, popovers, selects, menus, tooltips) are Radix primitives portaled to `document.body` on the shared z-index scale. `Ctrl+D` duplicates the focused block, `Ctrl+Alt+T` expands/collapses every toggle and `Ctrl+Enter` checks the focused to-do; `Ctrl+K` over a selection opens the link dialog and otherwise opens Search.
 - QR/text pairing codes contain `roomId` and `encryptionKey`. Never log them, send them to analytics, or include them in snapshots/releases.
 - RTL support: when the interface language is `ar`, `html[dir='rtl']` mirrors the sidebar, gutter, block menus, cover actions, peek resizer, and popovers. Page content keeps its own reading direction via `dir="auto"`.
 - Local mutations that finish during remote decryption are rebased from a pre-remote Yjs baseline before materialization. Do not replace this with a plain snapshot overwrite.
@@ -262,6 +273,7 @@ rules below.
 - Use stable selectors (`data-row-id`, roles, labels). Do not weaken assertions to make timing-dependent tests pass.
 - Electron profiles may remain locked briefly on Windows; test cleanup must not hide assertion failures.
 - Run the complete suite after changes to shared API, storage, sync, updater, or app-shell code.
+- **Review vault:** `node scripts/seed-review-vault.mjs --source <sanitized-export.json> --target <dataDir> [--shots <dir>] [--whiteboard "Title A,Title B"]` wipes the target, clears the reference seed, and seeds pages, databases and rows through the real Electron API. The script must never contain workspace titles or personal paths: everything comes from the export at runtime. Screenshots must be written outside the repository.
 
 ## Definition of done
 

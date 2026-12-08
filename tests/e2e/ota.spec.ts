@@ -223,13 +223,13 @@ test('web app boots and persists locally without a backend', async () => {
     await page.locator('.sidebar-header-button[aria-label="New page"]').click();
     await page.locator('.editor-title').fill('Browser local page');
     await page.locator('.editor-title').press('Enter');
-    await page.locator('.block-editor').first().fill('Browser persisted content');
+    await page.locator('.bn-inline-content').first().fill('Browser persisted content');
     await page.waitForTimeout(700);
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.locator('.page-tree-row').filter({ hasText: 'Browser local page' }).locator('.tree-page-link').click();
     await expect(page.locator('.editor-title')).toHaveValue('Browser local page');
-    await expect(page.locator('.block-editor').first()).toContainText('Browser persisted content');
+    await expect(page.locator('.bn-inline-content').first()).toContainText('Browser persisted content');
     expect(apiRequests).toEqual([]);
   } finally {
     await browser?.close();

@@ -335,10 +335,29 @@ export function Editor({
     </NotionPopover>
   ) : null;
 
+  // Place the caret in the BlockNote document and focus its real editable
+  // root (the ProseMirror element), not an individual inline-content node:
+  // focusing a child does not give the editor a usable selection.
+  const focusBlocks = (position: 'start' | 'end'): void => {
+    const root = blocksRef.current?.querySelector<HTMLElement>('.bn-editor');
+    const inline = blocksRef.current?.querySelectorAll<HTMLElement>('.bn-inline-content');
+    const target = position === 'start' ? inline?.[0] : inline?.[inline.length - 1];
+    if (root && target) {
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      range.collapse(position === 'end');
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      root.focus();
+      return;
+    }
+    root?.focus();
+  };
+
   const focusEditorAtStart = (): void => {
-    const editable = blocksRef.current?.querySelector<HTMLElement>('.bn-inline-content, [contenteditable="true"]');
-    if (editable) {
-      editable.focus();
+    if (blocksRef.current?.querySelector('.bn-inline-content')) {
+      focusBlocks('start');
       return;
     }
     void onInsert(null, 'paragraph');
@@ -348,18 +367,8 @@ export function Editor({
     if (event.button !== 0 || database || detail.page.locked) return;
     const target = event.target as HTMLElement;
     if (target.closest('button, a, input, textarea, select, [contenteditable="true"], .bn-side-menu, .bn-drag-handle-menu, .bn-formatting-toolbar, .bn-suggestion-menu, .editor-header, .page-cover, .database-view, .page-comments, .subpages, .editor-save-indicator, .image-crop-stage, .whiteboard')) return;
-    if (event.target !== event.currentTarget && !target.closest('.page-blocks')) return;
-    const editable = blocksRef.current?.querySelector<HTMLElement>('.bn-inline-content, [contenteditable="true"]');
-    if (editable) {
-      event.preventDefault();
-      const selection = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(editable);
-      range.collapse(false);
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      editable.focus();
-    }
+    event.preventDefault();
+    focusBlocks('end');
   };
 
   return (

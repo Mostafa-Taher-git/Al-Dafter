@@ -16,7 +16,7 @@ test('external vault edits refresh the open GUI and mobile has no overflow', asy
     await expect(page.locator('.page-tree-row').filter({ hasText: 'صفحة من وكيل خارجي' })).toBeVisible();
     await page.locator('.page-tree-row').filter({ hasText: 'صفحة من وكيل خارجي' }).locator('.tree-page-link').click();
     await expect(page.locator('.editor-title')).toHaveValue('صفحة من وكيل خارجي');
-    await expect(page.locator('.block-editor').first()).toContainText('تمت الإضافة من عملية أخرى.');
+    await expect(page.locator('.bn-inline-content').first()).toContainText('تمت الإضافة من عملية أخرى.');
     const external = Vault.open(dataDir);
     const current = external.getPage(created.page.id).page;
     external.updatePage(created.page.id, { title: 'Renamed external page', expectedRevision: current.revision });

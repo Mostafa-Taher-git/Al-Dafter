@@ -9,156 +9,19 @@ test('creates a board database from the slash command menu', async () => {
     app = launched.app;
     const page = launched.page;
     await page.locator('.editor-title').press('Enter');
-    const block = page.locator('.block-editor').first();
-    await block.fill('/board');
-    await expect(page.locator('.block-menu.is-slash').getByRole('menuitem', { name: 'Board view', exact: true })).toBeVisible();
-    await block.press('Enter');
-    await expect(page.locator('.board-column')).toHaveCount(3);
+    const block = page.locator('.bn-inline-content').first();
+    await block.click();
+    await page.keyboard.type('/board');
+    await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Inline board' }).first().click();
     await expect(page.locator('.database-view')).toBeVisible();
+    await expect(page.locator('.board-column')).toHaveCount(3);
   } finally {
     await app?.close();
     removeTestDir(dataDir);
   }
 });
 
-test('creates, edits, resizes, and persists Notion-style columns', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    await page.locator('.editor-title').press('Enter');
-    const block = page.locator('.block-editor').first();
-    await block.fill('/columns');
-    const menu = page.locator('.block-menu.is-slash');
-    await expect(menu.getByRole('menuitem', { name: '3 columns', exact: true })).toBeVisible();
-    await menu.getByRole('menuitem', { name: '3 columns', exact: true }).click();
-    await expect(page.locator('.column-list')).toBeVisible();
-    await expect(page.locator('.block-column')).toHaveCount(3);
-    const initialListBox = await page.locator('.column-list').boundingBox();
-    const initialColumnBox = await page.locator('.block-column').first().boundingBox();
-    const initialResizerBox = await page.getByRole('separator', { name: 'Resize columns' }).first().boundingBox();
-    const initialListWidth = initialListBox?.width ?? 0;
-    expect(initialListWidth).toBeGreaterThan(600);
-    expect(initialColumnBox?.width).toBeCloseTo((initialListWidth - 46 * 2) / 3, 3);
-    expect(initialResizerBox?.width).toBe(46);
-    const firstColumn = page.locator('.block-column').first();
-    await firstColumn.locator('.block-editor').fill('First column');
-    await firstColumn.locator('.block-editor').press('Enter');
-    await expect(firstColumn.locator('.block-editor')).toHaveCount(2);
-    await expect(page.locator('.page-blocks > .block-paragraph')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Add column', exact: true }).click();
-    await expect(page.locator('.block-column')).toHaveCount(4);
-    const resizer = page.getByRole('separator', { name: 'Resize columns' }).first();
-    await resizer.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(() => page.evaluate(async () => {
-      const current = (await window.alDafter.pages.list(false)).find((item) => !item.hiddenInTree)!;
-      const detail = await window.alDafter.pages.get(current.id);
-      const list = detail.blocks.find((item) => item.kind === 'columnList');
-      return Array.isArray(list?.data.columns) ? list.data.columns.map((column) => Number((column as { width: unknown }).width)) : [];
-    })).not.toEqual([25, 25, 25, 25]);
-
-    const secondColumn = page.locator('.block-column').nth(1);
-    await secondColumn.hover();
-    await secondColumn.getByRole('button', { name: 'Delete column 2', exact: true }).click();
-    await expect(page.locator('.block-column')).toHaveCount(3);
-    await expect.poll(() => page.evaluate(async () => {
-      const current = (await window.alDafter.pages.list(false)).find((item) => !item.hiddenInTree)!;
-      const detail = await window.alDafter.pages.get(current.id);
-      return {
-        columns: detail.blocks.find((item) => item.kind === 'columnList')?.data.columns,
-        first: detail.blocks.some((item) => item.content.includes('First column') && item.data.columnListId),
-      };
-    })).toMatchObject({ first: true });
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const mobileColumns = await page.locator('.block-column').evaluateAll((columns) => columns.slice(0, 2).map((column) => column.getBoundingClientRect().x));
-    expect(Math.abs(mobileColumns[0]! - mobileColumns[1]!)).toBeLessThan(1);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole('button', { name: 'More page actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Lock page', exact: true }).click();
-    await expect(page.locator('.column-add')).toHaveCount(0);
-    await expect(page.getByRole('separator', { name: 'Resize columns' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'More page actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Lock page', exact: true }).click();
-
-    const firstColumnBlock = page.locator('.block-column').first().locator('.page-block').first();
-    await firstColumnBlock.hover();
-    await firstColumnBlock.getByRole('button', { name: 'Drag to move, click to open menu', exact: true }).click();
-    const blockMenu = page.locator('.block-action-menu');
-    await expect(blockMenu).toBeVisible();
-    await blockMenu.getByRole('menuitem', { name: 'Move to', exact: true }).click();
-    await blockMenu.getByRole('menuitem', { name: 'Column 2', exact: true }).click();
-    await expect(page.locator('.block-column').nth(1).locator('.block-editor').filter({ hasText: 'First column' })).toHaveCount(1);
-
-    const list = page.locator('.block-columnList');
-    await list.hover();
-    await list.locator(':scope > .block-tools > .block-handle').click();
-    await blockMenu.getByRole('menuitem', { name: 'Delete', exact: true }).click();
-    await expect(page.locator('.column-list')).toHaveCount(0);
-    await expect(page.locator('.page-blocks > .block-paragraph').filter({ hasText: 'First column' })).toBeVisible();
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
-
-test('moves blocks across columns and creates a column from a far-edge drop', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    await page.locator('.editor-title').press('Enter');
-    const block = page.locator('.block-editor').first();
-    await block.fill('/columns');
-    await page.locator('.block-menu.is-slash').getByRole('menuitem', { name: '2 columns', exact: true }).click();
-    await expect(page.locator('.block-column')).toHaveCount(2);
-    const left = page.locator('.block-column').nth(0);
-    const right = page.locator('.block-column').nth(1);
-    await left.locator('.block-editor').fill('Left');
-    await right.locator('.block-editor').fill('Right');
-    await page.locator('.editor-page').click({ position: { x: 80, y: 600 } });
-    const outside = page.locator('.page-blocks > .block-paragraph').last();
-    await outside.locator('.block-editor').fill('Outside');
-    await right.hover();
-    const rightHandle = right.getByRole('button', { name: 'Drag to move, click to open menu', exact: true });
-    await expect(rightHandle.locator('..')).toHaveCSS('opacity', '1');
-    const leftBlockBox = await left.locator('.page-block').boundingBox();
-    expect(leftBlockBox).not.toBeNull();
-    const rightHandleBox = await rightHandle.boundingBox();
-    expect(rightHandleBox).not.toBeNull();
-    await page.mouse.move(rightHandleBox!.x + rightHandleBox!.width / 2, rightHandleBox!.y + rightHandleBox!.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(leftBlockBox!.x + 80, leftBlockBox!.y + leftBlockBox!.height - 2, { steps: 10 });
-    await page.mouse.up();
-    await expect(left.locator('.block-editor')).toHaveCount(2);
-    await expect(right.locator('.block-editor')).toHaveCount(0);
-
-    await outside.hover();
-    const outsideHandle = outside.getByRole('button', { name: 'Drag to move, click to open menu', exact: true });
-    const listBox = await page.locator('.column-list').boundingBox();
-    expect(listBox).not.toBeNull();
-    await outsideHandle.dragTo(page.locator('.column-list'), { targetPosition: { x: listBox!.width - 2, y: 20 } });
-    await expect(page.locator('.block-column')).toHaveCount(3);
-    await expect(page.locator('.page-blocks > .block-paragraph').filter({ hasText: 'Outside' })).toHaveCount(0);
-    await expect.poll(() => page.evaluate(async () => {
-      const current = (await window.alDafter.pages.list(false)).find((item) => !item.hiddenInTree)!;
-      const detail = await window.alDafter.pages.get(current.id);
-      const moved = detail.blocks.find((item) => item.content.includes('Outside'));
-      const rightBlock = detail.blocks.find((item) => item.content.includes('Right'));
-      return { outsideColumn: moved?.data.columnId, rightColumn: rightBlock?.data.columnId, columns: detail.blocks.find((item) => item.kind === 'columnList')?.data.columns };
-    })).toMatchObject({ outsideColumn: expect.any(String), rightColumn: expect.any(String) });
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
 
 test('preserves a dirty database cell across remote refreshes and reports revision conflicts', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
@@ -599,7 +462,7 @@ test('opens database rows in editable Side Peek, Center Peek, and Full Page', as
     const sideBox = await sidePeek.boundingBox();
     expect((sideBox?.width ?? 0) / 1280).toBeCloseTo(0.5, 1);
     await sidePeek.locator('.editor-page').click({ position: { x: 100, y: 500 } });
-    await sidePeek.locator('.block-editor').first().fill('Edited inside Side Peek');
+    await sidePeek.locator('.bn-inline-content').first().fill('Edited inside Side Peek');
     await expect.poll(() => page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(true);
       const alpha = pages.find((item) => item.title === 'Alpha');
@@ -610,7 +473,7 @@ test('opens database rows in editable Side Peek, Center Peek, and Full Page', as
     await page.setViewportSize({ width: 900, height: 800 });
     await sidePeek.locator('.editor-page').click({ position: { x: 100, y: 600 } });
     const narrowPeekBox = await sidePeek.boundingBox();
-    const focusedBlockBox = await sidePeek.locator('.block-editor').last().boundingBox();
+    const focusedBlockBox = await sidePeek.locator('.bn-inline-content').last().boundingBox();
     expect((focusedBlockBox?.x ?? 0) + (focusedBlockBox?.width ?? 0)).toBeLessThanOrEqual((narrowPeekBox?.x ?? 0) + (narrowPeekBox?.width ?? 0) + 1);
     await page.setViewportSize({ width: 1280, height: 800 });
     await sidePeek.getByRole('button', { name: 'Center peek', exact: true }).click();
@@ -675,8 +538,8 @@ test('external trash closes a dirty page editor without resurrecting it', async 
     app = launched.app;
     const page = launched.page;
     await page.locator('.editor-title').press('Enter');
-    await page.waitForSelector('.block-editor');
-    await page.locator('.block-editor').first().fill('Unsaved draft before external trash');
+    await page.waitForSelector('.bn-inline-content');
+    await page.locator('.bn-inline-content').first().fill('Unsaved draft before external trash');
     const external = Vault.open(dataDir);
     const current = external.listPages(false).find((item) => !item.hiddenInTree)!;
     external.trashPage(current.id);

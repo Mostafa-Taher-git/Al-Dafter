@@ -183,8 +183,8 @@ test('Phase 2 imports formatted pages atomically and exposes HTML and PDF export
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.locator('.page-tree-row').filter({ hasText: 'Imported formatted page' }).locator('.tree-page-link').click();
-    await expect(page.locator('.block-heading2')).toContainText('Imported heading');
-    await expect(page.locator('.block-paragraph strong')).toHaveText('Bold');
+    await expect(page.locator('h2.bn-inline-content')).toContainText('Imported heading');
+    await expect(page.locator('p.bn-inline-content strong')).toHaveText('Bold');
     await expect(page.locator('.equation-preview .katex')).toBeVisible();
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(page.getByRole('button', { name: /HTML/ })).toBeVisible();
@@ -231,10 +231,10 @@ test('Phase 2 imports Markdown formatting lists and equations through Settings',
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.locator('.page-tree-row').filter({ hasText: 'phase2-import' }).locator('.tree-page-link').click();
-    await expect(page.locator('.block-heading1')).toContainText('Imported title');
-    await expect(page.locator('.block-paragraph strong')).toHaveText('Bold');
-    await expect(page.locator('.block-bulleted')).toHaveCount(2);
-    await expect(page.locator('.block-checklist')).toHaveCount(1);
+    await expect(page.locator('h1.bn-inline-content')).toContainText('Imported title');
+    await expect(page.locator('p.bn-inline-content strong')).toHaveText('Bold');
+    await expect(page.locator("[data-content-type='bulletListItem']")).toHaveCount(2);
+    await expect(page.locator("[data-content-type='checkListItem']")).toHaveCount(1);
     await expect(page.locator('.equation-preview .katex')).toBeVisible();
   } finally {
     await app?.close();

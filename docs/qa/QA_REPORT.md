@@ -99,5 +99,37 @@
 
 **Phase 3 APPROVED. Advancing to Phase 4 (Clean-Slate `BlockNote` Editor + Native Transparent Whiteboard + Permanent Dead-Code Cleanup + 37+ Live Notion Page Replication & Visual Diff).**
 
+---
+
+## Phase 4A — Clean-Slate `BlockNote` Editor + Native Transparent Whiteboard + Permanent Legacy Deletion
+
+### Attempt 1 — Commit `7ce03dc` — **VERDICT: `PASS` (with 1 CSS typography fix queued into Phase 4B)**
+
+#### Static & Architectural Audit (`HEAD 7ce03dc`):
+- Installed `@blocknote/core@0.57.1`, `@blocknote/react@0.57.1`, `@blocknote/ariakit@0.57.1` (React 19 compatible, 0 high/critical audit issues). `@blocknote/xl-ai` is NOT installed.
+- **All 5 obsolete legacy files permanently deleted:**
+  - `src/renderer/components/BlockEditor.tsx` (deleted)
+  - `src/renderer/components/block-editor-interactions.ts` (deleted)
+  - `src/renderer/components/WhiteboardView.tsx` (deleted)
+  - `src/renderer/components/BlockExtras.tsx` (deleted)
+  - `src/renderer/components/editor-shared.tsx` (deleted; page-chrome constants extracted cleanly to `src/renderer/components/page-chrome.tsx`)
+  - Net codebase delta: `-1,106` lines (`+3,951 / -5,057`), including ~24 KB of dead legacy CSS pruned.
+- Clean-slate BlockNote engine under `src/renderer/components/editor/` (`schema.ts`, `WhiteboardBlock.tsx`, `blocknote-persistence.ts`, `BlockNoteWorkspaceEditor.tsx`, `blocks.tsx`, `inline-content.tsx`, `editor-context.ts`, `embed-urls.ts`).
+
+#### Live Electron Ground-Truth Verification (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- BlockNote editor mounts cleanly (`.bn-editor`, `.bn-inline-content`), persists headings and paragraphs cleanly across full reload (`hasHeadingText: true`, `hasBodyText: true`).
+- Slash menu (`/`): `40` block items rendered, `hasAiItem: false` (zero AI items).
+- Native BlockNote Whiteboard (`.whiteboard`):
+  - `frameBg: "rgba(0, 0, 0, 0)"`, `canvasBg: "rgba(0, 0, 0, 0)"` (100% transparent, inherits page bg).
+  - `borderTopWidth: "1px"` (crisp hairline border + corner resize handles + floating Notion toolbar with all tools, palette swatches, undo/redo, and bottom zoom controls).
+  - Persists cleanly across full reload (`01-blocknote-whiteboard-dark.png`, `02-blocknote-after-reload.png`).
+- Verification confirmed: `typecheck` 0 errors, `139/139` unit tests (9 new in `tests/blocknote-editor.test.ts`), `npm run build` clean, `35/35` core targeted E2E passed, `security:audit` passed, `npm audit --audit-level=high` 0 high/critical.
+
+#### Visual QA Finding Queued for Phase 4B:
+- **Heading font-size override in `src/renderer/styles.css:2346`:** `.blocknote-workspace .bn-inline-content { font-size: 16px; }` overrides BlockNote's H1/H2/H3 sizes so `# Hello BlockNote` renders at `16px` instead of Notion's `30px` / `24px` / `20px`. Must fix in Phase 4B alongside synced-block copy propagation, live external P2P document merge, full E2E suite parity, clean-slate 37+ Notion page review vault diff, docs update, and final packaging.
+
+**Phase 4A APPROVED. Advancing to Phase 4B (Final Polish, Full E2E Suite, 37+ Live Notion Page Diff, Docs & Release Packaging).**
+
+
 
 

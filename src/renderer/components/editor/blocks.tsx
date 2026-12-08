@@ -251,14 +251,17 @@ export const syncedBlockSpec = createReactBlockSpec(
     },
   },
   {
-    render: ({ block, contentRef }) => (
-      <div className="synced-block">
-        <div className="synced-block-badge" contentEditable={false}>
-          <span>{block.props.syncOriginal ? 'Synced block' : 'Synced copy'}</span>
+    render: ({ block, contentRef }) => {
+      const isCopy = Boolean(block.props.syncSourceId) && block.props.syncSourceId !== block.id;
+      return (
+        <div className="synced-block" data-sync-source={block.props.syncSourceId || block.id}>
+          <div className="synced-block-badge" contentEditable={false}>
+            <span>{isCopy || !block.props.syncOriginal ? 'Synced copy' : 'Synced block'}</span>
+          </div>
+          <div className="synced-block-content" ref={contentRef} />
         </div>
-        <div className="synced-block-content" ref={contentRef} />
-      </div>
-    ),
+      );
+    },
   },
 )();
 
