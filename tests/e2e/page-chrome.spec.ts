@@ -76,7 +76,7 @@ test('ctrl+shift+M focuses the page comment composer (help TEXT)', async () => {
   try {
     const { page } = launched;
     await page.locator('.editor-title').press('Enter');
-    await page.locator('.block-editor').first().click();
+    await page.locator('.bn-inline-content').first().click();
     await page.keyboard.press('Control+Shift+M');
     await expect(page.locator('.page-comments-composer textarea')).toBeFocused();
 
@@ -86,7 +86,7 @@ test('ctrl+shift+M focuses the page comment composer (help TEXT)', async () => {
       .getByRole('switch', { name: 'Page discussions' }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('.page-comments')).toHaveCount(0);
-    await page.locator('.block-editor').first().click();
+    await page.locator('.bn-inline-content').first().click();
     await page.keyboard.press('Control+Shift+M');
     await expect(page.locator('.page-comments')).toHaveCount(0);
   } finally {

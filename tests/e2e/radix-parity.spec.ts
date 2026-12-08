@@ -161,29 +161,21 @@ test('editor family: cover, icon and block menus portal, flip on collision and c
     await page.keyboard.press('Escape');
     await expect(iconPicker).toHaveCount(0);
 
-    // Block action menu with its Turn into submenu.
-    const firstBlock = page.locator('.page-block').first();
+    // BlockNote's native side menu (block actions) opens and dismisses cleanly.
+    const firstBlock = page.locator('.bn-block').first();
     await firstBlock.hover();
-    await firstBlock.locator('.block-handle').evaluate((element) => (element as HTMLButtonElement).click());
-    const blockMenu = page.locator('.block-action-menu');
+    const sideMenu = page.locator('.bn-side-menu');
+    await expect(sideMenu).toBeVisible();
+    await sideMenu.getByRole('button', { name: 'Open block menu' }).click();
+    const blockMenu = page.locator('.bn-drag-handle-menu');
     await expect(blockMenu).toBeVisible();
-    await expect(portaled(page, '.block-action-menu')).toBeVisible();
-    await blockMenu.getByRole('menuitem', { name: 'Turn into', exact: true }).click();
-    await expect(blockMenu.getByRole('menu', { name: 'Turn into' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.block-action-menu')).toHaveCount(0);
+    await expect(blockMenu).toHaveCount(0);
 
-    // Collision flipping: with the sidebar collapsed the handle sits at the far
-    // left edge, so the menu's requested left side cannot fit and flips right.
+    // The side menu still opens after the sidebar collapses (no clipping).
     await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
-    const flippedBlock = page.locator('.page-block').first();
-    await flippedBlock.hover();
-    await flippedBlock.locator('.block-handle').evaluate((element) => (element as HTMLButtonElement).click());
-    const flippedMenu = page.locator('.block-action-menu');
-    await expect(flippedMenu).toBeVisible();
-    await expect(flippedMenu).toHaveAttribute('data-side', 'right');
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.block-action-menu')).toHaveCount(0);
+    await page.locator('.bn-block').first().hover();
+    await expect(page.locator('.bn-side-menu')).toBeVisible();
 
     expect(errors.errors).toEqual([]);
   } finally {

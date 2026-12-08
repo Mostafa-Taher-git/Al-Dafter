@@ -65,4 +65,39 @@
 
 **Phase 2 APPROVED. Advancing to Phase 3 (Database Engine Upgrade — TanStack Table + `@tanstack/react-virtual` + `dnd-kit`).**
 
+---
+
+## Phase 3 — Database Engine Upgrade (`@tanstack/react-table` + `@tanstack/react-virtual` + `@dnd-kit`)
+
+### Attempt 1 — Commits `83837ff`, `4ca7a17` — **VERDICT: `PASS`**
+
+#### Static & Architectural Audit (`HEAD 4ca7a17`):
+- Production engine packages installed: `@tanstack/react-table@8.21.3`, `@tanstack/react-virtual@3.14.32`, `@dnd-kit/core@6.3.1`, `@dnd-kit/sortable@10.0.0`, `@dnd-kit/utilities@3.2.2`.
+- Clean modular extraction under `src/renderer/components/database/`:
+  - `DatabaseTableView.tsx`: real `useReactTable` (`flexRender`, `getCoreRowModel`, `columnSizing`, `rowSelection`, `columnVisibility`, `columnOrder`) + `useVirtualizer` (`estimateSize: 36`, `overscan: 12`, spacer rows emitted only when `padding > 0`, sticky `th` + `70vh` scroll container for large tables) + `@dnd-kit` horizontal column header reorder persisted via `mutateColumns`.
+  - `DatabaseBoardView.tsx`: real `DndContext`, `PointerSensor` (`distance: 5`), `KeyboardSensor` + `sortableKeyboardCoordinates`, `closestCorners`, `useDroppable` (`col:<key>`), `SortableContext` + `useSortable`, `DragOverlay` ghost card, optimistic cross-column `saveCell`, persisted within-column `config.cardOrder`.
+  - `database-dnd.ts`: pure, unit-tested grouping truth + cross-column drop + card/column reorder helpers.
+- Obsolete raw HTML5 board drag (`draggedRowId`, `draggable`, `onDragStart`/`onDragOver`/`onDrop`) and manual table resize boilerplate completely removed (`DatabaseView.tsx` reduced from 2,038 to ~1,617 lines).
+- Zero native `<select>`, zero CSS `data-tooltip`.
+
+#### Live Electron Ground-Truth Verification (`out/main/index.js`, 0 `console.error`, 0 `pageerror`, 0 UI error banners):
+- **125-row Virtualized Table (`QA Engine Stress DB`):**
+  - Initial DOM renders only `30` virtualized rows out of 125 (`scrollHeight: 4666`, `clientHeight: 630`, `thHeight: 36px`), `renderedAfterScroll: 26` with `.table-virtual-spacer`, sticky `thead` headers locked cleanly at top while scrolling to `Task #125`, aligned `Calculate` footer row.
+  - Inline click-to-edit database title persisted cleanly (`QA Engine Verified DB`).
+- **Property-Grouped `@dnd-kit` Board (`QA Board Engine`):**
+  - Strict real property-based columns only: `Design(2), Build(1), QA(0), Icebox(0)` — zero fake columns, zero duplicated cards, `anyFalsePill: false`.
+  - Live pointer drag of `Card Alpha` from `Design` to empty `QA` column rendered `.board-card-overlay` (`overlayFound: 1`) with subtle tilt/elevation and blue target-column highlight (`02-board-dnd-overlay.png`).
+  - Full reload persistence verified: `Design(1):[Card Beta] | Build(1):[Card Gamma] | QA(1):[Card Alpha] | Icebox(0):[]` (`03-board-after-reload.png`).
+- **Build, Tests & Packaging:**
+  - `npm run typecheck`: 0 errors.
+  - `npm test`: `130/130` passed (24 files; includes 19 new unit tests in `tests/database-engine.test.ts`).
+  - `npm run build`: clean.
+  - Full Playwright E2E (`--workers=1`): **`179/179` passed** (includes 3 new live Electron E2E tests in `tests/e2e/database-engine.spec.ts`).
+  - `npm run package:win -- --publish never`: fresh `release/AL-Dafter-Setup-0.9.1.exe` + blockmap verified in `release/`.
+  - `node scripts/packaged-smoke.mjs`: passed.
+  - `npm run security:audit`: passed; `npm audit --audit-level=high`: 0 high/critical.
+
+**Phase 3 APPROVED. Advancing to Phase 4 (Clean-Slate `BlockNote` Editor + Native Transparent Whiteboard + Permanent Dead-Code Cleanup + 37+ Live Notion Page Replication & Visual Diff).**
+
+
 

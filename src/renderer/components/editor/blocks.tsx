@@ -1,0 +1,356 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createReactBlockSpec } from '@blocknote/react';
+import type { BlockNoteEditor } from '@blocknote/core';
+import { ChevronRight, ExternalLink, Globe2, Plus, Trash2 } from 'lucide-react';
+import { PageIcon } from '../PageIcon';
+import { useAssetUrl } from '../../assets';
+import { api } from '../../api';
+import { renderMath } from '../../../shared/math.js';
+import { useEditorUI } from './editor-context';
+import { loomEmbedUrl, mapEmbedUrl, miroEmbedUrl, safeHttpUrl, typeformEmbedUrl } from './embed-urls';
+
+type AnyEditor = BlockNoteEditor<any, any, any>;
+
+/** Subscribe a custom block to the editor document so derived UI (TOC, headings) stays live. */
+function useEditorDocument(editor: AnyEditor): any[] {
+  const [document, setDocument] = useState(() => editor.document);
+  useEffect(() => editor.onChange(() => setDocument(editor.document as never)), [editor]);
+  return document as any[];
+}
+
+interface HeadingEntry { id: string; level: number; text: string }
+
+function collectHeadings(blocks: any[], output: HeadingEntry[] = []): HeadingEntry[] {
+  for (const block of blocks) {
+    if (block.type === 'heading' && Array.isArray(block.content)) {
+      const text = block.content.filter((item: any) => item.type === 'text').map((item: any) => item.text).join('');
+      if (text.trim()) output.push({ id: block.id, level: Number(block.props.level ?? 1), text });
+    }
+    if (Array.isArray(block.children) && block.children.length) collectHeadings(block.children, output);
+  }
+  return output;
+}
+
+function updateProps(editor: AnyEditor, blockId: string, props: Record<string, unknown>): void {
+  editor.updateBlock(blockId, { props } as never);
+}
+
+export const calloutSpec = createReactBlockSpec(
+  {
+    type: 'callout',
+    content: 'inline',
+    propSchema: {
+      icon: { default: '💡' },
+      color: { default: 'yellow' },
+    },
+  },
+  {
+    render: ({ block, contentRef }) => (
+      <div className={`callout-block callout-${block.props.color}`} data-callout-color={block.props.color}>
+        <span className="callout-icon" contentEditable={false}>{block.props.icon}</span>
+        <div className="callout-content" ref={contentRef} />
+      </div>
+    ),
+  },
+)();
+
+export const toggleSpec = createReactBlockSpec(
+  {
+    type: 'toggle',
+    content: 'inline',
+    propSchema: {
+      collapsed: { default: false },
+      headingLevel: { default: 0 },
+    },
+  },
+  {
+    render: ({ block, editor, contentRef }) => {
+      const level = Number(block.props.headingLevel);
+      const collapsed = Boolean(block.props.collapsed);
+      return (
+        <div className={`toggle-block${collapsed ? ' is-collapsed' : ''}${level ? ` toggle-heading toggle-heading-${level}` : ''}`}>
+          <button
+            type="button"
+            className="toggle-arrow"
+            aria-label={collapsed ? 'Expand toggle' : 'Collapse toggle'}
+            aria-expanded={!collapsed}
+            contentEditable={false}
+            onClick={() => updateProps(editor, block.id, { collapsed: !collapsed })}
+          >
+            <ChevronRight size={14} />
+          </button>
+          <div className="toggle-header" ref={contentRef} />
+        </div>
+      );
+    },
+  },
+)();
+
+export const equationSpec = createReactBlockSpec(
+  {
+    type: 'equation',
+    content: 'none',
+    propSchema: {
+      expression: { default: '' },
+    },
+  },
+  {
+    render: ({ block, editor }) => {
+      const expression = block.props.expression;
+      const rendered = renderMath(expression, true);
+      return (
+        <div className="equation-block">
+          {expression && !rendered.error && <div className="equation-preview" dir="ltr" dangerouslySetInnerHTML={{ __html: rendered.html }} />}
+          {rendered.error && <div className="equation-error" role="status">KaTeX parse error: {rendered.error}</div>}
+          <input
+            value={expression}
+            placeholder="Equation (LaTeX)"
+            aria-label="Equation expression"
+            dir="ltr"
+            onChange={(event) => updateProps(editor, block.id, { expression: event.target.value })}
+          />
+        </div>
+      );
+    },
+  },
+)();
+
+export const bookmarkSpec = createReactBlockSpec(
+  {
+    type: 'bookmark',
+    content: 'none',
+    propSchema: {
+      url: { default: '' },
+      title: { default: '' },
+      description: { default: '' },
+      image: { default: '' },
+    },
+  },
+  {
+    render: ({ block, editor }) => {
+      const { url, title, description, image } = block.props;
+      const resolvedImage = useAssetUrl(image || null);
+      const [draft, setDraft] = useState(url);
+      const [imageFailed, setImageFailed] = useState(false);
+      useEffect(() => setDraft(url), [url]);
+      useEffect(() => setImageFailed(false), [image]);
+      const create = useCallback((): void => {
+        const next = draft.trim();
+        if (!safeHttpUrl(next)) return;
+        updateProps(editor, block.id, { url: next, title: title || next });
+      }, [draft, editor, block.id, title]);
+      if (!url) {
+        return (
+          <div className="bookmark-block-empty">
+            <div><Globe2 size={22} /><strong>Add a web bookmark</strong></div>
+            <div className="bookmark-url-form">
+              <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Paste in https://…" aria-label="Bookmark URL" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') create(); }} />
+              <button type="button" className="primary-button" onClick={create}>Create bookmark</button>
+            </div>
+            <span>Create a visual bookmark from a link.</span>
+          </div>
+        );
+      }
+      return (
+        <div className="bookmark-card">
+          {resolvedImage && !imageFailed
+            ? <img className="bookmark-preview" src={resolvedImage} alt="" onError={() => setImageFailed(true)} />
+            : <div className="bookmark-preview bookmark-preview-fallback"><Globe2 size={34} /></div>}
+          <div className="bookmark-content">
+            <input value={title} placeholder="Bookmark title" aria-label="Bookmark title" dir="auto" onChange={(event) => updateProps(editor, block.id, { title: event.target.value })} />
+            <input value={description} placeholder="Bookmark description" aria-label="Bookmark description" dir="auto" onChange={(event) => updateProps(editor, block.id, { description: event.target.value })} />
+            <div className="bookmark-source">
+              <Globe2 size={13} /><span dir="ltr">{url}</span>
+              <button type="button" aria-label="Open bookmark" onClick={() => void api.openExternal(url)}><ExternalLink size={14} /></button>
+            </div>
+            <details className="bookmark-edit">
+              <summary>Edit link</summary>
+              <input value={draft} aria-label="Bookmark URL" dir="ltr" onChange={(event) => setDraft(event.target.value)} />
+              <input value={image} placeholder="Preview image URL" aria-label="Bookmark preview image URL" dir="ltr" onChange={(event) => updateProps(editor, block.id, { image: event.target.value })} />
+              <button type="button" className="secondary-button" onClick={create}>Apply link</button>
+            </details>
+          </div>
+          <button type="button" className="icon-button small bookmark-remove" aria-label="Remove bookmark" onClick={() => updateProps(editor, block.id, { url: '', title: '', description: '', image: '' })}><Trash2 size={14} /></button>
+        </div>
+      );
+    },
+  },
+)();
+
+export const embedSpec = createReactBlockSpec(
+  {
+    type: 'embed',
+    content: 'none',
+    propSchema: {
+      url: { default: '' },
+    },
+  },
+  {
+    render: ({ block, editor }) => {
+      const url = block.props.url;
+      const [draft, setDraft] = useState(url);
+      useEffect(() => setDraft(url), [url]);
+      const valid = /^https?:\/\//i.test(draft);
+      const embedUrl = valid ? loomEmbedUrl(draft) ?? mapEmbedUrl(draft) ?? miroEmbedUrl(draft) ?? typeformEmbedUrl(draft) : null;
+      return (
+        <div className="embed-block">
+          <div className="embed-block-input">
+            <Globe2 size={17} />
+            <input value={draft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setDraft(event.target.value); updateProps(editor, block.id, { url: event.target.value }); }} />
+          </div>
+          {valid && (embedUrl ? (
+            <div className="embed-block-preview embed-loom">
+              <iframe className="embed-iframe" src={embedUrl} title="Web embed" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+            </div>
+          ) : (
+            <div className="embed-block-preview">
+              <Globe2 size={24} />
+              <div><strong>{draft}</strong><span>Web embed preview</span></div>
+              <button type="button" className="secondary-button" onClick={() => void api.openExternal(draft)}><ExternalLink size={14} />Open</button>
+            </div>
+          ))}
+        </div>
+      );
+    },
+  },
+)();
+
+export const tocSpec = createReactBlockSpec(
+  { type: 'toc', content: 'none', propSchema: {} },
+  {
+    render: ({ editor }) => {
+      const bnDocument = useEditorDocument(editor);
+      const headings = useMemo(() => collectHeadings(bnDocument), [bnDocument]);
+      const ui = useEditorUI();
+      const open = (id: string): void => {
+        const element = document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+        element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        element?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+      };
+      return (
+        <div className="toc-block">
+          <button type="button" className="toc-page-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+            {ui.pages.find((page) => page.id === ui.pageId)?.title || 'Untitled'}
+          </button>
+          {headings.map((heading) => (
+            <button type="button" key={heading.id} className={`toc-heading toc-h${heading.level}`} onClick={() => open(heading.id)} dir="auto">{heading.text || 'Untitled'}</button>
+          ))}
+        </div>
+      );
+    },
+  },
+)();
+
+export const syncedBlockSpec = createReactBlockSpec(
+  {
+    type: 'syncedBlock',
+    content: 'inline',
+    propSchema: {
+      syncSourceId: { default: '' },
+      syncOriginal: { default: true },
+    },
+  },
+  {
+    render: ({ block, contentRef }) => (
+      <div className="synced-block">
+        <div className="synced-block-badge" contentEditable={false}>
+          <span>{block.props.syncOriginal ? 'Synced block' : 'Synced copy'}</span>
+        </div>
+        <div className="synced-block-content" ref={contentRef} />
+      </div>
+    ),
+  },
+)();
+
+export const inlinePageSpec = createReactBlockSpec(
+  {
+    type: 'inlinePage',
+    content: 'none',
+    propSchema: {
+      pageId: { default: '' },
+    },
+  },
+  {
+    render: ({ block }) => {
+      const ui = useEditorUI();
+      const page = ui.pages.find((item) => item.id === block.props.pageId);
+      return (
+        <a
+          className="inline-page-block"
+          href={`#page=${encodeURIComponent(block.props.pageId)}`}
+          data-page-id={block.props.pageId}
+          onClick={(event) => { event.preventDefault(); if (block.props.pageId) ui.onOpenPage(block.props.pageId); }}
+        >
+          <span className="inline-page-icon"><PageIcon name={page?.icon || '📄'} size={18} /></span>
+          <span className="inline-page-title" dir="auto">{page?.title || 'Untitled'}</span>
+        </a>
+      );
+    },
+  },
+)();
+
+export const breadcrumbSpec = createReactBlockSpec(
+  { type: 'breadcrumb', content: 'none', propSchema: {} },
+  {
+    render: () => {
+      const ui = useEditorUI();
+      const byId = new Map(ui.pages.map((page) => [page.id, page]));
+      const chain = [];
+      const seen = new Set<string>();
+      let current = byId.get(ui.pageId);
+      while (current && !seen.has(current.id) && chain.length < 8) {
+        chain.unshift(current);
+        seen.add(current.id);
+        current = current.parentId ? byId.get(current.parentId) : undefined;
+      }
+      return (
+        <nav className="breadcrumb-block" aria-label="Breadcrumb">
+          {chain.map((page, index) => (
+            <span key={page.id} className="breadcrumb-item">
+              {index > 0 && <ChevronRight size={13} className="breadcrumb-separator" aria-hidden="true" />}
+              {index === chain.length - 1
+                ? <span className="breadcrumb-current"><PageIcon name={page.icon} size={16} /><span dir="auto">{page.title || 'Untitled'}</span></span>
+                : <a href={`#page=${page.id}`} onClick={(event) => { event.preventDefault(); ui.onOpenPage(page.id); }}><PageIcon name={page.icon} size={16} /><span dir="auto">{page.title || 'Untitled'}</span></a>}
+            </span>
+          ))}
+        </nav>
+      );
+    },
+  },
+)();
+
+export const columnListSpec = createReactBlockSpec(
+  {
+    type: 'columnList',
+    content: 'none',
+    layoutOnly: true,
+    propSchema: {
+      columns: { default: '2' },
+    },
+  },
+  {
+    renderFrame: ({ block, slotRef }) => {
+      const count = Math.max(1, Math.min(5, Number.parseInt(block.props.columns, 10) || 2));
+      return (
+        <div className="column-list-block" data-columns={count}>
+          <div className="column-list-frame" ref={slotRef} style={{ columnCount: count }} />
+        </div>
+      );
+    },
+  },
+)();
+
+/** Toolbar for a column list, rendered by the workspace editor through the block's own props. */
+export function ColumnListControls({ editor, blockId, columns }: { editor: AnyEditor; blockId: string; columns: string }): React.ReactElement {
+  const count = Number.parseInt(columns, 10) || 2;
+  return (
+    <div className="column-list-controls" contentEditable={false}>
+      {[2, 3, 4, 5].map((value) => (
+        <button key={value} type="button" aria-label={`${value} columns`} aria-pressed={count === value} onClick={() => updateProps(editor, blockId, { columns: String(value) })}>
+          {value}
+        </button>
+      ))}
+      <span aria-hidden="true"><Plus size={12} />{count} columns</span>
+    </div>
+  );
+}

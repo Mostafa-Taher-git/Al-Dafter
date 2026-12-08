@@ -146,7 +146,7 @@ export interface PageRecord {
 
 export interface WhiteboardElement {
   id: string;
-  type: 'pen' | 'rect' | 'ellipse' | 'arrow' | 'text' | 'sticky';
+  type: 'pen' | 'rect' | 'ellipse' | 'arrow' | 'line' | 'text' | 'sticky';
   x: number;
   y: number;
   width: number;
@@ -161,6 +161,8 @@ export interface WhiteboardData {
   /** Freely resized frame dimensions; absent means the legacy default size. */
   width?: number;
   height?: number;
+  /** Persisted pan/zoom so a reopened board restores its viewport. */
+  viewport?: { x: number; y: number; scale: number };
 }
 
 export interface BlockRecord {

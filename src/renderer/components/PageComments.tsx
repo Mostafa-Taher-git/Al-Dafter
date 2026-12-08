@@ -23,8 +23,8 @@ function clearAnchorHighlights(): void {
 }
 
 function findAnchorRange(blockId: string, quote: string): Range | null {
-  const block = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"]`);
-  const root = block?.querySelector<HTMLElement>('.block-editor[contenteditable="true"]') ?? block;
+  const block = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"], [data-id="${blockId}"]`);
+  const root = block?.querySelector<HTMLElement>('.bn-inline-content[contenteditable="true"]') ?? block;
   if (!root || !quote) return null;
   // The live editor leaves \u200B typing markers in the DOM that saveBlock
   // strips from stored content — skip them while building the haystack so the
@@ -242,7 +242,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
       <div className="page-comment-body">
         <div className="page-comment-meta"><strong dir="auto">{profileName}</strong><time>{commentTime(comment.updatedAt)}</time>{comment.resolved && <span className="comment-resolved"><Check size={11} />Resolved</span>}</div>
-        {comment.anchor && <button type="button" className="comment-anchor-quote" title="Highlighted in the page" onClick={() => { const range = findAnchorRange(comment.anchor!.blockId, comment.anchor!.text); range?.getBoundingClientRect(); document.querySelector<HTMLElement>(`[data-block-id="${comment.anchor!.blockId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>“{comment.anchor.text}”</button>}
+        {comment.anchor && <button type="button" className="comment-anchor-quote" title="Highlighted in the page" onClick={() => { const range = findAnchorRange(comment.anchor!.blockId, comment.anchor!.text); range?.getBoundingClientRect(); document.querySelector<HTMLElement>(`[data-block-id="${comment.anchor!.blockId}"], [data-id="${comment.anchor!.blockId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>“{comment.anchor.text}”</button>}
         {editingId === comment.id ? (
           <div className="page-comment-edit"><textarea autoFocus value={editingText} aria-label="Edit comment" dir="auto" onChange={(event) => setEditingText(event.target.value)} /><div><button type="button" className="text-button" onClick={() => setEditingId(null)}>Cancel</button><button type="button" className="comment-save" aria-label="Save comment" onClick={() => void saveEdit(comment)}><Check size={14} /></button></div></div>
         ) : <p dir="auto">{comment.content}</p>}

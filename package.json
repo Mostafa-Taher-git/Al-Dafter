@@ -42,6 +42,9 @@
     "tokens-lint": "node scripts/parity/tokens-lint.mjs"
   },
   "dependencies": {
+    "@blocknote/ariakit": "0.57.1",
+    "@blocknote/core": "0.57.1",
+    "@blocknote/react": "0.57.1",
     "@capacitor/android": "^8.6.3",
     "@capacitor/barcode-scanner": "^3.1.5",
     "@capacitor/core": "^8.6.3",

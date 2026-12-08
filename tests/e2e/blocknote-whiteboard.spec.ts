@@ -1,0 +1,162 @@
+import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, collectPageErrors } from './helpers.js';
+import type { ElectronApplication, Page } from './helpers.js';
+
+async function openPageByTitle(page: Page, title: string): Promise<void> {
+  await page.locator('.page-tree-row').filter({ hasText: title }).locator('.tree-page-link').first().click();
+  await expect(page.locator('.editor-title')).toHaveValue(title);
+}
+
+async function blockRows(page: Page, pageTitle: string): Promise<Array<{ id: string; kind: string; content: string; data: Record<string, unknown> }>> {
+  return page.evaluate(async (title) => {
+    const pages = await window.alDafter.pages.list(false);
+    const target = pages.find((item) => item.title === title);
+    if (!target) return [];
+    const detail = await window.alDafter.pages.get(target.id);
+    return detail.blocks.map((block) => ({ id: block.id, kind: block.kind, content: block.content, data: block.data }));
+  }, pageTitle);
+}
+
+test('BlockNote edits persist, the slash menu has no AI items, and mentions/page links feed backlinks', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-blocknote-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectPageErrors(page);
+
+    await page.locator('.editor-title').fill('BlockNote core');
+    await page.locator('.editor-title').press('Enter');
+    await page.waitForSelector('.bn-inline-content');
+    const firstBlock = page.locator('.bn-inline-content').first();
+    await firstBlock.click();
+    await page.keyboard.type('Hello from BlockNote');
+    await expect.poll(async () => (await blockRows(page, 'BlockNote core'))[0]?.content ?? '')
+      .toContain('Hello from BlockNote');
+
+    // Emptying the document brings back the bottom-centered get-started bar.
+    await firstBlock.fill('');
+    await expect(page.locator('.get-started')).toBeVisible();
+
+    // Slash menu: all AL-Dafter block types, and no AI item anywhere.
+    await firstBlock.click();
+    await page.keyboard.type('/');
+    const slashMenu = page.locator('.bn-suggestion-menu');
+    await expect(slashMenu).toBeVisible();
+    const slashTitles = await slashMenu.locator('.bn-ak-suggestion-menu-item-title').allTextContents();
+    expect(slashTitles).toContain('Whiteboard');
+    expect(slashTitles).toContain('Callout');
+    expect(slashTitles).toContain('Equation');
+    expect(slashTitles.filter((title) => /\bAI\b|Ask AI|Improve writing|Summarize|Continue writing|Translate/i.test(title))).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // The get-started bar inserts real blocks into the blank page and the
+    // BlockNote document mirrors them.
+    await firstBlock.fill('');
+    await expect(page.locator('.get-started')).toBeVisible();
+    await page.getByRole('button', { name: 'More get started options' }).click();
+    await page.locator('.template-menu').getByRole('button').filter({ hasText: 'Whiteboard' }).click();
+    await expect(page.locator('.whiteboard')).toBeVisible();
+
+    // Pages for @ mention and [[ page link.
+    const targets = await page.evaluate(async () => {
+      const mention = await window.alDafter.pages.create({ title: 'Mention target' });
+      const link = await window.alDafter.pages.create({ title: 'Link target' });
+      return { mention: mention.page.id, link: link.page.id };
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'BlockNote core');
+
+    const editor = page.locator('.bn-inline-content').first();
+    await editor.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('@Mention');
+    await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Mention target' }).first().click();
+    await page.keyboard.type(' [[Link');
+    await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Link target' }).first().click();
+
+    await expect.poll(async () => page.evaluate(async (ids) => {
+      const mentionLinks = await window.alDafter.backlinks(ids.mention);
+      const pageLinks = await window.alDafter.backlinks(ids.link);
+      return { mention: mentionLinks.length, link: pageLinks.length };
+    }, targets)).toEqual({ mention: 1, link: 1 });
+
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('native transparent whiteboard draws, resizes and restores across reload', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-whiteboard-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectPageErrors(page);
+
+    await page.locator('.editor-title').fill('Whiteboard page');
+    await page.locator('.editor-title').press('Enter');
+    await page.waitForSelector('.bn-inline-content');
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('/whiteboard');
+    await page.keyboard.press('Enter');
+    const board = page.locator('.whiteboard');
+    await expect(board).toBeVisible();
+    await page.keyboard.press('Escape');
+    await board.locator('.whiteboard-svg').click({ position: { x: 20, y: 20 } });
+
+    // Transparent canvas: no opaque background is painted on the frame.
+    const background = await board.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(['rgba(0, 0, 0, 0)', 'transparent']).toContain(background);
+
+    await page.getByRole('button', { name: 'Pen', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Pen', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const canvas = page.locator('.whiteboard-svg');
+    const box = await canvas.boundingBox();
+    expect(box).toBeTruthy();
+    if (!box) throw new Error('Whiteboard canvas has no box');
+    await page.mouse.move(box.x + 80, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 180, box.y + 120, { steps: 8 });
+    await page.mouse.move(box.x + 240, box.y + 90, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator('.whiteboard-element')).toHaveCount(1);
+
+    // Freely resize the frame from the corner handle.
+    const handle = page.locator('.whiteboard-resize-corner');
+    await handle.scrollIntoViewIfNeeded();
+    const handleBox = await handle.boundingBox();
+    expect(handleBox).toBeTruthy();
+    if (!handleBox) throw new Error('Whiteboard resize handle has no box');
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handleBox.x + 140, handleBox.y + 90, { steps: 6 });
+    await page.mouse.up();
+
+    await expect.poll(async () => {
+      const block = (await blockRows(page, 'Whiteboard page')).find((item) => item.kind === 'whiteboard');
+      const elements = Array.isArray(block?.data.elements) ? block.data.elements : [];
+      return { elements: elements.length, width: Number(block?.data.width ?? 0), height: Number(block?.data.height ?? 0) };
+    }).toMatchObject({ elements: 1 });
+    const stored = (await blockRows(page, 'Whiteboard page')).find((item) => item.kind === 'whiteboard');
+    expect(Number(stored?.data.width)).toBeGreaterThan(320);
+    expect(Number(stored?.data.height)).toBeGreaterThan(240);
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageByTitle(page, 'Whiteboard page');
+    await expect(page.locator('.whiteboard')).toBeVisible();
+    await expect(page.locator('.whiteboard-element')).toHaveCount(1);
+    const width = await page.locator('.whiteboard').evaluate((element) => Number.parseFloat((element as HTMLElement).style.width || '0'));
+    expect(width).toBeGreaterThan(320);
+
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
