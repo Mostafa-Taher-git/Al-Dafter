@@ -27,8 +27,9 @@ export function PageOutlineRail({ editor }: { editor: BlockNoteEditor<any, any, 
     const host = railRef.current?.parentElement;
     if (!host) return;
     const measure = (): void => {
+      const inPeek = Boolean(railRef.current?.closest('.peek-pane, .peek-modal, [role="dialog"]'));
       const width = host.getBoundingClientRect().width;
-      setWideEnough(window.innerWidth >= 960 && width >= MIN_EDITOR_WIDTH);
+      setWideEnough(!inPeek && window.innerWidth >= 960 && width >= MIN_EDITOR_WIDTH);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -76,38 +77,42 @@ export function PageOutlineRail({ editor }: { editor: BlockNoteEditor<any, any, 
       className={`page-outline-rail${visible ? '' : ' is-hidden'}`}
       data-testid="page-outline-rail"
       aria-hidden={visible ? undefined : true}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
     >
-      <div className="page-outline-ticks" role="navigation" aria-label="Page outline">
-        {visible && headings.map((heading) => (
-          <button
-            key={heading.id}
-            type="button"
-            className={`page-outline-tick level-${heading.level}${activeId === heading.id ? ' is-active' : ''}`}
-            aria-label={`Jump to ${heading.text}`}
-            aria-current={activeId === heading.id ? 'location' : undefined}
-            onClick={() => jump(heading.id)}
-          />
-        ))}
-      </div>
-      {visible && open && (
-        <div className="page-outline-popover" role="menu" aria-label="Page headings">
-          <div className="page-outline-popover-title">On this page</div>
-          {headings.map((heading) => (
+      <div
+        className="page-outline-anchor"
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+      >
+        <div className="page-outline-ticks" role="navigation" aria-label="Page outline">
+          {visible && headings.map((heading) => (
             <button
               key={heading.id}
               type="button"
-              role="menuitem"
-              dir="auto"
-              className={`page-outline-heading level-${heading.level}${activeId === heading.id ? ' is-active' : ''}`}
+              className={`page-outline-tick level-${heading.level}${activeId === heading.id ? ' is-active' : ''}`}
+              aria-label={`Jump to ${heading.text}`}
+              aria-current={activeId === heading.id ? 'location' : undefined}
               onClick={() => jump(heading.id)}
-            >
-              {heading.text}
-            </button>
+            />
           ))}
         </div>
-      )}
+        {visible && open && (
+          <div className="page-outline-popover" role="menu" aria-label="Page headings">
+            <div className="page-outline-popover-title">On this page</div>
+            {headings.map((heading) => (
+              <button
+                key={heading.id}
+                type="button"
+                role="menuitem"
+                dir="auto"
+                className={`page-outline-heading level-${heading.level}${activeId === heading.id ? ' is-active' : ''}`}
+                onClick={() => jump(heading.id)}
+              >
+                {heading.text}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

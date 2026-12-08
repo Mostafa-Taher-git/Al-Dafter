@@ -39,11 +39,18 @@ test('page outline rail renders heading ticks, popover and jumps to a heading', 
     await expect(rail.locator('.page-outline-tick.level-2')).toHaveCSS('width', '12px');
     await expect(rail.locator('.page-outline-tick.level-3')).toHaveCSS('width', '9px');
 
-    // Hovering the ticks reveals the floating heading popover.
+    // Hovering the ticks reveals the floating heading popover right beside the ticks (not behind the sidebar).
     await rail.locator('.page-outline-tick').first().hover();
     const popover = page.getByRole('menu', { name: 'Page headings' });
     await expect(popover).toBeVisible();
     await expect(popover.getByRole('menuitem')).toHaveCount(3);
+    const ticksBox = await rail.locator('.page-outline-ticks').boundingBox();
+    const popoverBox = await popover.boundingBox();
+    expect(ticksBox).not.toBeNull();
+    expect(popoverBox).not.toBeNull();
+    expect(popoverBox!.x).toBeGreaterThan(300);
+    expect(popoverBox!.x + popoverBox!.width).toBeLessThanOrEqual(ticksBox!.x + 2);
+    expect(ticksBox!.x - (popoverBox!.x + popoverBox!.width)).toBeLessThanOrEqual(24);
 
     // Clicking a heading scrolls to it and keeps the rail pinned in the viewport.
     await popover.getByRole('menuitem', { name: 'Deep dive' }).click();

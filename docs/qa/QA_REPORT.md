@@ -224,3 +224,34 @@
 - **Gallery & view tabs:** Notion pill active tab, polished view-tab menu (incl. `Edit view`) and `+ Add a new view` grid, gallery card hairline/ring preserved with subtle hover elevation, card size and cover-preview settings.
 
 **Polish Pass B complete: all gates green, clean working tree, committed on `main` (`f5c0319`), not pushed.**
+
+---
+
+## Final Polish Pass C — 7 User Fixes, Full Bug-Hunt, Performance Audit & 1:1 Notion Parity Proof (Pre-Push Gate)
+
+### Attempt 1 — Commit `b73e042` + Lead Architect Visual QA Fix — **VERDICT: `PASS`**
+
+#### All 7 User Fixes Independently Verified Live (10 Proof Screenshots in `%TEMP%\al-dafter-final-proof\`):
+1. **Collapsed sidebar stray resizer (`01-sidebar-collapsed-no-line.png`):** `.sidebar-resizer` mounts only while expanded (`!isMobile && !collapsed && !mobileOpen`); zero stray vertical lines in collapsed state (`tests/e2e/shell.spec.ts` asserts count `0`).
+2. **Cover Picker `Unsplash` tab (`03-cover-unsplash-tab.png`):** Removed duplicate/broken `CURATED · SPACE & NATURE` (`James Webb` / `NASA Archive`) from `Unsplash`; every thumbnail across `Gallery` and `Unsplash` resolves through `coverUrl(cover.value)` with `brokenCount === 0` (`naturalWidth > 0` polled in `tests/e2e/ui-upgrade.spec.ts`).
+3. **Cover Picker `Gallery` → `COLOR & GRADIENT` (`02-cover-gallery-tab.png`):** Removed the 6 solid swatches (`Black` → `Green`, `COVER_SOLIDS`); `COLOR & GRADIENT` starts directly with the 7 gradients (`COVER_GRADIENTS`), followed by authentic offline Notion covers.
+4. **Center Peek & Side Peek `Add cover` (`05a-center-peek-cover-menu.png`, `05b-center-peek-cover-applied.png`):** `NotionDialog` exposes its content container via `ModalLayerContext` and `NotionPopover` portals into it so nested popovers stay inside Radix's dialog focus scope; `Add cover`, `Change cover`, `Add icon`, `Add comment`, and `Customize layout` persist cleanly in both peeks (`tests/e2e/peek-parity.spec.ts`).
+5. **Authentic Notion Gallery View Cards (`04-gallery-content-preview-cards.png`):** Cards render a tall upper preview canvas (page cover or real rendered body text from `src/renderer/components/database/gallery-preview.ts`), top-right floating `✎ | •••` pill, crisp footer with icon + bold title + property pills, full-height matching `+ New page` ghost card, and `Page cover` / `Page content` / `None` in `View settings` (`tests/e2e/gallery-parity.spec.ts`).
+6. **Floating Right-Edge Page Outline Rail (`06-outline-rail.png`, `07-outline-rail-hover-popover.png`):** Sticky zero-height overlay at top of `.blocknote-workspace` with H1–H4 tick widths (`16/12/9/7px`), active-heading tracking, hover popover, click-to-scroll/focus, and auto-hide when 0 headings, `< 960px`, or inside peeks.
+   - **Lead Architect visual QA catch & surgical fix:** Initial `07-outline-rail-hover-popover.png` revealed `.page-outline-popover` was positioned relative to the full-width `.page-outline-rail`, placing it on the left edge behind the sidebar, and a single tick appeared inside Center Peek (`05b`). Wrapped `.page-outline-ticks` + `.page-outline-popover` inside a tight `.page-outline-anchor` (`pointer-events: none` on the outer rail), eliminated the popover horizontal scrollbar (`overflow-x: hidden`), hid the rail inside `.peek-pane` / `.peek-modal` / `[role="dialog"]`, added strict bounding-box geometry assertions to `tests/e2e/outline-rail.spec.ts`, and re-verified fresh screenshots.
+7. **Fluid Container-Aware Page Width + Native App Zoom (`09-zoomed-layout-120.png`):** `.editor-page` uses `container-type: inline-size` with `--editor-gutter: clamp(20px, 5.6cqi, 56px)` (`min(100%, 1000px)` standard / `100%` Full width); Electron preload `webFrame.setZoomFactor` (`0.6–2.0`, step `0.1`) serves as the single live source of truth for `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl+Wheel` with `.zoom-indicator` pill and persisted `zoomFactor` (`tests/e2e/letter-k.spec.ts`).
+
+#### Live Performance Benchmark (`%TEMP%\al-dafter-perf-report.json`, Electron on Windows, Node 24):
+- Cold startup to `.app-shell`: **`1978 ms`**
+- Page switch median: **`169 ms`** (normal) / **`197 ms`** (heavy 60-block page)
+- BlockNote typing latency: **`14.72 ms/char`** (`633 ms` for 43 chars)
+- 150-row virtualized Table: **`363 ms`** initial render, only **`28` DOM rows** mounted (`28 << 150`)
+- Memory stability across 26 page/DB navigations: **`42.6 MB` → `42.6 MB` (`0.0 MB` heap delta)**
+
+#### Final Release Gates:
+- `npm run typecheck`: 0 errors.
+- `npm test`: **153/153 passed** (28 files).
+- Full Playwright E2E (`--workers=1`): **163/163 passed** (0 skipped) on `b73e042`, plus `outline-rail.spec.ts` & `peek-parity.spec.ts` re-verified after the surgical outline popover fix.
+- `npm run build`, `npm run package:win -- --publish never`, `node scripts/packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit`, and `npm audit --audit-level=high` (0 high/critical): all passed cleanly.
+
+**Final Polish Pass C APPROVED (`PASS`). Ready for clean pre-push audit and `git push origin main`.**
