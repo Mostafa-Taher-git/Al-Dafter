@@ -2381,7 +2381,7 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .blocknote-workspace { position: relative; width: 100%; max-width: 100%; }
 
 /* Floating right-edge page outline (Notion): tick per H1–H4, hover popover. */
-.page-outline-rail { position: sticky; z-index: 40; top: 140px; display: flex; height: 0; align-items: flex-start; justify-content: flex-end; padding-right: 18px; direction: ltr; pointer-events: none; }
+.page-outline-rail { position: fixed; z-index: 40; top: 180px; right: 16px; display: flex; align-items: flex-start; justify-content: flex-end; direction: ltr; pointer-events: none; }
 .page-outline-rail.is-hidden { display: none; }
 .page-outline-anchor { position: relative; display: flex; align-items: flex-start; pointer-events: auto; }
 .page-outline-ticks { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding: 4px 2px 4px 12px; }
@@ -2399,8 +2399,8 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .page-outline-heading.level-4 { padding-inline-start: 44px; }
 .page-outline-heading:hover { background: var(--hover); color: var(--text); }
 .page-outline-heading.is-active { color: #2383e2; }
-html[dir='rtl'] .page-outline-rail { justify-content: flex-start; padding-right: 0; padding-left: 18px; }
-html[dir='rtl'] .page-outline-ticks { padding: 4px 12px 4px 2px; }
+html[dir='rtl'] .page-outline-rail { justify-content: flex-start; right: auto; left: 16px; }
+html[dir='rtl'] .page-outline-ticks { align-items: flex-start; padding: 4px 12px 4px 2px; }
 html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 /* Keep a breathing gap between the discussions module and the block canvas. */
 .comments-section ~ .editor-body, .page-comments + .page-blocks { margin-top: 8px; }
@@ -2618,7 +2618,8 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
   line-height: 1.55;
 }
 /* Crisp block rhythm for callouts, quotes, code and checklists. */
-.blocknote-workspace .bn-block-content[data-content-type='quote'] { padding-left: 14px; border-left: 3px solid var(--text); }
+.blocknote-workspace .bn-block-content[data-content-type='quote'] { padding-left: 0; border-left: 0; }
+.blocknote-workspace .bn-block-content[data-content-type='quote'] blockquote { margin: 0; padding-left: 0; padding-inline-start: 14px; border-left: 0; border-inline-start: 3px solid var(--text); color: var(--text); }
 .blocknote-workspace .bn-block-content[data-content-type='codeBlock'] { padding: 14px 16px; background: var(--panel); }
 .blocknote-workspace .bn-block-content[data-content-type='checkListItem'] { align-items: flex-start; }
 .blocknote-workspace .bn-block-content[data-content-type='callout'] { border-radius: 5px; }

@@ -215,7 +215,13 @@ function buildModel(exportData, options) {
       const cells = {};
       columns.forEach((column, columnIndex) => {
         if (columnIndex === 0) { cells[column.id] = String(row[columnIndex] ?? 'Untitled'); return; }
-        cells[column.id] = row[columnIndex] ?? '';
+        const raw = row[columnIndex] ?? '';
+        if (column.type === 'number') {
+          const parsed = Number(String(raw).replace(/[$,\s]/g, ''));
+          cells[column.id] = Number.isFinite(parsed) && String(raw).trim() !== '' ? parsed : '';
+          return;
+        }
+        cells[column.id] = raw;
       });
       return { cells, icon: '📄' };
     });
@@ -266,6 +272,7 @@ function inferColumnType(values) {
   const text = values.map(String);
   if (text.length === 0) return 'text';
   if (text.every((value) => /^https?:\/\//i.test(value))) return 'url';
+  if (text.every((value) => /^[-+]?\$?[\d,.]+$/.test(value) && /\d/.test(value))) return 'number';
   if (text.every((value) => !Number.isNaN(Date.parse(value)) && /\d{4}|\d{1,2}[:/]\d/.test(value))) return 'date';
   if (new Set(text).size <= 10 && text.every((value) => value.length <= 40)) return 'select';
   return 'text';

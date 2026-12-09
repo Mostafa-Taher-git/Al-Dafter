@@ -15,25 +15,30 @@ export function PageOutlineRail({ editor }: { editor: BlockNoteEditor<any, any, 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [wideEnough, setWideEnough] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 960);
+  const [edgeOffset, setEdgeOffset] = useState(18);
   const railRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => editor.onChange(() => setDocBlocks(editor.document as never)), [editor]);
 
   const headings = useMemo(() => collectOutlineHeadings(docBlocks), [docBlocks]);
 
-  // Hide on narrow viewports and in narrow peeks: measure the editor column,
-  // not just the window, because a Side Peek halves the available width.
+  // Pin to the far right edge of .editor-page (outside the centered text column)
+  // so the ticks never overlap right-aligned Arabic/RTL text or long LTR lines.
+  // Hide on narrow viewports and inside peeks.
   useEffect(() => {
-    const host = railRef.current?.parentElement;
-    if (!host) return;
+    const scrollHost = railRef.current?.closest<HTMLElement>('.editor-page') ?? railRef.current?.parentElement;
+    if (!scrollHost) return;
     const measure = (): void => {
       const inPeek = Boolean(railRef.current?.closest('.peek-pane, .peek-modal, [role="dialog"]'));
-      const width = host.getBoundingClientRect().width;
-      setWideEnough(!inPeek && window.innerWidth >= 960 && width >= MIN_EDITOR_WIDTH);
+      const rect = scrollHost.getBoundingClientRect();
+      setWideEnough(!inPeek && window.innerWidth >= 960 && rect.width >= MIN_EDITOR_WIDTH);
+      const isRtl = document.documentElement.dir === 'rtl';
+      const offset = isRtl ? rect.left + 16 : window.innerWidth - rect.right + 16;
+      setEdgeOffset(Math.max(16, Math.round(offset)));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(host);
+    observer.observe(scrollHost);
     window.addEventListener('resize', measure);
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
@@ -71,10 +76,13 @@ export function PageOutlineRail({ editor }: { editor: BlockNoteEditor<any, any, 
     setOpen(false);
   };
 
+  const isRtlUi = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+
   return (
     <div
       ref={railRef}
       className={`page-outline-rail${visible ? '' : ' is-hidden'}`}
+      style={isRtlUi ? { left: `${edgeOffset}px`, right: 'auto' } : { right: `${edgeOffset}px`, left: 'auto' }}
       data-testid="page-outline-rail"
       aria-hidden={visible ? undefined : true}
     >

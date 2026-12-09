@@ -437,6 +437,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     schema: alDafterSchema,
     initialContent,
     trailingBlock: true,
+    domAttributes: { blockContent: { dir: 'auto' } },
     uploadFile: async (file: File) => uploadAsset(file, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }),
     resolveFileUrl: async (url: string) => url.startsWith('asset:') ? api.assets.resolve(url.slice('asset:'.length)) : url,
   }, [pageId]);
