@@ -383,7 +383,7 @@ function TopbarBase({
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => moreButtonRef.current?.focus()));
   };
 
-  const specialIcon = viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐'
+  const specialIcon = viewKind === 'settings' ? 'settings' : viewKind === 'trash' ? 'trash-2' : viewKind === 'favorites' ? 'star'
     : viewKind === 'library' ? 'book-open' : viewKind === 'graph' ? 'network' : viewKind === 'meetings' ? 'calendar-days' : 'home';
 
   return (

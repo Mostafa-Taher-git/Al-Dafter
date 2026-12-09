@@ -7,6 +7,7 @@ import { Vault } from '../shared/data/vault.js';
 import { sanitizeContent } from '../shared/content.js';
 import type { AgentAccessConfig, BlockKind, WorkspaceSnapshot } from '../shared/types.js';
 import type { UpdateManager } from './update-manager.js';
+import { fetchLinkPreview } from './link-preview.js';
 
 const dirname = fileURLToPath(new URL('.', import.meta.url));
 const rendererRoot = join(dirname, '../renderer');
@@ -194,6 +195,10 @@ function registerIpc(): void {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only web links can be opened.');
     return shell.openExternal(parsed.href);
+  });
+  ipcMain.handle('link:preview', (_event, url: unknown) => {
+    if (typeof url !== 'string' || !url.trim()) throw new Error('A URL is required.');
+    return fetchLinkPreview(url);
   });
   ipcMain.on('window:set-titlebar-theme', (event, theme: unknown) => {
     if (theme !== 'dark' && theme !== 'light') return;

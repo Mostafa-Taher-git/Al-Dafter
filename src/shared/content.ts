@@ -26,7 +26,7 @@ export function sanitizeContent(html: string): string {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
       '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'data-date', 'data-label', 'data-reminder', 'encoding', 'xmlns'],
-      a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id'],
+      a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id', 'data-site', 'data-title', 'data-author', 'data-icon', 'data-image', 'data-provider'],
       font: ['color'],
     },
     allowedStyles: { '*': SAFE_STYLES },

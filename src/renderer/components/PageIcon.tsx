@@ -1,9 +1,9 @@
 import {
   ArrowRight, BookOpen, Brain, Briefcase, CalendarDays, Check, CheckSquare2, Clock3, Code, Coffee,
   Database, Dumbbell, Feather, Film, File, FileText, Folder, Gamepad2, Globe2, Heart, Home, Image,
-  Inbox, KeyRound, Lightbulb, Link, Mail, MapPin, MessageCircle, Monitor, Moon, Music, Newspaper,
+  Inbox, KeyRound, Lightbulb, Link, Mail, MapPin, MessageCircle, Monitor, Moon, Music, Network, Newspaper,
   NotebookPen, Palette, Plus, Rocket, Ruler, Settings, ShieldCheck, Sparkles, Star, Store, Sun, Table2,
-  Target, Users, Utensils, Wifi, X, type LucideIcon,
+  Target, Trash2, Users, Utensils, Wifi, X, type LucideIcon,
 } from 'lucide-react';
 import { AssetImage } from '../assets';
 
@@ -12,10 +12,14 @@ const ICONS: Record<string, LucideIcon> = {
   feather: Feather,
   notebook: NotebookPen,
   book: BookOpen,
+  'book-open': BookOpen,
   folder: Folder,
   idea: Lightbulb,
   task: CheckSquare2,
   calendar: CalendarDays,
+  'calendar-days': CalendarDays,
+  network: Network,
+  'trash-2': Trash2,
   database: Database,
   table: Table2,
   'table-2': Table2,

@@ -263,6 +263,15 @@ rules below.
 - **Extension-based import.** `Settings → Import` lists only `.md / .txt`, `.html`, `.csv / .tsv`, `.docx` and `.zip`, all functional offline. `docx-import.ts` reads the OOXML ZIP (`document.xml`, relationships, numbering, media) and emits native blocks: headings 1–4, formatted runs, bullet/number lists, tables and embedded images.
 - **New native blocks/inline content:** HTML sandbox, Mermaid-lite flowchart renderer, Tabs with per-tab rich content, inline date/reminder and inline KaTeX equation, all persisted through `BlockKind`/SQLite/Yjs and HTML round-trips.
 
+### Polish Pass G (post-v0.9.1)
+
+- **Core view icons are shared everywhere.** `PageIcon` maps `home`, `network`, `book-open`, `calendar-days`, `trash-2`, `star` and `settings` to the same Lucide glyphs the Sidebar uses, so Row 1 tabs and Row 2 breadcrumbs never fall back to a generic document icon. Emoji tokens were replaced with vector tokens in the breadcrumb.
+- **URL `Paste as` menu.** Pasting a standalone `http(s)` URL opens a floating menu (Mention / Embed video or Embed / Bookmark / URL; `↑`/`↓` + `Enter`, `Escape` keeps the plain URL). `Mention` produces the `webMention` inline chip (`site · underlined title`) with a hover preview card; `Embed` replaces the block with the embed block; `Bookmark` produces the metadata card; `URL` keeps a plain hyperlink.
+- **SSRF-guarded `link:preview`.** Main validates `http(s)` only, rejects credentials, `localhost`/`*.local` and loopback/private/link-local/unspecified IPv4+IPv6 literals, resolves the hostname via `dns.lookup` and re-checks EVERY redirect hop (manual redirects, max 4), uses `credentials: omit`, a 4 s timeout and a 256 KB response cap. YouTube uses the oEmbed endpoint with a deterministic `i.ytimg.com` fallback. Any failure returns clean hostname/path metadata with no thrown error, so offline pastes stay silent. Browser mode returns the same fallback.
+- **Persisted rich previews.** Resolved metadata is written into the `webMention` props and the bookmark/embed block data, so cards render richly offline after reload. The embed block gained persisted `width` (drag handles) and a hover pill (Open original / Copy link / Delete); direct video URLs render a native `<video>`.
+- **CSP:** `frame-src https:` and `media-src https: blob:` allow embedded players and remote video while `script-src 'self'` and `object-src 'none'` stay locked down.
+- **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **183/183** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.

@@ -349,6 +349,7 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   if (kind === 'page' && typeof source.pageId === 'string' && source.pageId) result.pageId = source.pageId.slice(0, 200);
   if (kind === 'image' && (source.align === 'left' || source.align === 'center' || source.align === 'right')) result.align = source.align;
   if (kind === 'image' && typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(25, Math.min(100, source.width));
+  if (kind === 'embed' && typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(160, Math.min(4000, source.width));
   // A→Z image editing (help/images-files-and-media): alt text + mask survive normalize.
   if (kind === 'image' && typeof source.alt === 'string') result.alt = source.alt.slice(0, 1000);
   if (kind === 'image' && (source.mask === 'circle' || source.mask === 'rounded' || source.mask === 'none')) result.mask = source.mask;

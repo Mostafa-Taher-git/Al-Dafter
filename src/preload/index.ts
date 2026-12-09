@@ -9,6 +9,7 @@ const api: ALDafterApi = {
   backup: () => ipcRenderer.invoke('vault:backup'),
   showBackup: (path) => ipcRenderer.invoke('vault:show-backup', path),
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
+  linkPreview: (url) => ipcRenderer.invoke('link:preview', url),
   windowChrome: {
     overlay: process.platform === 'win32' || process.platform === 'linux',
     setTheme: (theme) => ipcRenderer.send('window:set-titlebar-theme', theme),

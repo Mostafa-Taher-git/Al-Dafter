@@ -31,6 +31,8 @@ export interface ALDafterApi {
   backup(): Promise<BackupResult>;
   showBackup(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
+  /** Resolve link metadata for pasted URLs (SSRF-guarded, offline-graceful in main). */
+  linkPreview(url: string): Promise<import('./link-preview.js').LinkPreview>;
   /** Desktop window chrome integration (hidden OS titlebar + native overlay controls). */
   windowChrome?: { overlay: boolean; setTheme(theme: 'dark' | 'light'): void; onFullscreenChange?(listener: (fullscreen: boolean) => void): () => void };
   /** Desktop close handshake: flush the editor before the window is allowed to close. */

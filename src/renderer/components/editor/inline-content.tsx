@@ -3,6 +3,7 @@ import { createReactInlineContentSpec } from '@blocknote/react';
 import { CalendarDays } from 'lucide-react';
 import { PageIcon } from '../PageIcon';
 import { NotionPopover } from '../RadixUI';
+import { api } from '../../api';
 import { renderMath } from '../../../shared/math.js';
 import { useEditorUI } from './editor-context';
 
@@ -109,8 +110,7 @@ export const dateReminderSpec = createReactInlineContentSpec(
   },
 );
 
-/** Inline KaTeX equation with an edit popover. */
-export const inlineEquationSpec = createReactInlineContentSpec(
+/** Inline KaTeX equation with an edit popover. */export const inlineEquationSpec = createReactInlineContentSpec(
   {
     type: 'inlineEquation',
     content: 'none',
@@ -148,6 +148,58 @@ export const inlineEquationSpec = createReactInlineContentSpec(
             <button type="button" className="primary-button" onClick={() => { updateInlineContent({ props: { expression: draft } } as never); setOpen(false); }}>Apply</button>
           </div>
         </NotionPopover>
+      );
+    },
+  },
+);
+
+/** Rich inline chip for a pasted web URL with a Notion-style hover preview. */
+export const webMentionSpec = createReactInlineContentSpec(
+  {
+    type: 'webMention',
+    content: 'none',
+    propSchema: {
+      url: { default: '' },
+      title: { default: '' },
+      site: { default: '' },
+      author: { default: '' },
+      icon: { default: '' },
+      image: { default: '' },
+      provider: { default: 'web' },
+    },
+  },
+  {
+    render: ({ inlineContent }) => {
+      const props = inlineContent.props;
+      const [hovered, setHovered] = useState(false);
+      const label = props.author || props.site || 'Web';
+      const open = (): void => { if (props.url) void api.openExternal(props.url).catch(() => undefined); };
+      return (
+        <span
+          className="web-mention-token"
+          contentEditable={false}
+          role="link"
+          tabIndex={0}
+          data-url={props.url}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          onClick={open}
+          onKeyDown={(event) => { if (event.key === 'Enter') open(); }}
+        >
+          <span className="web-mention-favicon" aria-hidden="true">{props.provider === 'youtube' ? '▶' : (props.site || 'W').charAt(0).toUpperCase()}</span>
+          <span className="web-mention-site">{label}</span>
+          <span className="web-mention-title">{props.title || props.url}</span>
+          {hovered && (
+            <span className="web-mention-hover-card" role="tooltip">
+              {props.image
+                ? <span className="web-mention-hover-image" style={{ backgroundImage: `url("${props.image}")` }} />
+                : <span className="web-mention-hover-image is-fallback" aria-hidden="true">{props.provider === 'youtube' ? '▶' : '🌐'}</span>}
+              <strong>{props.title || props.url}</strong>
+              <span className="web-mention-hover-site">{props.site}{props.author ? ` · ${props.author}` : ''}</span>
+              <span className="web-mention-hover-url">{props.url}</span>
+            </span>
+          )}
+        </span>
       );
     },
   },

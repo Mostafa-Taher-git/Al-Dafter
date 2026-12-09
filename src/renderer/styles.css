@@ -3345,3 +3345,37 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 .emoji-picker-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; padding: 9px; }
 .emoji-picker-grid button { height: 31px; border: 0; border-radius: 4px; background: transparent; font-size: 17px; }
 .emoji-picker-grid button:hover { background: var(--hover); }
+
+/* ===== Pass G: URL "Paste as" menu, web mentions and embed controls ===== */
+.paste-as-menu { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; width: 300px; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.paste-as-header { padding: 5px 7px 4px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.paste-as-option { display: flex; align-items: center; gap: 8px; width: 100%; height: 31px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
+.paste-as-option.is-active { background: var(--hover); }
+.paste-as-icon { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 11px; }
+.paste-as-label { flex: 0 0 auto; }
+.paste-as-hint { flex: 1; min-width: 0; overflow: hidden; color: var(--faint); font-size: 10px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.paste-as-preview { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; padding: 7px 8px; border-top: 1px solid var(--line); }
+.paste-as-preview strong { overflow: hidden; color: var(--text); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.paste-as-preview span { overflow: hidden; color: var(--faint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.web-mention-token { position: relative; display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 1px 4px; border-radius: 4px; color: inherit; vertical-align: baseline; cursor: pointer; }
+.web-mention-token:hover { background: var(--hover); }
+.web-mention-favicon { display: inline-grid; place-items: center; flex: 0 0 13px; width: 13px; height: 13px; border-radius: 3px; background: var(--hover); color: var(--muted); font-size: 8px; font-weight: 700; }
+.web-mention-site { color: var(--muted); font-size: .9em; }
+.web-mention-title { overflow: hidden; text-decoration: underline; text-underline-offset: 2px; text-overflow: ellipsis; white-space: nowrap; }
+.web-mention-hover-card { position: absolute; z-index: var(--z-menu); top: calc(100% + 6px); left: 0; display: flex; flex-direction: column; gap: 4px; width: 280px; padding: 9px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); white-space: normal; }
+.web-mention-hover-image { height: 124px; border-radius: 6px; background-color: var(--hover); background-position: center; background-size: cover; }
+.web-mention-hover-image.is-fallback { display: grid; place-items: center; color: var(--muted); font-size: 30px; }
+.web-mention-hover-card strong { display: block; margin-top: 2px; color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.35; }
+.web-mention-hover-site { color: var(--muted); font-size: 10px; }
+.web-mention-hover-url { overflow: hidden; color: var(--faint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.embed-block { position: relative; }
+.embed-block.has-width { margin-inline: auto; }
+.embed-resize-handle { position: absolute; z-index: 4; top: 34px; bottom: 0; width: 7px; cursor: col-resize; opacity: 0; }
+.embed-resize-handle.is-left { left: -3px; }
+.embed-resize-handle.is-right { right: -3px; }
+.embed-block:hover .embed-resize-handle { opacity: 1; background: color-mix(in srgb, var(--blue) 35%, transparent); border-radius: 3px; }
+.embed-hover-actions { position: absolute; z-index: 5; top: 38px; right: 8px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--menu-bg); box-shadow: var(--menu-shadow); opacity: 0; transition: opacity .1s ease; }
+.embed-block:hover .embed-hover-actions, .embed-hover-actions:focus-within { opacity: 1; }
+.embed-hover-actions button { display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+.embed-hover-actions button:hover { background: var(--hover); color: var(--text); }
+.embed-direct-video { display: block; width: 100%; max-height: 520px; border-radius: 6px; background: #000; }

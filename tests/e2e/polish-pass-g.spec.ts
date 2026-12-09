@@ -1,0 +1,215 @@
+import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, collectPageErrors } from './helpers.js';
+import type { ElectronApplication, Page } from './helpers.js';
+
+const VIDEO_URL = 'https://youtu.be/xL4y2KyrXj0';
+
+async function openFreshPage(page: Page): Promise<string> {
+  const pageId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Paste as page' })).page.id);
+  await page.reload();
+  await page.waitForSelector('.app-shell');
+  await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+  await expect(page.locator('.bn-inline-content').first()).toBeVisible();
+  return pageId;
+}
+
+async function pasteUrl(app: ElectronApplication, page: Page, url: string, pageId?: string): Promise<void> {
+  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), url);
+  if (await page.locator('.bn-inline-content').count() === 0 && pageId) {
+    await page.locator('.bn-editor').first().waitFor({ timeout: 20000 });
+    await page.evaluate(async (id) => { await window.alDafter.blocks.insert(id, [{ kind: 'paragraph', content: '' }]); }, pageId);
+    await expect(page.locator('.bn-inline-content').last()).toBeVisible({ timeout: 20000 });
+  }
+  await page.locator('.bn-inline-content').last().click();
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.paste-as-menu')).toBeVisible();
+}
+
+async function reopen(page: Page, pageId: string): Promise<void> {
+  await page.reload();
+  await page.waitForSelector('.app-shell');
+  await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+}
+
+test('core views keep their own icon in Row 1 tabs and Row 2 breadcrumbs', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-g-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const icons: Record<string, { tab: string; crumb: string }> = {};
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
+      await page.locator('.sidebar-nav').getByRole('button', { name: label, exact: true }).click();
+      const tab = page.locator('.workspace-tab').filter({ hasText: label }).first();
+      const crumb = page.locator('.topbar-page-row .breadcrumbs').first();
+      icons[label] = {
+        tab: (await tab.locator('svg').first().getAttribute('class')) ?? '',
+        crumb: (await crumb.locator('svg').first().getAttribute('class')) ?? '',
+      };
+    }
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {
+      expect(icons[label]!.tab, `${label} tab`).toBeTruthy();
+      expect(icons[label]!.crumb, `${label} crumb`).toBeTruthy();
+      expect(icons[label]!.tab, `${label} tab is generic`).not.toContain('file-text');
+      expect(icons[label]!.crumb, `${label} crumb is generic`).not.toContain('file-text');
+      expect(icons[label]!.tab, `${label} tab matches crumb`).toBe(icons[label]!.crumb);
+    }
+    const distinct = new Set(['Home', 'Graph', 'Library', 'Meetings'].map((label) => icons[label]!.tab));
+    expect(distinct.size).toBe(4);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('pasted URL: Mention chip with hover preview persists', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-g-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const errors = collectPageErrors(page);
+    const pageId = await openFreshPage(page);
+    await pasteUrl(app, page, VIDEO_URL);
+    const menu = page.locator('.paste-as-menu');
+    for (const label of ['Mention', 'Embed video', 'Bookmark', 'URL']) {
+      await expect(menu.getByRole('option', { name: new RegExp(label) })).toBeVisible();
+    }
+    await expect(menu.locator('.paste-as-preview')).toBeVisible();
+    await page.keyboard.press('Enter');
+    const chip = page.locator('.web-mention-token').first();
+    await expect(chip).toBeVisible();
+    await chip.hover();
+    await expect(page.locator('.web-mention-hover-card')).toBeVisible();
+    await expect(page.locator('.web-mention-hover-image')).toBeVisible();
+    await page.mouse.move(900, 200);
+    await page.waitForTimeout(900);
+    await reopen(page, pageId);
+    await expect(page.locator('.web-mention-token').first()).toBeVisible();
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('pasted URL: Embed video block is resizable, actionable and persists', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-g-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const errors = collectPageErrors(page);
+    const pageId = await openFreshPage(page);
+    await pasteUrl(app, page, VIDEO_URL);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.embed-block iframe.embed-iframe')).toBeVisible();
+    await expect(page.locator('.embed-resize-handle')).toHaveCount(2);
+    const embed = page.locator('.embed-block').first();
+    await embed.hover();
+    await expect(page.locator('.embed-hover-actions')).toHaveCSS('opacity', '1');
+    await page.evaluate(() => {
+      const handle = document.querySelector<HTMLElement>('.embed-resize-handle.is-right');
+      if (!handle) return '';
+      const rect = handle.getBoundingClientRect();
+      const y = rect.y + 60;
+      handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: rect.x, clientY: y, pointerId: 7 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: rect.x - 140, clientY: y, pointerId: 7 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: rect.x - 140, clientY: y, pointerId: 7 }));
+      return (document.querySelector('.embed-block') as HTMLElement).style.width;
+    });
+    await page.waitForTimeout(700);
+    await page.waitForTimeout(900);
+    await reopen(page, pageId);
+    await expect(page.locator('.embed-block iframe.embed-iframe')).toBeVisible();
+    const storedWidth = await page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return Number(detail.blocks.find((block) => block.kind === 'embed')?.data.width ?? 0);
+    }, pageId);
+    expect(storedWidth).toBeGreaterThan(240);
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('pasted URL: Bookmark card and plain URL link', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-g-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const errors = collectPageErrors(page);
+    const pageId = await openFreshPage(page);
+    await pasteUrl(app, page, 'https://www.example.com/article');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.bookmark-card')).toBeVisible();
+    await expect(page.locator('.bookmark-card .bookmark-content')).toContainText('example.com');
+    await page.waitForTimeout(900);
+    await reopen(page, pageId);
+    await expect(page.locator('.bookmark-card')).toBeVisible();
+
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('pasted URL: plain URL mode and Escape', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-g-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const errors = collectPageErrors(page);
+    const pageId = await openFreshPage(page);
+    // Plain URL mode keeps an underlined hyperlink.
+    await pasteUrl(app, page, 'https://www.example.org/plain', pageId);
+    for (let index = 0; index < 3; index += 1) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.bn-inline-content a[href="https://www.example.org/plain"]').first()).toBeVisible();
+
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('pasted URL: Escape keeps the plain URL', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-g-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const errors = collectPageErrors(page);
+    await openFreshPage(page);
+    // Escape keeps the pasted URL as plain text.
+    await pasteUrl(app, page, 'https://www.example.net/escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-as-menu')).toHaveCount(0);
+    await expect(page.locator('.bn-inline-content').filter({ hasText: 'https://www.example.net/escape' })).toHaveCount(1);
+
+
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

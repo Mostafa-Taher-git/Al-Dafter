@@ -193,6 +193,22 @@ function parseInlineTokens(tokens: Token[], start: number, end: number, base: In
         if (item.tag === 'a') depth += item.close ? -1 : 1;
         cursor += 1;
       }
+      if ((token.attributes.class ?? '').includes('web-mention-token')) {
+        output.push({
+          type: 'webMention',
+          props: {
+            url: token.attributes.href ?? '',
+            site: token.attributes['data-site'] ?? '',
+            title: token.attributes['data-title'] ?? '',
+            author: token.attributes['data-author'] ?? '',
+            icon: token.attributes['data-icon'] ?? '',
+            image: token.attributes['data-image'] ?? '',
+            provider: token.attributes['data-provider'] ?? 'web',
+          },
+        });
+        index = cursor;
+        continue;
+      }
       const inner = parseInlineTokens(tokens, index + 1, cursor - 1, styles);
       const pageId = token.attributes['data-page-id'] ?? /^#page=(.+)$/.exec(token.attributes.href ?? '')?.[1];
       if (pageId) {
@@ -256,6 +272,16 @@ export function inlineToHtml(content: unknown): string {
       parts.push(`<a href="${escapeHtml(String(raw.href ?? ''))}">${inner}</a>`);
       continue;
     }
+    if (raw.type === 'webMention') {
+      const props = (raw.props ?? {}) as Record<string, unknown>;
+      const attributes = Object.entries({
+        'data-site': props.site, 'data-title': props.title, 'data-author': props.author,
+        'data-icon': props.icon, 'data-image': props.image, 'data-provider': props.provider,
+      }).filter(([, value]) => typeof value === 'string' && value)
+        .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(' ');
+      parts.push(`<a class="web-mention-token" href="${escapeHtml(String(props.url ?? ''))}"${attributes ? ` ${attributes}` : ''}>${escapeHtml(String(props.site ?? ''))} ${escapeHtml(String(props.title ?? ''))}</a>`);
+      continue;
+    }
     if (raw.type === 'mention' || raw.type === 'pageLink') {
       const props = (raw.props ?? {}) as Record<string, unknown>;
       const pageId = String(props.pageId ?? '');
@@ -290,6 +316,7 @@ function plainInlineText(content: unknown): string {
     if (item.type === 'text') return String(item.text ?? '');
     if (item.type === 'link') return plainInlineText(item.content);
     if (item.type === 'mention' || item.type === 'pageLink') return String((item.props as Json)?.title ?? '');
+    if (item.type === 'webMention') return String((item.props as Json)?.title ?? (item.props as Json)?.site ?? '');
     if (item.type === 'dateReminder') return String((item.props as Json)?.label ?? (item.props as Json)?.date ?? '');
     if (item.type === 'inlineEquation') return String((item.props as Json)?.expression ?? '');
     return String(item.text ?? '');
@@ -368,7 +395,7 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
       return { ...base, type: 'table', content: tableContent ?? tableContentFromRows(Array.isArray(data.rows) ? data.rows as unknown[][] : []) };
     }
     case 'bookmark': return { ...base, type: 'bookmark', props: { url: String(data.url ?? ''), title: String(data.title ?? ''), description: String(data.description ?? ''), image: String(data.image ?? '') } };
-    case 'embed': return { ...base, type: 'embed', props: { url: String(data.url ?? '') } };
+    case 'embed': return { ...base, type: 'embed', props: { url: String(data.url ?? ''), ...(Number(data.width) > 0 ? { width: Number(data.width) } : {}) } };
     case 'toc': return { ...base, type: 'toc' };
     case 'syncedBlock': return { ...base, type: 'syncedBlock', props: { syncSourceId: String(data.syncSourceId ?? ''), syncOriginal: data.syncOriginal !== false, ...color }, content: inline };
     case 'breadcrumb': return { ...base, type: 'breadcrumb' };
@@ -479,7 +506,7 @@ function recordData(block: AnyBlock, depth: number): Json {
     case 'file': data.fileData = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); break;
     case 'table': data.rows = rowsFromTableContent(block.content); data.tableJson = JSON.stringify(block.content); break;
     case 'bookmark': data.url = String(props.url ?? ''); data.title = String(props.title ?? ''); data.description = String(props.description ?? ''); data.image = String(props.image ?? ''); break;
-    case 'embed': data.url = String(props.url ?? ''); break;
+    case 'embed': data.url = String(props.url ?? ''); if (Number(props.width) > 0) data.width = Number(props.width); break;
     // The source block stores no syncSourceId (its own id is the source), so
     // omit the empty value: a `syncSourceId: ''` key would make the source look
     // changed on every pass and fight the vault's sync-group propagation.

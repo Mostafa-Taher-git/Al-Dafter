@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import type { BlockNoteEditor } from '@blocknote/core';
-import { ChevronRight, ExternalLink, Globe2, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, ExternalLink, Globe2, Link, Plus, Trash2 } from 'lucide-react';
 import { PageCoverSurface, PageIcon } from '../PageIcon';
 import { useAssetUrl } from '../../assets';
 import { api } from '../../api';
@@ -181,7 +181,15 @@ export const bookmarkSpec = createReactBlockSpec(
         const next = draft.trim();
         if (!safeHttpUrl(next)) return;
         updateProps(editor, block.id, { url: next, title: title || next });
-      }, [draft, editor, block.id, title]);
+        void api.linkPreview(next).then((preview) => {
+          updateProps(editor, block.id, {
+            url: next,
+            title: preview.title || title || next,
+            description: preview.description || description,
+            image: preview.image || image,
+          });
+        }).catch(() => undefined);
+      }, [draft, editor, block.id, title, description, image]);
       if (!url) {
         return (
           <div className="bookmark-block-empty">
@@ -226,17 +234,43 @@ export const embedSpec = createReactBlockSpec(
     content: 'none',
     propSchema: {
       url: { default: '' },
+      width: { default: 0 },
     },
   },
   {
     render: ({ block, editor }) => {
-      const url = block.props.url;
+      const url = String(block.props.url ?? '');
+      const width = Number(block.props.width ?? 0);
       const [draft, setDraft] = useState(url);
+      const [liveWidth, setLiveWidth] = useState<number | null>(null);
+      const liveWidthRef = useRef<number | null>(null);
       useEffect(() => setDraft(url), [url]);
       const valid = /^https?:\/\//i.test(draft);
       const embedUrl = valid ? mediaEmbedUrl(draft) : null;
+      const isDirectVideo = valid && /\.(mp4|webm|ogg|mov)(\?|$)/i.test(draft);
+      const shownWidth = liveWidth ?? width;
+      const startResize = (event: React.PointerEvent<HTMLSpanElement>, direction: -1 | 1): void => {
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startWidth = shownWidth || event.currentTarget.parentElement?.getBoundingClientRect().width || 640;
+        const move = (moveEvent: PointerEvent): void => {
+          const next = Math.max(240, Math.min(1600, Math.round(startWidth + (moveEvent.clientX - startX) * direction)));
+          liveWidthRef.current = next;
+          setLiveWidth(next);
+        };
+        const finish = (): void => {
+          window.removeEventListener('pointermove', move, true);
+          window.removeEventListener('pointerup', finish, true);
+          if (liveWidthRef.current) updateProps(editor, block.id, { width: liveWidthRef.current });
+          liveWidthRef.current = null;
+          setLiveWidth(null);
+        };
+        window.addEventListener('pointermove', move, true);
+        window.addEventListener('pointerup', finish, true);
+      };
       return (
-        <div className="embed-block">
+        <div className={`embed-block${shownWidth ? ' has-width' : ''}`} style={shownWidth ? { width: `${shownWidth}px`, maxWidth: '100%' } : undefined}>
           <div className="embed-block-input">
             <Globe2 size={17} />
             <input value={draft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setDraft(event.target.value); updateProps(editor, block.id, { url: event.target.value }); }} />
@@ -245,6 +279,8 @@ export const embedSpec = createReactBlockSpec(
             <div className="embed-block-preview embed-loom">
               <iframe className="embed-iframe" src={embedUrl} title="Web embed" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
             </div>
+          ) : isDirectVideo ? (
+            <video className="embed-direct-video" controls src={draft} />
           ) : (
             <div className="embed-block-preview">
               <Globe2 size={24} />
@@ -252,6 +288,17 @@ export const embedSpec = createReactBlockSpec(
               <button type="button" className="secondary-button" onClick={() => void api.openExternal(draft)}><ExternalLink size={14} />Open</button>
             </div>
           ))}
+          {valid && (
+            <>
+              <span className="embed-resize-handle is-left" onPointerDown={(event) => startResize(event, 1)} aria-hidden="true" />
+              <span className="embed-resize-handle is-right" onPointerDown={(event) => startResize(event, -1)} aria-hidden="true" />
+              <div className="embed-hover-actions" contentEditable={false}>
+                <button type="button" aria-label="Open original" title="Open original" onClick={() => void api.openExternal(draft)}><ExternalLink size={13} /></button>
+                <button type="button" aria-label="Copy embed link" title="Copy link" onClick={() => void navigator.clipboard.writeText(draft).catch(() => undefined)}><Link size={13} /></button>
+                <button type="button" aria-label="Delete embed" title="Delete" onClick={() => updateProps(editor, block.id, { url: '', width: 0 })}><Trash2 size={13} /></button>
+              </div>
+            </>
+          )}
         </div>
       );
     },

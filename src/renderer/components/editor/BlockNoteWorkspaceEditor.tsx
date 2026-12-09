@@ -17,6 +17,7 @@ import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { EditorUIContext } from './editor-context.js';
 import { NotionDialog } from '../RadixUI';
 import { PageIcon } from '../PageIcon';
+import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
 import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
 import {
@@ -495,6 +496,121 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
 
+  // --- Notion "Paste as" menu for standalone URLs -------------------------
+  const [pasteMenu, setPasteMenu] = useState<{ url: string; blockId: string; top: number; left: number } | null>(null);
+  const [pasteIndex, setPasteIndex] = useState(0);
+  const [pastePreview, setPastePreview] = useState<LinkPreview | null>(null);
+  const isVideoLink = useCallback((url: string): boolean => Boolean(parseYouTubeId(url))
+    || /vimeo\.com|loom\.com/i.test(url)
+    || /\.(mp4|webm|ogg|mov)(\?|$)/i.test(url), []);
+  const pasteOptions = useMemo(() => pasteMenu ? [
+    { id: 'mention' as const, label: 'Mention', hint: 'Inline chip with hover preview' },
+    { id: 'embed' as const, label: isVideoLink(pasteMenu.url) ? 'Embed video' : 'Embed', hint: 'Rich embedded player' },
+    { id: 'bookmark' as const, label: 'Bookmark', hint: 'Visual link card' },
+    { id: 'url' as const, label: 'URL', hint: 'Keep as a plain link' },
+  ] : [], [isVideoLink, pasteMenu]);
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent): void => {
+      const text = event.clipboardData?.getData('text/plain')?.trim() ?? '';
+      if (!/^https?:\/\/\S+$/i.test(text)) return;
+      const blockId = editor.getTextCursorPosition().block.id;
+      // Let the native paste commit, then confirm the block is exactly the URL.
+      window.setTimeout(() => {
+        const block = editor.getBlock(blockId);
+        const textOf = (items: Array<{ type?: string; text?: string; content?: unknown }>): string => items
+          .map((item) => item.type === 'link' && Array.isArray(item.content)
+            ? textOf(item.content as Array<{ type?: string; text?: string; content?: unknown }>)
+            : item.text ?? '')
+          .join('');
+        const plain = block && Array.isArray(block.content)
+          ? textOf(block.content as Array<{ type?: string; text?: string; content?: unknown }>).trim()
+          : '';
+        if (plain !== text) return;
+        const element = document.querySelector<HTMLElement>(`[data-id="${CSS.escape(blockId)}"] .bn-block-content`);
+        const rect = element?.getBoundingClientRect();
+        setPasteMenu({
+          url: text,
+          blockId,
+          top: (rect?.bottom ?? 120) + 6,
+          left: Math.max(12, Math.min(window.innerWidth - 312, rect?.left ?? 120)),
+        });
+        setPasteIndex(0);
+        setPastePreview(null);
+        void api.linkPreview(text).then((preview) => setPastePreview(preview)).catch(() => undefined);
+      }, 0);
+    };
+    document.addEventListener('paste', onPaste, true);
+    return () => document.removeEventListener('paste', onPaste, true);
+  }, [editor]);
+
+  const applyPasteAs = useCallback((option: 'mention' | 'embed' | 'bookmark' | 'url'): void => {
+    if (!pasteMenu) return;
+    const menu = pasteMenu;
+    setPasteMenu(null);
+    void (async () => {
+      const preview = pastePreview ?? await api.linkPreview(menu.url).catch(() => null);
+      let site = preview?.site ?? '';
+      if (!site) {
+        try { site = new URL(menu.url).hostname.replace(/^www\./, ''); } catch { site = menu.url; }
+      }
+      const replaceBlock = (block: Record<string, unknown>): void => {
+        try { editor.updateBlock(menu.blockId, block as never); }
+        catch {
+          editor.insertBlocks([block] as never, menu.blockId, 'after');
+          editor.removeBlocks([menu.blockId]);
+        }
+      };
+      if (option === 'mention') {
+        editor.updateBlock(menu.blockId, {
+          content: [{
+            type: 'webMention',
+            props: {
+              url: menu.url,
+              title: preview?.title ?? menu.url,
+              site,
+              author: preview?.author ?? '',
+              icon: preview?.icon ?? '',
+              image: preview?.image ?? '',
+              provider: preview?.provider ?? 'web',
+            },
+          }],
+        } as never);
+      } else if (option === 'embed') {
+        replaceBlock({ type: 'embed', props: { url: menu.url } });
+      } else if (option === 'bookmark') {
+        replaceBlock({ type: 'bookmark', props: { url: menu.url, title: preview?.title ?? '', description: preview?.description ?? '', image: preview?.image ?? '' } });
+      } else {
+        editor.updateBlock(menu.blockId, {
+          content: [{ type: 'link', href: menu.url, content: [{ type: 'text', text: menu.url, styles: {} }] }],
+        } as never);
+      }
+    })();
+  }, [editor, pasteMenu, pastePreview]);
+
+  useEffect(() => {
+    if (!pasteMenu) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') { event.preventDefault(); setPasteMenu(null); return; }
+      if (event.key === 'ArrowDown') { event.preventDefault(); setPasteIndex((index) => (index + 1) % 4); return; }
+      if (event.key === 'ArrowUp') { event.preventDefault(); setPasteIndex((index) => (index + 3) % 4); return; }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        applyPasteAs((['mention', 'embed', 'bookmark', 'url'] as const)[pasteIndex] ?? 'url');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!(event.target as HTMLElement | null)?.closest('.paste-as-menu')) setPasteMenu(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [applyPasteAs, pasteIndex, pasteMenu]);
+
   // Page-level editor shortcuts (help lists Ctrl+D duplicate, Ctrl+Alt+T
   // expand/collapse all toggles and Ctrl+Enter check to-do) restored on top of
   // BlockNote, plus the Ctrl+K link flow requested by the app shell.
@@ -858,6 +974,32 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
         </BlockNoteView>
+        {pasteMenu && (
+          <div className="paste-as-menu" style={{ top: pasteMenu.top, left: pasteMenu.left }} role="listbox" aria-label="Paste as">
+            <div className="paste-as-header">Paste as</div>
+            {pasteOptions.map((option, index) => (
+              <button
+                type="button"
+                key={option.id}
+                role="option"
+                aria-selected={index === pasteIndex}
+                className={`paste-as-option ${index === pasteIndex ? 'is-active' : ''}`}
+                onMouseEnter={() => setPasteIndex(index)}
+                onClick={() => applyPasteAs(option.id)}
+              >
+                <span className="paste-as-icon" aria-hidden="true">{option.id === 'mention' ? '@' : option.id === 'embed' ? '▶' : option.id === 'bookmark' ? '▤' : '🔗'}</span>
+                <span className="paste-as-label">{option.label}</span>
+                <span className="paste-as-hint">{option.hint}</span>
+              </button>
+            ))}
+            {pastePreview && (
+              <div className="paste-as-preview">
+                <strong dir="auto">{pastePreview.title}</strong>
+                <span dir="auto">{pastePreview.site}{pastePreview.author ? ` · ${pastePreview.author}` : ''}</span>
+              </div>
+            )}
+          </div>
+        )}
         <NotionDialog
           open={Boolean(linkRequest)}
           onOpenChange={(open) => { if (!open) setLinkRequest(null); }}

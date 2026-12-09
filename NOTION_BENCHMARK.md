@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-09 (v0.9.1, Polish Pass F)
+Last updated: 2026-12-09 (v0.9.1, Polish Pass G)
 
 ## Scope and method
 
@@ -54,6 +54,16 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Final Polish Pass G verification record (2026-12-09, v0.9.1)
+
+Core-view icons and the Notion URL `Paste as` menu:
+
+- **Icons:** Home, Graph, Library and Meetings render their real sidebar glyphs in Row 1 tabs and Row 2 breadcrumbs (no generic document icon); Favorites, Trash, Settings and Database keep theirs. E2E asserts four distinct non-`file-text` icons that match between tab and crumb.
+- **Paste as:** standalone URL pastes open Mention / Embed (video) / Bookmark / URL with keyboard navigation and Escape. Mention produces a persisted `webMention` chip with a hover preview card; Embed produces a resizable player with hover actions; Bookmark produces a metadata card; URL keeps a hyperlink. Each mode is covered by a live Electron E2E with reload persistence and zero console errors.
+- **Metadata:** SSRF-guarded `link:preview` (scheme, credentials, hostname + resolved IP per redirect, 4 s timeout, 256 KB cap, `credentials: omit`) with YouTube oEmbed and deterministic offline fallback; unit tests cover private ranges, `file:`/`javascript:`, YouTube ids, sanitizers and the webMention HTML round-trip.
+- **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **183/183** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+- **Proof captures:** `%TEMP%\al-dafter-pass-g-proof\` (core view tab icons, Paste as menu, mention + hover card, embed + bookmark + plain URL).
 
 ## Final Polish Pass F verification record (2026-12-09, v0.9.1)
 

@@ -1,4 +1,5 @@
 import { sanitizeContent } from '../shared/content.js';
+import { fallbackLinkPreview } from '../shared/link-preview.js';
 import packageJson from '../../package.json';
 import { emptyWorkspaceSnapshot, normalizeWorkspaceSnapshot } from '../shared/crdt.js';
 import type { ALDafterApi } from '../shared/api.js';
@@ -329,6 +330,9 @@ export const localApi: ALDafterApi = {
   },
   showBackup: async () => undefined,
   openExternal: async (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
+  // Browser/mobile fallback: no server-side fetch exists, so return the clean
+  // deterministic card metadata instead of attempting cross-origin requests.
+  linkPreview: async (url) => fallbackLinkPreview(url),
   zoom: (() => {
     let factor = 1;
     const clamp = (value: number): number => Math.max(0.6, Math.min(2, Math.round(value * 10) / 10));
