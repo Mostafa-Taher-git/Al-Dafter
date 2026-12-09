@@ -4,7 +4,9 @@ import {
   bookmarkSpec, breadcrumbSpec, calloutSpec, columnListSpec, embedSpec, equationSpec,
   inlinePageSpec, syncedBlockSpec, tocSpec, toggleSpec,
 } from './blocks.js';
-import { mentionSpec, pageLinkSpec } from './inline-content.js';
+import { htmlEmbedSpec, mermaidSpec, tabsSpec } from './extra-blocks.js';
+import { textTableSpec } from './TextTableBlock.js';
+import { dateReminderSpec, inlineEquationSpec, mentionSpec, pageLinkSpec } from './inline-content.js';
 import { whiteboardSpec } from './WhiteboardBlock.js';
 
 /**
@@ -13,7 +15,8 @@ import { whiteboardSpec } from './WhiteboardBlock.js';
  * The standard BlockNote blocks keep their native behaviour, and the AL-Dafter
  * blocks are native BlockNote blocks too (no legacy contenteditable adapters):
  * whiteboard, callout, toggle, equation, bookmark, embed, table of contents,
- * synced block, inline page, breadcrumb and a multi-column layout.
+ * synced block, inline page, breadcrumb, text table, HTML, Mermaid, tabs and a
+ * multi-column layout.
  */
 export const alDafterSchema = BlockNoteSchema.create({
   blockSpecs: {
@@ -29,11 +32,17 @@ export const alDafterSchema = BlockNoteSchema.create({
     inlinePage: inlinePageSpec,
     breadcrumb: breadcrumbSpec,
     columnList: columnListSpec,
+    textTable: textTableSpec,
+    htmlEmbed: htmlEmbedSpec,
+    mermaid: mermaidSpec,
+    tabs: tabsSpec,
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
     mention: mentionSpec,
     pageLink: pageLinkSpec,
+    dateReminder: dateReminderSpec,
+    inlineEquation: inlineEquationSpec,
   },
 });
 

@@ -195,7 +195,7 @@ test('types normally with slash blocks and persists the block kind', async () =>
     const block = page.locator('.bn-inline-content').first();
     await block.click();
     await page.keyboard.type('/heading');
-    const menu = page.locator('.bn-suggestion-menu');
+    const menu = page.locator('.notion-slash-menu');
     await expect(menu).toBeVisible();
     const bounds = await menu.boundingBox();
     expect(bounds).not.toBeNull();
@@ -203,7 +203,7 @@ test('types normally with slash blocks and persists the block kind', async () =>
     expect(bounds!.y).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(1280);
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(800);
-    await menu.locator('.bn-suggestion-menu-item').filter({ hasText: 'Heading 1' }).first().click();
+    await menu.locator('.notion-slash-item').filter({ hasText: 'Heading 1' }).first().click();
     await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
     await page.keyboard.type('Typed normally');
     await expect.poll(() => page.evaluate(async () => {

@@ -18,6 +18,14 @@ const api: ALDafterApi = {
       return () => { ipcRenderer.removeListener('window:fullscreen-changed', handler); };
     },
   },
+  lifecycle: {
+    onBeforeClose: (listener) => {
+      const handler = (): void => listener();
+      ipcRenderer.on('app:flush-before-close', handler);
+      return () => { ipcRenderer.removeListener('app:flush-before-close', handler); };
+    },
+    ackBeforeClose: () => ipcRenderer.send('app:flush-before-close-ack'),
+  },
   zoom: (() => {
     let factor = 1;
     const clamp = (value: number): number => Math.max(0.6, Math.min(2, Math.round(value * 10) / 10));

@@ -12,7 +12,7 @@ test('creates a board database from the slash command menu', async () => {
     const block = page.locator('.bn-inline-content').first();
     await block.click();
     await page.keyboard.type('/board');
-    await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Inline board' }).first().click();
+    await page.locator('.notion-slash-item').filter({ hasText: 'Board view' }).first().click();
     await expect(page.locator('.database-view')).toBeVisible();
     await expect(page.locator('.board-column')).toHaveCount(3);
   } finally {

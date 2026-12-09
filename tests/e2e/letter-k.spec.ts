@@ -131,7 +131,7 @@ test('checks and unchecks a to-do with ctrl+enter', async () => {
     await editor.click();
     await page.keyboard.type('/');
     await page.keyboard.type('check');
-    await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Check List' }).first().click();
+    await page.locator('.notion-slash-item').filter({ hasText: 'To-do list' }).first().click();
     const box = page.locator("[data-content-type='checkListItem'] input[type='checkbox']");
     await expect(box).toBeVisible();
     await page.keyboard.type('Ship Letter K');
@@ -160,7 +160,7 @@ test('expands and closes all toggles with ctrl+alt+T', async () => {
     for (const label of ['Toggle one', 'Toggle two']) {
       await page.keyboard.type('/');
       await page.keyboard.type('Toggle');
-      await page.locator('.bn-suggestion-menu-item').filter({ hasText: 'Toggle' }).first().click();
+      await page.locator('.notion-slash-item').filter({ hasText: 'Toggle list' }).first().click();
       await expect(async () => {
         expect(await page.locator('.toggle-arrow').count()).toBeGreaterThan(toggleCount);
       }).toPass({ timeout: 10000 });

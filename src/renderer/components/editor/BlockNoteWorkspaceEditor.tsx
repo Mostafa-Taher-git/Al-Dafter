@@ -16,12 +16,14 @@ import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } fro
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { EditorUIContext } from './editor-context.js';
 import { NotionDialog } from '../RadixUI';
+import { PageIcon } from '../PageIcon';
 import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
 import {
-  Bookmark, ChevronRight, Columns2, Columns3, Columns4, FilePlus, Globe, Heading4, ListTree,
-  MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2,
+  Bookmark, ChevronRight, Columns2, Columns3, Columns4, FileCode2, FilePlus, Globe, Heading4, Link, ListTree,
+  MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2, Workflow,
 } from 'lucide-react';
+import { NotionSlashMenu, type NotionSlashItem } from './SlashMenu';
 
 export interface BlockNoteWorkspaceEditorProps {
   pageId: string;
@@ -142,6 +144,9 @@ function useBlockNotePersistence(options: {
   // still blank; ordinary saves are already in the baseline and are ignored.
   useEffect(() => {
     if (blocks.length === 0) return;
+    // Only the true blank state may be replaced: a document that already holds
+    // a custom block (text table, embed, …) has no text but is not blank.
+    if (editor.document.length > 1 || editor.document.some((block) => block.type !== 'paragraph')) return;
     const documentText = editor.document.map((block) => Array.isArray(block.content) ? block.content.map((item: { text?: string }) => item.text ?? '').join('') : '').join('').trim();
     if (documentText) return;
     const baselineOnlyEmpty = [...baselineRef.current.values()].every((entry) => !(entry.input.content ?? '').trim());
@@ -299,6 +304,16 @@ function useBlockNotePersistence(options: {
     if (runningRef.current || !mountedRef.current) return;
     runningRef.current = true;
     const { onSaveBlock: save, onInsert: insert, onDeleteBlock: remove } = latestRef.current;
+    // A column child may have been collected before its column-list parent got
+    // its persisted id. Rewrite the temporary BlockNote id through idMap so
+    // multi-column layouts survive a reload.
+    const normalizeColumnReference = (input: NewBlockInput): NewBlockInput => {
+      const columnListId = input.data?.columnListId;
+      if (typeof columnListId !== 'string') return input;
+      const mapped = idMapRef.current.get(columnListId) ?? (baselineRef.current.has(columnListId) ? columnListId : null);
+      if (!mapped || mapped === columnListId) return input;
+      return { ...input, data: { ...input.data, columnListId: mapped } };
+    };
     try {
       for (let pass = 0; pass < 20; pass += 1) {
         const { updates, inserts, deletes } = collect();
@@ -309,23 +324,28 @@ function useBlockNotePersistence(options: {
           await remove(id);
         }
         for (const entry of inserts) {
-          const afterId = entry.afterBnId ? idMapRef.current.get(entry.afterBnId) ?? null : null;
-          const created = await insert(afterId, entry.input.kind, entry.input.data);
+          // A block below an existing (not newly inserted) block still needs its real anchor.
+          const afterId = entry.afterBnId
+            ? idMapRef.current.get(entry.afterBnId) ?? (baselineRef.current.has(entry.afterBnId) ? entry.afterBnId : null)
+            : null;
+          const input = normalizeColumnReference(entry.input);
+          const created = await insert(afterId, input.kind, input.data);
           if (!created) continue;
           idMapRef.current.set(entry.bnId, created);
-          if (entry.input.content) await save(created, entry.input.content, entry.input.kind, entry.input.checked, undefined, entry.input.data);
-          baselineRef.current.set(created, { input: entry.input, revision: 1 });
+          if (input.content) await save(created, input.content, input.kind, input.checked, undefined, input.data);
+          baselineRef.current.set(created, { input, revision: 1 });
         }
         for (const [id, change] of updates) {
           const baselineBefore = baselineRef.current.get(id);
+          const input = normalizeColumnReference(change.input);
           try {
-            inFlightRef.current.set(id, change.input);
-            const revision = await save(id, change.input.content ?? '', change.input.kind, change.input.checked, change.expectedRevision || undefined, change.input.data);
+            inFlightRef.current.set(id, input);
+            const revision = await save(id, input.content ?? '', input.kind, input.checked, change.expectedRevision || undefined, input.data);
             const current = baselineRef.current.get(id);
             const baselineMoved = current && baselineBefore
               && recordSignature(current.input) !== recordSignature(baselineBefore.input)
-              && recordSignature(current.input) !== recordSignature(change.input);
-            if (!baselineMoved) baselineRef.current.set(id, { input: change.input, revision });
+              && recordSignature(current.input) !== recordSignature(input);
+            if (!baselineMoved) baselineRef.current.set(id, { input, revision });
             attemptsRef.current.delete(id);
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
@@ -341,7 +361,7 @@ function useBlockNotePersistence(options: {
               latestRef.current.onError(message);
             }
           } finally {
-            if (inFlightRef.current.get(id) === change.input) inFlightRef.current.delete(id);
+            if (inFlightRef.current.get(id) === input) inFlightRef.current.delete(id);
           }
         }
         // Persist drag-and-drop reordering one move per pass, then adopt the
@@ -381,9 +401,12 @@ function useBlockNotePersistence(options: {
     if (reconcilingRef.current) return;
     dirtyRef.current = true;
     onDirtyChange(true);
+    // A synchronous flush keeps an immediate app close from losing the last
+    // edit (tests/e2e/editor-save.spec.ts requires it). The async save loop
+    // below still does the real batching work.
     flushSync();
     if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => void run(), 400);
+    timerRef.current = window.setTimeout(() => void run(), 350);
   }, [flushSync, onDirtyChange, run]);
 
   // BlockNoteView and the page shell re-render while typing, so the
@@ -421,6 +444,26 @@ function useBlockNotePersistence(options: {
       flushRef.current();
     };
   }, [editor]);
+
+  // Desktop close handshake: persist every pending edit before the window goes.
+  useEffect(() => {
+    const lifecycle = api.lifecycle;
+    if (!lifecycle) return;
+    return lifecycle.onBeforeClose(() => {
+      void (async () => {
+        try {
+          flushRef.current(true);
+          const deadline = Date.now() + 1200;
+          while (dirtyRef.current && Date.now() < deadline) {
+            await runRef.current();
+            await new Promise((resolve) => setTimeout(resolve, 80));
+          }
+        } finally {
+          lifecycle.ackBeforeClose();
+        }
+      })();
+    });
+  }, []);
 }
 
 export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): React.ReactElement {
@@ -441,7 +484,9 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     initialContent,
     trailingBlock: true,
     domAttributes: { blockContent: { dir: 'auto' } },
-    uploadFile: async (file: File) => uploadAsset(file, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }),
+    uploadFile: async (file: File) => uploadAsset(file, file.type.startsWith('image/')
+      ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }
+      : { mime: file.type || 'application/octet-stream' }),
     resolveFileUrl: async (url: string) => url.startsWith('asset:') ? api.assets.resolve(url.slice('asset:'.length)) : url,
   }, [pageId]);
 
@@ -454,6 +499,10 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   // expand/collapse all toggles and Ctrl+Enter check to-do) restored on top of
   // BlockNote, plus the Ctrl+K link flow requested by the app shell.
   const [linkRequest, setLinkRequest] = useState<{ range: Range; text: string } | null>(null);
+  const [pagePicker, setPagePicker] = useState<null | { mode: 'link' | 'mention' }>(null);
+  const [pagePickerQuery, setPagePickerQuery] = useState('');
+  const [emojiPicker, setEmojiPicker] = useState(false);
+  const pagePickerInputRef = useRef<HTMLInputElement>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const linkInputRef = useRef<HTMLInputElement>(null);
   // Pass D: a page dragged out of the sidebar can be dropped between blocks.
@@ -603,132 +652,155 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     onItemClick: () => editor.insertInlineContent([{ type: 'pageLink', props: { pageId: page.id, title: page.title || 'Untitled', icon: page.icon } }]),
   })), [editor, pageItems]);
 
-  const slashItems = useCallback((query: string): DefaultReactSuggestionItem[] => {
-    const insertBlock = (block: Record<string, unknown>): void => {
-      insertOrUpdateBlockForSlashMenu(editor, block as never);
-      (editor.getExtension('suggestionMenu') as { closeMenu?: () => void } | undefined)?.closeMenu?.();
+  const slashItems = useCallback((query: string): NotionSlashItem[] => {
+    const close = (): void => { (editor.getExtension('suggestionMenu') as { closeMenu?: () => void } | undefined)?.closeMenu?.(); };
+    const current = (): ReturnType<typeof editor.getTextCursorPosition>['block'] => editor.getTextCursorPosition().block;
+    const insert = (block: Record<string, unknown>): void => { insertOrUpdateBlockForSlashMenu(editor, block as never); close(); };
+    const replace = (block: Record<string, unknown>): void => {
+      try { editor.updateBlock(current(), block as never); } catch { insert(block); }
+      close();
     };
-    const custom: DefaultReactSuggestionItem[] = [
-      {
-        title: 'Whiteboard', subtext: 'Transparent, resizable canvas', group: 'Advanced', aliases: ['canvas', 'draw'],
-        icon: <PenTool size={16} />,
-        onItemClick: () => insertBlock({ type: 'whiteboard', props: { data: '{"elements":[]}' } }),
+    const glyph = (text: string): React.ReactElement => <span className="slash-glyph" aria-hidden="true">{text}</span>;
+    const item = (title: string, group: string, icon: React.ReactElement, onItemClick: () => void, extra: Partial<NotionSlashItem> = {}): NotionSlashItem => ({ title, group, icon, onItemClick, ...extra });
+    const createPageBlock = (): void => {
+      editor.updateBlock(current(), { content: [] } as never);
+      void onCreatePage().then((page) => { if (page) insert({ type: 'inlinePage', props: { pageId: page.id } }); });
+    };
+    const emptyTable = (rows = 3, columns = 3): Record<string, unknown> => ({
+      type: 'table',
+      content: {
+        type: 'tableContent',
+        rows: Array.from({ length: rows }, () => ({
+          cells: Array.from({ length: columns }, () => ({ type: 'tableCell', content: [], props: { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' } })),
+        })),
       },
-      {
-        title: 'Callout', group: 'Basic blocks', aliases: ['info', 'note'],
-        icon: <MessageSquare size={16} />,
-        onItemClick: () => insertBlock({ type: 'callout', props: { icon: '💡', color: 'yellow' } }),
-      },
-      {
-        title: 'Toggle', group: 'Basic blocks', aliases: ['collapse'],
-        icon: <ChevronRight size={16} />,
-        onItemClick: () => insertBlock({ type: 'toggle' }),
-      },
-      {
-        title: 'Equation', subtext: 'KaTeX formula', group: 'Advanced',
-        icon: <Sigma size={16} />,
-        onItemClick: () => insertBlock({ type: 'equation' }),
-      },
-      {
-        title: 'Bookmark', group: 'Media',
-        icon: <Bookmark size={16} />,
-        onItemClick: () => insertBlock({ type: 'bookmark' }),
-      },
-      {
-        title: 'Web embed', group: 'Media',
-        icon: <Globe size={16} />,
-        onItemClick: () => insertBlock({ type: 'embed' }),
-      },
-      {
-        title: 'Table of contents', group: 'Advanced',
-        icon: <ListTree size={16} />,
-        onItemClick: () => insertBlock({ type: 'toc' }),
-      },
-      {
-        title: 'Synced block', group: 'Advanced',
-        icon: <RefreshCw size={16} />,
-        onItemClick: () => {
-          insertBlock({ type: 'syncedBlock', props: { syncOriginal: true } });
-          // The source id is the block's own id so duplicated copies can point
-          // back at it and the whole sync group propagates edits.
-          const created = editor.getTextCursorPosition().block;
-          if (created.type === 'syncedBlock' && !created.props.syncSourceId) {
-            editor.updateBlock(created, { props: { syncSourceId: created.id } });
-          }
-        },
-      },
-      {
-        title: 'Breadcrumb', group: 'Advanced',
-        icon: <Milestone size={16} />,
-        onItemClick: () => insertBlock({ type: 'breadcrumb' }),
-      },
-      {
-        title: 'Heading 4', group: 'Basic blocks',
-        icon: <Heading4 size={16} />,
-        onItemClick: () => insertBlock({ type: 'heading', props: { level: 4 } }),
-      },
-      {
-        title: 'Subpage', subtext: 'Create a child page card', group: 'Advanced',
-        icon: <FilePlus size={16} />,
-        onItemClick: () => {
-          editor.updateBlock(editor.getTextCursorPosition().block, { content: [] });
-          void onCreatePage().then((page) => {
-            if (page) insertBlock({ type: 'inlinePage', props: { pageId: page.id } });
-          });
-        },
-      },
-      {
-        title: 'Inline database', subtext: 'Table view', group: 'Advanced',
-        icon: <Table2 size={16} />,
-        onItemClick: () => { editor.updateBlock(editor.getTextCursorPosition().block, { content: [] }); void onCreateDatabase('table'); },
-      },
-      {
-        title: 'Inline board', subtext: 'Board view', group: 'Advanced',
-        icon: <Columns3 size={16} />,
-        onItemClick: () => { editor.updateBlock(editor.getTextCursorPosition().block, { content: [] }); void onCreateDatabase('board'); },
-      },
-      {
-        title: '2 columns', group: 'Advanced',
-        icon: <Columns2 size={16} />,
-        onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '2' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }] }),
-      },
-      {
-        title: '3 columns', group: 'Advanced',
-        icon: <Columns3 size={16} />,
-        onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '3' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }] }),
-      },
-      {
-        title: '4 columns', group: 'Advanced',
-        icon: <Columns4 size={16} />,
-        onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '4' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }] }),
-      },
-      {
-        title: '5 columns', group: 'Advanced',
-        icon: <Columns4 size={16} />,
-        onItemClick: () => insertBlock({ type: 'columnList', props: { columns: '5' }, children: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }] }),
-      },
+    });
+    const columnBlock = (count: number): Record<string, unknown> => ({
+      type: 'columnList', props: { columns: String(count) }, children: Array.from({ length: count }, () => ({ type: 'paragraph' })),
+    });
+    const today = new Date().toISOString().slice(0, 10);
+
+    const basic: NotionSlashItem[] = [
+      item('Text', 'Basic blocks', glyph('T'), () => replace({ type: 'paragraph' }), { aliases: ['paragraph', 'plain'], caption: 'Start writing with plain text.' }),
+      ...[1, 2, 3, 4].flatMap((level) => [
+        item(`Heading ${level}`, 'Basic blocks', glyph(`H${level}`), () => replace({ type: 'heading', props: { level } }), { aliases: [`heading ${level}`, `h${level}`, 'title'], shortcut: '#'.repeat(level), caption: `Big section heading, level ${level}.` }),
+      ]),
+      item('Bulleted list', 'Basic blocks', glyph('•'), () => replace({ type: 'bulletListItem' }), { aliases: ['bullet', 'unordered list'], shortcut: '-', caption: 'Create a simple bulleted list.' }),
+      item('Numbered list', 'Basic blocks', glyph('1.'), () => replace({ type: 'numberedListItem' }), { aliases: ['ordered list', 'number'], shortcut: '1.', caption: 'Create a list with numbering.' }),
+      item('To-do list', 'Basic blocks', glyph('☑'), () => replace({ type: 'checkListItem' }), { aliases: ['todo', 'checkbox', 'task'], shortcut: '[]', caption: 'Track tasks with a to-do list.' }),
+      item('Toggle list', 'Basic blocks', <ChevronRight size={16} />, () => replace({ type: 'toggle' }), { aliases: ['toggle', 'collapse', 'details'], shortcut: '>', caption: 'Hide and show content inside a toggle.' }),
+      item('Page', 'Basic blocks', <FilePlus size={16} />, createPageBlock, { aliases: ['subpage', 'child page'], caption: 'Create a new page inside this page.' }),
+      item('Callout', 'Basic blocks', <MessageSquare size={16} />, () => insert({ type: 'callout', props: { icon: '💡', color: 'yellow' } }), { aliases: ['info', 'note', 'tip'], caption: 'Make writing stand out with an icon and color.' }),
+      item('Quote', 'Basic blocks', glyph('❝'), () => replace({ type: 'quote' }), { aliases: ['blockquote'], shortcut: '"', caption: 'Capture a quote.' }),
+      item('Table', 'Basic blocks', <Table2 size={16} />, () => insert(emptyTable()), { aliases: ['grid', 'sheet'], caption: 'Add a simple table with rows and columns.' }),
+      item('Text Table', 'Basic blocks', <Table2 size={16} />, () => insert({ type: 'textTable' }), { aliases: ['table', 'text table', 'excel', 'sheet', 'plain table'], caption: 'Excel-like table with typed columns and text cells - creates no pages.' }),
+      item('Divider', 'Basic blocks', glyph('—'), () => insert({ type: 'divider' }), { aliases: ['line', 'separator', 'hr'], shortcut: '---', caption: 'Visually divide blocks.' }),
+      item('Link to page', 'Basic blocks', <Link size={16} />, () => setPagePicker({ mode: 'link' }), { aliases: ['link', 'mention', 'reference'], caption: 'Link to an existing page in this workspace.' }),
     ];
-    const defaults = getDefaultReactSlashMenuItems(editor).filter((item) => {
-      const text = `${item.title} ${item.aliases?.join(' ') ?? ''}`.toLowerCase();
-      return !text.includes('ai') || text.includes('plain') || text.includes('caption') || text.includes('mail');
-    });
-    const matching = [...custom, ...defaults].filter((item) => {
-      const haystack = `${item.title} ${item.aliases?.join(' ') ?? ''} ${item.group ?? ''}`.toLowerCase();
-      return haystack.includes(query.toLowerCase());
-    });
-    // Group labels render whenever consecutive items change group. Sort by a
-    // canonical Notion order so every group appears once instead of repeating
-    // "Advanced" / "Basic blocks" between interleaved custom and default items.
-    const groupOrder = ['Basic blocks', 'Headings', 'Lists', 'Media', 'Advanced'];
-    const rank = (group?: string): number => {
-      const index = groupOrder.indexOf(group ?? '');
-      return index === -1 ? groupOrder.length : index;
-    };
-    return matching
-      .map((item, index) => ({ item, index }))
-      .sort((first, second) => rank(first.item.group) - rank(second.item.group) || first.index - second.index)
-      .map(({ item }) => item);
+
+    const media: NotionSlashItem[] = [
+      item('Image', 'Media', glyph('▨'), () => insert({ type: 'image', props: { url: '' } }), { aliases: ['picture', 'photo'], caption: 'Upload or embed an image.' }),
+      item('Video', 'Media', glyph('▶'), () => insert({ type: 'video', props: { url: '' } }), { aliases: ['movie', 'clip'], caption: 'Upload or embed a video.' }),
+      item('Audio', 'Media', glyph('♫'), () => insert({ type: 'audio', props: { url: '' } }), { aliases: ['sound', 'music'], caption: 'Upload or embed audio.' }),
+      item('Code', 'Media', glyph('</>'), () => replace({ type: 'codeBlock' }), { aliases: ['snippet', 'code block'], shortcut: '```', caption: 'Capture a code snippet with syntax colors.' }),
+      item('File', 'Media', glyph('📎'), () => insert({ type: 'file', props: { url: '' } }), { aliases: ['attachment', 'upload'], caption: 'Upload any file and download it later.' }),
+      item('Web bookmark', 'Media', <Bookmark size={16} />, () => insert({ type: 'bookmark' }), { aliases: ['bookmark', 'link preview'], caption: 'Save a link as a visual bookmark.' }),
+    ];
+
+    const database: NotionSlashItem[] = [
+      item('Table view', 'Database', glyph('▦'), () => onCreateDatabase('table'), { aliases: ['database', 'table'], caption: 'Open a database as a table.' }),
+      item('Text Table', 'Database', glyph('▦'), () => insert({ type: 'textTable' }), { aliases: ['table', 'text table', 'excel'], caption: 'A plain-text table that never creates pages.' }),
+      item('Board view', 'Database', <Columns3 size={16} />, () => onCreateDatabase('board'), { aliases: ['kanban', 'board'], caption: 'Group rows into kanban columns.' }),
+      item('Gallery view', 'Database', glyph('▤'), () => onCreateDatabase('gallery'), { aliases: ['cards', 'gallery'], caption: 'Show rows as a card gallery.' }),
+      item('List view', 'Database', glyph('≡'), () => onCreateDatabase('list'), { aliases: ['list'], caption: 'Show rows as a simple list.' }),
+      item('Feed view', 'Database', glyph('☰'), () => onCreateDatabase('feed'), { aliases: ['feed', 'updates'], caption: 'Show rows as a feed of updates.' }),
+      item('Calendar view', 'Database', glyph('▥'), () => onCreateDatabase('calendar'), { aliases: ['calendar', 'dates'], caption: 'Place rows on a calendar by date.' }),
+      item('Timeline view', 'Database', glyph('↔'), () => onCreateDatabase('timeline'), { aliases: ['timeline', 'gantt'], caption: 'Arrange rows along a timeline.' }),
+      item('Database - Inline', 'Database', glyph('▦'), () => onCreateDatabase('table'), { aliases: ['inline database'], caption: 'Add a database inside this page.' }),
+      item('Database - Full page', 'Database', glyph('▩'), () => onCreateDatabase('table'), { aliases: ['full page database'], caption: 'Add a database view to this page.' }),
+    ];
+
+    const advanced: NotionSlashItem[] = [
+      item('Table of contents', 'Advanced blocks', <ListTree size={16} />, () => insert({ type: 'toc' }), { aliases: ['toc', 'outline'], caption: 'List every heading on this page.' }),
+      item('Block equation', 'Advanced blocks', <Sigma size={16} />, () => insert({ type: 'equation' }), { aliases: ['equation', 'math', 'latex'], caption: 'Display a standalone KaTeX formula.' }),
+      item('Whiteboard', 'Advanced blocks', <PenTool size={16} />, () => insert({ type: 'whiteboard', props: { data: '{"elements":[]}' } }), { aliases: ['canvas', 'draw', 'sketch'], caption: 'Draw on a transparent, resizable canvas.' }),
+      item('Breadcrumb', 'Advanced blocks', <Milestone size={16} />, () => insert({ type: 'breadcrumb' }), { aliases: ['path', 'parents'], caption: 'Show this page’s place in the hierarchy.' }),
+      item('Synced block', 'Advanced blocks', <RefreshCw size={16} />, () => {
+        insert({ type: 'syncedBlock', props: { syncOriginal: true } });
+        const created = editor.getTextCursorPosition().block;
+        if (created.type === 'syncedBlock' && !created.props.syncSourceId) editor.updateBlock(created, { props: { syncSourceId: created.id } });
+      }, { aliases: ['synced', 'mirror', 'reuse'], caption: 'Reuse the same content in many places.' }),
+      ...[1, 2, 3, 4].map((level) => item(`Toggle heading ${level}`, 'Advanced blocks', glyph(`H${level}›`), () => replace({ type: 'toggle', props: { headingLevel: level } }), { aliases: [`toggle heading ${level}`, `collapsible heading ${level}`], shortcut: `${'#'.repeat(level)} >`, caption: `A collapsible heading, level ${level}.` })),
+      ...[2, 3, 4, 5].map((count) => item(`${count} columns`, 'Advanced blocks', <Columns3 size={16} />, () => insert(columnBlock(count)), { aliases: [`${count} column`, 'columns', 'layout'], ...(count === 2 ? { shortcut: 'Alt+Shift+L' } : {}), caption: `Arrange content in ${count} side-by-side columns.` })),
+      item('Code - Mermaid', 'Advanced blocks', <Workflow size={16} />, () => insert({ type: 'mermaid' }), { aliases: ['mermaid', 'diagram', 'flowchart'], caption: 'Render a Mermaid flowchart offline.' }),
+      item('Tabs', 'Advanced blocks', glyph('⊞'), () => insert({ type: 'tabs' }), { aliases: ['tab', 'tabbed'], caption: 'Organize content into switchable tabs.' }),
+    ];
+
+    const inline: NotionSlashItem[] = [
+      item('Mention a page', 'Inline', glyph('@'), () => setPagePicker({ mode: 'mention' }), { aliases: ['mention', 'person', 'user', 'tag'], caption: 'Mention an existing page inline.' }),
+      item('Date or reminder', 'Inline', glyph('📅'), () => { editor.insertInlineContent([{ type: 'dateReminder', props: { date: today, label: '', reminder: '' } }] as never); close(); }, { aliases: ['date', 'reminder', 'calendar'], caption: 'Insert a date chip with an optional reminder.' }),
+      item('Emoji', 'Inline', glyph('🙂'), () => setEmojiPicker(true), { aliases: ['smiley', 'icon'], caption: 'Insert an emoji at the cursor.' }),
+      item('Inline equation', 'Inline', glyph('∑'), () => { editor.insertInlineContent([{ type: 'inlineEquation', props: { expression: 'x^2' } }] as never); close(); }, { aliases: ['math', 'latex', 'formula'], caption: 'Insert an inline KaTeX formula.' }),
+    ];
+
+    const embeds: NotionSlashItem[] = [
+      item('Embed', 'Embeds', <Globe size={16} />, () => insert({ type: 'embed' }), { aliases: ['web embed', 'iframe', 'youtube', 'vimeo', 'loom', 'figma', 'codepen'], caption: 'Embed YouTube, Vimeo, Loom, Maps, Miro, Typeform, CodePen, Figma or any https page.' }),
+      item('HTML', 'Embeds', <FileCode2 size={16} />, () => insert({ type: 'htmlEmbed' }), { aliases: ['html snippet', 'code', 'sandbox'], caption: 'Run a local HTML snippet in a sandboxed frame.' }),
+    ];
+
+    const turnInto: Array<[string, Record<string, unknown>]> = [
+      ['Text', { type: 'paragraph' }],
+      ['Heading 1', { type: 'heading', props: { level: 1 } }],
+      ['Heading 2', { type: 'heading', props: { level: 2 } }],
+      ['Heading 3', { type: 'heading', props: { level: 3 } }],
+      ['Heading 4', { type: 'heading', props: { level: 4 } }],
+      ['Bulleted list', { type: 'bulletListItem' }],
+      ['Numbered list', { type: 'numberedListItem' }],
+      ['To-do list', { type: 'checkListItem' }],
+      ['Toggle list', { type: 'toggle' }],
+      ['Code', { type: 'codeBlock' }],
+      ['Quote', { type: 'quote' }],
+      ['Callout', { type: 'callout' }],
+      ['Block equation', { type: 'equation' }],
+      ['Synced block', { type: 'syncedBlock' }],
+      ['Toggle heading 1', { type: 'toggle', props: { headingLevel: 1 } }],
+      ['Toggle heading 2', { type: 'toggle', props: { headingLevel: 2 } }],
+      ['Toggle heading 3', { type: 'toggle', props: { headingLevel: 3 } }],
+      ['Toggle heading 4', { type: 'toggle', props: { headingLevel: 4 } }],
+      ['2 columns', columnBlock(2)],
+      ['3 columns', columnBlock(3)],
+      ['4 columns', columnBlock(4)],
+      ['5 columns', columnBlock(5)],
+    ];
+    const turnIntoItems = turnInto.map(([title, block]) => item(title, 'Turn into', glyph('↻'), () => replace(block), { aliases: ['turn into', 'convert', 'change type'], caption: `Convert the current block into ${title}.` }));
+
+    const actions: NotionSlashItem[] = [
+      item('Copy link to block', 'Actions', glyph('🔗'), () => { void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${current().id}`).catch(() => undefined); close(); }, { aliases: ['copy link', 'anchor'], caption: 'Copy a link that jumps to this block.' }),
+      item('Duplicate', 'Actions', glyph('⧉'), () => { editor.insertBlocks([current()] as never, current().id, 'after'); close(); }, { aliases: ['copy block', 'clone'], shortcut: 'Ctrl+D', caption: 'Duplicate this block right below it.' }),
+      item('Delete', 'Actions', glyph('🗑'), () => { editor.removeBlocks([current()]); close(); }, { aliases: ['remove', 'trash'], shortcut: 'Del', caption: 'Delete this block.' }),
+    ];
+
+    const colors = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+    const colorLabel = (color: string): string => color === 'default' ? 'Default' : `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
+    const textColors = colors.map((color) => item(colorLabel(color), 'Text color', <span className={`slash-color-dot text-${color}`} />, () => {
+      try { editor.updateBlock(current(), { props: { textColor: color } } as never); } catch { /* block has no text color prop */ }
+      close();
+    }, { aliases: ['text color', 'font color', color], preview: <div className={`slash-color-preview text-${color}`}>Aa</div>, caption: `Set the text color to ${colorLabel(color)}.` }));
+    const backgroundColors = colors.map((color) => item(colorLabel(color), 'Background color', <span className={`slash-color-dot background-${color}`} />, () => {
+      try { editor.updateBlock(current(), { props: { backgroundColor: color } } as never); } catch { /* block has no background prop */ }
+      close();
+    }, { aliases: ['background color', 'highlight', color], preview: <div className={`slash-color-preview background-${color}`}>Aa</div>, caption: `Set the background color to ${colorLabel(color)}.` }));
+
+    const all = [...basic, ...media, ...database, ...advanced, ...inline, ...embeds, ...turnIntoItems, ...actions, ...textColors, ...backgroundColors];
+    const groupOrder = ['Basic blocks', 'Media', 'Database', 'Advanced blocks', 'Inline', 'Embeds', 'Turn into', 'Actions', 'Text color', 'Background color'];
+    const needle = query.trim().toLowerCase();
+    return all
+      .filter((entry) => !needle || `${entry.title} ${(entry.aliases ?? []).join(' ')} ${entry.group ?? ''}`.toLowerCase().includes(needle))
+      .map((entry, index) => ({ entry, index }))
+      .sort((left, right) => groupOrder.indexOf(left.entry.group ?? '') - groupOrder.indexOf(right.entry.group ?? '') || left.index - right.index)
+      .map(({ entry }) => entry);
   }, [editor, onCreatePage, onCreateDatabase]);
+
 
   return (
     <EditorUIContext.Provider value={ui}>
@@ -781,6 +853,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <SuggestionMenuController
             triggerCharacter="/"
             getItems={async (query) => filterSuggestionItems(slashItems(query), query)}
+            suggestionMenuComponent={NotionSlashMenu as never}
           />
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
@@ -810,6 +883,61 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
               <button type="button" className="secondary-button" onClick={() => setLinkRequest(null)}>Cancel</button>
               <button type="button" className="primary-button" onClick={applyLink} disabled={!/^https?:\/\//i.test(linkUrl.trim())}>Apply link</button>
             </div>
+          </div>
+        </NotionDialog>
+        <NotionDialog
+          open={Boolean(pagePicker)}
+          onOpenChange={(open) => { if (!open) { setPagePicker(null); setPagePickerQuery(''); } }}
+          className="page-picker-dialog"
+          ariaLabel={pagePicker?.mode === 'mention' ? 'Mention a page' : 'Link to page'}
+          title={pagePicker?.mode === 'mention' ? 'Mention a page' : 'Link to page'}
+          initialFocusRef={pagePickerInputRef}
+        >
+          <div className="page-picker-body">
+            <input
+              ref={pagePickerInputRef}
+              value={pagePickerQuery}
+              onChange={(event) => setPagePickerQuery(event.target.value)}
+              placeholder="Search pages…"
+              aria-label="Search pages to link"
+            />
+            <div className="page-picker-list" role="listbox" aria-label="Pages">
+              {pages
+                .filter((page) => !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(pagePickerQuery.trim().toLowerCase()))
+                .slice(0, 50)
+                .map((page) => (
+                  <button
+                    type="button" key={page.id} role="option" aria-selected={false}
+                    onClick={() => {
+                      editor.insertInlineContent([{
+                        type: pagePicker?.mode === 'mention' ? 'mention' : 'pageLink',
+                        props: { pageId: page.id, title: page.title || 'Untitled', icon: page.icon },
+                      }] as never);
+                      setPagePicker(null);
+                      setPagePickerQuery('');
+                    }}
+                  >
+                    <PageIcon name={page.icon} size={16} />
+                    <span dir="auto">{page.title || 'Untitled'}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </NotionDialog>
+        <NotionDialog
+          open={emojiPicker}
+          onOpenChange={setEmojiPicker}
+          className="emoji-picker-dialog"
+          ariaLabel="Insert an emoji"
+          title="Insert an emoji"
+        >
+          <div className="emoji-picker-grid" role="listbox" aria-label="Emoji">
+            {['😀', '😄', '😉', '😍', '🤔', '🎉', '🔥', '✨', '💡', '✅', '⚠️', '❌', '❤️', '👍', '👎', '🙌', '🚀', '📌', '📚', '🎯', '⏰', '📝', '💬', '🌟', '☕', '🎨', '🧠', '💾', '🔗', '📅'].map((emoji) => (
+              <button type="button" key={emoji} role="option" aria-selected={false} onClick={() => {
+                editor.insertInlineContent([{ type: 'text', text: emoji, styles: {} }] as never);
+                setEmojiPicker(false);
+              }}>{emoji}</button>
+            ))}
           </div>
         </NotionDialog>
       </div>

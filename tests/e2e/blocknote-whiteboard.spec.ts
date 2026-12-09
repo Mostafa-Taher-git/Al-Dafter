@@ -41,7 +41,7 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     // Slash menu: all AL-Dafter block types, and no AI item anywhere.
     await firstBlock.click();
     await page.keyboard.type('/');
-    const slashMenu = page.locator('.bn-suggestion-menu');
+    const slashMenu = page.locator('.notion-slash-menu');
     await expect(slashMenu).toBeVisible();
     // The imported BlockNote stylesheet + Notion overrides give the menu a real
     // card surface, a bounded scroll area, and one label per group.
@@ -53,13 +53,13 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     expect(menuSurface.background).not.toBe('transparent');
     expect(menuSurface.maxHeight).not.toBe('none');
     expect(menuSurface.overflowY).toMatch(/auto|scroll/);
-    const groupLabels = (await slashMenu.locator('.bn-suggestion-menu-label').allTextContents()).map((label) => label.trim()).filter(Boolean);
+    const groupLabels = (await slashMenu.locator('.notion-slash-group').allTextContents()).map((label) => label.trim()).filter(Boolean);
     expect(groupLabels.length).toBeGreaterThan(0);
     expect(new Set(groupLabels).size).toBe(groupLabels.length);
-    const slashTitles = await slashMenu.locator('.bn-ak-suggestion-menu-item-title').allTextContents();
+    const slashTitles = await slashMenu.locator('.notion-slash-title').allTextContents();
     expect(slashTitles).toContain('Whiteboard');
     expect(slashTitles).toContain('Callout');
-    expect(slashTitles).toContain('Equation');
+    expect(slashTitles).toContain('Block equation');
     expect(slashTitles.filter((title) => /\bAI\b|Ask AI|Improve writing|Summarize|Continue writing|Translate/i.test(title))).toEqual([]);
     await page.keyboard.press('Escape');
 
@@ -336,3 +336,4 @@ test('native transparent whiteboard draws, resizes and restores across reload', 
     removeTestDir(dataDir);
   }
 });
+

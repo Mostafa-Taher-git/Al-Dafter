@@ -29,7 +29,11 @@ export type BlockKind =
   | 'syncedBlock'
   | 'columnList'
   | 'breadcrumb'
-  | 'page';
+  | 'page'
+  | 'textTable'
+  | 'htmlEmbed'
+  | 'mermaid'
+  | 'tabs';
 
 export type PageFontStyle = 'default' | 'serif' | 'mono';
 

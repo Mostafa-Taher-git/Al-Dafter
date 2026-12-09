@@ -12,6 +12,7 @@ import { PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
 import { importNotionZip, insertBlocksChunked, type ImportProgress } from '../notion-import';
+import { importDocx } from '../docx-import';
 import { readZipEntries } from '../zip-import';
 import logo from '../assets/al-dafter-logo.png';
 import type {
@@ -81,8 +82,9 @@ const SIDEBAR_PRESETS: Array<{ id: string; label: string; tabs: SidebarTabId[] }
 ];
 
 const MCP_CLIENTS = ['Claude', 'Codex', 'Cursor', 'Gemini', 'Devin', 'Figma'];
-const TEXT_IMPORT_ACCEPT = '.txt,.md,.markdown,.html,.htm,.csv,.tsv,.zip,text/plain,text/markdown,text/html,text/csv,application/zip';
+const TEXT_IMPORT_ACCEPT = '.txt,.md,.markdown,.html,.htm,.csv,.tsv,.docx,.zip,text/plain,text/markdown,text/html,text/csv,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const ALL_IMPORT_ACCEPT = TEXT_IMPORT_ACCEPT;
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -178,8 +180,14 @@ function cellValue(value: string, type: DatabaseColumn['type']): CellValue {
 
 async function importOne(file: File, onProgress?: (progress: ImportProgress) => void): Promise<ImportResult> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
-  if (extension === 'pdf' || extension === 'doc' || extension === 'docx') {
-    throw new Error(`${file.name}: PDF and Word import are not available in local mode yet.`);
+  if (extension === 'pdf' || extension === 'doc') {
+    throw new Error(`${file.name}: .pdf and .doc are not supported. Use .docx, .md, .txt, .html, .csv or .zip.`);
+  }
+  if (extension === 'docx') {
+    const result = await importDocx(file);
+    const created = await api.pages.create({ title: result.title.slice(0, 500), icon: '📄', parentId: null });
+    await insertBlocksChunked(created.page.id, result.blocks);
+    return { kind: 'page', name: file.name, count: result.blocks.length, warnings: result.warnings };
   }
   if (extension === 'zip') {
     const result = await importNotionZip(file, onProgress);
@@ -753,20 +761,19 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
             <SettingsGroup title="Import files" description="Add files from your computer. Nothing is uploaded to a cloud service.">
               <div className="import-ready-badge"><Check size={13} />Local import ready</div>
               <div className={`import-dropzone ${dragging ? 'is-dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); if (!importing) setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { const related = event.relatedTarget; if (!(related instanceof Node) || !event.currentTarget.contains(related)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); if (!importing) void importFiles(Array.from(event.dataTransfer.files)); }}>
-                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Text, Markdown, HTML, CSV, or ZIP</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? (importProgress ? `Importing ${importProgress}` : 'Importing…') : 'Choose files'}</button>
+                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Markdown, text, HTML, CSV, DOCX or ZIP</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? (importProgress ? `Importing ${importProgress}` : 'Importing…') : 'Choose files'}</button>
               </div>
               <input ref={fileInputRef} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to import" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importFiles(files); }} />
               <div className="import-format-grid">
-                <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong>Text & Markdown</strong><small>Pages with headings and lists</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>HTML</strong><small>Headings, lists, and quotes</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>CSV</strong><small>A new table database</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled title="PDF import is not available in local mode yet"><FileText size={20} /><span><strong>PDF</strong><small>Not available yet</small></span></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>ZIP</strong><small>Notion export: pages, hierarchy, media & CSV</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled title="Word import is not available in local mode yet"><BookOpen size={20} /><span><strong>Word</strong><small>Not available yet</small></span></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong>.md / .txt</strong><small>Markdown &amp; plain text pages</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>.html</strong><small>HTML documents</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>.csv / .tsv</strong><small>Spreadsheet into a table database</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles(`.docx,${DOCX_MIME}`)}><BookOpen size={20} /><span><strong>.docx</strong><small>Word document as native blocks</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>.zip</strong><small>Workspace &amp; Notion archives</small></span><ChevronRight size={15} /></button>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Before you import">
-              <div className="settings-info-card"><FolderInput size={18} /><div><strong>Imports are added, not merged</strong><p>Text, Markdown, HTML, and ZIP contents create new pages. CSV creates a new database. PDF and Word import are not available yet.</p></div></div>
+              <div className="settings-info-card"><FolderInput size={18} /><div><strong>Imports are added, not merged</strong><p>Markdown, text, HTML, DOCX and ZIP contents create new pages. CSV and TSV create a new database. Everything is processed on this device.</p></div></div>
             </SettingsGroup>
           </>
         );

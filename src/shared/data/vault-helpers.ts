@@ -33,6 +33,7 @@ export const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
   'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'syncedBlock', 'columnList', 'breadcrumb', 'page',
+  'textTable', 'htmlEmbed', 'mermaid', 'tabs',
 ]);
 export const DATABASE_VIEW_TYPES = new Set<DatabaseViewType>(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed']);
 export const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
@@ -293,6 +294,8 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const result: Record<string, unknown> = {};
   if (typeof source.color === 'string' && /^[a-z]{1,20}$/.test(source.color)) result.color = source.color;
+  if (typeof source.textColor === 'string' && /^[a-z]{1,20}$/.test(source.textColor)) result.textColor = source.textColor;
+  if (typeof source.backgroundColor === 'string' && /^[a-z]{1,20}$/.test(source.backgroundColor)) result.backgroundColor = source.backgroundColor;
   if (Array.isArray(source.reactions)) {
     const reactions = source.reactions
       .filter((item): item is { emoji: string; users: string[] } => Boolean(item) && typeof item === 'object' && !Array.isArray(item)
@@ -423,6 +426,21 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   if (source.expression !== undefined || kind === 'equation') {
     if (source.expression !== undefined && typeof source.expression !== 'string') { if (strict) throw new VaultError('validation', 'Equation must be text.'); }
     result.expression = typeof source.expression === 'string' ? source.expression.slice(0, 2000) : '';
+  }
+  if (kind === 'table' && typeof source.tableJson === 'string') result.tableJson = source.tableJson.slice(0, 5_000_000);
+  if (kind === 'textTable' && typeof source.table === 'string') result.table = source.table.slice(0, 5_000_000);
+  if (kind === 'htmlEmbed') {
+    if (typeof source.html === 'string') result.html = source.html.slice(0, 2_000_000);
+    if (typeof source.preview === 'boolean') result.preview = source.preview;
+  }
+  if (kind === 'mermaid') {
+    if (typeof source.code === 'string') result.code = source.code.slice(0, 200_000);
+    if (typeof source.preview === 'boolean') result.preview = source.preview;
+  }
+  if (kind === 'tabs') {
+    if (typeof source.labels === 'string') result.labels = source.labels.slice(0, 20_000);
+    if (typeof source.contents === 'string') result.contents = source.contents.slice(0, 5_000_000);
+    if (Number.isInteger(source.active)) result.active = Math.max(0, Math.min(200, Number(source.active)));
   }
   return result;
 }

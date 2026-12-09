@@ -90,6 +90,21 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event, url) => {
     if (url !== allowedFileUrl && url !== allowedDevUrl) event.preventDefault();
   });
+  // Close handshake: give the renderer a moment to flush editors and queued
+  // mutations before the window closes (a hard timeout prevents a stuck app).
+  let readyToClose = false;
+  window.on('close', (event) => {
+    if (readyToClose) return;
+    event.preventDefault();
+    window.webContents.send('app:flush-before-close');
+    const finish = (): void => {
+      if (readyToClose) return;
+      readyToClose = true;
+      window.close();
+    };
+    const timer = setTimeout(finish, 2000);
+    ipcMain.once('app:flush-before-close-ack', () => { clearTimeout(timer); finish(); });
+  });
   // Native fullscreen (F11 / OS command) hides the overlay controls, so the
   // renderer must release the 144px titlebar reservation while it lasts.
   const sendFullscreen = (full: boolean): void => { window.webContents.send('window:fullscreen-changed', full); };

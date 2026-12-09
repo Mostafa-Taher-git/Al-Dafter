@@ -98,9 +98,9 @@ test('renders Loom share links as inline loom.com/embed iframes', async () => {
     const block = page.locator('.bn-inline-content').nth(1);
     await block.click();
     await page.keyboard.type('/embed');
-    const menu = page.locator('.bn-suggestion-menu');
+    const menu = page.locator('.notion-slash-menu');
     await expect(menu).toBeVisible();
-    await menu.locator('.bn-suggestion-menu-item').filter({ hasText: 'Web embed' }).first().click();
+    await menu.locator('.notion-slash-item').filter({ hasText: 'Embed' }).first().click();
     const input = page.getByRole('textbox', { name: 'Web embed URL' });
     await input.fill('https://www.loom.com/share/AbC123xyZ9');
     await expect(page.locator('iframe.embed-iframe[src="https://www.loom.com/embed/AbC123xyZ9"]')).toBeVisible();

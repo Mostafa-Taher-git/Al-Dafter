@@ -1,47 +1,5 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openSettings, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openSettings, removeTestDir, storedZip } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
-
-/** Minimal stored-entry ZIP writer for synthetic Notion exports. */
-function storedZip(files: Record<string, string | Buffer>): Buffer {
-  const locals: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-  const names = Object.keys(files);
-  for (const name of names) {
-    const nameBytes = Buffer.from(name, 'utf8');
-    const value = files[name]!;
-    const data = Buffer.isBuffer(value) ? value : Buffer.from(value, 'utf8');
-    const local = Buffer.alloc(30 + nameBytes.length + data.length);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0, 8);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBytes.length, 26);
-    nameBytes.copy(local, 30);
-    data.copy(local, 30 + nameBytes.length);
-    locals.push(local);
-    const directory = Buffer.alloc(46 + nameBytes.length);
-    directory.writeUInt32LE(0x02014b50, 0);
-    directory.writeUInt16LE(20, 4);
-    directory.writeUInt16LE(20, 6);
-    directory.writeUInt32LE(data.length, 20);
-    directory.writeUInt32LE(data.length, 24);
-    directory.writeUInt16LE(nameBytes.length, 28);
-    directory.writeUInt32LE(offset, 42);
-    nameBytes.copy(directory, 46);
-    central.push(directory);
-    offset += local.length;
-  }
-  const centralSize = central.reduce((total, part) => total + part.length, 0);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(names.length, 8);
-  eocd.writeUInt16LE(names.length, 10);
-  eocd.writeUInt32LE(centralSize, 12);
-  eocd.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, ...central, eocd]);
-}
 
 /** Dispatch a real HTML5 drag sequence (sidebar/editor handlers read the shared payload). */
 async function dragPageTo(page: Page, sourceSelector: string, targetSelector: string, y: 'top' | 'center' | 'bottom' = 'center'): Promise<void> {

@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-09 (v0.9.1, Polish Pass E)
+Last updated: 2026-12-09 (v0.9.1, Polish Pass F)
 
 ## Scope and method
 
@@ -54,6 +54,17 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Final Polish Pass F verification record (2026-12-09, v0.9.1)
+
+Slash-menu previews, full block parity and fixes, the Excel-like Text Table, and extension-based import:
+
+- **Slash menu:** custom `NotionSlashMenu` with canonical Notion names/sections, markdown shortcuts, sticky `Close menu esc`, and floating hover/keyboard preview wireframes (auto-flipping at the viewport edge). Zero AI, Beta, connected cloud apps or invented items.
+- **Block fixes:** toggle headings persist as `toggleHeading1..4`; collapsed toggles hide children across reloads; text/background colors round-trip on every text block; columns are a real grid with `columnListId` mapped to persisted ids; callout icons/colors are editable; tables keep rich text/widths/header rows; media uploads only downscale images; HTML/Mermaid/Tabs/date/inline equation blocks persist.
+- **Text Table:** typed columns, column/row management, filter/sort/search/visibility, Calculate footer, Excel keyboard navigation, stored entirely in the block JSON with zero page records.
+- **Import:** extension-only cards (`.md/.txt`, `.html`, `.csv/.tsv`, `.docx`, `.zip`), a real offline DOCX importer producing native blocks, and no disabled "Not available yet" placeholders.
+- **Verification:** `npm run typecheck` clean; `npm test` **175/175** (30 files); full Playwright E2E **177/177** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+- **Proof captures:** `%TEMP%\al-dafter-pass-f-proof\` (slash hover preview, Text Table with Calculate Sum, all blocks working, extension import panel).
 
 ## Final Polish Pass E verification record (2026-12-09, v0.9.1)
 

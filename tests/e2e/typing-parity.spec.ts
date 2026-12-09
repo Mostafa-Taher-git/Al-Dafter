@@ -117,7 +117,7 @@ test('slash commands: /h1 converts the block to Heading 1', async () => {
     const block = page.locator('.bn-inline-content').first();
     await block.click();
     await page.keyboard.type('/h1');
-    await expect(page.locator('.bn-suggestion-menu')).toContainText('Heading 1');
+    await expect(page.locator('.notion-slash-menu')).toContainText('Heading 1');
     await page.keyboard.press('Enter');
     await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
   } finally {

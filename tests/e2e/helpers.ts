@@ -20,8 +20,7 @@ export function collectPageErrors(page: Page): { errors: string[] } {
   return { errors };
 }
 
-export function removeTestDir(path: string): void {
-  try {
+export function removeTestDir(path: string): void {  try {
     rmSync(path, { recursive: true, force: true });
   } catch (error) {
     if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
@@ -56,8 +55,7 @@ export async function openSettings(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
 }
 
-export function silentWavDataUrl(): string {
-  const wav = Buffer.alloc(46);
+export function silentWavDataUrl(): string {  const wav = Buffer.alloc(46);
   wav.write('RIFF', 0);
   wav.writeUInt32LE(36, 4);
   wav.write('WAVE', 8);
@@ -92,6 +90,47 @@ export async function seedSprint5Database(page: Page): Promise<string> {
   await page.reload();
   await page.waitForSelector('.app-shell');
   return databaseId;
+}
+/** Minimal stored-entry ZIP writer for synthetic Notion/DOCX exports in tests. */
+export function storedZip(files: Record<string, string | Buffer>): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  const names = Object.keys(files);
+  for (const name of names) {
+    const nameBytes = Buffer.from(name, 'utf8');
+    const value = files[name]!;
+    const data = Buffer.isBuffer(value) ? value : Buffer.from(value, 'utf8');
+    const local = Buffer.alloc(30 + nameBytes.length + data.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    nameBytes.copy(local, 30);
+    data.copy(local, 30 + nameBytes.length);
+    locals.push(local);
+    const directory = Buffer.alloc(46 + nameBytes.length);
+    directory.writeUInt32LE(0x02014b50, 0);
+    directory.writeUInt16LE(20, 4);
+    directory.writeUInt16LE(20, 6);
+    directory.writeUInt32LE(data.length, 20);
+    directory.writeUInt32LE(data.length, 24);
+    directory.writeUInt16LE(nameBytes.length, 28);
+    directory.writeUInt32LE(offset, 42);
+    nameBytes.copy(directory, 46);
+    central.push(directory);
+    offset += local.length;
+  }
+  const centralSize = central.reduce((total, part) => total + part.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(names.length, 8);
+  eocd.writeUInt16LE(names.length, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, ...central, eocd]);
 }
 export { mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, expect, test, Vault };
 export type { ElectronApplication, Page };

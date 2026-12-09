@@ -139,6 +139,33 @@ function parseInlineTokens(tokens: Token[], start: number, end: number, base: In
       index += 1;
       continue;
     }
+    if (token.tag === 'span' && !token.close) {
+      const className = token.attributes.class ?? '';
+      const selfContained = className.includes('inline-equation') || className.includes('notion-inline-date');
+      if (selfContained) {
+        if (className.includes('inline-equation')) {
+          output.push({ type: 'inlineEquation', props: { expression: token.attributes['data-equation'] ?? '' } });
+        } else {
+          output.push({
+            type: 'dateReminder',
+            props: {
+              date: token.attributes['data-date'] ?? '',
+              label: token.attributes['data-label'] ?? '',
+              reminder: token.attributes['data-reminder'] ?? '',
+            },
+          });
+        }
+        let depth = 1;
+        let cursor = index + 1;
+        while (cursor < end && depth > 0) {
+          const item = tokens[cursor]!;
+          if (item.tag === 'span') depth += item.close ? -1 : 1;
+          cursor += 1;
+        }
+        index = cursor;
+        continue;
+      }
+    }
     if (IGNORED_TAGS.has(token.tag)) {
       if (!token.close) {
         let depth = 1;
@@ -239,6 +266,19 @@ export function inlineToHtml(content: unknown): string {
       parts.push(`<a href="#page=${encodeURIComponent(pageId)}" data-page-id="${escapeHtml(pageId)}" class="${className}">${escapeHtml(label)}</a>`);
       continue;
     }
+    if (raw.type === 'inlineEquation') {
+      const expression = String(((raw.props ?? {}) as Record<string, unknown>).expression ?? '');
+      parts.push(`<span class="inline-equation" data-equation="${escapeHtml(expression)}">${escapeHtml(expression)}</span>`);
+      continue;
+    }
+    if (raw.type === 'dateReminder') {
+      const props = (raw.props ?? {}) as Record<string, unknown>;
+      const date = String(props.date ?? '');
+      const label = String(props.label ?? '');
+      const reminder = String(props.reminder ?? '');
+      parts.push(`<span class="notion-inline-date" data-date="${escapeHtml(date)}" data-label="${escapeHtml(label)}" data-reminder="${escapeHtml(reminder)}">📅 ${escapeHtml(label || date || 'Date')}</span>`);
+      continue;
+    }
     if (typeof raw.text === 'string') parts.push(styledTextToHtml(raw));
   }
   return parts.join('');
@@ -250,6 +290,8 @@ function plainInlineText(content: unknown): string {
     if (item.type === 'text') return String(item.text ?? '');
     if (item.type === 'link') return plainInlineText(item.content);
     if (item.type === 'mention' || item.type === 'pageLink') return String((item.props as Json)?.title ?? '');
+    if (item.type === 'dateReminder') return String((item.props as Json)?.label ?? (item.props as Json)?.date ?? '');
+    if (item.type === 'inlineEquation') return String((item.props as Json)?.expression ?? '');
     return String(item.text ?? '');
   }).join('');
 }
@@ -290,24 +332,27 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
   const data = block.data ?? {};
   const inline = inlineFromHtml(block.content);
   const base = { id: block.id };
-  const color = typeof data.color === 'string' && data.color !== 'default' ? { backgroundColor: data.color } : {};
+  const color: Json = {};
+  if (typeof data.backgroundColor === 'string' && data.backgroundColor !== 'default') color.backgroundColor = data.backgroundColor;
+  else if (typeof data.color === 'string' && data.color !== 'default') color.backgroundColor = data.color;
+  if (typeof data.textColor === 'string' && data.textColor !== 'default') color.textColor = data.textColor;
   switch (block.kind) {
     case 'paragraph': return { ...base, type: 'paragraph', props: color, content: inline };
     case 'heading1': return { ...base, type: 'heading', props: { level: 1, ...color }, content: inline };
     case 'heading2': return { ...base, type: 'heading', props: { level: 2, ...color }, content: inline };
     case 'heading3': return { ...base, type: 'heading', props: { level: 3, ...color }, content: inline };
     case 'heading4': return { ...base, type: 'heading', props: { level: 4, ...color }, content: inline };
-    case 'toggle': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 0 }, content: inline };
-    case 'toggleHeading1': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 1 }, content: inline };
-    case 'toggleHeading2': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 2 }, content: inline };
-    case 'toggleHeading3': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 3 }, content: inline };
-    case 'toggleHeading4': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 4 }, content: inline };
-    case 'bulleted': return { ...base, type: 'bulletListItem', content: inline };
-    case 'numbered': return { ...base, type: 'numberedListItem', content: inline };
-    case 'checklist': return { ...base, type: 'checkListItem', props: { checked: block.checked }, content: inline };
-    case 'quote': return { ...base, type: 'quote', content: inline };
-    case 'callout': return { ...base, type: 'callout', props: { icon: String(data.icon ?? '💡'), color: String(data.color ?? 'yellow') }, content: inline };
-    case 'code': return { ...base, type: 'codeBlock', props: { language: String(data.language ?? 'text') }, content: plainInlineText(inline) };
+    case 'toggle': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 0, ...color }, content: inline };
+    case 'toggleHeading1': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 1, ...color }, content: inline };
+    case 'toggleHeading2': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 2, ...color }, content: inline };
+    case 'toggleHeading3': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 3, ...color }, content: inline };
+    case 'toggleHeading4': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 4, ...color }, content: inline };
+    case 'bulleted': return { ...base, type: 'bulletListItem', props: color, content: inline };
+    case 'numbered': return { ...base, type: 'numberedListItem', props: color, content: inline };
+    case 'checklist': return { ...base, type: 'checkListItem', props: { checked: block.checked, ...color }, content: inline };
+    case 'quote': return { ...base, type: 'quote', props: color, content: inline };
+    case 'callout': return { ...base, type: 'callout', props: { icon: String(data.icon ?? '💡'), color: String(data.color ?? 'yellow'), ...color }, content: inline };
+    case 'code': return { ...base, type: 'codeBlock', props: { language: String(data.language ?? 'text'), ...color }, content: plainInlineText(inline) };
     case 'divider': return { ...base, type: 'divider' };
     case 'equation': return { ...base, type: 'equation', props: { expression: String(data.expression ?? plainInlineText(inline)) } };
     case 'whiteboard': {
@@ -318,15 +363,22 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
     case 'video': return { ...base, type: 'video', props: { url: String(data.url ?? ''), caption: String(data.caption ?? '') } };
     case 'audio': return { ...base, type: 'audio', props: { url: String(data.url ?? ''), caption: String(data.caption ?? '') } };
     case 'file': return { ...base, type: 'file', props: { url: String(data.fileData || data.url || ''), caption: String(data.caption ?? ''), name: String(data.name ?? '') } };
-    case 'table': return { ...base, type: 'table', content: tableContentFromRows(Array.isArray(data.rows) ? data.rows as unknown[][] : []) };
+    case 'table': {
+      const tableContent = typeof data.tableJson === 'string' ? (() => { try { return JSON.parse(data.tableJson) as unknown; } catch { return null; } })() : null;
+      return { ...base, type: 'table', content: tableContent ?? tableContentFromRows(Array.isArray(data.rows) ? data.rows as unknown[][] : []) };
+    }
     case 'bookmark': return { ...base, type: 'bookmark', props: { url: String(data.url ?? ''), title: String(data.title ?? ''), description: String(data.description ?? ''), image: String(data.image ?? '') } };
     case 'embed': return { ...base, type: 'embed', props: { url: String(data.url ?? '') } };
     case 'toc': return { ...base, type: 'toc' };
-    case 'syncedBlock': return { ...base, type: 'syncedBlock', props: { syncSourceId: String(data.syncSourceId ?? ''), syncOriginal: data.syncOriginal !== false }, content: inline };
+    case 'syncedBlock': return { ...base, type: 'syncedBlock', props: { syncSourceId: String(data.syncSourceId ?? ''), syncOriginal: data.syncOriginal !== false, ...color }, content: inline };
     case 'breadcrumb': return { ...base, type: 'breadcrumb' };
     case 'page': return { ...base, type: 'inlinePage', props: { pageId: String(data.pageId ?? '') } };
     case 'columnList': return { ...base, type: 'columnList', props: { columns: String(data.columns ? (Array.isArray(data.columns) ? (data.columns as unknown[]).length : 2) : 2) } };
-    default: return { ...base, type: 'paragraph', content: inline };
+    case 'textTable': return { ...base, type: 'textTable', props: { data: String(data.table ?? '{}') } };
+    case 'htmlEmbed': return { ...base, type: 'htmlEmbed', props: { html: String(data.html ?? ''), preview: data.preview !== false } };
+    case 'mermaid': return { ...base, type: 'mermaid', props: { code: String(data.code ?? ''), preview: data.preview !== false } };
+    case 'tabs': return { ...base, type: 'tabs', props: { labels: String(data.labels ?? '["Tab 1"]'), contents: String(data.contents ?? '[""]'), active: Number(data.active ?? 0) } };
+    default: return { ...base, type: 'paragraph', props: color, content: inline };
   }
 }
 
@@ -378,7 +430,10 @@ function blockTypeToKind(block: AnyBlock): BlockKind {
     case 'table': return 'table';
     case 'quote': return 'quote';
     case 'callout': return 'callout';
-    case 'toggle': return 'toggle';
+    case 'toggle': {
+      const level = Number(block.props.headingLevel ?? 0);
+      return (level >= 1 && level <= 4 ? `toggleHeading${Math.min(4, Math.max(1, level))}` : 'toggle') as BlockKind;
+    }
     case 'equation': return 'equation';
     case 'whiteboard': return 'whiteboard';
     case 'bookmark': return 'bookmark';
@@ -388,6 +443,10 @@ function blockTypeToKind(block: AnyBlock): BlockKind {
     case 'inlinePage': return 'page';
     case 'breadcrumb': return 'breadcrumb';
     case 'columnList': return 'columnList';
+    case 'textTable': return 'textTable';
+    case 'htmlEmbed': return 'htmlEmbed';
+    case 'mermaid': return 'mermaid';
+    case 'tabs': return 'tabs';
     default: return 'paragraph';
   }
 }
@@ -397,6 +456,8 @@ function recordData(block: AnyBlock, depth: number): Json {
   const data: Json = {};
   if (depth > 0) data.indent = depth;
   if (typeof props.backgroundColor === 'string' && props.backgroundColor !== 'default') data.color = props.backgroundColor;
+  if (typeof props.backgroundColor === 'string' && props.backgroundColor !== 'default') data.backgroundColor = props.backgroundColor;
+  if (typeof props.textColor === 'string' && props.textColor !== 'default') data.textColor = props.textColor;
   switch (block.type) {
     case 'toggle':
       data.collapsed = Boolean(props.collapsed);
@@ -416,7 +477,7 @@ function recordData(block: AnyBlock, depth: number): Json {
     case 'image': data.url = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); if (typeof props.previewWidth === 'number') data.width = props.previewWidth; break;
     case 'video': case 'audio': data.url = String(props.url ?? ''); data.caption = String(props.caption ?? ''); break;
     case 'file': data.fileData = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); break;
-    case 'table': data.rows = rowsFromTableContent(block.content); break;
+    case 'table': data.rows = rowsFromTableContent(block.content); data.tableJson = JSON.stringify(block.content); break;
     case 'bookmark': data.url = String(props.url ?? ''); data.title = String(props.title ?? ''); data.description = String(props.description ?? ''); data.image = String(props.image ?? ''); break;
     case 'embed': data.url = String(props.url ?? ''); break;
     // The source block stores no syncSourceId (its own id is the source), so
@@ -428,13 +489,17 @@ function recordData(block: AnyBlock, depth: number): Json {
       break;
     case 'inlinePage': data.pageId = String(props.pageId ?? ''); break;
     case 'columnList': data.columns = Array.from({ length: Math.max(1, Math.min(5, Number.parseInt(String(props.columns ?? '2'), 10) || 2)) }, (_, index) => ({ id: `column-${index + 1}`, width: 100 / Math.max(1, Number.parseInt(String(props.columns ?? '2'), 10) || 2) })); break;
+    case 'textTable': data.table = String(props.data ?? '{}'); break;
+    case 'htmlEmbed': data.html = String(props.html ?? ''); data.preview = props.preview !== false; break;
+    case 'mermaid': data.code = String(props.code ?? ''); data.preview = props.preview !== false; break;
+    case 'tabs': data.labels = String(props.labels ?? '[]'); data.contents = String(props.contents ?? '[]'); data.active = Number(props.active ?? 0); break;
     default: break;
   }
   return data;
 }
 
 function recordContent(block: AnyBlock): string {
-  if (block.type === 'whiteboard' || block.type === 'equation' || block.type === 'toc' || block.type === 'breadcrumb' || block.type === 'columnList' || block.type === 'inlinePage') return '';
+  if (['whiteboard', 'equation', 'toc', 'breadcrumb', 'columnList', 'inlinePage', 'textTable', 'htmlEmbed', 'mermaid', 'tabs'].includes(block.type)) return '';
   if (block.type === 'codeBlock') return `<p>${escapeHtml(plainContentText(block.content))}</p>`;
   const inline = inlineToHtml(block.content);
   return inline ? sanitizeContent(`<p>${inline}</p>`) : '';

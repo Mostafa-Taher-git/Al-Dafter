@@ -30,6 +30,24 @@ export function typeformEmbedUrl(url: string): string | null {
   return /^https?:\/\/form\.typeform\.com\/to\/[A-Za-z0-9]+/.test(trimmed) ? trimmed : null;
 }
 
+export function codepenEmbedUrl(url: string): string | null {
+  const match = url.trim().match(/^https?:\/\/codepen\.io\/([^/]+)\/(?:pen|embed)\/([A-Za-z0-9]+)/);
+  return match ? `https://codepen.io/${match[1]}/embed/${match[2]}?default-tab=html%2Cresult` : null;
+}
+
+export function figmaEmbedUrl(url: string): string | null {
+  const trimmed = url.trim();
+  return /^https?:\/\/(?:www\.)?figma\.com\//i.test(trimmed)
+    ? `https://www.figma.com/embed?embed_host=share&url=${encodeURIComponent(trimmed)}`
+    : null;
+}
+
+/** One entry point for every supported web embed provider. */
+export function mediaEmbedUrl(url: string): string | null {
+  return loomEmbedUrl(url) ?? mapEmbedUrl(url) ?? miroEmbedUrl(url) ?? typeformEmbedUrl(url)
+    ?? codepenEmbedUrl(url) ?? figmaEmbedUrl(url) ?? (videoEmbedUrl(url) || null);
+}
+
 export function videoEmbedUrl(url: string): string {
   try {
     const parsed = new URL(url);

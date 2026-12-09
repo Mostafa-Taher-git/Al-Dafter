@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { parseMermaid } from '../src/renderer/components/editor/extra-blocks.js';
+import { parseTextTableData } from '../src/renderer/components/editor/TextTableBlock.js';
+
+describe('Mermaid lite parser', () => {
+  it('parses a top-down flowchart with node labels', () => {
+    const graph = parseMermaid('graph TD\n A[Idea] --> B[Draft]\n B --> C{Review}');
+    expect(graph?.direction).toBe('TD');
+    expect(graph?.nodes.map((node) => node.label)).toEqual(['Idea', 'Draft', 'Review']);
+    expect(graph?.nodes.find((node) => node.id === 'C')?.shape).toBe('diamond');
+    expect(graph?.edges).toHaveLength(2);
+    expect(graph?.layers[0]).toEqual(['A']);
+    expect(graph?.layers[1]).toEqual(['B']);
+    expect(graph?.layers[2]).toEqual(['C']);
+  });
+
+  it('parses left-to-right graphs and edges with labels', () => {
+    const graph = parseMermaid('graph LR\n A -->|yes| B\n B --- C');
+    expect(graph?.direction).toBe('LR');
+    expect(graph?.edges[0]?.label).toBe('yes');
+    expect(graph?.layers.map((layer) => layer.join(','))).toEqual(['A', 'B', 'C']);
+  });
+
+  it('returns null for unsupported diagram types', () => {
+    expect(parseMermaid('sequenceDiagram\n A->>B: hello')).toBeNull();
+    expect(parseMermaid('')).toBeNull();
+  });
+});
+
+describe('Text Table data', () => {
+  it('falls back to the default Excel-like table', () => {
+    const table = parseTextTableData('{}');
+    expect(table.columns.map((column) => column.name)).toEqual(['Name', 'Status', 'Done', 'Hours']);
+    expect(table.rows).toHaveLength(3);
+    expect(table.rows[0]?.cells['col-status']).toBe('Doing');
+  });
+
+  it('keeps typed columns, rows and view state', () => {
+    const table = parseTextTableData(JSON.stringify({
+      columns: [{ id: 'a', name: 'Amount', type: 'number' }, { id: 'b', name: 'Paid', type: 'checkbox' }],
+      rows: [{ id: 'r1', cells: { a: '12.5', b: 'true' } }],
+      sort: { columnId: 'a', desc: true },
+      aggregate: { a: 'sum' },
+      hidden: ['b'],
+    }));
+    expect(table.columns[0]?.type).toBe('number');
+    expect(table.rows[0]?.cells.a).toBe('12.5');
+    expect(table.sort).toEqual({ columnId: 'a', desc: true });
+    expect(table.aggregate?.a).toBe('sum');
+    expect(table.hidden).toEqual(['b']);
+  });
+
+  it('normalizes unknown column types and survives malformed JSON', () => {
+    expect(parseTextTableData('not json').columns).toHaveLength(4);
+    const table = parseTextTableData(JSON.stringify({ columns: [{ id: 'a', name: 'A', type: 'wat' }], rows: [] }));
+    expect(table.columns[0]?.type).toBe('text');
+  });
+});

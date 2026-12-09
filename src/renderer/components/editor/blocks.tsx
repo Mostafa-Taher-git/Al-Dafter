@@ -8,7 +8,7 @@ import { api } from '../../api';
 import type { PageDetail } from '../../../shared/types.js';
 import { renderMath } from '../../../shared/math.js';
 import { useEditorUI } from './editor-context';
-import { loomEmbedUrl, mapEmbedUrl, miroEmbedUrl, safeHttpUrl, typeformEmbedUrl } from './embed-urls';
+import { mediaEmbedUrl, safeHttpUrl } from './embed-urls';
 import { endPageDrag, startPageDrag } from '../../page-drag';
 
 type AnyEditor = BlockNoteEditor<any, any, any>;
@@ -44,15 +44,54 @@ export const calloutSpec = createReactBlockSpec(
     propSchema: {
       icon: { default: '💡' },
       color: { default: 'yellow' },
+      textColor: { default: 'default' },
+      backgroundColor: { default: 'default' },
     },
   },
   {
-    render: ({ block, contentRef }) => (
-      <div className={`callout-block callout-${block.props.color}`} data-callout-color={block.props.color}>
-        <span className="callout-icon" contentEditable={false}>{block.props.icon}</span>
-        <div className="callout-content" ref={contentRef} />
-      </div>
-    ),
+    render: ({ block, editor, contentRef }) => {
+      const icon = String(block.props.icon ?? '💡');
+      const color = String(block.props.color ?? 'yellow');
+      const [open, setOpen] = useState(false);
+      const [draft, setDraft] = useState(icon);
+      const emojis = ['💡', '📌', '⚠️', '✅', '🔥', '📝', '🎯', '❓', '💬', '🚀', '📚', '⏰'];
+      const colors = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+      const applyIcon = (next: string): void => {
+        setDraft(next);
+        updateProps(editor, block.id, { icon: next });
+        setOpen(false);
+      };
+      return (
+        <div className={`callout-block callout-${color}`} data-callout-color={color}>
+          <button type="button" className="callout-icon" contentEditable={false} aria-label="Change callout icon and color" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{icon}</button>
+          {open && (
+            <div className="callout-picker" contentEditable={false} role="dialog" aria-label="Callout icon and color">
+              <div className="callout-picker-emoji">
+                {emojis.map((emoji) => <button type="button" key={emoji} onClick={() => applyIcon(emoji)}>{emoji}</button>)}
+              </div>
+              <input
+                value={draft}
+                aria-label="Callout icon"
+                placeholder="Emoji or icon"
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyIcon(draft.trim() || '💡'); } if (event.key === 'Escape') setOpen(false); }}
+              />
+              <div className="callout-picker-colors">
+                {colors.map((swatch) => (
+                  <button
+                    type="button" key={swatch} title={swatch}
+                    className={`callout-swatch callout-swatch-${swatch} ${color === swatch ? 'is-active' : ''}`}
+                    aria-label={`${swatch} callout color`} aria-pressed={color === swatch}
+                    onClick={() => { updateProps(editor, block.id, { color: swatch }); setOpen(false); }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="callout-content" ref={contentRef} />
+        </div>
+      );
+    },
   },
 )();
 
@@ -63,6 +102,8 @@ export const toggleSpec = createReactBlockSpec(
     propSchema: {
       collapsed: { default: false },
       headingLevel: { default: 0 },
+      textColor: { default: 'default' },
+      backgroundColor: { default: 'default' },
     },
   },
   {
@@ -193,7 +234,7 @@ export const embedSpec = createReactBlockSpec(
       const [draft, setDraft] = useState(url);
       useEffect(() => setDraft(url), [url]);
       const valid = /^https?:\/\//i.test(draft);
-      const embedUrl = valid ? loomEmbedUrl(draft) ?? mapEmbedUrl(draft) ?? miroEmbedUrl(draft) ?? typeformEmbedUrl(draft) : null;
+      const embedUrl = valid ? mediaEmbedUrl(draft) : null;
       return (
         <div className="embed-block">
           <div className="embed-block-input">
@@ -250,6 +291,8 @@ export const syncedBlockSpec = createReactBlockSpec(
     propSchema: {
       syncSourceId: { default: '' },
       syncOriginal: { default: true },
+      textColor: { default: 'default' },
+      backgroundColor: { default: 'default' },
     },
   },
   {
@@ -382,7 +425,11 @@ export const columnListSpec = createReactBlockSpec(
       const count = Math.max(1, Math.min(5, Number.parseInt(block.props.columns, 10) || 2));
       return (
         <div className="column-list-block" data-columns={count}>
-          <div className="column-list-frame" ref={slotRef} style={{ columnCount: count }} />
+          <div
+            className="column-list-frame"
+            ref={slotRef}
+            style={{ display: 'grid', gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, gap: '14px', alignItems: 'start' }}
+          />
         </div>
       );
     },

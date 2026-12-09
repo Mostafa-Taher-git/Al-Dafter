@@ -255,7 +255,7 @@ test('Section 0.5: no fake Subpages box; inline page block renders as a real row
     const block = page.locator('.bn-inline-content').first();
     await block.click();
     await page.keyboard.type('/page');
-    await expect(page.locator('.bn-suggestion-menu')).toContainText('Subpage');
+    await expect(page.locator('.notion-slash-menu')).toContainText('Page');
     await page.keyboard.press('Escape');
     await expect(page.locator('.subpages')).toHaveCount(0);
     await expect(page.getByText('Subpages', { exact: true })).toHaveCount(0);

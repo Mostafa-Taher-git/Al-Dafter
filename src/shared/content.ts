@@ -25,7 +25,7 @@ export function sanitizeContent(html: string): string {
   return sanitizeHtml(html, {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
-      '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'encoding', 'xmlns'],
+      '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'data-date', 'data-label', 'data-reminder', 'encoding', 'xmlns'],
       a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id'],
       font: ['color'],
     },

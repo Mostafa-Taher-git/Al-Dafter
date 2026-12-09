@@ -33,6 +33,8 @@ export interface ALDafterApi {
   openExternal(url: string): Promise<void>;
   /** Desktop window chrome integration (hidden OS titlebar + native overlay controls). */
   windowChrome?: { overlay: boolean; setTheme(theme: 'dark' | 'light'): void; onFullscreenChange?(listener: (fullscreen: boolean) => void): () => void };
+  /** Desktop close handshake: flush the editor before the window is allowed to close. */
+  lifecycle?: { onBeforeClose(listener: () => void): () => void; ackBeforeClose(): void };
   /** Letter K — help/keyboard-shortcuts: cmd/ctrl + / - / 0 zoom the app (0.6–2.0, step 0.1). */
   zoom: { in(): number; out(): number; reset(): number; set(factor: number): number; factor(): number; level(): number };
   pages: {
