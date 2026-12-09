@@ -50,11 +50,14 @@ export interface BlockNoteWorkspaceEditorProps {
 }
 
 function useColorScheme(): 'light' | 'dark' {
-  const read = (): 'light' | 'dark' => (document.documentElement.dataset.colorScheme === 'dark' || document.documentElement.getAttribute('data-color-scheme') === 'dark') ? 'dark' : 'light';
+  const read = (): 'light' | 'dark' => {
+    const el = document.documentElement;
+    return (el.dataset.theme === 'dark' || el.dataset.colorScheme === 'dark' || el.getAttribute('data-color-scheme') === 'dark') ? 'dark' : 'light';
+  };
   const [scheme, setScheme] = useState<'light' | 'dark'>(read);
   useEffect(() => {
     const observer = new MutationObserver(() => setScheme(read()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-scheme', 'class', 'style'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-color-scheme', 'class', 'style'] });
     return () => observer.disconnect();
   }, []);
   return scheme;

@@ -653,6 +653,7 @@ export default function App(): React.ReactElement {
     const applyTheme = (): void => {
       const activeTheme = resolvedTheme(settings.theme);
       document.documentElement.dataset.theme = activeTheme;
+      document.documentElement.dataset.colorScheme = activeTheme;
       api.windowChrome?.setTheme(activeTheme);
     };
     applyTheme();

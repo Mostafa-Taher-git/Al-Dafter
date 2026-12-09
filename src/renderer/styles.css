@@ -3371,11 +3371,11 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 .web-mention-hover-url { overflow: hidden; color: var(--faint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .embed-block { position: relative; }
 .embed-block.has-width { margin-inline: auto; }
-.embed-resize-handle { position: absolute; z-index: 4; top: 34px; bottom: 0; width: 7px; cursor: col-resize; opacity: 0; }
+.embed-resize-handle { position: absolute; z-index: 4; top: 0; bottom: 0; width: 7px; cursor: col-resize; opacity: 0; }
 .embed-resize-handle.is-left { left: -3px; }
 .embed-resize-handle.is-right { right: -3px; }
 .embed-block:hover .embed-resize-handle { opacity: 1; background: color-mix(in srgb, var(--blue) 35%, transparent); border-radius: 3px; }
-.embed-hover-actions { position: absolute; z-index: 5; top: 38px; right: 8px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--menu-bg); box-shadow: var(--menu-shadow); opacity: 0; transition: opacity .1s ease; }
+.embed-hover-actions { position: absolute; z-index: 5; top: 8px; right: 8px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--menu-bg); box-shadow: var(--menu-shadow); opacity: 0; transition: opacity .1s ease; }
 .embed-block:hover .embed-hover-actions, .embed-hover-actions:focus-within { opacity: 1; }
 .embed-hover-actions button { display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
 .embed-hover-actions button:hover { background: var(--hover); color: var(--text); }
