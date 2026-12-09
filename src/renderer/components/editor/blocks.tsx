@@ -141,17 +141,29 @@ export const equationSpec = createReactBlockSpec(
     render: ({ block, editor }) => {
       const expression = block.props.expression;
       const rendered = renderMath(expression, true);
+      const [editing, setEditing] = useState(!expression);
+      const inputRef = useRef<HTMLInputElement>(null);
+      useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
       return (
         <div className="equation-block">
-          {expression && !rendered.error && <div className="equation-preview" dir="ltr" dangerouslySetInnerHTML={{ __html: rendered.html }} />}
+          {expression && !rendered.error && (
+            <div className="equation-preview" dir="ltr" onClick={() => setEditing(true)} dangerouslySetInnerHTML={{ __html: rendered.html }} />
+          )}
           {rendered.error && <div className="equation-error" role="status">KaTeX parse error: {rendered.error}</div>}
-          <input
-            value={expression}
-            placeholder="Equation (LaTeX)"
-            aria-label="Equation expression"
-            dir="ltr"
-            onChange={(event) => updateProps(editor, block.id, { expression: event.target.value })}
-          />
+          {!expression && !editing && <button type="button" className="equation-placeholder" onClick={() => setEditing(true)}>Add an equation</button>}
+          {editing && (
+            <input
+              ref={inputRef}
+              className="equation-input"
+              value={expression}
+              placeholder="Equation (LaTeX)"
+              aria-label="Equation expression"
+              dir="ltr"
+              onChange={(event) => updateProps(editor, block.id, { expression: event.target.value })}
+              onBlur={() => setEditing(false)}
+              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); } }}
+            />
+          )}
         </div>
       );
     },

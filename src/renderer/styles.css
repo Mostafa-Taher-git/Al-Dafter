@@ -3393,3 +3393,54 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
   .peek-parent-wrap > button > span:first-child { display: none; }
   .peek-mode-switch { gap: 0; }
 }
+
+/* ===== Pass H addendum: 5 visual audit fixes ===== */
+/* 1. Callouts: never inherit BlockNote's light cream surface in dark mode. */
+.blocknote-workspace .bn-block-content[data-content-type='callout'] { padding: 0; background: transparent; }
+.callout-block { color: var(--text); }
+.callout-block.callout-default { background: var(--hover); }
+.callout-block.callout-brown { background: color-mix(in srgb, #ba856f 15%, transparent); }
+.callout-block.callout-yellow { background: color-mix(in srgb, #cb912f 17%, transparent); }
+.callout-block.callout-orange { background: color-mix(in srgb, #d9730d 16%, transparent); }
+.callout-block.callout-red { background: color-mix(in srgb, #d44c47 16%, transparent); }
+.callout-block.callout-green { background: color-mix(in srgb, #448361 17%, transparent); }
+.callout-block.callout-blue { background: color-mix(in srgb, #2383e2 16%, transparent); }
+.callout-block.callout-purple { background: color-mix(in srgb, #9065b0 17%, transparent); }
+.callout-block.callout-pink { background: color-mix(in srgb, #c14c8a 16%, transparent); }
+.callout-block.callout-gray { background: color-mix(in srgb, #9b9a97 15%, transparent); }
+/* 2. KaTeX renders one visual tree: the MathML copy is screen-reader only. */
+.katex .katex-mathml { position: absolute; width: 1px; height: 1px; overflow: hidden; padding: 0; border: 0; clip: rect(1px, 1px, 1px, 1px); }
+.equation-block { position: relative; }
+.equation-block .equation-preview { cursor: text; border-radius: 4px; }
+.equation-block .equation-preview:hover { background: var(--hover); }
+.equation-block .equation-input { display: block; width: 100%; height: 32px; margin-top: 4px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: 12px; }
+/* 3. Toggle chevron: borderless Notion triangle, hover tint only. */
+.toggle-block .toggle-arrow { border: 0; background: transparent; box-shadow: none; }
+.toggle-block .toggle-arrow svg { opacity: .6; }
+.toggle-block .toggle-arrow:hover { background: var(--hover); }
+.toggle-block .toggle-arrow:hover svg { opacity: 1; }
+/* 4. Text Table: tinted select pills and no blue ring around the block. */
+.text-table-block, .text-table-block:focus-within, .text-table-block:has(:focus-visible) { border-color: var(--line); outline: none; box-shadow: none; }
+.text-table th, .text-table td, .text-table-head-name, .text-table-tool, .text-table-input { outline: none !important; }
+.bn-block-outer:has(.text-table-block) .bn-block-content { outline: none !important; box-shadow: none !important; }
+.text-table th:focus-within { box-shadow: inset 0 -2px 0 var(--line-strong); }
+.text-table-pill-cell { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; width: 100%; min-height: 29px; padding: 3px 6px; border: 0; background: transparent; color: var(--text); text-align: left; }
+.text-table-pill { display: inline-flex; align-items: center; max-width: 100%; height: 18px; padding: 0 6px; overflow: hidden; border-radius: 9px; font-size: 10px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.text-table-pill-empty { color: var(--faint); font-size: 11px; }
+.pill-default { background: var(--hover); color: var(--muted); }
+.pill-gray { background: rgb(155 154 151 / 22%); color: #b9b7b3; }
+.pill-brown { background: rgb(186 133 111 / 22%); color: #c99a80; }
+.pill-orange { background: rgb(217 115 13 / 22%); color: #e08b3d; }
+.pill-yellow { background: rgb(203 145 47 / 22%); color: #d6a94f; }
+.pill-green { background: rgb(77 171 92 / 22%); color: #62bd70; }
+.pill-blue { background: rgb(51 126 169 / 24%); color: #5aa7cf; }
+.pill-purple { background: rgb(144 101 176 / 24%); color: #ab85c6; }
+.pill-pink { background: rgb(193 76 143 / 22%); color: #d470ab; }
+.pill-red { background: rgb(212 76 71 / 22%); color: #e0736f; }
+:root[data-theme='light'] .pill-gray { color: #5f5e59; } :root[data-theme='light'] .pill-brown { color: #8a5a44; } :root[data-theme='light'] .pill-orange { color: #a85a0b; } :root[data-theme='light'] .pill-yellow { color: #8f6615; } :root[data-theme='light'] .pill-green { color: #2f7a42; } :root[data-theme='light'] .pill-blue { color: #1f6287; } :root[data-theme='light'] .pill-purple { color: #6b4587; } :root[data-theme='light'] .pill-pink { color: #96376b; } :root[data-theme='light'] .pill-red { color: #a63430; }
+/* 5. Import panel: compact dropzone keeps all extension cards visible. */
+.import-dropzone { min-height: 168px; padding: 16px; }
+.import-dropzone-icon { width: 38px; height: 38px; margin-bottom: 7px; }
+.import-dropzone p { margin: 3px 0 10px; }
+.equation-placeholder { height: 28px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: 5px; background: transparent; color: var(--faint); font-size: 12px; }
+.equation-placeholder:hover { background: var(--hover); color: var(--muted); }

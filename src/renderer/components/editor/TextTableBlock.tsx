@@ -97,13 +97,21 @@ function aggregateValue(rows: TextTableRow[], column: TextTableColumn, type: Tex
   return String(numbers.length);
 }
 
+const PILL_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
+function pillColor(value: string): string {
+  let hash = 0;
+  for (const character of value) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return PILL_COLORS[hash % PILL_COLORS.length] ?? 'gray';
+}
+
 function CellInput({ column, value, onChange, onKeyDown, inputRef }: {
   column: TextTableColumn;
   value: string;
   onChange: (value: string) => void;
-  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => void;
-  inputRef: (element: HTMLInputElement | HTMLSelectElement | null) => void;
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  inputRef: (element: HTMLElement | null) => void;
 }): React.ReactElement {
+  const [editing, setEditing] = useState(false);
   if (column.type === 'checkbox') {
     return (
       <input
@@ -117,14 +125,38 @@ function CellInput({ column, value, onChange, onKeyDown, inputRef }: {
     );
   }
   if (column.type === 'select' || column.type === 'multiSelect') {
+    const values = column.type === 'multiSelect'
+      ? value.split(',').map((item) => item.trim()).filter(Boolean)
+      : value ? [value] : [];
+    if (!editing) {
+      return (
+        <button
+          type="button"
+          ref={inputRef as (element: HTMLButtonElement | null) => void}
+          className="text-table-pill-cell"
+          onClick={() => setEditing(true)}
+          onKeyDown={onKeyDown}
+          aria-label={`${column.name} cell`}
+        >
+          {values.length === 0
+            ? <span className="text-table-pill-empty">Empty</span>
+            : values.map((item, index) => <span key={`${item}-${index}`} className={`text-table-pill pill-${pillColor(item)}`}>{item}</span>)}
+        </button>
+      );
+    }
     return (
       <input
         ref={inputRef as (element: HTMLInputElement | null) => void}
+        autoFocus
         className="text-table-input" value={value}
         list={`text-table-options-${column.id}`}
         placeholder={column.type === 'multiSelect' ? 'A, B' : 'Select…'}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
+        onBlur={() => setEditing(false)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); setEditing(false); return; }
+          onKeyDown(event);
+        }}
         aria-label={`${column.name} cell`}
       />
     );
@@ -163,7 +195,7 @@ export const textTableSpec = createReactBlockSpec(
       const [viewOpen, setViewOpen] = useState(false);
       const [columnMenu, setColumnMenu] = useState<string | null>(null);
       const [rowMenu, setRowMenu] = useState<string | null>(null);
-      const cellRefs = useRef(new Map<string, HTMLInputElement | HTMLSelectElement>());
+      const cellRefs = useRef(new Map<string, HTMLElement>());
       const resizeRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null);
 
       useEffect(() => {
@@ -253,7 +285,7 @@ export const textTableSpec = createReactBlockSpec(
         element?.focus();
         if (element instanceof HTMLInputElement && element.type !== 'checkbox') element.select();
       };
-      const onCellKeyDown = (event: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>, rowIndex: number, columnIndex: number): void => {
+      const onCellKeyDown = (event: React.KeyboardEvent<HTMLElement>, rowIndex: number, columnIndex: number): void => {
         const key = event.key;
         if (key === 'Escape') { event.preventDefault(); (event.target as HTMLElement).blur(); return; }
         if (key === 'Tab') { event.preventDefault(); const next = columnIndex + (event.shiftKey ? -1 : 1); if (next < 0) focusCell(rowIndex - 1, visibleColumns.length - 1); else if (next >= visibleColumns.length) focusCell(rowIndex + 1, 0); else focusCell(rowIndex, next); return; }

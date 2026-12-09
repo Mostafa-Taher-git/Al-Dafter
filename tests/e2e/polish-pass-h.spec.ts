@@ -45,6 +45,57 @@ test('Side Peek header stays a single compact line at 1280 and 900', async () =>
   }
 });
 
+test('audit fixes: callout contrast, single KaTeX tree, borderless toggle, select pills and import copy', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-h-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const pageId = await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'Audit fixes' });
+      await window.alDafter.blocks.insert(created.page.id, [
+        { kind: 'callout', content: '<p>Readable callout</p>', data: { icon: '💡', color: 'yellow' } },
+        { kind: 'equation', data: { expression: 'E = mc^2' } },
+        { kind: 'toggle', content: '<p>Toggle body</p>', data: { collapsed: false } },
+        { kind: 'textTable', data: { table: JSON.stringify({ columns: [{ id: 's', name: 'Status', type: 'select', options: ['Done'] }], rows: [{ id: 'r1', cells: { s: 'Done' } }] }) } },
+      ]);
+      return created.page.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    await expect(page.locator('.callout-block').first()).toBeVisible();
+
+    const callout = page.locator('.callout-block').first();
+    expect(await callout.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgb(251, 243, 219)');
+    expect(await page.locator('.bn-block-content[data-content-type="callout"]').first().evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    expect(await callout.evaluate((element) => getComputedStyle(element).color)).not.toBe('rgb(255, 255, 255)');
+
+    const mathml = page.locator('.katex-mathml').first();
+    await expect(mathml).toHaveCount(1);
+    expect(await mathml.evaluate((element) => getComputedStyle(element).position)).toBe('absolute');
+    expect(await mathml.evaluate((element) => getComputedStyle(element).width)).toBe('1px');
+    await expect(page.getByLabel('Equation expression')).toHaveCount(0);
+    await page.locator('.equation-preview').first().click();
+    await expect(page.getByLabel('Equation expression')).toBeVisible();
+
+    expect(await page.locator('.toggle-arrow').first().evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    await expect(page.locator('.text-table-pill').first()).toHaveText('Done');
+    expect(await page.locator('.text-table-pill').first().evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+
+    await page.locator('.workspace-button').click();
+    await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.getByText('Rich documents as native blocks', { exact: true })).toBeVisible();
+    await expect(page.getByText('Word document as native blocks', { exact: true })).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
 test('light theme keeps slash, paste and Text Table surfaces opaque', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-h-'));
   let app: ElectronApplication | undefined;

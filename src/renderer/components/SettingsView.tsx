@@ -768,7 +768,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
                 <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong>.md / .txt</strong><small>Markdown &amp; plain text pages</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>.html</strong><small>HTML documents</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>.csv / .tsv</strong><small>Spreadsheet into a table database</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles(`.docx,${DOCX_MIME}`)}><BookOpen size={20} /><span><strong>.docx</strong><small>Word document as native blocks</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles(`.docx,${DOCX_MIME}`)}><BookOpen size={20} /><span><strong>.docx</strong><small>Rich documents as native blocks</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>.zip</strong><small>Workspace &amp; Notion archives</small></span><ChevronRight size={15} /></button>
               </div>
             </SettingsGroup>

@@ -5,6 +5,7 @@ import '@fontsource/noto-sans-arabic/400.css';
 import '@fontsource/noto-sans-arabic/500.css';
 import '@fontsource/noto-sans-arabic/600.css';
 import '@fontsource/noto-sans-arabic/700.css';
+import 'katex/dist/katex.min.css';
 import App from './App';
 import { NotionTooltipProvider } from './components/RadixUI';
 import { prepareRuntimeApi } from './api';
