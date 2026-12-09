@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-09 (v0.9.1, Polish Pass G)
+Last updated: 2026-12-09 (v0.9.1, Polish Pass H pre-release audit)
 
 ## Scope and method
 
@@ -54,6 +54,15 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Final Polish Pass H verification record (2026-12-09, pre-v0.9.2 audit)
+
+Strict 1:1 re-check of every upgraded area before the release:
+
+- **Found and fixed:** (1) the Side Peek header could wrap `Add to` / `Side peek` / `Center peek` onto two lines at narrow peek widths at 1280 - now a single 44px row with nowrap controls and container-query compaction; (2) the slash menu was slightly off Notion's metrics (304px/29px rows) - now 320px/31px with 8px group spacing, tabular shortcut alignment and the sticky `Close menu esc` footer.
+- **Verified clean:** all slash blocks insert/edit/reload, Paste-as Mention/Embed/Bookmark/URL in both themes and after reload, Text Table navigation/Calculate/zero page records, Board/Gallery/Table databases and view settings (no AI), two-tier topbar and distinct core-view icons, breadcrumbs with flush-left scrollable popover and unclipped submenus, Side Peek geometry and overlay clearance (LTR/RTL/F11), Library (no DnD), New Tab split switcher, Sidebar DnD, Layout Editor, Comments, Home, extension import, invisible sidebar resizer, and 1920 fullscreen in light mode.
+- **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **185/185** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+- **Proof pack:** `%TEMP%\al-dafter-v092-final-audit\` (01 slash menu + preview, 02 blocks showcase, 03 text table, 04 URL paste mention/embed/bookmark, 05 board database, 06 topbar icons + side peek, 07 library + new tab, 08 import extensions, 09 1920 light theme).
 
 ## Final Polish Pass G verification record (2026-12-09, v0.9.1)
 

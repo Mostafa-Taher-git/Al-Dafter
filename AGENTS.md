@@ -272,6 +272,13 @@ rules below.
 - **CSP:** `frame-src https:` and `media-src https: blob:` allow embedded players and remote video while `script-src 'self'` and `object-src 'none'` stay locked down.
 - **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **183/183** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
 
+### Polish Pass H (final v0.9.2 pre-release audit)
+
+- **Side Peek header stays one line.** `.peek-header` is `nowrap` with non-shrinking buttons, and container queries (`<= 660px`, `<= 500px`) compact gaps, hide the "Open in full page" label and shorten `Add to` so `Side peek | Center peek | ×` never wrap at 1280 or 900 widths. E2E asserts every header control is <= 30px tall and inside the 44px header.
+- **Slash menu Notion metrics.** 320px wide, 31px rows, 8px group padding, tabular shortcut numbers and the sticky `Close menu esc` footer.
+- **Final 1:1 audit:** every upgraded area (slash menu + previews, Paste-as flows, Text Table, Board/Gallery/Table databases, two-tier topbar and core icons, Side Peek, Library, New Tab switcher, Sidebar DnD, Layout Editor, Comments, Home, extension import, sidebar resizer, 1920 fullscreen) was re-checked in dark mode and key views in light mode. The only remaining visual mismatches were the peek-header wrapping and the slash-menu metrics; both are fixed. Light theme surfaces for the slash menu, paste menu and Text Table are asserted opaque.
+- **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **185/185** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.

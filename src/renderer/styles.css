@@ -161,20 +161,21 @@ img { max-width: 100%; }
 .page-peek.side-peek { position: relative; flex: 0 0 var(--peek-width); width: var(--peek-width); height: 100%; max-height: 100%; overflow: hidden; border-left: 1px solid var(--line); }
 .peek-resizer { position: absolute; z-index: 80; top: 0; bottom: 0; left: -6px; width: 12px; cursor: col-resize; outline: none; touch-action: none; }
 .peek-resizer:hover, .peek-resizer:focus-visible { background: rgb(35 131 226 / 12%); }
-.peek-header { display: flex; flex: 0 0 44px; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-.peek-header button { height: 28px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; }
+.peek-header { display: flex; flex: 0 0 44px; flex-wrap: nowrap; align-items: center; gap: 4px; overflow: hidden; padding: 0 8px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.peek-header button { flex: 0 0 auto; height: 28px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; white-space: nowrap; }
 .peek-header button:hover, .peek-header button.is-active { background: var(--hover); color: var(--text); }
 .peek-header-spacer { flex: 1 1 auto; min-width: 4px; }
 .peek-expand-label { display: inline-flex; align-items: center; padding: 0 6px; white-space: nowrap; }
-.peek-parent-wrap, .peek-more-wrap { position: relative; display: flex; min-width: 0; }
-.peek-parent-wrap > button { display: flex; align-items: center; gap: 5px; max-width: 260px; padding: 0 6px; color: var(--muted); }
+.peek-parent-wrap, .peek-more-wrap { position: relative; display: flex; flex: 0 1 auto; min-width: 0; }
+.peek-parent-wrap > button { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 260px; padding: 0 6px; color: var(--muted); }
+.peek-parent-wrap > button > span:first-child { flex: 0 0 auto; }
 .peek-parent-wrap > button > strong { overflow: hidden; max-width: 150px; color: var(--text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .peek-parent-icon { font-size: 14px; }
 .peek-parent-menu, .peek-more-menu { position: absolute; z-index: 150; top: 32px; left: 0; width: min(280px, calc(100vw - 32px)); max-height: 320px; overflow-y: auto; padding: 6px; border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
 .peek-more-menu { left: auto; right: 0; width: 200px; }
 .peek-parent-menu button, .peek-more-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
 .peek-parent-menu button:hover, .peek-more-menu button:hover { background: var(--hover); }
-.peek-mode-switch { display: flex; gap: 2px; }
+.peek-mode-switch { display: flex; flex: 0 0 auto; gap: 2px; }
 .peek-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .center-peek-backdrop { position: fixed; z-index: 300; inset: 0; display: flex; align-items: center; justify-content: center; background: rgb(15 15 15 / 80%); }
 .page-peek.center-peek { position: relative; width: min(975px, calc(100vw - 32px)); height: min(649px, calc(100dvh - 48px)); overflow: hidden; border-radius: 12px; background: var(--panel); box-shadow: var(--line-strong) 0 0 0 1px, rgb(25 25 25 / 8%) 0 4px 12px -2px; }
@@ -3117,13 +3118,13 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 
 /* ===== Pass F: Notion slash menu with hover previews ===== */
 .notion-slash-root { position: relative; display: flex; align-items: flex-start; }
-.notion-slash-menu { display: flex; flex-direction: column; width: 304px; max-height: min(360px, calc(100vh - 120px)); overflow-y: auto; padding: 5px 5px 0; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 13px; scrollbar-width: thin; }
-.notion-slash-group { padding: 7px 8px 3px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.notion-slash-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 29px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
+.notion-slash-menu { display: flex; flex-direction: column; width: 320px; max-height: min(380px, calc(100vh - 120px)); overflow-y: auto; padding: 5px 5px 0; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 13px; scrollbar-width: thin; }
+.notion-slash-group { padding: 8px 9px 4px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.notion-slash-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 31px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
 .notion-slash-item.is-active { background: var(--hover); }
 .notion-slash-icon { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 11px; }
 .notion-slash-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notion-slash-item kbd { flex: 0 0 auto; color: var(--faint); font-size: 10px; }
+.notion-slash-item kbd { flex: 0 0 auto; color: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
 .notion-slash-footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; height: 30px; margin: 4px -5px 0; padding: 0 10px; border-top: 1px solid var(--line); background: var(--menu-bg); color: var(--faint); font-size: 11px; }
 .notion-slash-empty { padding: 18px 10px; color: var(--faint); font-size: 12px; text-align: center; }
 .notion-slash-preview { position: absolute; top: 0; left: calc(100% + 10px); width: 252px; padding: 10px; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); pointer-events: none; }
@@ -3379,3 +3380,16 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 .embed-hover-actions button { display: grid; place-items: center; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
 .embed-hover-actions button:hover { background: var(--hover); color: var(--text); }
 .embed-direct-video { display: block; width: 100%; max-height: 520px; border-radius: 6px; background: #000; }
+/* Pass H: the Side Peek header stays one line as the peek narrows. */
+.page-peek.side-peek { container-type: inline-size; }
+@container (max-width: 660px) {
+  .peek-expand-label { display: none; }
+  .peek-parent-wrap > button > strong { max-width: 84px; }
+  .peek-header { gap: 2px; padding: 0 6px; }
+  .peek-header button { padding: 0 4px; }
+  .peek-mode-switch button { padding: 0 4px; }
+}
+@container (max-width: 500px) {
+  .peek-parent-wrap > button > span:first-child { display: none; }
+  .peek-mode-switch { gap: 0; }
+}
