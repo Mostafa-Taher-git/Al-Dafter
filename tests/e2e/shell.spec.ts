@@ -48,6 +48,11 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('.editor-title')).toHaveValue('New page');
     await page.getByRole('button', { name: 'New tab', exact: true }).click();
+    const switcher = page.getByRole('dialog', { name: 'Open in new tab' });
+    await expect(switcher).toBeVisible();
+    await expect(page.getByPlaceholder('Open in new tab...')).toBeFocused();
+    await expect(switcher.getByRole('option', { name: 'New page', exact: true })).toBeVisible();
+    await page.keyboard.press('Enter');
     await expect(page.locator('.workspace-tab')).toHaveCount(4);
     await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').press('Enter');
@@ -342,8 +347,9 @@ test('matches Notion shell geometry, sidebar peek, page actions, and Quick Find'
     await expect(page.locator('.topbar-brand')).toHaveCount(0);
     await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '1');
     await sidebarToggle.hover();
-    await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '0');
-    await expect(sidebarToggle.locator('svg')).toHaveCSS('opacity', '1');
+    // Logo-only collapsed trigger: no extra sidebar-toggle / inbox / compose icons.
+    await expect(sidebarToggle.locator('img')).toHaveCSS('opacity', '1');
+    await expect(sidebarToggle.locator('svg')).toHaveCount(0);
     await expect(page.locator('.sidebar.is-peeking .sidebar-content')).toBeVisible();
     await expect(page.locator('.sidebar.is-peeking .sidebar-content')).toHaveCSS('position', 'fixed');
     await expect(page.locator('.sidebar.is-peeking .sidebar-content')).toHaveCSS('width', '270px');

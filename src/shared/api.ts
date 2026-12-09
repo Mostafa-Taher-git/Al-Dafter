@@ -39,7 +39,7 @@ export interface ALDafterApi {
     create(input: { title: string; icon?: string; parentId?: string | null; cover?: string | null; coverPosition?: string | null }): Promise<PageDetail>;
     import(input: PageImportInput): Promise<PageDetail>;
     update(id: string, patch: PagePatch): Promise<PageRecord>;
-    move(id: string, parentId: string | null): Promise<PageRecord>;
+    move(id: string, parentId: string | null, position?: number | null): Promise<PageRecord>;
     trash(id: string): Promise<void>;
     restore(id: string): Promise<PageRecord>;
     delete(id: string): Promise<void>;

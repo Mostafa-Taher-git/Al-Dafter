@@ -6,7 +6,9 @@ import { api, waitForPendingMutations } from './api';
 import type {
   AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
-import { Topbar, WorkspaceTabs, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
+import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
+import { NewTabDialog } from './components/NewTabDialog';
+import { LibraryView } from './components/LibraryView';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
 import { DatabaseView } from './components/DatabaseView';
@@ -21,6 +23,8 @@ import { AppBanners } from './components/AppBanners';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
 import { resolvedTheme, syncSettingsSnapshot } from './settings-snapshot';
 import { clampZoom, zoomPercent } from './zoom';
+import { isDescendantOf } from './workspace-helpers';
+import type { PageDragPayload } from './page-drag';
 // BlockNote's own UI stylesheet must load before our theme so the Notion
 // overrides in styles.css win the cascade (slash menu, side menu, toolbars).
 import '@blocknote/ariakit/style.css';
@@ -62,6 +66,7 @@ export default function App(): React.ReactElement {
   const sidebarPeekOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarPeekCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [newTabOpen, setNewTabOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
   const [commentsRequest, setCommentsRequest] = useState<{ pageId: string; token: number } | null>(null);
@@ -877,9 +882,13 @@ export default function App(): React.ReactElement {
         setSearchOpen(true);
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'n' || event.key.toLowerCase() === 't') && !event.shiftKey) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
         event.preventDefault();
         void createPage('', null);
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        setNewTabOpen(true);
       }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 't') {
         event.preventDefault();
@@ -1436,6 +1445,7 @@ export default function App(): React.ReactElement {
     onMoveBlock: (id: string, afterId: string | null, options?: BlockMoveOptions) => (target ? moveBlock(target, id, afterId, options) : Promise.resolve()),
     onDeleteBlock: (id: string) => (target ? deleteBlock(target, id) : Promise.resolve()),
     onDuplicateBlock: (id: string) => (target ? duplicateBlock(target, id) : Promise.resolve()),
+    onPageDrop: (pageId: string, afterBlockId: string | null) => (target ? dropSidebarPageIntoEditor(target.page.id, pageId, afterBlockId) : undefined),
   });
 
   // The topbar 💬 button must always open the inline comment bar, even when
@@ -1554,15 +1564,9 @@ export default function App(): React.ReactElement {
     setFocusTitleId(pageId);
   };
 
-  const movePage = async (pageId: string, parentId: string | null): Promise<void> => {
+  const movePage = async (pageId: string, parentId: string | null, position?: number | null): Promise<void> => {
     try {
-      const move = pageMutationRef.current.then(() => api.pages.move(pageId, parentId));
-      pageMutationRef.current = move.then(() => undefined, () => undefined);
-      const page = await move;
-      if (activePageIdRef.current === pageId) {
-        setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
-      }
-      await refreshPages(false);
+      await performPageMove(pageId, parentId, position);
       showNotice('Page moved.');
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -1570,8 +1574,107 @@ export default function App(): React.ReactElement {
     }
   };
 
+  const performPageMove = async (pageId: string, parentId: string | null, position?: number | null): Promise<void> => {
+    const move = pageMutationRef.current.then(() => api.pages.move(pageId, parentId, position ?? null));
+    pageMutationRef.current = move.then(() => undefined, () => undefined);
+    const page = await move;
+    if (activePageIdRef.current === pageId) {
+      setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
+    }
+    await refreshPages(false);
+  };
+
+  const assignPagesToSection = async (ids: string[], groupId: string): Promise<void> => {
+    await updateSidebarGroups((groups) => groups.map((group) => {
+      const pageIds = group.pageIds.filter((id) => !ids.includes(id));
+      return group.id === groupId ? { ...group, pageIds: [...new Set([...pageIds, ...ids])] } : { ...group, pageIds };
+    }));
+  };
+
   const moveCurrentPage = async (parentId: string | null): Promise<void> => {
     if (detail) await movePage(detail.page.id, parentId);
+  };
+
+  const trashPages = async (ids: string[]): Promise<void> => {
+    if (ids.length === 0) return;
+    try {
+      for (const id of ids) await api.pages.trash(id);
+      await refreshPages();
+      const openId = view?.kind === 'page' ? view.id : null;
+      if (openId && ids.includes(openId)) {
+        const remaining = await api.pages.list(false);
+        pageRequestRef.current += 1;
+        activePageIdRef.current = null;
+        setDetail(null);
+        setView(null);
+        const next = remaining.find((page) => !page.hiddenInTree);
+        if (next) await openPage(next.id);
+        else setView({ kind: 'home' });
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const movePagesToSection = async (ids: string[], groupId: string): Promise<void> => {
+    if (ids.length === 0) return;
+    try {
+      for (const id of ids) await performPageMove(id, null);
+      await assignPagesToSection(ids, groupId);
+      showNotice('Pages moved to section.');
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  /** An inline subpage block dragged out of the editor back into the Sidebar. */
+  const relocateEditorPage = async (payload: PageDragPayload, parentId: string | null, position?: number | null, groupId?: string | null): Promise<void> => {
+    try {
+      let moved = false;
+      if (payload.pageId !== parentId) { await performPageMove(payload.pageId, parentId, position); moved = true; }
+      if (groupId) await assignPagesToSection([payload.pageId], groupId);
+      if (payload.sourceBlockId) {
+        if (payload.sourcePageId) {
+          const source = await api.pages.get(payload.sourcePageId);
+          // The BlockNote id can differ from the stored record id after a
+          // reconciliation, so match the inline page block by its page id too.
+          const stale = source.blocks.filter((block) => block.kind === 'page'
+            && (block.id === payload.sourceBlockId || block.data.pageId === payload.pageId));
+          for (const block of stale) {
+            try { await api.blocks.delete(block.id); } catch { /* block already gone */ }
+          }
+          const fresh = await api.pages.get(payload.sourcePageId);
+          if (activePageIdRef.current === payload.sourcePageId) { applyFreshDetail(fresh); setEditorEpoch((value) => value + 1); }
+        }
+      }
+      await refreshPages(false);
+      if (!moved) showNotice('Page moved.');
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  /** A Sidebar page dragged into the open editor: become a child + inline page block at the drop slot. */
+  const dropSidebarPageIntoEditor = async (targetPageId: string, pageId: string, afterBlockId: string | null): Promise<void> => {
+    if (pageId === targetPageId || isDescendantOf(targetPageId, pageId, pages)) {
+      showError('A page cannot be moved inside itself.');
+      return;
+    }
+    try {
+      await performPageMove(pageId, targetPageId);
+      await api.blocks.insert(targetPageId, [{
+        kind: 'page',
+        data: { pageId },
+        ...(afterBlockId ? { afterId: afterBlockId } : {}),
+      }]);
+      const fresh = await api.pages.get(targetPageId);
+      applyFreshDetail(fresh);
+      setEditorEpoch((value) => value + 1);
+      await refreshPages(false);
+      showNotice('Page moved into this page.');
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const favoritePages = useMemo(() => pages.filter((page) => page.favorite), [pages]);
@@ -1652,10 +1755,21 @@ export default function App(): React.ReactElement {
     if (view?.kind === 'meetings') {
       return <MeetingsView pages={pages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />;
     }
-    if (view?.kind === 'favorites' || view?.kind === 'trash' || view?.kind === 'library') {
+    if (view?.kind === 'library') {
+      return (
+        <LibraryView
+          pages={pages} databases={databases} groups={settings.sidebarGroups}
+          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
+          onCreatePage={() => void createPage('', null)}
+          onTrashPages={trashPages} onToggleFavorite={toggleFavoritePage}
+          onMoveToSection={movePagesToSection} onNotice={showNotice}
+        />
+      );
+    }
+    if (view?.kind === 'favorites' || view?.kind === 'trash') {
       return (
         <PageListView
-          kind={view.kind} pages={view.kind === 'trash' ? trashedPages : view.kind === 'library' ? pages : favoritePages}
+          kind={view.kind} pages={view.kind === 'trash' ? trashedPages : favoritePages}
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
           onDelete={deletePage} onEmptyTrash={emptyTrash}
           onClose={() => { if (pages[0]) void openPage(pages[0].id); else setView({ kind: 'home' }); }}
@@ -1812,6 +1926,8 @@ export default function App(): React.ReactElement {
         onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
         onDuplicatePage={duplicatePage} onMovePage={movePage} onRenamePage={renamePage}
+        onMovePageToSection={(id, groupId) => movePagesToSection([id], groupId)}
+        onEditorPageDrop={relocateEditorPage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
         inboxItems={settings.inboxItems ?? []}
         onInboxItemsChange={(updater) => updateSettings((current) => ({ inboxItems: updater(current.inboxItems ?? []) }))}
@@ -1820,12 +1936,13 @@ export default function App(): React.ReactElement {
 
       <main className="main-pane">
         <Topbar
-          title={currentTitle} page={view?.kind === 'page' ? detail?.page ?? null : null} pages={pages}
+          title={currentTitle} page={view?.kind === 'page' ? detail?.page ?? null : null} pages={pages} groups={settings.sidebarGroups}
           viewKind={view?.kind ?? 'home'} saving={saving} editedAt={detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0}
           favorite={detail?.page.favorite ?? false} commentCount={commentCount} wordCount={currentWordCount}
           canGoBack={navigationHistory.index > 0} canGoForward={navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1}
           canUndo={historyVersion >= 0 && operationHistoryRef.current.canUndo} canRedo={historyVersion >= 0 && operationHistoryRef.current.canRedo}
           sidebarCollapsed={sidebarCollapsed} mobileSidebarOpen={mobileSidebarOpen}
+          tabs={tabItems} onSelectTab={selectTab} onCloseTab={closeTab} onNewTab={() => setNewTabOpen(true)}
           onSidebarPeekOpen={openSidebarPeek} onSidebarPeekClose={closeSidebarPeek}
           onBack={() => void goHistory(-1)} onForward={() => void goHistory(1)}
           onUndo={() => void undoOperation()} onRedo={() => void redoOperation()}
@@ -1837,7 +1954,6 @@ export default function App(): React.ReactElement {
           onOpenGraph={() => openSpecial('graph')} onComments={focusPageComments} onError={showError}
           onTrash={() => void trashCurrentPage()} onImport={() => openSettings('import')}
         />
-        <WorkspaceTabs items={tabItems} onSelect={selectTab} onClose={closeTab} onNew={() => void createPage('', null)} />
         <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
       </main>
 
@@ -1883,6 +1999,17 @@ export default function App(): React.ReactElement {
         />
       )}
       {searchOpen && <SearchDialog profileName={settings.profileName} onClose={() => setSearchOpen(false)} onOpenPage={(id) => void openPage(id)} />}
+      {newTabOpen && (
+        <NewTabDialog
+          pages={pages} databases={databases} groups={settings.sidebarGroups}
+          onClose={() => setNewTabOpen(false)}
+          onOpenPage={(id) => { setNewTabOpen(false); void openPage(id); }}
+          onOpenDatabase={(id) => { setNewTabOpen(false); openDatabase(id); }}
+          onCreatePage={() => { setNewTabOpen(false); void createPage('', null); }}
+          onCopyLink={(id) => void copyPageLinkById(id)}
+          onError={showError}
+        />
+      )}
       {shareOpen && (
         <ShareDialog
           detail={detail} onClose={() => setShareOpen(false)} onError={showError} onNotice={showNotice}

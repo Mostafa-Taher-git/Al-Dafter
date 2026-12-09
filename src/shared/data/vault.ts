@@ -224,7 +224,7 @@ export class Vault {
     });
   }
 
-  movePage(id: string, parentId: string | null): PageRecord {
+  movePage(id: string, parentId: string | null, position?: number | null): PageRecord {
     return this.transaction(() => {
       this.pageRow(id);
       if (parentId) {
@@ -240,12 +240,29 @@ export class Vault {
         }
       }
       const now = Date.now();
-      const position = asRow<{ next: number }>(this.db.prepare(
-        'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM pages WHERE parent_id IS ? AND trashed_at IS NULL',
-      ).get(parentId)).next;
+      if (position === undefined || position === null) {
+        const next = asRow<{ next: number }>(this.db.prepare(
+          'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM pages WHERE parent_id IS ? AND trashed_at IS NULL',
+        ).get(parentId)).next;
+        this.db.prepare(
+          'UPDATE pages SET parent_id = ?, position = ?, revision = revision + 1, updated_at = ? WHERE id = ?',
+        ).run(parentId, next, now, id);
+        return mapPage(this.pageRow(id));
+      }
+      // Explicit slot (sidebar before/after drop): renumber the target parent's
+      // siblings so the moved page lands exactly at the requested index.
+      const siblings = (this.db.prepare(
+        'SELECT id FROM pages WHERE parent_id IS ? AND trashed_at IS NULL AND id != ? ORDER BY position, created_at',
+      ).all(parentId, id) as Array<{ id: string }>).map((row) => row.id);
+      const index = Math.max(0, Math.min(Math.trunc(position), siblings.length));
+      siblings.splice(index, 0, id);
       this.db.prepare(
         'UPDATE pages SET parent_id = ?, position = ?, revision = revision + 1, updated_at = ? WHERE id = ?',
-      ).run(parentId, position, now, id);
+      ).run(parentId, index, now, id);
+      siblings.forEach((siblingId, siblingIndex) => {
+        if (siblingId === id) return;
+        this.db.prepare('UPDATE pages SET position = ? WHERE id = ?').run(siblingIndex, siblingId);
+      });
       return mapPage(this.pageRow(id));
     });
   }

@@ -33,11 +33,12 @@ test('opens the Library from the sidebar with search', async () => {
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.getByRole('button', { name: 'Library', exact: true }).click();
-    const view = page.locator('section.list-view[aria-label="Library"]');
+    const view = page.locator('section.library-view[aria-label="Library"]');
     await expect(view).toBeVisible();
     await expect(view.getByRole('heading', { name: 'Library' })).toBeVisible();
-    const rows = view.locator('.page-list-row');
+    const rows = view.locator('.library-row');
     expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    await view.getByRole('button', { name: 'Search', exact: true }).click();
     const search = view.getByLabel('Search library');
     await search.fill('Alpha');
     await expect(rows).toHaveCount(1);

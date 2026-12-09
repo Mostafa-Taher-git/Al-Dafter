@@ -93,10 +93,16 @@ test('keeps a successful save when page refresh fails once', async () => {
     await page.waitForSelector('.bn-inline-content');
     await page.locator('.bn-inline-content').first().fill('Saved before refresh failed');
     await expect.poll(() => page.evaluate(async () => {
-      const pages = await window.alDafter.pages.list(false);
-      const target = pages.find((item) => !item.hiddenInTree)!;
-      const detail = await window.alDafter.pages.get(target.id);
-      return detail.blocks[0]?.content ?? '';
+      try {
+        const pages = await window.alDafter.pages.list(false);
+        const target = pages.find((item) => !item.hiddenInTree)!;
+        const detail = await window.alDafter.pages.get(target.id);
+        return detail.blocks[0]?.content ?? '';
+      } catch {
+        // The one injected pages:get failure may land on this probe instead of
+        // the app's own post-save refresh; the save itself must still survive.
+        return '';
+      }
     })).toContain('Saved before refresh failed');
     await expect(page.locator('.toast.error')).toHaveCount(0);
   } finally {

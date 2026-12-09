@@ -31,7 +31,7 @@ export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
   onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onOpenPeek, onError, onDatabaseChanged,
-  onCustomizeLayout, onImport,
+  onCustomizeLayout, onImport, onPageDrop,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
   const databaseLayout = database ? normalizePageLayout((database.viewConfig as Record<string, unknown>).layout) : layout;
@@ -489,6 +489,7 @@ export function Editor({
               onCreateDatabase={onCreateDatabase}
               onComment={focusComments}
               onError={onError}
+              onPageDrop={onPageDrop}
             />
           </div>
         ) : null;

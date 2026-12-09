@@ -137,6 +137,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('listbox')).toBeVisible();
       await page.keyboard.press('ArrowDown');
+      // Wait for the highlight before committing: the menu mounts asynchronously.
+      await expect(page.locator('.notion-select-option[data-value="countAll"]')).toHaveAttribute('data-highlighted', '');
       await page.keyboard.press('Enter');
       await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toBeVisible();
       await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toHaveText(/^Count/i);

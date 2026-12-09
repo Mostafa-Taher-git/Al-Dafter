@@ -17,6 +17,7 @@ import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { EditorUIContext } from './editor-context.js';
 import { NotionDialog } from '../RadixUI';
 import { PageOutlineRail } from './PageOutlineRail';
+import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
 import {
   Bookmark, ChevronRight, Columns2, Columns3, Columns4, FilePlus, Globe, Heading4, ListTree,
   MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2,
@@ -41,6 +42,8 @@ export interface BlockNoteWorkspaceEditorProps {
   onCreateDatabase: (type?: DatabaseViewType) => Promise<void>;
   onComment: () => void;
   onError: (message: string) => void;
+  /** Sidebar page dropped between editor blocks. */
+  onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
 }
 
 function useColorScheme(): 'light' | 'dark' {
@@ -424,7 +427,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
     onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onOpenPage,
-    onCreatePage, onCreateDatabase, onComment, onError,
+    onCreatePage, onCreateDatabase, onComment, onError, onPageDrop,
   } = props;
   const theme = useColorScheme();
   const initialContent = useMemo(() => {
@@ -453,6 +456,24 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const [linkRequest, setLinkRequest] = useState<{ range: Range; text: string } | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const linkInputRef = useRef<HTMLInputElement>(null);
+  // Pass D: a page dragged out of the sidebar can be dropped between blocks.
+  const [pageDropLine, setPageDropLine] = useState<number | null>(null);
+  const pageDropAfterRef = useRef<string | null>(null);
+  const pageDropSlot = (event: React.DragEvent<HTMLDivElement>): { afterId: string | null; top: number } => {
+    const container = event.currentTarget;
+    const containerRect = container.getBoundingClientRect();
+    const blockElements = Array.from(container.querySelectorAll<HTMLElement>('.bn-block-outer[data-id]'));
+    if (blockElements.length === 0) return { afterId: null, top: 0 };
+    let afterId: string | null = null;
+    let top = blockElements[0]!.getBoundingClientRect().top - containerRect.top;
+    for (const element of blockElements) {
+      const rect = element.getBoundingClientRect();
+      if (event.clientY <= rect.top + rect.height / 2) break;
+      afterId = element.getAttribute('data-id');
+      top = rect.bottom - containerRect.top;
+    }
+    return { afterId, top };
+  };
   const requestLink = useCallback((): void => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
@@ -711,7 +732,37 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
 
   return (
     <EditorUIContext.Provider value={ui}>
-      <div className="blocknote-workspace" dir="auto" data-page-id={pageId}>
+      <div
+        className="blocknote-workspace"
+        dir="auto"
+        data-page-id={pageId}
+        onDragOverCapture={(event) => {
+          const payload = getActivePageDrag();
+          if (!payload || payload.source !== 'sidebar' || payload.pageId === pageId) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          const slot = pageDropSlot(event);
+          pageDropAfterRef.current = slot.afterId;
+          setPageDropLine((current) => current !== null && Math.abs(current - slot.top) < 1 ? current : slot.top);
+        }}
+        onDragLeaveCapture={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          setPageDropLine(null);
+          pageDropAfterRef.current = null;
+        }}
+        onDropCapture={(event) => {
+          const payload = readPageDrag(event);
+          if (!payload || payload.source !== 'sidebar') return;
+          event.preventDefault();
+          event.stopPropagation();
+          const afterId = pageDropAfterRef.current;
+          setPageDropLine(null);
+          pageDropAfterRef.current = null;
+          endPageDrag();
+          onPageDrop?.(payload.pageId, afterId);
+        }}
+      >
+        {pageDropLine !== null && <div className="editor-page-drop-line" style={{ top: pageDropLine }} aria-hidden="true" />}
         {/* Sticky rail lives before the editor so it stays pinned while scrolling. */}
         <PageOutlineRail editor={editor} />
         <BlockNoteView

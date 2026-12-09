@@ -112,6 +112,8 @@ export interface EditorProps {
   onDatabaseChanged: () => Promise<void>;
   onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
   onImport?: () => void;
+  /** Sidebar page dragged onto the editor: insert an inline page block at the drop slot. */
+  onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
 }
 
 export function plainText(html: string): string {

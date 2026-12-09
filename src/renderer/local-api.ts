@@ -362,11 +362,18 @@ export const localApi: ALDafterApi = {
       delete (page as PageRecord & { expectedRevision?: number }).expectedRevision;
       return clone(page);
     }),
-    move: async (pageId, parentId) => mutate((draft) => {
+    move: async (pageId, parentId, position) => mutate((draft) => {
       const page = pageOrThrow(draft, pageId);
       if (parentId && (parentId === pageId || descendants(draft, pageId).includes(parentId))) throw new Error('A page cannot be moved inside itself.');
+      const siblings = draft.snapshot.pages.filter((item) => item.parentId === parentId && item.id !== pageId && !item.trashedAt).sort((a, b) => a.position - b.position);
       page.parentId = parentId;
-      page.position = nextPosition(draft.snapshot.pages.filter((item) => item.parentId === parentId));
+      if (position === undefined || position === null) {
+        page.position = nextPosition(draft.snapshot.pages.filter((item) => item.parentId === parentId));
+      } else {
+        const index = Math.max(0, Math.min(Math.trunc(position), siblings.length));
+        siblings.splice(index, 0, page);
+        siblings.forEach((item, siblingIndex) => { item.position = siblingIndex; });
+      }
       page.revision += 1;
       page.updatedAt = now();
       return clone(page);

@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-09 (v0.9.1, Final Polish Pass C)
+Last updated: 2026-12-09 (v0.9.1, Polish Pass D)
 
 ## Scope and method
 
@@ -16,7 +16,7 @@ Detailed measurements and implementation notes follow in the sprint sections. Th
 
 | Area | Notion reference | AL-Dafter status | Remaining difference |
 |---|---|---|---|
-| App shell | `270px` resizable sidebar, `44px` top bar, page tree, Quick Find | Verified | User-requested multi-tab strip is intentionally retained |
+| App shell | `270px` resizable sidebar, two-tier top bar (tab/nav strip + breadcrumb/actions bar), page tree, Quick Find | Verified | User-requested multi-tab strip and the second breadcrumb tier are intentionally retained |
 | Page header | Icon/cover pickers, `40/48` title, font/small/full-width/lock controls | Verified | Licensed Notion fonts and complete icon library are not bundled |
 | Writing canvas | Click empty space and type; Enter creates the next block; no Add block button or blue editing outline | Verified on BlockNote | Focus returns from an empty first block to the title with Backspace |
 | Block shortcuts | Markdown conversion, slash menu, lists, to-dos, quotes, dividers, code, `Ctrl+D` duplicate, `Ctrl+Alt+T` toggles, `Ctrl+Enter` to-do | Verified | Notion's complete private block ecosystem is not replicated |
@@ -54,6 +54,19 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Final Polish Pass D verification record (2026-12-09, v0.9.1)
+
+Six owner-requested features plus the full release-gate pass:
+
+- **Notion ZIP import above 200 blocks:** the importer inserts blocks in sequential chunks of at most 150 (`insertBlocksChunked`), shared with single-file Markdown/HTML imports. Hardened for real 800+ entry exports: nested `ExportPart-*.zip` flattening (depth 2, 250 MB cap), path-keyed page ids so duplicate-titled subpages stay separate, deduplicated media image blocks, guarded percent-decoding, currency/number CSV cells, non-fatal per-file warnings, 500-character title clamps. Unit and E2E tests import a synthetic 360-block page with zero `VaultError`.
+- **Library:** authentic Notion table with a clean bold `Library` heading (no 📚 emoji), blue `New page`, offline filter tabs (`All`, `Favorites`, sidebar sections, `Meetings`, `Databases`; no `Shared`/`Skills`/AI), Filter/Sort/Search/View-options, tri-state select-all, hover row checkboxes, and the `{N} selected | Trash | •••` bulk pill. Rows are deliberately not draggable.
+- **Cross-surface drag and drop:** Sidebar rows reorder (blue 2px line), nest (blue ring, auto-expand) or move into a section header with cycle guards; dragging a page into the open editor inserts a real inline subpage block at the blue inter-block line; inline subpage blocks drag back to the Sidebar (moving the page and deleting the old block) and show a hover preview card. `pages.move` gained an optional position for sibling ordering.
+- **Static section label:** the clickable `🔒 Private ⌄` badge/popover is replaced by a quiet non-interactive `.topbar-section-label` span showing the page's real sidebar section (resolved through its root ancestor).
+- **Two-tier top bar:** Row 1 is logo-only when collapsed, then Back/Forward/Undo/Redo, the tablist and `+`; Row 2 is the breadcrumb trail with Radix hierarchy popovers (section header, `N more`, nested hover submenus) plus the page actions. RTL and narrow widths stay overflow-free.
+- **Split New Tab switcher:** `+` and `Ctrl+T` open `Open in new tab...` with `Aa Title only`, `In ⌄`, `+ Filter`, pinned `New page` (↵), recency groups with parent paths, and a live cached right-side preview card. No AI, chat or cloud-account UI.
+- **Verification:** `npm run typecheck` clean; `npm test` **168/168** (29 files); full Playwright E2E **168/168** (`--workers=1`, 0 skipped, 0 console errors); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate electron-builder/Capacitor dev-chain advisories remain).
+- **Proof captures:** `%TEMP%\al-dafter-pass-d-proof\` (two-tier topbar, collapsed logo-only trigger, nested breadcrumb submenu, New Tab split preview, Library select-all, sidebar↔editor drag proof).
 
 ## Final Polish Pass C verification record (2026-12-09, v0.9.1)
 

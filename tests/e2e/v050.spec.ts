@@ -277,6 +277,12 @@ test('collapsed sidebar peek: Inbox and New page buttons stay clickable and uncl
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('[aria-label="Hide sidebar"]').click();
     await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
+    // Explicitly open the peek: the collapsed trigger is logo-only now, so the
+    // test must hover the peek edge instead of relying on stale pointer position.
+    await page.locator('.sidebar-peek-edge').hover();
+    // The collapsed aside keeps width 0 (content is fixed-position while
+    // peeking), so assert the peek class rather than the aside's box.
+    await expect(page.locator('.sidebar.is-peeking')).toHaveCount(1);
     const inbox = page.getByRole('button', { name: 'Inbox' });
     const create = page.getByRole('button', { name: 'New page' }).first();
     for (const button of [inbox, create]) {
@@ -311,7 +317,7 @@ test('Library is a protected core view with Home, Graph and Meetings', async () 
     }
     await nav.getByRole('button', { name: 'Library', exact: true }).click();
     await page.waitForTimeout(500);
-    await expect(page.locator('.list-view[aria-label="Library"]')).toBeVisible();
+    await expect(page.locator('.library-view[aria-label="Library"]')).toBeVisible();
     // Core views are not page records, so no page menu can trash them.
     const pageTitles = await page.evaluate(async () => (await window.alDafter.pages.list(true)).map((p) => p.title));
     for (const label of ['Home', 'Graph', 'Library', 'Meetings']) {

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import type { BlockNoteEditor } from '@blocknote/core';
 import { ChevronRight, ExternalLink, Globe2, Plus, Trash2 } from 'lucide-react';
-import { PageIcon } from '../PageIcon';
+import { PageCoverSurface, PageIcon } from '../PageIcon';
 import { useAssetUrl } from '../../assets';
 import { api } from '../../api';
+import type { PageDetail } from '../../../shared/types.js';
 import { renderMath } from '../../../shared/math.js';
 import { useEditorUI } from './editor-context';
 import { loomEmbedUrl, mapEmbedUrl, miroEmbedUrl, safeHttpUrl, typeformEmbedUrl } from './embed-urls';
+import { endPageDrag, startPageDrag } from '../../page-drag';
 
 type AnyEditor = BlockNoteEditor<any, any, any>;
 
@@ -276,17 +278,61 @@ export const inlinePageSpec = createReactBlockSpec(
   {
     render: ({ block }) => {
       const ui = useEditorUI();
-      const page = ui.pages.find((item) => item.id === block.props.pageId);
+      const pageId = block.props.pageId;
+      const page = ui.pages.find((item) => item.id === pageId);
+      const ancestors = (() => {
+        const chain: typeof ui.pages = [];
+        const seen = new Set<string>();
+        let current = page;
+        while (current?.parentId && !seen.has(current.id) && chain.length < 10) {
+          seen.add(current.id);
+          current = ui.pages.find((item) => item.id === current!.parentId);
+          if (current) chain.unshift(current);
+        }
+        return chain;
+      })();
+      const [hovered, setHovered] = useState(false);
+      const [preview, setPreview] = useState<PageDetail | null>(null);
+      useEffect(() => {
+        if (!hovered || preview || !pageId) return;
+        let cancelled = false;
+        void api.pages.get(pageId).then((detail) => { if (!cancelled) setPreview(detail); }).catch(() => undefined);
+        return () => { cancelled = true; };
+      }, [hovered, pageId, preview]);
+      const snippet = preview?.blocks.map((item) => item.content.replace(/<[^>]*>/g, ' ').trim()).find(Boolean)?.slice(0, 160) ?? '';
       return (
-        <a
-          className="inline-page-block"
-          href={`#page=${encodeURIComponent(block.props.pageId)}`}
-          data-page-id={block.props.pageId}
-          onClick={(event) => { event.preventDefault(); if (block.props.pageId) ui.onOpenPage(block.props.pageId); }}
+        <div
+          className="inline-page-wrap"
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
         >
-          <span className="inline-page-icon"><PageIcon name={page?.icon || '📄'} size={18} /></span>
-          <span className="inline-page-title" dir="auto">{page?.title || 'Untitled'}</span>
-        </a>
+          <a
+            className="inline-page-block"
+            href={`#page=${encodeURIComponent(pageId)}`}
+            data-page-id={pageId}
+            draggable
+            onDragStart={(event) => {
+              if (!pageId) return;
+              startPageDrag(event, { pageId, source: 'editor', sourcePageId: ui.pageId, sourceBlockId: block.id });
+            }}
+            onDragEnd={endPageDrag}
+            onClick={(event) => { event.preventDefault(); if (pageId) ui.onOpenPage(pageId); }}
+          >
+            <span className="inline-page-icon"><PageIcon name={page?.icon || '📄'} size={18} /></span>
+            <span className="inline-page-title" dir="auto">{page?.title || 'Untitled'}</span>
+          </a>
+          {hovered && (
+            <div className="inline-page-hover-card" contentEditable={false} aria-hidden="true">
+              {preview?.page.cover && <div className="inline-page-hover-cover"><PageCoverSurface cover={preview.page.cover} coverPosition={preview.page.coverPosition} /></div>}
+              <div className="inline-page-hover-head">
+                <PageIcon name={page?.icon || '📄'} size={18} />
+                <span className="inline-page-hover-path" dir="auto">{ancestors.length > 0 ? ancestors.map((item) => item.title || 'Untitled').join(' / ') : 'Workspace'}</span>
+              </div>
+              <strong className="inline-page-hover-title" dir="auto">{page?.title || 'Untitled'}</strong>
+              <span className="inline-page-hover-snippet" dir="auto">{snippet || 'No content yet.'}</span>
+            </div>
+          )}
+        </div>
       );
     },
   },

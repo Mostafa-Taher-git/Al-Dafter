@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
@@ -14,6 +14,30 @@ import { SidebarPageMenu } from './SidebarPageMenu';
 import { SyncStatusPill } from './SyncStatusPill.js';
 import { NotionSelect } from './NotionSelect';
 import { NotionPopover, NotionTooltip } from './RadixUI';
+import { endPageDrag, getActivePageDrag, hasPageDrag, readPageDrag, startPageDrag, type PageDragPayload } from '../page-drag';
+import { isDescendantOf } from '../workspace-helpers';
+
+type PageDropZone = 'before' | 'after' | 'inside';
+interface SidebarDropTarget { pageId?: string; groupId?: string; zone: PageDropZone | 'section' }
+interface SidebarDragApi {
+  dropTarget: SidebarDropTarget | null;
+  draggingId: string | null;
+  begin: (id: string) => void;
+  end: () => void;
+  hover: (pageId: string, zone: PageDropZone) => void;
+  leave: (pageId: string) => void;
+  drop: (pageId: string, zone: PageDropZone) => void;
+  hoverSection: (groupId: string) => void;
+  leaveSection: (groupId: string) => void;
+  dropSection: (groupId: string) => void;
+}
+const SidebarDragContext = createContext<SidebarDragApi | null>(null);
+
+function dropZone(event: React.DragEvent<HTMLElement>): PageDropZone {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const ratio = (event.clientY - rect.top) / Math.max(1, rect.height);
+  return ratio < 0.3 ? 'before' : ratio > 0.7 ? 'after' : 'inside';
+}
 
 interface Props {
   pages: PageRecord[];
@@ -49,7 +73,9 @@ interface Props {
   onSearch: () => void;
   onTrashPage: (id: string) => void;
   onDuplicatePage: (id: string) => Promise<void>;
-  onMovePage: (id: string, parentId: string | null) => Promise<void>;
+  onMovePage: (id: string, parentId: string | null, position?: number | null) => Promise<void>;
+  onMovePageToSection: (id: string, groupId: string) => Promise<void>;
+  onEditorPageDrop: (payload: PageDragPayload, parentId: string | null, position?: number | null, groupId?: string | null) => Promise<void>;
   onRenamePage: (id: string) => Promise<void>;
   onToggleFavorite: (id: string) => Promise<void>;
   onCopyPageLink: (id: string) => Promise<void>;
@@ -73,6 +99,7 @@ function PageTree({
   onNewPage: (parentId: string | null) => void;
   onPageMenu: (page: PageRecord, anchor: HTMLElement) => void;
 }): React.ReactElement {
+  const drag = useContext(SidebarDragContext);
   const children = pages.filter((page) => {
     const matchesRoot = flattenRoots && parentId === null ? Boolean(rootPageIds?.has(page.id)) : page.parentId === parentId;
     return matchesRoot && (!rootPageIds || parentId !== null || rootPageIds.has(page.id));
@@ -82,11 +109,33 @@ function PageTree({
       {children.map((page) => {
         const hasChildren = pages.some((item) => item.parentId === page.id);
         const isExpanded = expanded.has(page.id);
+        const dropClass = drag?.dropTarget?.pageId === page.id ? ` is-drop-${drag.dropTarget.zone}` : '';
         return (
           <div key={page.id} className="page-tree-node">
             <div
-              className={`page-tree-row ${currentPageId === page.id ? 'is-active' : ''}`}
+              className={`page-tree-row ${currentPageId === page.id ? 'is-active' : ''}${drag?.draggingId === page.id ? ' is-dragging' : ''}${dropClass}`}
               style={{ paddingInlineStart: 8 + depth * 8 }}
+              draggable
+              data-page-id={page.id}
+              onDragStart={(event) => {
+                startPageDrag(event, { pageId: page.id, source: 'sidebar' });
+                drag?.begin(page.id);
+              }}
+              onDragEnd={() => { endPageDrag(); drag?.end(); }}
+              onDragOver={(event) => {
+                if (!hasPageDrag(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = 'move';
+                drag?.hover(page.id, dropZone(event));
+              }}
+              onDragLeave={() => drag?.leave(page.id)}
+              onDrop={(event) => {
+                if (!hasPageDrag(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                drag?.drop(page.id, dropZone(event));
+              }}
             >
               <button
                 type="button" className="tree-chevron"
@@ -394,6 +443,7 @@ export function Sidebar({
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
+  onMovePageToSection, onEditorPageDrop,
   onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
 }: Props): React.ReactElement {
   const visiblePages = useMemo(() => pages.filter((page) => !page.hiddenInTree), [pages]);
@@ -554,6 +604,83 @@ export function Sidebar({
   const menuPage = pageMenu ? visiblePages.find((page) => page.id === pageMenu.pageId) ?? null : null;
   const movingPage = movePageId ? visiblePages.find((page) => page.id === movePageId) ?? null : null;
 
+  // --- Pass D: Sidebar <-> editor drag and drop -----------------------------
+  const [dropTarget, setDropTarget] = useState<SidebarDropTarget | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  const positionForTarget = (target: PageRecord, zone: 'before' | 'after', draggedId: string): number => {
+    const siblings = visiblePages
+      .filter((page) => page.parentId === target.parentId && page.id !== draggedId)
+      .sort((left, right) => left.position - right.position);
+    const index = siblings.findIndex((page) => page.id === target.id);
+    return zone === 'before' ? Math.max(0, index) : Math.max(0, index) + 1;
+  };
+
+  const applyDrop = (target: PageRecord, zone: PageDropZone): void => {
+    const payload = getActivePageDrag();
+    setDropTarget(null);
+    if (!payload) return;
+    if (payload.pageId === target.id || isDescendantOf(target.id, payload.pageId, visiblePages)) return;
+    if (payload.source === 'editor') {
+      const parentId = zone === 'inside' ? target.id : target.parentId;
+      const position = zone === 'inside' ? null : positionForTarget(target, zone, payload.pageId);
+      void onEditorPageDrop(payload, parentId, position).catch(() => undefined);
+      if (zone === 'inside') setExpanded((current) => new Set(current).add(target.id));
+      return;
+    }
+    if (zone === 'inside') {
+      void onMovePage(payload.pageId, target.id).catch(() => undefined);
+      setExpanded((current) => new Set(current).add(target.id));
+    } else {
+      void onMovePage(payload.pageId, target.parentId, positionForTarget(target, zone, payload.pageId)).catch(() => undefined);
+    }
+  };
+
+  const applySectionDrop = (groupId: string): void => {
+    const payload = getActivePageDrag();
+    setDropTarget(null);
+    if (!payload) return;
+    if (payload.source === 'editor') {
+      void onEditorPageDrop(payload, null, null, groupId.startsWith('__') ? null : groupId).catch(() => undefined);
+      return;
+    }
+    if (groupId.startsWith('__')) void onMovePage(payload.pageId, null).catch(() => undefined);
+    else void onMovePageToSection(payload.pageId, groupId).catch(() => undefined);
+  };
+
+  const dragApi: SidebarDragApi = {
+    dropTarget,
+    draggingId,
+    begin: setDraggingId,
+    end: () => { setDraggingId(null); setDropTarget(null); },
+    hover: (pageId, zone) => setDropTarget((current) => current?.pageId === pageId && current.zone === zone ? current : { pageId, zone }),
+    leave: (pageId) => setDropTarget((current) => current?.pageId === pageId ? null : current),
+    drop: (pageId, zone) => {
+      const target = visiblePages.find((page) => page.id === pageId);
+      if (target) applyDrop(target, zone);
+    },
+    hoverSection: (groupId) => setDropTarget((current) => current?.groupId === groupId ? current : { groupId, zone: 'section' }),
+    leaveSection: (groupId) => setDropTarget((current) => current?.groupId === groupId ? null : current),
+    dropSection: applySectionDrop,
+  };
+
+  const sectionDropProps = (groupId: string): React.HTMLAttributes<HTMLDivElement> => ({
+    onDragOver: (event: React.DragEvent<HTMLElement>) => {
+      if (!hasPageDrag(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'move';
+      setDropTarget((current) => current?.groupId === groupId ? current : { groupId, zone: 'section' });
+    },
+    onDragLeave: () => setDropTarget((current) => current?.groupId === groupId ? null : current),
+    onDrop: (event: React.DragEvent<HTMLElement>) => {
+      if (!hasPageDrag(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      applySectionDrop(groupId);
+    },
+  });
+
   const isCollapsed = collapsed && !mobileOpen;
   const isPeeking = isCollapsed && peekOpen;
 
@@ -691,10 +818,11 @@ export function Sidebar({
         </NotionTooltip>
       </nav>
 
+      <SidebarDragContext.Provider value={dragApi}>
       <div className="sidebar-tree">
         {favorites.length > 0 && (
           <section className="sidebar-group sidebar-favorites-section" aria-label="Favorites pages">
-            <div className="sidebar-section-heading"><span>Favorites</span></div>
+            <div className={`sidebar-section-heading${dropTarget?.groupId === '__favorites' ? ' is-drop-target' : ''}`} {...sectionDropProps('__favorites')}><span>Favorites</span></div>
             <PageTree
               pages={visiblePages} parentId={null} rootPageIds={new Set(favorites.map((page) => page.id))} flattenRoots depth={0} currentPageId={currentPageId}
               expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
@@ -706,7 +834,7 @@ export function Sidebar({
             const collapsedGroup = collapsedGroups.has(group.id);
             return (
               <section className="sidebar-group" key={group.id} aria-label={`${group.name} pages`}>
-                <div className="sidebar-section-heading">
+                <div className={`sidebar-section-heading${dropTarget?.groupId === group.id ? ' is-drop-target' : ''}`} {...sectionDropProps(group.id)}>
                   <button type="button" className="sidebar-group-toggle" onClick={() => toggleGroup(group.id)} aria-expanded={!collapsedGroup}>
                     <ChevronDown size={13} className={collapsedGroup ? 'is-collapsed' : ''} /><span dir="auto">{group.name}</span>
                   </button>
@@ -725,7 +853,7 @@ export function Sidebar({
         </div>
         {otherPages.length > 0 && (
           <section className="sidebar-group sidebar-other-pages" aria-label="Other pages">
-            <div className="sidebar-section-heading"><span>Other pages</span><button type="button" className="icon-button small" onClick={() => onNewPage(null)} aria-label="Add a page" title="Add a page"><Plus size={14} /></button></div>
+            <div className={`sidebar-section-heading${dropTarget?.groupId === '__other' ? ' is-drop-target' : ''}`} {...sectionDropProps('__other')}><span>Other pages</span><button type="button" className="icon-button small" onClick={() => onNewPage(null)} aria-label="Add a page" title="Add a page"><Plus size={14} /></button></div>
             <PageTree pages={visiblePages} parentId={null} rootPageIds={new Set(otherPages.map((page) => page.id))} depth={0} currentPageId={currentPageId} expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu} />
           </section>
         )}
@@ -745,6 +873,7 @@ export function Sidebar({
           </div>
         )}
       </div>
+      </SidebarDragContext.Provider>
 
       <SidebarFooter
         workspaceName={workspaceName}

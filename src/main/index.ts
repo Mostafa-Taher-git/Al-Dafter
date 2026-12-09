@@ -193,7 +193,7 @@ function registerIpc(): void {
     }
     return requireVault().updatePage(payload.id, payload.patch);
   });
-  ipcMain.handle('pages:move', (_event, payload: { id: string; parentId: string | null }) => requireVault().movePage(payload.id, payload.parentId));
+  ipcMain.handle('pages:move', (_event, payload: { id: string; parentId: string | null; position?: number | null }) => requireVault().movePage(payload.id, payload.parentId, payload.position));
   ipcMain.handle('pages:trash', (_event, id: string) => requireVault().trashPage(id));
   ipcMain.handle('pages:restore', (_event, id: string) => requireVault().restorePage(id));
   ipcMain.handle('pages:delete', (_event, id: string) => requireVault().deletePage(id));

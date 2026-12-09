@@ -1,20 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare, MoreHorizontal,
-  Network, Palette, PanelLeftOpen, Plus, Redo2, Search, Star, Trash2, Undo2, X,
+  Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare,
+  MoreHorizontal, Network, Palette, Plus, Redo2, Search, Star, Trash2, Undo2, X,
 } from 'lucide-react';
-import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
+import type { PageFontStyle, PagePatch, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
 import { NotionPopover } from './RadixUI';
 import { editedLabel } from '../edited-label.js';
+import { childPages, pageAncestors, resolveSectionName } from '../workspace-helpers.js';
 import logo from '../assets/al-dafter-logo.png';
 
 interface Props {
   title: string;
   page: PageRecord | null;
   pages: PageRecord[];
+  groups: SidebarGroup[];
   viewKind: string;
   saving: boolean;
   editedAt: number;
@@ -27,6 +29,10 @@ interface Props {
   canRedo: boolean;
   sidebarCollapsed: boolean;
   mobileSidebarOpen: boolean;
+  tabs: WorkspaceTabItem[];
+  onSelectTab: (key: string) => void;
+  onCloseTab: (key: string) => void;
+  onNewTab: () => void;
   onBack: () => void;
   onForward: () => void;
   onUndo: () => void;
@@ -108,14 +114,120 @@ export function WorkspaceTabs({ items, onSelect, onClose, onNew }: {
           </div>
         ))}
       </div>
-      <button type="button" className="workspace-tab-add" onClick={onNew} aria-label="New tab" title="New tab"><Plus size={16} /></button>
+      <button type="button" className="workspace-tab-add" onClick={onNew} aria-label="New tab" title="New tab (Ctrl+T)"><Plus size={16} /></button>
     </nav>
   );
 }
 
+/** One nested breadcrumb submenu entry, recursing for deeper children. */
+function BreadcrumbMenuItem({ page, pages, onOpenPage, depth }: {
+  page: PageRecord;
+  pages: PageRecord[];
+  onOpenPage: (id: string) => void;
+  depth: number;
+}): React.ReactElement {
+  const children = useMemo(() => childPages(page.id, pages), [page.id, pages]);
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="breadcrumb-menu-item-wrap"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="breadcrumb-menu-item"
+        role="menuitem"
+        onClick={() => onOpenPage(page.id)}
+        onFocus={() => setOpen(true)}
+      >
+        <PageIcon name={page.icon} size={16} />
+        <span dir="auto">{page.title || 'Untitled'}</span>
+        {children.length > 0 && <ChevronRight className="breadcrumb-menu-chevron" size={13} aria-hidden="true" />}
+      </button>
+      {open && children.length > 0 && depth < 4 && (
+        <div className="breadcrumb-submenu" role="menu" aria-label={`${page.title || 'Untitled'} subpages`}>
+          {children.slice(0, 20).map((child) => (
+            <BreadcrumbMenuItem key={child.id} page={child} pages={pages} onOpenPage={onOpenPage} depth={depth + 1} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BreadcrumbSegment({ page, pages, groups, isCurrent, onOpenPage }: {
+  page: PageRecord;
+  pages: PageRecord[];
+  groups: SidebarGroup[];
+  isCurrent: boolean;
+  onOpenPage: (id: string) => void;
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const section = resolveSectionName(page, pages, groups);
+  const group = groups.find((item) => item.name === section);
+  const siblings = useMemo(() => {
+    const rootPages = pages.filter((item) => !item.parentId && !item.trashedAt);
+    const list = page.parentId
+      ? pages.filter((item) => item.parentId === page.parentId && !item.trashedAt)
+      : rootPages.filter((item) => !group || group.pageIds.includes(item.id) || !groups.some((candidate) => candidate.pageIds.includes(item.id)) || item.id === page.id);
+    return list.slice().sort((left, right) => (left.id === page.id ? -1 : right.id === page.id ? 1 : left.position - right.position || left.title.localeCompare(right.title)));
+  }, [group, groups, page.id, page.parentId, pages]);
+  const shown = expanded ? siblings : siblings.slice(0, 8);
+  const remaining = siblings.length - shown.length;
+  return (
+    <NotionPopover
+      open={open}
+      onOpenChange={(next) => { setOpen(next); if (!next) setExpanded(false); }}
+      className="breadcrumb-menu-popover"
+      role="menu"
+      ariaLabel={`Pages at ${page.title || 'Untitled'}`}
+      trigger={(
+        <button type="button" className={`breadcrumb-segment ${isCurrent ? 'is-current' : ''}`} aria-expanded={open} title={page.title || 'Untitled'}>
+          <PageIcon name={page.icon} size={15} />
+          <span dir="auto">{page.title || 'Untitled'}</span>
+        </button>
+      )}
+    >
+      <div className="breadcrumb-menu">
+        {!page.parentId && <div className="breadcrumb-menu-section">{section}</div>}
+        {shown.map((item) => (
+          <BreadcrumbMenuItem key={item.id} page={item} pages={pages} onOpenPage={(id) => { setOpen(false); onOpenPage(id); }} depth={0} />
+        ))}
+        {remaining > 0 && (
+          <button type="button" className="breadcrumb-menu-more" onClick={() => setExpanded(true)}>{remaining} more</button>
+        )}
+      </div>
+    </NotionPopover>
+  );
+}
+
+function PageBreadcrumbs({ page, pages, groups, onOpenPage }: {
+  page: PageRecord;
+  pages: PageRecord[];
+  groups: SidebarGroup[];
+  onOpenPage: (id: string) => void;
+}): React.ReactElement {
+  const chain = useMemo(() => pageAncestors(page, pages), [page, pages]);
+  const section = resolveSectionName(page, pages, groups);
+  return (
+    <>
+      {chain.map((segment, index) => (
+        <span className="breadcrumb-part" key={segment.id}>
+          {index > 0 && <span className="breadcrumb-slash" aria-hidden="true">/</span>}
+          <BreadcrumbSegment page={segment} pages={pages} groups={groups} isCurrent={index === chain.length - 1} onOpenPage={onOpenPage} />
+          {index === 0 && <span className="topbar-section-label" data-section={section}>{section}</span>}
+        </span>
+      ))}
+    </>
+  );
+}
+
 export function Topbar({
-  title, page, pages, viewKind, saving, editedAt, favorite, commentCount, wordCount,
-  canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, onBack, onForward, onUndo, onRedo,
+  title, page, pages, groups, viewKind, saving, editedAt, favorite, commentCount, wordCount,
+  canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, tabs, onSelectTab, onCloseTab, onNewTab,
+  onBack, onForward, onUndo, onRedo,
   onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
   onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
 }: Props): React.ReactElement {
@@ -124,14 +236,12 @@ export function Topbar({
   const [moveOpen, setMoveOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearancePosition, setAppearancePosition] = useState<React.CSSProperties>({});
-  const [privateOpen, setPrivateOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
   const menuRef = useRef<HTMLDivElement>(null);
   const actionSearchRef = useRef<HTMLInputElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const isPage = viewKind === 'page' && page !== null;
-  const parent = page?.parentId ? pages.find((item) => item.id === page.parentId) : null;
   const showSidebarToggle = sidebarCollapsed || (isMobile && !mobileSidebarOpen);
 
   useEffect(() => {
@@ -143,7 +253,6 @@ export function Topbar({
   useEffect(() => {
     setMoreOpen(false);
     setActionQuery('');
-    setPrivateOpen(false);
     setAppearanceOpen(false);
   }, [page?.id, viewKind]);
 
@@ -203,9 +312,12 @@ export function Topbar({
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => moreButtonRef.current?.focus()));
   };
 
+  const specialIcon = viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐'
+    : viewKind === 'library' ? 'book-open' : viewKind === 'graph' ? 'network' : viewKind === 'meetings' ? 'calendar-days' : 'home';
+
   return (
     <header className="topbar">
-      <div className="topbar-left">
+      <div className="topbar-row topbar-tab-row">
         {showSidebarToggle && (
           <button
             type="button"
@@ -217,156 +329,148 @@ export function Topbar({
             onFocus={onSidebarPeekOpen}
             onBlur={onSidebarPeekClose}
             aria-label="Open sidebar"
-            title="Open sidebar • Ctrl+\"
+            title={"Open sidebar • Ctrl+\\"}
           >
             <img className="topbar-sidebar-logo" src={logo} alt="" />
-            <PanelLeftOpen className="topbar-sidebar-open" size={18} aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="icon-button topbar-history" onClick={onBack} disabled={!canGoBack} aria-label="Go back" title="Go back"><ChevronLeft size={17} /></button>
-        <button type="button" className="icon-button topbar-history" onClick={onForward} disabled={!canGoForward} aria-label="Go forward" title="Go forward"><ChevronRight size={17} /></button>
-        <button type="button" className="icon-button topbar-history" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
-        <button type="button" className="icon-button topbar-history" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 size={16} /></button>
-        <div className="breadcrumbs">
-          {isPage ? (
-            <>
-              {parent && <><button type="button" className="breadcrumb-parent" dir="auto" onClick={() => onOpenPage(parent.id)} title={parent.title}>{parent.title}</button><span className="breadcrumb-slash">/</span></>}
-              <PageIcon name={page.icon} size={16} />
-              <span className="breadcrumb-current" dir="auto">{title || 'Untitled'}</span>
-              <NotionPopover
-                open={privateOpen}
-                onOpenChange={setPrivateOpen}
-                className="topbar-popover private-popover"
-                side="bottom"
-                align="start"
-                trigger={<button type="button" className="private-badge" aria-expanded={privateOpen}><Lock size={11} /><span>Private</span><ChevronDown size={11} /></button>}
-              >
-                <strong>Private page</strong>
-                <p>Only available in this local workspace.</p>
-                <span><Lock size={13} /> Stored on this device</span>
-              </NotionPopover>
-            </>
-          ) : (
-            <><PageIcon name={viewKind === 'settings' ? '⚙️' : viewKind === 'trash' ? '🗑️' : viewKind === 'favorites' ? '⭐' : viewKind === 'library' ? '📚' : viewKind === 'graph' ? 'network' : viewKind === 'meetings' ? '🗓️' : '🏠'} size={16} /><span className="breadcrumb-current">{title}</span></>
-          )}
+        <div className="topbar-history-group" role="group" aria-label="Navigation and history">
+          <button type="button" className="icon-button topbar-history" onClick={onBack} disabled={!canGoBack} aria-label="Go back" title="Go back"><ChevronLeft size={17} /></button>
+          <button type="button" className="icon-button topbar-history" onClick={onForward} disabled={!canGoForward} aria-label="Go forward" title="Go forward"><ChevronRight size={17} /></button>
+          <button type="button" className="icon-button topbar-history" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
+          <button type="button" className="icon-button topbar-history" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 size={16} /></button>
         </div>
+        <WorkspaceTabs items={tabs} onSelect={onSelectTab} onClose={onCloseTab} onNew={onNewTab} />
       </div>
 
-      <div className="topbar-actions">
-        <span className={`save-state ${saving ? 'is-saving' : ''}`} aria-live="polite">
-          {saving ? 'Saving…' : editedLabel(editedAt)}
-        </span>
-        <button type="button" className={`icon-button optional-action ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
-          <Network size={17} />
-        </button>
-        {isPage && (
-          <>
-            <button type="button" className="share-button" onClick={onShare}>Share</button>
-            <button type="button" className="icon-button optional-action" onClick={onCopyLink} aria-label="Copy local page link" title="Copy local link">
-              {copied ? <Check size={16} /> : <Link size={16} />}
-            </button>
-            <button type="button" className={`icon-button optional-action ${favorite ? 'is-favorite' : ''}`} onClick={onFavorite} aria-label={favorite ? 'Remove from Favorites' : 'Add to Favorites'} title={favorite ? 'Remove from Favorites' : 'Add to Favorites'}>
-              <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
-            </button>
-            <button type="button" className="icon-button comments-button" onClick={onComments} aria-label={commentCount > 0 ? `Comments, ${commentCount}` : 'Comments'} title="Comments">
-              <MessageSquare size={17} />{commentCount > 0 && <span className="comments-count">{commentCount}</span>}
-            </button>
-          </>
-        )}
-        {isPage && (
-          <NotionPopover
-            open={moreOpen}
-            onOpenChange={setMoreOpen}
-            className="topbar-popover more-popover"
-            role="menu"
-            ariaLabel="Page actions"
-            side="bottom"
-            align="end"
-            contentRef={menuRef}
-            trigger={<button ref={moreButtonRef} type="button" className="icon-button" aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
-              <MoreHorizontal size={18} />
-            </button>}
-          >
-            {moreOpen && (() => {
-              const q = actionQuery.trim().toLowerCase();
-              const matches = (label: string): boolean => !q || label.toLowerCase().includes(q);
-              const favLabel = favorite ? 'Remove from Favorites' : 'Add to Favorites';
-              const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Customize layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
-              const hasTrash = matches('Move to Trash');
-              return (
-                <>
-                  {isMobile && <div className="mobile-sheet-handle" aria-hidden="true" />}
-                  {isMobile && (
-                    <div className="mobile-sheet-font-strip" role="group" aria-label="Font style">
-                      {(['default', 'serif', 'mono'] as PageFontStyle[]).map((font) => (
-                        <button
-                          key={font}
-                          type="button"
-                          className={`font-style-tile font-${font} ${page.fontStyle === font ? 'is-selected' : ''}`}
-                          onClick={() => void onAppearanceChange({ fontStyle: font })}
-                        >
-                          <span>Ag</span>
-                          <small>{font === 'default' ? 'Default' : font === 'serif' ? 'Serif' : 'Mono'}</small>
-                        </button>
-                      ))}
+      <div className="topbar-row topbar-page-row">
+        <div className="breadcrumbs">
+          {isPage ? (
+            <PageBreadcrumbs page={page} pages={pages} groups={groups} onOpenPage={onOpenPage} />
+          ) : (
+            <>
+              <PageIcon name={specialIcon} size={16} />
+              <span className="breadcrumb-current">{title}</span>
+            </>
+          )}
+        </div>
+
+        <div className="topbar-actions">
+          <span className={`save-state ${saving ? 'is-saving' : ''}`} aria-live="polite">
+            {saving ? 'Saving…' : editedLabel(editedAt)}
+          </span>
+          <button type="button" className={`icon-button optional-action ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
+            <Network size={17} />
+          </button>
+          {isPage && (
+            <>
+              <button type="button" className="share-button" onClick={onShare}>Share</button>
+              <button type="button" className="icon-button optional-action" onClick={onCopyLink} aria-label="Copy local page link" title="Copy local link">
+                {copied ? <Check size={16} /> : <Link size={16} />}
+              </button>
+              <button type="button" className={`icon-button optional-action ${favorite ? 'is-favorite' : ''}`} onClick={onFavorite} aria-label={favorite ? 'Remove from Favorites' : 'Add to Favorites'} title={favorite ? 'Remove from Favorites' : 'Add to Favorites'}>
+                <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
+              </button>
+              <button type="button" className="icon-button comments-button" onClick={onComments} aria-label={commentCount > 0 ? `Comments, ${commentCount}` : 'Comments'} title="Comments">
+                <MessageSquare size={17} />{commentCount > 0 && <span className="comments-count">{commentCount}</span>}
+              </button>
+            </>
+          )}
+          {isPage && (
+            <NotionPopover
+              open={moreOpen}
+              onOpenChange={setMoreOpen}
+              className="topbar-popover more-popover"
+              role="menu"
+              ariaLabel="Page actions"
+              side="bottom"
+              align="end"
+              contentRef={menuRef}
+              trigger={<button ref={moreButtonRef} type="button" className="icon-button" aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
+                <MoreHorizontal size={18} />
+              </button>}
+            >
+              {moreOpen && (() => {
+                const q = actionQuery.trim().toLowerCase();
+                const matches = (label: string): boolean => !q || label.toLowerCase().includes(q);
+                const favLabel = favorite ? 'Remove from Favorites' : 'Add to Favorites';
+                const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Customize layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
+                const hasTrash = matches('Move to Trash');
+                return (
+                  <>
+                    {isMobile && <div className="mobile-sheet-handle" aria-hidden="true" />}
+                    {isMobile && (
+                      <div className="mobile-sheet-font-strip" role="group" aria-label="Font style">
+                        {(['default', 'serif', 'mono'] as PageFontStyle[]).map((font) => (
+                          <button
+                            key={font}
+                            type="button"
+                            className={`font-style-tile font-${font} ${page.fontStyle === font ? 'is-selected' : ''}`}
+                            onClick={() => void onAppearanceChange({ fontStyle: font })}
+                          >
+                            <span>Ag</span>
+                            <small>{font === 'default' ? 'Default' : font === 'serif' ? 'Serif' : 'Mono'}</small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="popover-search-box">
+                      <Search size={14} aria-hidden="true" />
+                      <input
+                        ref={actionSearchRef}
+                        type="text"
+                        value={actionQuery}
+                        onChange={(event) => setActionQuery(event.target.value)}
+                        placeholder="Search actions..."
+                        aria-label="Search page actions"
+                      />
                     </div>
-                  )}
-                  <div className="popover-search-box">
-                    <Search size={14} aria-hidden="true" />
-                    <input
-                      ref={actionSearchRef}
-                      type="text"
-                      value={actionQuery}
-                      onChange={(event) => setActionQuery(event.target.value)}
-                      placeholder="Search actions..."
-                      aria-label="Search page actions"
-                    />
-                  </div>
-                  {matches('Copy link') && <button type="button" role="menuitem" onClick={copy}><Copy size={15} /><span>Copy link</span><kbd>Ctrl+L</kbd></button>}
-                  {matches('Copy page contents') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} /><span>Copy page contents</span></button>}
-                  {matches('Undo') && <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} /><span>Undo</span><kbd>Ctrl+Z</kbd></button>}
-                  {matches('Duplicate') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} /><span>Duplicate</span><kbd>Ctrl+D</kbd></button>}
-                  {matches('Move to') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} /><span>Move to</span></button>}
-                  {matches('Appearance & layout') && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={page.locked}
-                      title={page.locked ? 'This page must be unlocked first' : undefined}
-                      onClick={() => {
+                    {matches('Copy link') && <button type="button" role="menuitem" onClick={copy}><Copy size={15} /><span>Copy link</span><kbd>Ctrl+L</kbd></button>}
+                    {matches('Copy page contents') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} /><span>Copy page contents</span></button>}
+                    {matches('Undo') && <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} /><span>Undo</span><kbd>Ctrl+Z</kbd></button>}
+                    {matches('Duplicate') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} /><span>Duplicate</span><kbd>Ctrl+D</kbd></button>}
+                    {matches('Move to') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} /><span>Move to</span></button>}
+                    {matches('Appearance & layout') && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={page.locked}
+                        title={page.locked ? 'This page must be unlocked first' : undefined}
+                        onClick={() => {
                           const rect = moreButtonRef.current?.getBoundingClientRect();
-                        setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
+                          setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
+                          setMoreOpen(false);
+                          setAppearanceOpen(true);
+                        }}
+                      ><Palette size={15} /><span>Appearance &amp; layout</span></button>
+                    )}
+                    {matches('Customize layout') && (
+                      <button type="button" role="menuitem" disabled={page.locked} onClick={() => {
+                        const rect = moreButtonRef.current?.getBoundingClientRect();
                         setMoreOpen(false);
-                        setAppearanceOpen(true);
-                      }}
-                    ><Palette size={15} /><span>Appearance &amp; layout</span></button>
-                  )}
-                  {matches('Customize layout') && (
-                    <button type="button" role="menuitem" disabled={page.locked} onClick={() => {
-                      const rect = moreButtonRef.current?.getBoundingClientRect();
-                      setMoreOpen(false);
-                      onCustomizeLayout?.({ left: rect ? Math.max(8, rect.left - 300) : 24, top: rect ? rect.bottom + 6 : 80 });
-                    }}><Palette size={15} /><span>Customize layout</span></button>
-                  )}
-                  {matches('Lock page') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>}
-                  {matches('Import') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>}
-                  {matches('Export') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} /><span>Export</span></button>}
-                  {matches(favLabel) && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} /><span>{favLabel}</span></button>}
-                  {hasPrimary && hasTrash && <div className="menu-separator" />}
-                  {hasTrash && <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} /><span>Move to Trash</span></button>}
-                  {!hasPrimary && !hasTrash && <div className="block-menu-empty">No matching actions</div>}
-                  <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
-                </>
-              );
-            })()}
-          </NotionPopover>
-        )}
-        {isPage && moveOpen && (
-          <MovePageDialog page={page} pages={pages} onClose={closeMoveDialog} onMove={onMove} onError={onError} />
-        )}
-        {isPage && appearanceOpen && (
-          <PageAppearanceMenu page={page} style={appearancePosition} onClose={() => setAppearanceOpen(false)} onChange={onAppearanceChange} />
-        )}
+                        onCustomizeLayout?.({ left: rect ? Math.max(8, rect.left - 300) : 24, top: rect ? rect.bottom + 6 : 80 });
+                      }}><Palette size={15} /><span>Customize layout</span></button>
+                    )}
+                    {matches('Lock page') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>}
+                    {matches('Import') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>}
+                    {matches('Export') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} /><span>Export</span></button>}
+                    {matches(favLabel) && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} /><span>{favLabel}</span></button>}
+                    {hasPrimary && hasTrash && <div className="menu-separator" />}
+                    {hasTrash && <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} /><span>Move to Trash</span></button>}
+                    {!hasPrimary && !hasTrash && <div className="block-menu-empty">No matching actions</div>}
+                    <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
+                  </>
+                );
+              })()}
+            </NotionPopover>
+          )}
+          {isPage && moveOpen && (
+            <MovePageDialog page={page} pages={pages} onClose={closeMoveDialog} onMove={onMove} onError={onError} />
+          )}
+          {isPage && appearanceOpen && (
+            <PageAppearanceMenu page={page} style={appearancePosition} onClose={() => setAppearanceOpen(false)} onChange={onAppearanceChange} />
+          )}
+        </div>
       </div>
     </header>
   );

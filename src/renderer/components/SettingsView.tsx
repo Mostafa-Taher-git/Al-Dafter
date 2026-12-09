@@ -11,7 +11,7 @@ import { AssetImage, uploadAsset } from '../assets';
 import { PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
-import { importNotionZip, type ImportProgress } from '../notion-import';
+import { importNotionZip, insertBlocksChunked, type ImportProgress } from '../notion-import';
 import { readZipEntries } from '../zip-import';
 import logo from '../assets/al-dafter-logo.png';
 import type {
@@ -41,7 +41,7 @@ interface Props {
 type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
 type CustomEmojiEntry = AppSettings['customEmoji'][number];
-interface ImportResult { kind: 'page' | 'database' | 'desktop'; name: string; count?: number }
+interface ImportResult { kind: 'page' | 'database' | 'desktop'; name: string; count?: number; warnings?: string[] }
 
 interface SectionDefinition {
   id: SectionId;
@@ -183,7 +183,7 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
   }
   if (extension === 'zip') {
     const result = await importNotionZip(file, onProgress);
-    return { kind: 'page', name: file.name, count: result.pages + result.databases };
+    return { kind: 'page', name: file.name, count: result.pages + result.databases, warnings: result.warnings };
   }
   if (!['txt', 'md', 'markdown', 'html', 'htm', 'csv', 'tsv'].includes(extension)) {
     throw new Error(`${file.name} is not a supported import file.`);
@@ -213,12 +213,14 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
   const parsed = extension === 'html' || extension === 'htm'
     ? htmlToPageBlocks(text)
     : { title: '', blocks: markdownToBlocks(text) };
-  await api.pages.import({
-    title: parsed.title || fileTitle(file),
+  // Long Notion/Markdown documents routinely exceed the vault's per-call block
+  // limit, so create the page first and insert its blocks in accepted chunks.
+  const created = await api.pages.create({
+    title: (parsed.title || fileTitle(file)).slice(0, 500),
     icon: extension === 'html' || extension === 'htm' ? '🌐' : extension === 'md' || extension === 'markdown' ? '📝' : '📄',
     parentId: null,
-    blocks: parsed.blocks,
   });
+  await insertBlocksChunked(created.page.id, parsed.blocks);
   return { kind: 'page', name: file.name, count: parsed.blocks.length };
 }
 
@@ -581,7 +583,9 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     const databaseCount = imported.filter((item) => item.kind === 'database').length;
     const rowCount = imported.filter((item) => item.kind === 'database').reduce((total, item) => total + (item.count ?? 0), 0);
     const summary = [pageCount > 0 ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : '', databaseCount > 0 ? `${databaseCount} database${databaseCount === 1 ? '' : 's'} (${rowCount} rows)` : '', desktop.length > 0 ? `${desktop.length} PDF/Word file${desktop.length === 1 ? '' : 's'} selected for the desktop picker` : ''].filter(Boolean).join(', ');
-    if (summary) onNotice(`Import finished: ${summary}.`);
+    const warnings = imported.flatMap((item) => item.warnings ?? []);
+    if (summary) onNotice(`Import finished: ${summary}.${warnings.length > 0 ? ` ${warnings.length} file${warnings.length === 1 ? '' : 's'} skipped with a warning: ${warnings.slice(0, 3).join(' ')}` : ''}`);
+    else if (warnings.length > 0) onNotice(`Import finished with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}: ${warnings.slice(0, 3).join(' ')}`);
     if (errors.length > 0) onError(errors.join(' '));
     setImportProgress('');
     setImporting(false);

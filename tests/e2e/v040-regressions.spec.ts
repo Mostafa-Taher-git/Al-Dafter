@@ -52,7 +52,7 @@ test('Bug A: app shell locked to viewport; nothing cut off; footer inside sideba
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
 
-test('Section 0.2 + Bug A: unified document scroll (cover+icon+title+blocks in one container; 44px pinned topbar)', async () => {
+test('Section 0.2 + Bug A: unified document scroll (cover+icon+title+blocks in one container; two-tier pinned topbar)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -83,8 +83,9 @@ test('Section 0.2 + Bug A: unified document scroll (cover+icon+title+blocks in o
         bodyScroller: scrollEl('.page-blocks'),
       };
     });
-    expect(result.topbarHeight).toBeGreaterThanOrEqual(43);
-    expect(result.topbarHeight).toBeLessThanOrEqual(45);
+    // Pass D: Row 1 = tabs/navigation, Row 2 = breadcrumbs/actions (~40px each).
+    expect(result.topbarHeight).toBeGreaterThanOrEqual(78);
+    expect(result.topbarHeight).toBeLessThanOrEqual(90);
     expect(result.titleInsideScroll).toBe(true);
     expect(result.blocksInsideScroll).toBe(true);
     expect(result.headerInsideScroll).toBe(true);
