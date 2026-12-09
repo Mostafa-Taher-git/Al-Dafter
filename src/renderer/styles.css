@@ -2856,18 +2856,29 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .database-view.wrap-content .database-input { height: auto; min-height: 29px; padding-top: 4px; padding-bottom: 4px; white-space: normal; }
 .database-view.wrap-content .board-card-title { flex-wrap: wrap; }
 
-/* ===== Pass D: Notion two-tier top bar ===== */
+/* ===== Pass D: Notion two-tier top bar + frameless titlebar overlay ===== */
 .topbar { flex: 0 0 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto; padding: 0; overflow: visible; }
 .topbar-row { display: flex; align-items: center; width: 100%; min-width: 0; }
-.topbar-tab-row { position: relative; gap: 3px; height: 40px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--line); }
-.topbar-page-row { justify-content: space-between; gap: 10px; height: 40px; padding: 0 11px 0 15px; }
+.topbar-tab-row { position: relative; gap: 3px; height: 40px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--line); background: var(--sidebar); -webkit-app-region: drag; }
+html.has-titlebar-overlay .topbar-tab-row { padding-right: 144px; }
+html.has-titlebar-overlay .sidebar-header { height: 40px; padding-top: 0; padding-bottom: 0; -webkit-app-region: drag; }
+html.has-titlebar-overlay .sidebar-header button,
+html.has-titlebar-overlay .sidebar-header a,
+html.has-titlebar-overlay .sidebar-header input,
+.topbar-tab-row button,
+.topbar-tab-row a,
+.topbar-tab-row input,
+.topbar-tab-row .workspace-tab { -webkit-app-region: no-drag; }
+.topbar-page-row { justify-content: space-between; gap: 10px; height: 40px; padding: 0 11px 0 15px; background: var(--bg); }
 .topbar-history-group { display: flex; align-items: center; flex: 0 0 auto; gap: 1px; }
 .topbar-sidebar-toggle { flex: 0 0 32px; width: 32px; height: 32px; }
 .topbar-sidebar-toggle > img { width: 26px; height: 26px; opacity: 1; transform: none; }
 @media (hover: hover) { .topbar-sidebar-toggle:hover > img, .topbar-sidebar-toggle:focus-visible > img { opacity: 1; transform: none; } }
-.topbar .workspace-tabs { flex: 1 1 auto; width: auto; height: 38px; padding: 0; border-bottom: 0; }
-.topbar .workspace-tab { flex: 0 1 200px; min-width: 92px; height: 30px; }
-.topbar .workspace-tab-list { height: 30px; }
+.topbar .workspace-tabs { flex: 1 1 auto; justify-content: flex-start; gap: 0; width: auto; height: 40px; padding: 0; border-bottom: 0; background: transparent; }
+.topbar .workspace-tab-list { flex: 0 1 auto; gap: 0; height: 40px; }
+.topbar .workspace-tab { flex: 0 1 200px; min-width: 96px; height: 40px; border-radius: 0; border-right: 1px solid var(--line); background: transparent; }
+.topbar .workspace-tab.is-active { background: var(--bg); box-shadow: none; }
+.topbar .workspace-tab-add { flex: 0 0 32px; width: 32px; height: 30px; margin-inline-start: 4px; border-radius: 6px; }
 
 /* Breadcrumb trail + static section label */
 .breadcrumbs { flex: 1 1 auto; gap: 2px; overflow: hidden; }
@@ -2877,18 +2888,19 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .breadcrumb-segment.is-current { color: var(--text); font-weight: 500; }
 .breadcrumb-segment > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-section-label { display: inline-flex; align-items: center; flex: 0 0 auto; height: 20px; margin-inline-start: 3px; padding: 0 6px; border-radius: 4px; background: var(--hover); color: var(--muted); font-size: 11px; font-weight: 500; pointer-events: none; user-select: none; }
-.breadcrumb-menu-popover { z-index: var(--z-menu); width: 252px; max-height: 330px; overflow: visible; padding: 5px; border: 1px solid var(--menu-border); border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
-.breadcrumb-menu { display: flex; flex-direction: column; gap: 1px; overflow: visible; }
+.breadcrumb-menu-popover { z-index: var(--z-menu); width: 256px; overflow: hidden; padding: 5px; border: 1px solid var(--menu-border); border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.breadcrumb-menu { display: flex; flex-direction: column; gap: 1px; }
+.breadcrumb-menu-scroll { display: flex; flex-direction: column; gap: 1px; max-height: min(60vh, 340px); overflow-x: hidden; overflow-y: auto; }
 .breadcrumb-menu-section { padding: 5px 7px 3px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
 .breadcrumb-menu-item-wrap { position: relative; }
 .breadcrumb-menu-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 29px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
-.breadcrumb-menu-item > .page-icon, .breadcrumb-menu-item > svg { flex: 0 0 auto; }
-.breadcrumb-menu-item > span:not(.page-icon) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumb-menu-item > :not(.breadcrumb-menu-title) { flex: 0 0 auto; }
+.breadcrumb-menu-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+html[dir='rtl'] .breadcrumb-menu-title { text-align: right; }
 .breadcrumb-menu-item:hover, .breadcrumb-menu-item:focus-visible { background: var(--hover); }
 .breadcrumb-menu-chevron { flex: 0 0 auto; color: var(--faint); }
-.breadcrumb-submenu { position: absolute; z-index: 2; top: -4px; left: calc(100% + 4px); width: 230px; max-height: 280px; overflow: visible; padding: 5px; border: 1px solid var(--menu-border); border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
-html[dir='rtl'] .breadcrumb-submenu { right: calc(100% + 4px); left: auto; }
-.breadcrumb-menu-more { height: 27px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; }
+.breadcrumb-submenu { position: fixed; z-index: calc(var(--z-menu) + 5); display: flex; flex-direction: column; gap: 1px; width: 236px; max-height: min(60vh, 320px); overflow-x: hidden; overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.breadcrumb-menu-more { flex: 0 0 auto; height: 27px; margin-top: 2px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; }
 .breadcrumb-menu-more:hover { background: var(--hover); color: var(--text); }
 
 /* ===== Pass D: split New Tab switcher ===== */

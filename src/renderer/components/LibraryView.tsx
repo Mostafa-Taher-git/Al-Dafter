@@ -181,7 +181,8 @@ export function LibraryView({
       const parent = pages.find((item) => item.id === page.parentId);
       if (parent) return { icon: parent.icon || 'file-text', label: parent.title || 'Untitled' };
     }
-    return { icon: 'folder', label: resolveSectionName(page, pages, groups) };
+    const section = resolveSectionName(page, pages, groups);
+    return section ? { icon: 'folder', label: section } : { icon: '', label: '—' };
   };
 
   const applyFavorite = (value: boolean): void => {

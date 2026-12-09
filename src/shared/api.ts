@@ -31,6 +31,8 @@ export interface ALDafterApi {
   backup(): Promise<BackupResult>;
   showBackup(path: string): Promise<void>;
   openExternal(url: string): Promise<void>;
+  /** Desktop window chrome integration (hidden OS titlebar + native overlay controls). */
+  windowChrome?: { overlay: boolean; setTheme(theme: 'dark' | 'light'): void };
   /** Letter K — help/keyboard-shortcuts: cmd/ctrl + / - / 0 zoom the app (0.6–2.0, step 0.1). */
   zoom: { in(): number; out(): number; reset(): number; set(factor: number): number; factor(): number; level(): number };
   pages: {

@@ -9,6 +9,10 @@ const api: ALDafterApi = {
   backup: () => ipcRenderer.invoke('vault:backup'),
   showBackup: (path) => ipcRenderer.invoke('vault:show-backup', path),
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
+  windowChrome: {
+    overlay: process.platform === 'win32' || process.platform === 'linux',
+    setTheme: (theme) => ipcRenderer.send('window:set-titlebar-theme', theme),
+  },
   zoom: (() => {
     let factor = 1;
     const clamp = (value: number): number => Math.max(0.6, Math.min(2, Math.round(value * 10) / 10));

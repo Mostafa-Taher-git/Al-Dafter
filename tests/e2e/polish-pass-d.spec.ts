@@ -239,10 +239,24 @@ test('renders the two-tier topbar with a static section label and nested breadcr
       const parent = await window.alDafter.pages.create({ title: 'Crumb parent' });
       const child = await window.alDafter.pages.create({ title: 'Crumb child', parentId: parent.page.id });
       const grand = await window.alDafter.pages.create({ title: 'Crumb grand', parentId: child.page.id });
-      return { parent: parent.page.id, child: child.page.id, grand: grand.page.id };
+      const loose = await window.alDafter.pages.create({ title: 'Ungrouped page' });
+      const current = await window.alDafter.settings.get<{ sidebarGroups?: Array<{ id: string; name: string; pageIds: string[] }> }>('app-settings', {});
+      const groups = current.sidebarGroups ?? [{ id: 'private', name: 'Private', pageIds: [] }];
+      const nextGroups = groups.map((group) => group.id === 'private'
+        ? { ...group, pageIds: [...group.pageIds, parent.page.id] }
+        : group);
+      await window.alDafter.settings.merge('app-settings', { sidebarGroups: nextGroups }, {});
+      return { parent: parent.page.id, child: child.page.id, grand: grand.page.id, loose: loose.page.id };
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
+
+    // Ungrouped pages not assigned to any sidebar section show NO section label.
+    await page.locator(`.page-tree-row[data-page-id="${ids.loose}"] .tree-page-link`).click();
+    await expect(page.locator('.editor-title')).toHaveValue('Ungrouped page');
+    await expect(page.locator('.topbar-section-label')).toHaveCount(0);
+
+    // Pages inside a real sidebar section show that section's static label (not a button).
     await page.locator(`.page-tree-row[data-page-id="${ids.parent}"] .tree-page-link`).click();
     await expect(page.locator('.editor-title')).toHaveValue('Crumb parent');
 
@@ -268,15 +282,17 @@ test('renders the two-tier topbar with a static section label and nested breadcr
     await expect(menu).toBeVisible();
     await expect(menu.locator('.breadcrumb-menu-section')).toHaveText('Private');
     const parentItem = menu.locator('.breadcrumb-menu-item').filter({ hasText: 'Crumb parent' }).first();
+    // Icon stays flush-left inside the menu row (never centered).
+    const itemBox = await parentItem.boundingBox();
+    const titleBox = await parentItem.locator('.breadcrumb-menu-title').boundingBox();
+    expect(itemBox && titleBox && (titleBox.x - itemBox.x)).toBeLessThan(40);
     await parentItem.hover();
-    const parentWrap = menu.locator('.breadcrumb-menu-item-wrap').filter({ hasText: 'Crumb parent' }).first();
-    const submenu = parentWrap.locator('.breadcrumb-submenu').first();
+    const submenu = page.locator(`.breadcrumb-submenu[data-parent-page-id="${ids.parent}"]`);
     await expect(submenu).toBeVisible();
     await expect(submenu).toContainText('Crumb child');
     const childItem = submenu.locator('.breadcrumb-menu-item').filter({ hasText: 'Crumb child' }).first();
     await childItem.hover();
-    const childWrap = submenu.locator('.breadcrumb-menu-item-wrap').filter({ hasText: 'Crumb child' }).first();
-    await expect(childWrap.locator('.breadcrumb-submenu')).toContainText('Crumb grand');
+    await expect(page.locator(`.breadcrumb-submenu[data-parent-page-id="${ids.child}"]`)).toContainText('Crumb grand');
     await page.keyboard.press('Escape');
 
     await page.keyboard.press('Control+\\');

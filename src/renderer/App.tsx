@@ -634,8 +634,11 @@ export default function App(): React.ReactElement {
 
   useEffect(() => {
     const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
+    document.documentElement.classList.toggle('has-titlebar-overlay', Boolean(api.windowChrome?.overlay));
     const applyTheme = (): void => {
-      document.documentElement.dataset.theme = resolvedTheme(settings.theme);
+      const activeTheme = resolvedTheme(settings.theme);
+      document.documentElement.dataset.theme = activeTheme;
+      api.windowChrome?.setTheme(activeTheme);
     };
     applyTheme();
     colorScheme.addEventListener('change', applyTheme);

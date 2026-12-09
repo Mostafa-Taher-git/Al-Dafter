@@ -24,10 +24,13 @@ export function rootPage(page: PageRecord, pages: PageRecord[]): PageRecord {
   return pageAncestors(page, pages)[0] ?? page;
 }
 
-/** The sidebar section a page belongs to, resolved through its root ancestor. */
-export function resolveSectionName(page: PageRecord, pages: PageRecord[], groups: SidebarGroup[]): string {
+/**
+ * The sidebar section a page belongs to, resolved through its root ancestor.
+ * Returns null when the root page is not assigned to any sidebar section.
+ */
+export function resolveSectionName(page: PageRecord, pages: PageRecord[], groups: SidebarGroup[]): string | null {
   const root = rootPage(page, pages);
-  return groups.find((group) => group.pageIds.includes(root.id))?.name ?? 'Private';
+  return groups.find((group) => group.pageIds.includes(root.id))?.name ?? null;
 }
 
 export function childPages(pageId: string, pages: PageRecord[]): PageRecord[] {
@@ -54,14 +57,12 @@ export function pageInGroup(page: PageRecord, pages: PageRecord[], group: Sideba
 }
 
 /**
- * Section filter used by Library and the New Tab switcher. Ungrouped root pages
- * fall under the fallback "Private" section, exactly like resolveSectionName.
+ * Section filter used by Library and the New Tab switcher. Only pages whose
+ * root actually belongs to that sidebar section match.
  */
-export function pageMatchesGroup(page: PageRecord, pages: PageRecord[], group: SidebarGroup, groups: SidebarGroup[]): boolean {
+export function pageMatchesGroup(page: PageRecord, pages: PageRecord[], group: SidebarGroup, _groups: SidebarGroup[]): boolean {
   const root = rootPage(page, pages);
-  if (group.pageIds.includes(root.id)) return true;
-  if (!groups.some((item) => item.pageIds.includes(root.id))) return group.name.trim().toLowerCase() === 'private';
-  return false;
+  return group.pageIds.includes(root.id);
 }
 
 export function pageInParent(page: PageRecord, parentId: string, pages: PageRecord[]): boolean {

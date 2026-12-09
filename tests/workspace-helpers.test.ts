@@ -35,10 +35,10 @@ describe('workspace navigation helpers', () => {
     expect(rootPage(pages.find((item) => item.id === 'grandchild')!, pages).id).toBe('root');
   });
 
-  it('resolves the sidebar section through the root ancestor', () => {
+  it('resolves the sidebar section through the root ancestor and returns null when ungrouped', () => {
     expect(resolveSectionName(pages.find((item) => item.id === 'grandchild')!, pages, groups)).toBe('Private');
     expect(resolveSectionName(pages.find((item) => item.id === 'work-child')!, pages, groups)).toBe('work');
-    expect(resolveSectionName(pages.find((item) => item.id === 'work')!, [], [])).toBe('Private');
+    expect(resolveSectionName(pages.find((item) => item.id === 'work')!, [], [])).toBeNull();
   });
 
   it('guards cycles and subtree membership', () => {
@@ -55,9 +55,9 @@ describe('workspace navigation helpers', () => {
     expect(pageInGroup(pages.find((item) => item.id === 'work-child')!, pages, groups[0]!)).toBe(false);
     expect(pageInParent(pages.find((item) => item.id === 'grandchild')!, 'child', pages)).toBe(true);
     expect(pageInParent(pages.find((item) => item.id === 'grandchild')!, 'work', pages)).toBe(false);
-    // Ungrouped root pages fall under the fallback Private section filter.
+    // Ungrouped root pages belong to no section until explicitly assigned.
     const loose = page('loose', 'Loose root');
-    expect(pageMatchesGroup(loose, [...pages, loose], groups[0]!, groups)).toBe(true);
+    expect(pageMatchesGroup(loose, [...pages, loose], groups[0]!, groups)).toBe(false);
     expect(pageMatchesGroup(loose, [...pages, loose], groups[1]!, groups)).toBe(false);
     expect(pageMatchesGroup(pages.find((item) => item.id === 'work-child')!, pages, groups[1]!, groups)).toBe(true);
   });

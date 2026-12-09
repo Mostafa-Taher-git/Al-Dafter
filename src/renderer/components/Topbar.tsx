@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare,
   MoreHorizontal, Network, Palette, Plus, Redo2, Search, Star, Trash2, Undo2, X,
@@ -119,7 +120,7 @@ export function WorkspaceTabs({ items, onSelect, onClose, onNew }: {
   );
 }
 
-/** One nested breadcrumb submenu entry, recursing for deeper children. */
+/** One nested breadcrumb submenu entry, portaling child panels outside the scroll box so nothing clips or spills. */
 function BreadcrumbMenuItem({ page, pages, onOpenPage, depth }: {
   page: PageRecord;
   pages: PageRecord[];
@@ -128,29 +129,71 @@ function BreadcrumbMenuItem({ page, pages, onOpenPage, depth }: {
 }): React.ReactElement {
   const children = useMemo(() => childPages(page.id, pages), [page.id, pages]);
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const cancelClose = (): void => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+  const openSubmenu = (): void => {
+    cancelClose();
+    if (children.length === 0 || depth >= 4) return;
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (rect) {
+      const submenuWidth = 236;
+      const isRtl = document.documentElement.dir === 'rtl';
+      let left = isRtl ? rect.left - submenuWidth - 4 : rect.right + 4;
+      if (left + submenuWidth > window.innerWidth - 8) left = Math.max(8, rect.left - submenuWidth - 4);
+      if (left < 8) left = Math.min(window.innerWidth - submenuWidth - 8, rect.right + 4);
+      const top = Math.max(8, Math.min(rect.top - 4, window.innerHeight - 260));
+      setCoords({ top, left });
+    }
+    setOpen(true);
+  };
+  const scheduleClose = (): void => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => setOpen(false), 120);
+  };
+
+  useEffect(() => () => cancelClose(), []);
+
   return (
     <div
+      ref={wrapRef}
       className="breadcrumb-menu-item-wrap"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onMouseEnter={openSubmenu}
+      onMouseLeave={scheduleClose}
     >
       <button
         type="button"
         className="breadcrumb-menu-item"
         role="menuitem"
         onClick={() => onOpenPage(page.id)}
-        onFocus={() => setOpen(true)}
+        onFocus={openSubmenu}
       >
         <PageIcon name={page.icon} size={16} />
-        <span dir="auto">{page.title || 'Untitled'}</span>
+        <span className="breadcrumb-menu-title" dir="auto">{page.title || 'Untitled'}</span>
         {children.length > 0 && <ChevronRight className="breadcrumb-menu-chevron" size={13} aria-hidden="true" />}
       </button>
-      {open && children.length > 0 && depth < 4 && (
-        <div className="breadcrumb-submenu" role="menu" aria-label={`${page.title || 'Untitled'} subpages`}>
-          {children.slice(0, 20).map((child) => (
+      {open && coords && children.length > 0 && depth < 4 && createPortal(
+        <div
+          className="breadcrumb-submenu"
+          role="menu"
+          data-parent-page-id={page.id}
+          aria-label={`${page.title || 'Untitled'} subpages`}
+          style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
+          onMouseEnter={cancelClose}
+          onMouseLeave={scheduleClose}
+        >
+          {children.slice(0, 60).map((child) => (
             <BreadcrumbMenuItem key={child.id} page={child} pages={pages} onOpenPage={onOpenPage} depth={depth + 1} />
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -166,12 +209,14 @@ function BreadcrumbSegment({ page, pages, groups, isCurrent, onOpenPage }: {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const section = resolveSectionName(page, pages, groups);
-  const group = groups.find((item) => item.name === section);
+  const group = section ? groups.find((item) => item.name === section) : undefined;
   const siblings = useMemo(() => {
     const rootPages = pages.filter((item) => !item.parentId && !item.trashedAt);
     const list = page.parentId
       ? pages.filter((item) => item.parentId === page.parentId && !item.trashedAt)
-      : rootPages.filter((item) => !group || group.pageIds.includes(item.id) || !groups.some((candidate) => candidate.pageIds.includes(item.id)) || item.id === page.id);
+      : group
+        ? rootPages.filter((item) => group.pageIds.includes(item.id) || item.id === page.id)
+        : rootPages.filter((item) => !groups.some((candidate) => candidate.pageIds.includes(item.id)) || item.id === page.id);
     return list.slice().sort((left, right) => (left.id === page.id ? -1 : right.id === page.id ? 1 : left.position - right.position || left.title.localeCompare(right.title)));
   }, [group, groups, page.id, page.parentId, pages]);
   const shown = expanded ? siblings : siblings.slice(0, 8);
@@ -191,10 +236,12 @@ function BreadcrumbSegment({ page, pages, groups, isCurrent, onOpenPage }: {
       )}
     >
       <div className="breadcrumb-menu">
-        {!page.parentId && <div className="breadcrumb-menu-section">{section}</div>}
-        {shown.map((item) => (
-          <BreadcrumbMenuItem key={item.id} page={item} pages={pages} onOpenPage={(id) => { setOpen(false); onOpenPage(id); }} depth={0} />
-        ))}
+        {!page.parentId && section && <div className="breadcrumb-menu-section">{section}</div>}
+        <div className="breadcrumb-menu-scroll">
+          {shown.map((item) => (
+            <BreadcrumbMenuItem key={item.id} page={item} pages={pages} onOpenPage={(id) => { setOpen(false); onOpenPage(id); }} depth={0} />
+          ))}
+        </div>
         {remaining > 0 && (
           <button type="button" className="breadcrumb-menu-more" onClick={() => setExpanded(true)}>{remaining} more</button>
         )}
@@ -217,7 +264,7 @@ function PageBreadcrumbs({ page, pages, groups, onOpenPage }: {
         <span className="breadcrumb-part" key={segment.id}>
           {index > 0 && <span className="breadcrumb-slash" aria-hidden="true">/</span>}
           <BreadcrumbSegment page={segment} pages={pages} groups={groups} isCurrent={index === chain.length - 1} onOpenPage={onOpenPage} />
-          {index === 0 && <span className="topbar-section-label" data-section={section}>{section}</span>}
+          {index === 0 && section && <span className="topbar-section-label" data-section={section}>{section}</span>}
         </span>
       ))}
     </>

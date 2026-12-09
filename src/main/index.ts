@@ -55,6 +55,7 @@ if (!hasLock) {
 }
 
 function createWindow(): void {
+  const useTitleBarOverlay = process.platform === 'win32' || process.platform === 'linux';
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -63,6 +64,14 @@ function createWindow(): void {
     backgroundColor: '#191919',
     title: 'AL-Dafter',
     autoHideMenuBar: true,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(useTitleBarOverlay ? {
+      titleBarOverlay: {
+        color: '#191919',
+        symbolColor: '#d4d4d2',
+        height: 40,
+      },
+    } : {}),
     webPreferences: {
       preload: join(dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -159,6 +168,20 @@ function registerIpc(): void {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only web links can be opened.');
     return shell.openExternal(parsed.href);
+  });
+  ipcMain.on('window:set-titlebar-theme', (event, theme: unknown) => {
+    if (theme !== 'dark' && theme !== 'light') return;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed() || typeof win.setTitleBarOverlay !== 'function') return;
+    try {
+      win.setTitleBarOverlay({
+        color: theme === 'light' ? '#ffffff' : '#191919',
+        symbolColor: theme === 'light' ? '#37352f' : '#d4d4d2',
+        height: 40,
+      });
+    } catch {
+      // Non-overlay platforms ignore titleBarOverlay updates.
+    }
   });
 
   ipcMain.handle('pages:list', async (event, includeTrashed: boolean) => {
