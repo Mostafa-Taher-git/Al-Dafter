@@ -46,7 +46,7 @@ test('opens the Library from the sidebar with search', async () => {
     await search.fill('zzz-no-such-page');
     await expect(view.getByText('No pages match')).toBeVisible();
     await search.fill('');
-    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

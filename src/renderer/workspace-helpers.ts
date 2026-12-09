@@ -7,8 +7,7 @@ export function pagesById(pages: PageRecord[]): Map<string, PageRecord> {
 }
 
 /** Root-first ancestor chain, ending with the page itself. Cycle-safe. */
-export function pageAncestors(page: PageRecord, pages: PageRecord[]): PageRecord[] {
-  const byId = pagesById(pages);
+export function pageAncestors(page: PageRecord, pages: PageRecord[], byId: Map<string, PageRecord> = pagesById(pages)): PageRecord[] {
   const chain: PageRecord[] = [];
   const seen = new Set<string>();
   let current: PageRecord | undefined = page;
@@ -92,8 +91,18 @@ export function recencyBucket(timestamp: number, now = Date.now()): 'Today' | 'Y
 /** Expandable Library rows: one entry per visible page, children only under an expanded parent. */
 export function visibleLibraryRows(pages: PageRecord[], expanded: Set<string>): Array<{ page: PageRecord; depth: number }> {
   const rows: Array<{ page: PageRecord; depth: number }> = [];
+  // O(N) bucketing keeps deep trees linear instead of filtering the whole list per node.
+  const childrenByParent = new Map<string | null, PageRecord[]>();
+  for (const page of pages) {
+    if (page.trashedAt) continue;
+    const bucket = childrenByParent.get(page.parentId);
+    if (bucket) bucket.push(page); else childrenByParent.set(page.parentId, [page]);
+  }
+  for (const bucket of childrenByParent.values()) {
+    bucket.sort((left, right) => left.position - right.position || left.title.localeCompare(right.title));
+  }
   const walk = (parentId: string | null, depth: number): void => {
-    for (const page of pages.filter((item) => item.parentId === parentId && !item.trashedAt)) {
+    for (const page of childrenByParent.get(parentId) ?? []) {
       rows.push({ page, depth });
       if (expanded.has(page.id)) walk(page.id, depth + 1);
     }

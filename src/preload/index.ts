@@ -12,6 +12,11 @@ const api: ALDafterApi = {
   windowChrome: {
     overlay: process.platform === 'win32' || process.platform === 'linux',
     setTheme: (theme) => ipcRenderer.send('window:set-titlebar-theme', theme),
+    onFullscreenChange: (listener) => {
+      const handler = (_event: unknown, full: boolean): void => listener(Boolean(full));
+      ipcRenderer.on('window:fullscreen-changed', handler);
+      return () => { ipcRenderer.removeListener('window:fullscreen-changed', handler); };
+    },
   },
   zoom: (() => {
     let factor = 1;

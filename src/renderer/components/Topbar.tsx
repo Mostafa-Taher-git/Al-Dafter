@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare,
@@ -10,10 +10,10 @@ import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
 import { NotionPopover } from './RadixUI';
 import { editedLabel } from '../edited-label.js';
-import { childPages, pageAncestors, resolveSectionName } from '../workspace-helpers.js';
+import { pageAncestors, resolveSectionName } from '../workspace-helpers.js';
 import logo from '../assets/al-dafter-logo.png';
 
-interface Props {
+interface PageBarProps {
   title: string;
   page: PageRecord | null;
   pages: PageRecord[];
@@ -24,6 +24,27 @@ interface Props {
   favorite: boolean;
   commentCount: number;
   wordCount: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onOpenPage: (id: string) => void;
+  onShare: () => void;
+  onCopyLink: () => void;
+  onCopyContents: () => void;
+  onFavorite: () => void;
+  onDuplicate: () => void;
+  onMove: (parentId: string | null) => Promise<void>;
+  onAppearanceChange: (patch: PagePatch) => Promise<void>;
+  onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
+  onToggleLock: () => Promise<void>;
+  onOpenGraph: () => void;
+  onComments: () => void;
+  onTrash: () => void;
+  onImport: () => void;
+  onError: (message: string) => void;
+}
+
+interface TabsProps {
   canGoBack: boolean;
   canGoForward: boolean;
   canUndo: boolean;
@@ -41,21 +62,6 @@ interface Props {
   onToggleSidebar: () => void;
   onSidebarPeekOpen: () => void;
   onSidebarPeekClose: () => void;
-  onOpenPage: (id: string) => void;
-  onShare: () => void;
-  onCopyLink: () => void;
-  onCopyContents: () => void;
-  onFavorite: () => void;
-  onDuplicate: () => void;
-  onMove: (parentId: string | null) => Promise<void>;
-  onAppearanceChange: (patch: PagePatch) => Promise<void>;
-  onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
-  onToggleLock: () => Promise<void>;
-  onOpenGraph: () => void;
-  onComments: () => void;
-  onTrash: () => void;
-  onImport: () => void;
-  onError: (message: string) => void;
 }
 
 export interface WorkspaceTabItem {
@@ -121,13 +127,14 @@ export function WorkspaceTabs({ items, onSelect, onClose, onNew }: {
 }
 
 /** One nested breadcrumb submenu entry, portaling child panels outside the scroll box so nothing clips or spills. */
-function BreadcrumbMenuItem({ page, pages, onOpenPage, depth }: {
+function BreadcrumbMenuItem({ page, pages, childrenByParent, onOpenPage, depth }: {
   page: PageRecord;
   pages: PageRecord[];
+  childrenByParent: Map<string | null, PageRecord[]>;
   onOpenPage: (id: string) => void;
   depth: number;
 }): React.ReactElement {
-  const children = useMemo(() => childPages(page.id, pages), [page.id, pages]);
+  const children = childrenByParent.get(page.id) ?? [];
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -190,7 +197,7 @@ function BreadcrumbMenuItem({ page, pages, onOpenPage, depth }: {
           onMouseLeave={scheduleClose}
         >
           {children.slice(0, 60).map((child) => (
-            <BreadcrumbMenuItem key={child.id} page={child} pages={pages} onOpenPage={onOpenPage} depth={depth + 1} />
+            <BreadcrumbMenuItem key={child.id} page={child} pages={pages} childrenByParent={childrenByParent} onOpenPage={onOpenPage} depth={depth + 1} />
           ))}
         </div>,
         document.body,
@@ -199,32 +206,33 @@ function BreadcrumbMenuItem({ page, pages, onOpenPage, depth }: {
   );
 }
 
-function BreadcrumbSegment({ page, pages, groups, isCurrent, onOpenPage }: {
+function BreadcrumbSegment({ page, pages, groups, childrenByParent, isCurrent, onOpenPage }: {
   page: PageRecord;
   pages: PageRecord[];
   groups: SidebarGroup[];
+  childrenByParent: Map<string | null, PageRecord[]>;
   isCurrent: boolean;
   onOpenPage: (id: string) => void;
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [limit, setLimit] = useState(8);
   const section = resolveSectionName(page, pages, groups);
   const group = section ? groups.find((item) => item.name === section) : undefined;
   const siblings = useMemo(() => {
-    const rootPages = pages.filter((item) => !item.parentId && !item.trashedAt);
+    const rootPages = (childrenByParent.get(null) ?? []).filter((item) => !item.trashedAt);
     const list = page.parentId
-      ? pages.filter((item) => item.parentId === page.parentId && !item.trashedAt)
+      ? (childrenByParent.get(page.parentId) ?? []).filter((item) => !item.trashedAt)
       : group
         ? rootPages.filter((item) => group.pageIds.includes(item.id) || item.id === page.id)
         : rootPages.filter((item) => !groups.some((candidate) => candidate.pageIds.includes(item.id)) || item.id === page.id);
     return list.slice().sort((left, right) => (left.id === page.id ? -1 : right.id === page.id ? 1 : left.position - right.position || left.title.localeCompare(right.title)));
-  }, [group, groups, page.id, page.parentId, pages]);
-  const shown = expanded ? siblings : siblings.slice(0, 8);
+  }, [childrenByParent, group, groups, page.id, page.parentId]);
+  const shown = siblings.slice(0, limit);
   const remaining = siblings.length - shown.length;
   return (
     <NotionPopover
       open={open}
-      onOpenChange={(next) => { setOpen(next); if (!next) setExpanded(false); }}
+      onOpenChange={(next) => { setOpen(next); if (!next) setLimit(8); }}
       className="breadcrumb-menu-popover"
       role="menu"
       ariaLabel={`Pages at ${page.title || 'Untitled'}`}
@@ -239,11 +247,11 @@ function BreadcrumbSegment({ page, pages, groups, isCurrent, onOpenPage }: {
         {!page.parentId && section && <div className="breadcrumb-menu-section">{section}</div>}
         <div className="breadcrumb-menu-scroll">
           {shown.map((item) => (
-            <BreadcrumbMenuItem key={item.id} page={item} pages={pages} onOpenPage={(id) => { setOpen(false); onOpenPage(id); }} depth={0} />
+            <BreadcrumbMenuItem key={item.id} page={item} pages={pages} childrenByParent={childrenByParent} onOpenPage={(id) => { setOpen(false); onOpenPage(id); }} depth={0} />
           ))}
         </div>
         {remaining > 0 && (
-          <button type="button" className="breadcrumb-menu-more" onClick={() => setExpanded(true)}>{remaining} more</button>
+          <button type="button" className="breadcrumb-menu-more" onClick={() => setLimit((current) => current + 50)}>Show {Math.min(50, remaining)} more ({remaining})</button>
         )}
       </div>
     </NotionPopover>
@@ -256,14 +264,24 @@ function PageBreadcrumbs({ page, pages, groups, onOpenPage }: {
   groups: SidebarGroup[];
   onOpenPage: (id: string) => void;
 }): React.ReactElement {
-  const chain = useMemo(() => pageAncestors(page, pages), [page, pages]);
+  const pageById = useMemo(() => new Map(pages.map((item) => [item.id, item])), [pages]);
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, PageRecord[]>();
+    for (const item of pages) {
+      if (item.trashedAt) continue;
+      const bucket = map.get(item.parentId);
+      if (bucket) bucket.push(item); else map.set(item.parentId, [item]);
+    }
+    return map;
+  }, [pages]);
+  const chain = useMemo(() => pageAncestors(page, pages, pageById), [page, pageById, pages]);
   const section = resolveSectionName(page, pages, groups);
   return (
     <>
       {chain.map((segment, index) => (
         <span className="breadcrumb-part" key={segment.id}>
           {index > 0 && <span className="breadcrumb-slash" aria-hidden="true">/</span>}
-          <BreadcrumbSegment page={segment} pages={pages} groups={groups} isCurrent={index === chain.length - 1} onOpenPage={onOpenPage} />
+          <BreadcrumbSegment page={segment} pages={pages} groups={groups} childrenByParent={childrenByParent} isCurrent={index === chain.length - 1} onOpenPage={onOpenPage} />
           {index === 0 && section && <span className="topbar-section-label" data-section={section}>{section}</span>}
         </span>
       ))}
@@ -271,12 +289,18 @@ function PageBreadcrumbs({ page, pages, groups, onOpenPage }: {
   );
 }
 
-export function Topbar({
+interface Props extends PageBarProps, TabsProps {
+  /** Render only one tier when the shell places the rows in different containers. */
+  row?: 'tabs' | 'page' | 'both';
+}
+
+function TopbarBase({
   title, page, pages, groups, viewKind, saving, editedAt, favorite, commentCount, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, tabs, onSelectTab, onCloseTab, onNewTab,
   onBack, onForward, onUndo, onRedo,
   onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
   onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
+  row = 'both',
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
   const [actionQuery, setActionQuery] = useState('');
@@ -363,7 +387,8 @@ export function Topbar({
     : viewKind === 'library' ? 'book-open' : viewKind === 'graph' ? 'network' : viewKind === 'meetings' ? 'calendar-days' : 'home';
 
   return (
-    <header className="topbar">
+    <>
+      {row !== 'page' && (
       <div className="topbar-row topbar-tab-row">
         {showSidebarToggle && (
           <button
@@ -389,7 +414,8 @@ export function Topbar({
         </div>
         <WorkspaceTabs items={tabs} onSelect={onSelectTab} onClose={onCloseTab} onNew={onNewTab} />
       </div>
-
+      )}
+      {row !== 'tabs' && (
       <div className="topbar-row topbar-page-row">
         <div className="breadcrumbs">
           {isPage ? (
@@ -519,6 +545,9 @@ export function Topbar({
           )}
         </div>
       </div>
-    </header>
+      )}
+    </>
   );
 }
+
+export const Topbar = memo(TopbarBase);

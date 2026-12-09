@@ -61,6 +61,7 @@ export function NewTabDialog({
   const [filterOpen, setFilterOpen] = useState(false);
   const [preview, setPreview] = useState<PageDetail | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const previewCache = useRef(new Map<string, PageDetail>());
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -123,9 +124,12 @@ export function NewTabDialog({
     }
     return order.flatMap((label) => {
       const rows = buckets.get(label) ?? [];
-      return rows.length > 0 ? [{ label, rows }] : [];
+      if (rows.length === 0) return [];
+      // Window each recency group: a 1,600-page workspace must not mount all rows.
+      const limit = groupLimits[label] ?? 50;
+      return [{ label, rows: rows.slice(0, limit), total: rows.length }];
     });
-  }, [recents]);
+  }, [groupLimits, recents]);
   const flatItems = useMemo<SwitcherItem[]>(() => [
     ...(showNewPage ? [{ key: NEW_PAGE_KEY, kind: 'new' as const, title: 'New page', icon: 'plus', updatedAt: Date.now(), parentPath: 'Create a new page' }] : []),
     ...groupsList.flatMap((group) => group.rows),
@@ -356,6 +360,15 @@ export function NewTabDialog({
                   <span className="new-tab-item-path" dir="auto">— {item.parentPath}</span>
                 </button>
               ))}
+              {group.total > group.rows.length && (
+                <button
+                  type="button"
+                  className="new-tab-more"
+                  onClick={() => setGroupLimits((current) => ({ ...current, [group.label]: (current[group.label] ?? 50) + 50 }))}
+                >
+                  Show more ({group.total - group.rows.length})
+                </button>
+              )}
             </section>
           ))}
           {flatItems.length === 0 && <div className="new-tab-empty">No pages match your search.</div>}

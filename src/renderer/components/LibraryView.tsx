@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ChevronDown, ChevronRight,
   Eye, Filter, Hash, ListFilter, MoreHorizontal, Plus, Search, SortAsc, Star, Trash2, X,
@@ -6,8 +7,7 @@ import {
 import type { DatabaseRecord, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { NotionPopover } from './RadixUI';
-import { childPages, pageMatchesGroup, relativeEditedLabel, resolveSectionName, visibleLibraryRows } from '../workspace-helpers.js';
-
+import { pageMatchesGroup, relativeEditedLabel, resolveSectionName, visibleLibraryRows } from '../workspace-helpers.js';
 export interface LibraryViewProps {
   pages: PageRecord[];
   databases: DatabaseRecord[];
@@ -55,7 +55,7 @@ function isMeetingPage(page: PageRecord, pages: PageRecord[]): boolean {
  * view options. Deliberately NO drag-and-drop (owner ruling) and no cloud,
  * Skills or AI tabs.
  */
-export function LibraryView({
+function LibraryViewBase({
   pages, databases, groups, onOpenPage, onOpenDatabase, onCreatePage, onTrashPages, onToggleFavorite, onMoveToSection, onNotice,
 }: LibraryViewProps): React.ReactElement {
   const [activeTab, setActiveTab] = useState<LibraryTab>('all');
@@ -77,6 +77,19 @@ export function LibraryView({
   const [showCreated, setShowCreated] = useState(false);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+
+  const pageById = useMemo(() => new Map(pages.map((page) => [page.id, page])), [pages]);
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, PageRecord[]>();
+    for (const page of pages) {
+      if (page.trashedAt) continue;
+      const bucket = map.get(page.parentId);
+      if (bucket) bucket.push(page); else map.set(page.parentId, [page]);
+    }
+    return map;
+  }, [pages]);
+  const hasChildren = (id: string): boolean => (childrenByParent.get(id)?.length ?? 0) > 0;
 
   useEffect(() => { if (searchOpen) searchRef.current?.focus(); }, [searchOpen]);
 
@@ -92,7 +105,7 @@ export function LibraryView({
     const needle = query.trim().toLowerCase();
     if (needle && !(page.title || 'Untitled').toLowerCase().includes(needle)) return false;
     if (filterFavorites && !page.favorite) return false;
-    if (filterHasSubpages && childPages(page.id, pages).length === 0) return false;
+    if (filterHasSubpages && !hasChildren(page.id)) return false;
     if (filterSection) {
       const group = groups.find((item) => item.id === filterSection);
       if (group && !pageMatchesGroup(page, pages, group, groups)) return false;
@@ -133,6 +146,12 @@ export function LibraryView({
   }, [activeTab, databases, expanded, filterFavorites, filterHasSubpages, filterSection, groups, pages, query, sortKey]);
 
   const selectableRows = rows.filter((row) => row.kind === 'page' && row.page);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => tableScrollRef.current,
+    estimateSize: () => 33,
+    overscan: 12,
+  });
   const selectedVisible = selectableRows.filter((row) => selectedIds.has(row.page!.id));
   const allSelected = selectableRows.length > 0 && selectedVisible.length === selectableRows.length;
   const someSelected = selectedVisible.length > 0 && !allSelected;
@@ -178,7 +197,7 @@ export function LibraryView({
 
   const sourceLabel = (page: PageRecord): { icon: string; label: string } => {
     if (page.parentId) {
-      const parent = pages.find((item) => item.id === page.parentId);
+      const parent = page.parentId ? pageById.get(page.parentId) : undefined;
       if (parent) return { icon: parent.icon || 'file-text', label: parent.title || 'Untitled' };
     }
     const section = resolveSectionName(page, pages, groups);
@@ -186,7 +205,7 @@ export function LibraryView({
   };
 
   const applyFavorite = (value: boolean): void => {
-    const ids = selectedList.filter((id) => pages.find((page) => page.id === id)?.favorite !== value);
+    const ids = selectedList.filter((id) => pageById.get(id)?.favorite !== value);
     void Promise.all(ids.map((id) => onToggleFavorite(id)));
     setBulkOpen(false);
   };
@@ -340,18 +359,27 @@ export function LibraryView({
             <span>{query.trim() ? 'Try a different search.' : 'Create a page to get started.'}</span>
           </div>
         )}
-        {rows.map((row) => {
+        <div className="library-table-scroll" ref={tableScrollRef}>
+          <div className="library-table-body" style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const row = rows[virtualRow.index]!;
           const page = row.page;
-          const hasChildren = page ? childPages(page.id, pages).length > 0 : false;
+          const pageHasChildren = page ? hasChildren(page.id) : false;
           const isExpanded = page ? expanded.has(page.id) : false;
           const source = page ? sourceLabel(page) : { icon: row.icon, label: 'Workspace' };
           return (
-            <div className={`library-row ${selectedIds.has(row.key.replace(/^page:/, '')) ? 'is-selected' : ''}`} role="row" key={row.key} data-row-id={row.key}>
+            <div
+              className={`library-row ${selectedIds.has(row.key.replace(/^page:/, '')) ? 'is-selected' : ''}`}
+              role="row"
+              key={row.key}
+              data-row-id={row.key}
+              style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: `${virtualRow.size}px`, transform: `translateY(${virtualRow.start}px)` }}
+            >
               <span className="library-cell library-check" role="cell">
                 {page && <input type="checkbox" aria-label={`Select ${row.title}`} checked={selectedIds.has(page.id)} onChange={() => toggleSelected(page.id)} />}
               </span>
               <span className="library-cell library-name" role="cell" style={{ paddingInlineStart: 6 + row.depth * 18 }}>
-                {page && hasChildren ? (
+                {page && pageHasChildren ? (
                   <button type="button" className="library-expand" aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${row.title}`} aria-expanded={isExpanded} onClick={() => toggleExpanded(page.id)}>
                     {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </button>
@@ -370,7 +398,11 @@ export function LibraryView({
             </div>
           );
         })}
+          </div>
+        </div>
       </div>
     </section>
   );
 }
+
+export const LibraryView = memo(LibraryViewBase);

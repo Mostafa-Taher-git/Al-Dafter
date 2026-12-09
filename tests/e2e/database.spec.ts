@@ -460,7 +460,8 @@ test('opens database rows in editable Side Peek, Center Peek, and Full Page', as
     await expect(sidePeek.locator('.editor-title')).toHaveValue('Alpha');
     await expect(page.locator('.main-pane .database-view')).toBeVisible();
     const sideBox = await sidePeek.boundingBox();
-    expect((sideBox?.width ?? 0) / 1280).toBeCloseTo(0.5, 1);
+    const bodyBox = await page.locator('.workspace-body').boundingBox();
+    expect((sideBox?.width ?? 0) / (bodyBox?.width ?? 1)).toBeCloseTo(0.5, 1);
     await sidePeek.locator('.editor-page').click({ position: { x: 100, y: 500 } });
     await sidePeek.locator('.bn-inline-content').first().fill('Edited inside Side Peek');
     await expect.poll(() => page.evaluate(async () => {

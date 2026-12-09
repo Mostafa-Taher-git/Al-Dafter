@@ -198,8 +198,8 @@ export function GraphView({ pages, onOpenPage, onError }: {
     const failed: string[] = [];
     setLoading(true);
     void (async () => {
-      for (let offset = 0; offset < current.length; offset += 6) {
-        const batch = current.slice(offset, offset + 6);
+      for (let offset = 0; offset < current.length; offset += 24) {
+        const batch = current.slice(offset, offset + 24);
         const results = await Promise.all(batch.map(async (page) => {
           try { return { page, detail: await api.pages.get(page.id) }; }
           catch { return { page, detail: null }; }
@@ -225,8 +225,15 @@ export function GraphView({ pages, onOpenPage, onError }: {
     return data.nodes.filter((node) => (!search || normalizeTitle(node.title).includes(search))
       && (!orphansOnly || node.degree === 0));
   }, [data.nodes, query, orphansOnly]);
+  const NODE_RENDER_CAP = 400;
+  const displayNodes = useMemo(() => {
+    if (query.trim() || orphansOnly || visibleNodes.length <= NODE_RENDER_CAP) return visibleNodes;
+    // Bound the SVG work on huge workspaces: draw the most connected pages,
+    // search narrows the rest. The simulation itself is already iteration-capped.
+    return [...visibleNodes].sort((left, right) => right.degree - left.degree || left.title.localeCompare(right.title)).slice(0, NODE_RENDER_CAP);
+  }, [orphansOnly, query, visibleNodes]);
   const nodeById = useMemo(() => new Map(data.nodes.map((node) => [node.id, node])), [data.nodes]);
-  const visibleIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
+  const visibleIds = useMemo(() => new Set(displayNodes.map((node) => node.id)), [displayNodes]);
   const visibleEdges = useMemo(() => data.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target)), [data.edges, visibleIds]);
 
   const zoomAt = useCallback((factor: number, clientX?: number, clientY?: number): void => {
@@ -243,9 +250,9 @@ export function GraphView({ pages, onOpenPage, onError }: {
 
   const fitGraph = useCallback((): void => {
     const bounds = svgRef.current?.getBoundingClientRect();
-    if (!bounds || visibleNodes.length === 0) return;
+    if (!bounds || displayNodes.length === 0) return;
     let left = Infinity; let right = -Infinity; let top = Infinity; let bottom = -Infinity;
-    for (const node of visibleNodes) {
+    for (const node of displayNodes) {
       const labelWidth = showLabels ? Math.min(130, Math.max(40, node.title.length * 3.8)) : 0;
       left = Math.min(left, node.x - node.radius - labelWidth);
       right = Math.max(right, node.x + node.radius + labelWidth);
@@ -258,7 +265,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
       (bounds.height - padding * 2) / Math.max(1, bottom - top),
     ), MIN_ZOOM, 1.3);
     setView({ scale, x: bounds.width / 2 - ((left + right) / 2) * scale, y: bounds.height / 2 - ((top + bottom) / 2) * scale });
-  }, [visibleNodes, showLabels]);
+  }, [displayNodes, showLabels]);
 
   useEffect(() => { if (!loading) fitGraph(); }, [loading, fitGraph]);
   useEffect(() => {
@@ -346,7 +353,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
                 stroke="var(--line-strong, #3a3a3a)" strokeWidth={edge.parent ? 1.4 : 1} vectorEffect="non-scaling-stroke" />
             );
           })}
-          {visibleNodes.map((node) => {
+          {displayNodes.map((node) => {
             const label = node.title.length > 34 ? `${node.title.slice(0, 33)}…` : node.title;
             return (
               <g key={node.id} className={`graph-node graph-node-${node.tone}`} transform={`translate(${node.x} ${node.y})`}
@@ -381,7 +388,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
         </g>
       </svg>
       <div className="graph-summary" role="status" aria-live="polite">
-        {plural(visibleNodes.length, 'page')} · {plural(visibleEdges.length, 'link')}
+        {displayNodes.length < visibleNodes.length ? `${displayNodes.length} of ${plural(visibleNodes.length, 'page')}` : plural(visibleNodes.length, 'page')} · {plural(visibleEdges.length, 'link')}
       </div>
       <div className="graph-controls" role="group" aria-label="Graph controls">
         <button type="button" className="graph-button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(1 / 1.2)}><Minus size={16} aria-hidden="true" /></button>

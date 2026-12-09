@@ -68,14 +68,16 @@ test('Section 0.2 + Bug A: unified document scroll (cover+icon+title+blocks in o
     await page.getByRole('button', { name: 'Gallery' }).click().catch(() => undefined);
     const result = await page.evaluate(() => {
       const scroll = document.querySelector('.main-scroll')!;
-      const topbar = document.querySelector('.topbar')!.getBoundingClientRect();
+      const tabRow = document.querySelector('.topbar-tab-row')!.getBoundingClientRect();
+      const pageRow = document.querySelector('.topbar-page-row')!.getBoundingClientRect();
+      const topbarHeight = tabRow.height + pageRow.height;
       const scrollEl = (sel: string): string | null => {
         let node: HTMLElement | null = document.querySelector(sel);
         while (node) { const cs = getComputedStyle(node); if (/(auto|scroll)/.test(cs.overflowY)) return node.className; node = node.parentElement; }
         return null;
       };
       return {
-        topbarHeight: topbar.height,
+        topbarHeight,
         titleInsideScroll: scroll.contains(document.querySelector('.editor-title')),
         blocksInsideScroll: scroll.contains(document.querySelector('.page-blocks')),
         headerInsideScroll: scroll.contains(document.querySelector('.editor-header')),

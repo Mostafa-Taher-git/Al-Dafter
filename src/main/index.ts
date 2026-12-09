@@ -90,6 +90,17 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event, url) => {
     if (url !== allowedFileUrl && url !== allowedDevUrl) event.preventDefault();
   });
+  // Native fullscreen (F11 / OS command) hides the overlay controls, so the
+  // renderer must release the 144px titlebar reservation while it lasts.
+  const sendFullscreen = (full: boolean): void => { window.webContents.send('window:fullscreen-changed', full); };
+  window.on('enter-full-screen', () => sendFullscreen(true));
+  window.on('leave-full-screen', () => sendFullscreen(false));
+  window.webContents.on('did-finish-load', () => sendFullscreen(window.isFullScreen()));
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'F11') return;
+    event.preventDefault();
+    window.setFullScreen(!window.isFullScreen());
+  });
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(process.env.ELECTRON_RENDERER_URL);

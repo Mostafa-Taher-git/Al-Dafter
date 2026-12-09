@@ -26,12 +26,15 @@ test('side peek opens over the open page — both editors stay mounted (substrat
     await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
     await expect(peek.locator('.editor-title')).toHaveValue('Game ideas backlog');
 
-    // shell + geometry (REFERENCE): sidebar hidden, 50% split, 12px resizer
+    // shell + geometry (REFERENCE): sidebar stays at desktop widths, 50% split of the workspace body, 12px resizer
     await expect(page.locator('.app-shell')).toHaveClass(/has-side-peek/);
-    await expect(page.locator('.sidebar')).toBeHidden();
-    const shellBox = await page.locator('.app-shell').boundingBox();
+    await expect(page.locator('.sidebar')).toBeVisible();
+    const tabRowBox = await page.locator('.topbar-tab-row').boundingBox();
+    const peekHeaderBox = await peek.locator('.peek-header').boundingBox();
+    expect(peekHeaderBox?.y ?? 0).toBeGreaterThanOrEqual((tabRowBox?.y ?? 0) + (tabRowBox?.height ?? 0) - 1);
+    const bodyBox = await page.locator('.workspace-body').boundingBox();
     const peekBox = await peek.boundingBox();
-    expect(peekBox?.width).toBeCloseTo((shellBox?.width ?? 0) / 2, 0);
+    expect(peekBox?.width).toBeCloseTo((bodyBox?.width ?? 0) / 2, 0);
     expect((await page.locator('.peek-resizer').boundingBox())?.width).toBeCloseTo(12, 0);
 
     // peek edits never touch the main editor

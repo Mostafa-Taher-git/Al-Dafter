@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckSquare2, FilePlus2, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
@@ -41,7 +41,7 @@ function titleOf(task: HomeTask): string {
   return String(task.row.cells[task.titleColumn.id] ?? 'Untitled');
 }
 
-export function HomeView({ settings, profileName, pages, databases, onOpenPage, onOpenDatabase, onNewPage, onSearch, onSettings, onError }: {
+function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onOpenDatabase, onNewPage, onSearch, onSettings, onError }: {
   settings: AppSettings;
   profileName: string;
   pages: PageRecord[];
@@ -289,3 +289,5 @@ export function HomeView({ settings, profileName, pages, databases, onOpenPage, 
     </section>
   );
 }
+
+export const HomeView = memo(HomeViewBase);

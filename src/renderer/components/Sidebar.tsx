@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
@@ -84,30 +84,55 @@ interface Props {
   onInboxItemsChange: (updater: (items: InboxItem[]) => InboxItem[]) => void;
 }
 
-function PageTree({
-  pages, parentId, depth, currentPageId, expanded, rootPageIds, flattenRoots = false, onToggle, onOpenPage, onNewPage, onPageMenu,
+function PageTreeBase({
+  pages, childrenByParent, pageById, parentId, depth, currentPageId, expanded, rootPageIds, flattenRoots = false,
+  sectionKey, rootLimit = 25, shownAll, onShowAll, onExpand, onToggle, onOpenPage, onNewPage, onPageMenu,
 }: {
   pages: PageRecord[];
+  childrenByParent: Map<string | null, PageRecord[]>;
+  pageById: Map<string, PageRecord>;
   parentId: string | null;
   rootPageIds?: Set<string>;
   flattenRoots?: boolean;
   depth: number;
   currentPageId: string | null;
   expanded: Set<string>;
+  sectionKey?: string;
+  rootLimit?: number;
+  shownAll: Set<string>;
+  onShowAll: (key: string) => void;
+  onExpand: (id: string) => void;
   onToggle: (id: string) => void;
   onOpenPage: (id: string) => void;
   onNewPage: (parentId: string | null) => void;
   onPageMenu: (page: PageRecord, anchor: HTMLElement) => void;
 }): React.ReactElement {
   const drag = useContext(SidebarDragContext);
-  const children = pages.filter((page) => {
-    const matchesRoot = flattenRoots && parentId === null ? Boolean(rootPageIds?.has(page.id)) : page.parentId === parentId;
-    return matchesRoot && (!rootPageIds || parentId !== null || rootPageIds.has(page.id));
-  });
+  const allChildren = childrenByParent.get(parentId) ?? [];
+  const children = rootPageIds && parentId === null
+    ? flattenRoots
+      ? [...rootPageIds].map((id) => pageById.get(id)).filter((page): page is PageRecord => Boolean(page))
+      : allChildren.filter((page) => rootPageIds.has(page.id))
+    : allChildren;
+  const capKey = parentId === null ? `root:${sectionKey ?? 'default'}` : `child:${parentId}`;
+  const limit = shownAll.has(capKey) ? null : parentId === null ? rootLimit : 50;
+  let rendered = limit !== null && children.length > limit ? children.slice(0, limit) : children;
+  if (limit !== null && currentPageId) {
+    // Keep the open page reachable: include its root even beyond the cap.
+    let activeRootId = currentPageId;
+    const seen = new Set<string>();
+    while (pageById.get(activeRootId)?.parentId && !seen.has(activeRootId)) {
+      seen.add(activeRootId);
+      activeRootId = pageById.get(activeRootId)!.parentId!;
+    }
+    const active = children.find((page) => page.id === activeRootId);
+    if (active && !rendered.includes(active)) rendered = [...rendered, active];
+  }
+  const hiddenCount = children.length - rendered.length;
   return (
     <div className="page-tree-level">
-      {children.map((page) => {
-        const hasChildren = pages.some((item) => item.parentId === page.id);
+      {rendered.map((page) => {
+        const hasChildren = (childrenByParent.get(page.id)?.length ?? 0) > 0;
         const isExpanded = expanded.has(page.id);
         const dropClass = drag?.dropTarget?.pageId === page.id ? ` is-drop-${drag.dropTarget.zone}` : '';
         return (
@@ -151,7 +176,7 @@ function PageTree({
                 <span dir="auto">{page.title || 'Untitled'}</span>
               </button>
               <div className="tree-actions">
-                <button type="button" title="Add a nested page" aria-label={`Add a page inside ${page.title || 'Untitled'}`} onClick={() => onNewPage(page.id)}>
+                <button type="button" title="Add a nested page" aria-label={`Add a page inside ${page.title || 'Untitled'}`} onClick={() => { onExpand(page.id); onNewPage(page.id); }}>
                   <FilePlus2 size={13} />
                 </button>
                 <button type="button" title="Delete, duplicate, and more" aria-label={`Delete, duplicate, and more for ${page.title || 'Untitled'}`} onClick={(event) => onPageMenu(page, event.currentTarget)}>
@@ -161,17 +186,25 @@ function PageTree({
             </div>
             {hasChildren && isExpanded && (
               <PageTree
-                pages={pages} parentId={page.id} depth={depth + 1}
-                currentPageId={currentPageId} expanded={expanded} onToggle={onToggle}
+                pages={pages} childrenByParent={childrenByParent} pageById={pageById} parentId={page.id} depth={depth + 1}
+                currentPageId={currentPageId} expanded={expanded} sectionKey={sectionKey} rootLimit={rootLimit} shownAll={shownAll}
+                onShowAll={onShowAll} onExpand={onExpand} onToggle={onToggle}
                 onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={onPageMenu}
               />
             )}
           </div>
         );
       })}
+      {hiddenCount > 0 && (
+        <button type="button" className="sidebar-show-more" onClick={() => onShowAll(capKey)}>
+          View all ({children.length})
+        </button>
+      )}
     </div>
   );
 }
+
+const PageTree = memo(PageTreeBase);
 
 export interface SidebarTemplate {
   id: 'blank' | 'meeting' | 'reading' | 'weekly';
@@ -438,7 +471,7 @@ function SidebarFooter({
   );
 }
 
-export function Sidebar({
+function SidebarBase({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onOpenSettings,
@@ -447,7 +480,19 @@ export function Sidebar({
   onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
 }: Props): React.ReactElement {
   const visiblePages = useMemo(() => pages.filter((page) => !page.hiddenInTree), [pages]);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(visiblePages.map((page) => page.id)));
+  const pageById = useMemo(() => new Map(visiblePages.map((page) => [page.id, page])), [visiblePages]);
+  // One O(N) pass: every row lookup (children, hasChildren) is O(1) afterwards.
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, PageRecord[]>();
+    for (const page of visiblePages) {
+      const bucket = map.get(page.parentId);
+      if (bucket) bucket.push(page); else map.set(page.parentId, [page]);
+    }
+    for (const bucket of map.values()) bucket.sort((left, right) => left.position - right.position || left.title.localeCompare(right.title));
+    return map;
+  }, [visiblePages]);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [shownAll, setShownAll] = useState<Set<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
   const [width, setWidth] = useState(() => Math.max(270, Math.min(600, sidebarWidth)));
@@ -475,7 +520,6 @@ export function Sidebar({
   const pendingWidthSaveRef = useRef<{ token: number } | null>(null);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
-  const knownPageIds = useRef(new Set(visiblePages.map((page) => page.id)));
   const favorites = useMemo(() => visiblePages.filter((page) => page.favorite), [visiblePages]);
   const standaloneDatabases = useMemo(() => databases.filter((database) => !database.pageId), [databases]);
   const topLevelPages = useMemo(() => visiblePages.filter((page) => !page.parentId), [visiblePages]);
@@ -564,18 +608,34 @@ export function Sidebar({
     };
   }, [isMobile, mobileOpen, onMobileClose]);
 
+  // Only the ancestors of the open page start expanded: a 1,600-page workspace
+  // must never mount every subtree on load.
   useEffect(() => {
-    const added = visiblePages.filter((page) => !knownPageIds.current.has(page.id));
-    knownPageIds.current = new Set(visiblePages.map((page) => page.id));
-    if (added.length === 0) return;
+    if (!currentPageId) return;
+    const ancestors: string[] = [];
+    const seen = new Set<string>();
+    let cursor = pageById.get(currentPageId)?.parentId ?? null;
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      ancestors.push(cursor);
+      cursor = pageById.get(cursor)?.parentId ?? null;
+    }
+    if (ancestors.length === 0) return;
     setExpanded((current) => {
       const next = new Set(current);
-      for (const page of added) {
-        if (visiblePages.some((child) => child.parentId === page.id)) next.add(page.id);
-      }
-      return next;
+      let changed = false;
+      for (const id of ancestors) if (!next.has(id)) { next.add(id); changed = true; }
+      return changed ? next : current;
     });
-  }, [visiblePages]);
+  }, [currentPageId, pageById]);
+
+  const expandPage = useCallback((id: string): void => {
+    setExpanded((current) => current.has(id) ? current : new Set(current).add(id));
+  }, []);
+
+  const showAllChildren = useCallback((key: string): void => {
+    setShownAll((current) => current.has(key) ? current : new Set(current).add(key));
+  }, []);
 
   const toggle = (id: string): void => {
     setExpanded((current) => {
@@ -824,7 +884,8 @@ export function Sidebar({
           <section className="sidebar-group sidebar-favorites-section" aria-label="Favorites pages">
             <div className={`sidebar-section-heading${dropTarget?.groupId === '__favorites' ? ' is-drop-target' : ''}`} {...sectionDropProps('__favorites')}><span>Favorites</span></div>
             <PageTree
-              pages={visiblePages} parentId={null} rootPageIds={new Set(favorites.map((page) => page.id))} flattenRoots depth={0} currentPageId={currentPageId}
+              pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(favorites.map((page) => page.id))} flattenRoots depth={0} currentPageId={currentPageId}
+              sectionKey="favorites" rootLimit={25} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
               expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
             />
           </section>
@@ -842,7 +903,8 @@ export function Sidebar({
                 </div>
                 {!collapsedGroup && (
                   <PageTree
-                    pages={visiblePages} parentId={null} rootPageIds={new Set(group.pageIds)} depth={0} currentPageId={currentPageId}
+                    pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(group.pageIds)} depth={0} currentPageId={currentPageId}
+                    sectionKey={`group:${group.id}`} rootLimit={25} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
                     expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage}
                     onNewPage={onNewPage} onPageMenu={openPageMenu}
                   />
@@ -854,7 +916,11 @@ export function Sidebar({
         {otherPages.length > 0 && (
           <section className="sidebar-group sidebar-other-pages" aria-label="Other pages">
             <div className={`sidebar-section-heading${dropTarget?.groupId === '__other' ? ' is-drop-target' : ''}`} {...sectionDropProps('__other')}><span>Other pages</span><button type="button" className="icon-button small" onClick={() => onNewPage(null)} aria-label="Add a page" title="Add a page"><Plus size={14} /></button></div>
-            <PageTree pages={visiblePages} parentId={null} rootPageIds={new Set(otherPages.map((page) => page.id))} depth={0} currentPageId={currentPageId} expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu} />
+            <PageTree
+              pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(otherPages.map((page) => page.id))} depth={0} currentPageId={currentPageId}
+              sectionKey="other" rootLimit={25} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+              expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
+            />
           </section>
         )}
         {standaloneDatabases.length > 0 && (
@@ -929,3 +995,5 @@ export function Sidebar({
     </>
   );
 }
+
+export const Sidebar = memo(SidebarBase);

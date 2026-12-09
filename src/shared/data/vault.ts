@@ -617,29 +617,35 @@ export class Vault {
   backlinks(pageId: string): BacklinkRecord[] {
     this.pageRow(pageId);
     const pages = this.listPages(false);
+    const pageById = new Map(pages.map((page) => [page.id, page]));
     const titleMap = new Map(pages.map((page) => [normalizeSearch(page.title), page]));
     const results: BacklinkRecord[] = [];
     const seen = new Set<string>();
-    for (const source of pages) {
-      if (source.id === pageId) continue;
-      for (const block of this.listBlocks(source.id)) {
-        const targets = new Set<string>();
-        for (const match of block.content.matchAll(/data-page-id=["']([^"']+)["']/g)) {
-          try { targets.add(decodeURIComponent(match[1] ?? '')); } catch { targets.add(match[1] ?? ''); }
-        }
-        for (const match of block.content.matchAll(/href=["']#page=([^"']+)["']/g)) {
-          try { targets.add(decodeURIComponent(match[1] ?? '')); } catch { targets.add(match[1] ?? ''); }
-        }
-        for (const match of block.content.matchAll(/\[\[([^\]]+)\]\]/g)) {
-          const target = titleMap.get(normalizeSearch(match[1] ?? ''));
-          if (target) targets.add(target.id);
-        }
-        if (!targets.has(pageId)) continue;
-        const key = `${source.id}:${block.id}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        results.push({ page: source, blockId: block.id, snippet: htmlToPlainText(block.content).slice(0, 240) });
+    // One join instead of listBlocks() per page: backlinks stays linear on big vaults.
+    const blockRows = this.db.prepare(`
+      SELECT b.* FROM blocks b JOIN pages p ON p.id = b.page_id
+      WHERE p.trashed_at IS NULL ORDER BY p.position, b.position
+    `).all();
+    for (const row of blockRows) {
+      const block = mapBlock(asRow<BlockRow>(row));
+      const source = pageById.get(block.pageId);
+      if (!source || source.id === pageId) continue;
+      const targets = new Set<string>();
+      for (const match of block.content.matchAll(/data-page-id=["']([^"']+)["']/g)) {
+        try { targets.add(decodeURIComponent(match[1] ?? '')); } catch { targets.add(match[1] ?? ''); }
       }
+      for (const match of block.content.matchAll(/href=["']#page=([^"']+)["']/g)) {
+        try { targets.add(decodeURIComponent(match[1] ?? '')); } catch { targets.add(match[1] ?? ''); }
+      }
+      for (const match of block.content.matchAll(/\[\[([^\]]+)\]\]/g)) {
+        const target = titleMap.get(normalizeSearch(match[1] ?? ''));
+        if (target) targets.add(target.id);
+      }
+      if (!targets.has(pageId)) continue;
+      const key = `${source.id}:${block.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({ page: source, blockId: block.id, snippet: htmlToPlainText(block.content).slice(0, 240) });
     }
     return results;
   }

@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-09 (v0.9.1, Polish Pass D)
+Last updated: 2026-12-09 (v0.9.1, Polish Pass E)
 
 ## Scope and method
 
@@ -54,6 +54,18 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Final Polish Pass E verification record (2026-12-09, v0.9.1)
+
+Frameless topbar overlay audit, 1,600-page performance pass, and full-screen scaling:
+
+- **Side Peek and the titlebar overlay:** the shell right of the sidebar is now `.workspace-column`; Row 1 spans above both the main pane and Side Peek, so the Windows `144 x 40` overlay controls never cover `.peek-header`. Side Peek is `height: 100%`, starts below Row 1, and the sidebar stays visible beside it at desktop widths (verified by E2E geometry plus proof capture).
+- **Overlay audit:** Layout Editor top bar reserves `152px` for the controls (draggable bar, no-drag buttons), collapsed sidebar peek starts at `44px`, RTL moves the reservation to the sidebar header, and native fullscreen toggles `html.is-fullscreen` so the reservation collapses when Windows hides the controls. Center Peek, Settings, Search, Share, New Tab, Comments, view-settings and toasts all start below the overlay zone.
+- **1,600-page benchmark (live Electron, before -> after):** sidebar rows `1,588 -> 25` and DOM elements `30,344 -> 493`; page switch `1,686 -> 182 ms`; typing `6,748 -> 1,137 ms`; Library open `2,194 -> 428 ms`; New Tab `1,497 -> 542 ms` with `1,604 -> 51` rendered items; Search `661 -> 72 ms`; Graph `1,650 -> 275 ms`. Vault: `backlinks()` `294 -> 74 ms` (single join), `listPages()` ~10 ms, `getPage()` 0.6 ms, `search()` 3.3 ms on 1,600 pages + 5,000 blocks.
+- **Optimizations:** O(1) `childrenByParent`/`pageById` maps, collapsed-by-default capped sidebar, virtualized Library, windowed New Tab/breadcrumbs, 400-node Graph render cap, in-place `pages` patching for single-page mutations, memoized view components.
+- **Wide screens:** full-width header and panels align with the body; full-page databases are fluid; Home/Library/Meetings scale at 1920 and 2560 widths. Standard pages keep the fluid `min(100%, 1000px)` column and the 40vh cover.
+- **Verification:** `npm run typecheck` clean; `npm test` **169/169** (29 files); full Playwright E2E **173/173** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+- **Proof captures:** `%TEMP%\al-dafter-pass-e-proof\` (Side Peek below topbar, Layout Editor clearance, 1920 full-width page, 1920 database, 1920 sidebar+page+peek, 1,600-page Library/sidebar).
 
 ## Final Polish Pass D verification record (2026-12-09, v0.9.1)
 

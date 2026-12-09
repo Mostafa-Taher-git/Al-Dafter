@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageRecord, SidebarGroup } from '../src/shared/types.js';
 import {
-  collectSubtreeIds, isDescendantOf, pageAncestors, pageInGroup, pageInParent, pageMatchesGroup,
+  collectSubtreeIds, isDescendantOf, pageAncestors, pageInGroup, pageInParent, pageMatchesGroup, pagesById,
   recencyBucket, relativeEditedLabel, resolveSectionName, rootPage, visibleLibraryRows,
 } from '../src/renderer/workspace-helpers.js';
 
@@ -77,5 +77,16 @@ describe('workspace navigation helpers', () => {
     expect(visibleLibraryRows(pages, new Set()).map((row) => row.page.id)).toEqual(['root', 'work']);
     expect(visibleLibraryRows(pages, new Set(['root'])).map((row) => `${row.page.id}:${row.depth}`)).toEqual(['root:0', 'child:1', 'sibling:1', 'work:0']);
     expect(visibleLibraryRows(pages, new Set(['root', 'child'])).map((row) => `${row.page.id}:${row.depth}`)).toEqual(['root:0', 'child:1', 'grandchild:2', 'sibling:1', 'work:0']);
+  });
+
+  it('walks a 1,600-page workspace through maps and buckets', () => {
+    const many = Array.from({ length: 1600 }, (_, index) => page(
+      `p${index}`, `Page ${index}`, index < 40 ? null : `p${index % 40}`,
+    ));
+    const byId = pagesById(many);
+    expect(byId.size).toBe(1600);
+    expect(pageAncestors(byId.get('p1599')!, many, byId)[0]?.id).toBe('p39');
+    expect(visibleLibraryRows(many, new Set())).toHaveLength(40);
+    expect(visibleLibraryRows(many, new Set(['p0']))).toHaveLength(40 + 39);
   });
 });

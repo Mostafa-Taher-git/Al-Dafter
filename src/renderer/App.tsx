@@ -193,6 +193,18 @@ export default function App(): React.ReactElement {
     setTrashedPages(trash.filter((page) => page.trashedAt !== null));
   }, []);
 
+  /** Patch one page in the local list instead of re-fetching 1,600 pages over IPC. */
+  const patchPageInList = useCallback((page: PageRecord): void => {
+    setPages((current) => {
+      const index = current.findIndex((item) => item.id === page.id);
+      if (index < 0) return [...current, page];
+      if (current[index] === page) return current;
+      const next = current.slice();
+      next[index] = page;
+      return next;
+    });
+  }, []);
+
   const refreshDatabases = useCallback(async (): Promise<void> => {
     setDatabases(await api.databases.list());
   }, []);
@@ -483,7 +495,7 @@ export default function App(): React.ReactElement {
         favorite: !current.favorite, expectedRevision: current.revision,
       }));
       setPeekDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
-      await refreshPages(false);
+      patchPageInList(page);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -635,6 +647,9 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
     document.documentElement.classList.toggle('has-titlebar-overlay', Boolean(api.windowChrome?.overlay));
+    const unsubscribeFullscreen = api.windowChrome?.onFullscreenChange?.((full) => {
+      document.documentElement.classList.toggle('is-fullscreen', full);
+    });
     const applyTheme = (): void => {
       const activeTheme = resolvedTheme(settings.theme);
       document.documentElement.dataset.theme = activeTheme;
@@ -645,7 +660,10 @@ export default function App(): React.ReactElement {
     document.documentElement.lang = settings.language;
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
     document.title = 'AL-Dafter';
-    return () => colorScheme.removeEventListener('change', applyTheme);
+    return () => {
+      colorScheme.removeEventListener('change', applyTheme);
+      unsubscribeFullscreen?.();
+    };
   }, [settings.language, settings.theme]);
 
   useEffect(() => {
@@ -1017,7 +1035,7 @@ export default function App(): React.ReactElement {
         title, icon, expectedRevision: current.revision,
       }));
       applyDetailPatch(pageId, (current) => ({ ...current, page }));
-      await refreshPages(false);
+      patchPageInList(page);
     } catch (error) {
       applyFreshDetail(await api.pages.get(pageId));
       if (isDetailTargetActive(pageId)) setEditorEpoch((value) => value + 1);
@@ -1036,7 +1054,7 @@ export default function App(): React.ReactElement {
         cover, coverPosition, expectedRevision: current.revision,
       }));
       applyDetailPatch(pageId, (current) => ({ ...current, page }));
-      await refreshPages(false);
+      patchPageInList(page);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
       throw error;
@@ -1057,7 +1075,7 @@ export default function App(): React.ReactElement {
       if (activePageIdRef.current === pageId) {
         setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
       }
-      await refreshPages(false);
+      patchPageInList(page);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
       throw error;
@@ -1078,7 +1096,7 @@ export default function App(): React.ReactElement {
       }));
       if (activePageIdRef.current === pageId) setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
       if (peekDetail?.page.id === pageId) setPeekDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
-      await refreshPages(false);
+      patchPageInList(page);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -1108,7 +1126,7 @@ export default function App(): React.ReactElement {
       if (activePageIdRef.current === pageId) {
         setDetail((current) => current?.page.id === pageId ? { ...current, page } : current);
       }
-      await refreshPages(false);
+      patchPageInList(page);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -1901,6 +1919,26 @@ export default function App(): React.ReactElement {
     : view && ['home', 'favorites', 'trash', 'graph', 'meetings', 'library', 'settings'].includes(view.kind)
       ? view.kind as SpecialView : null;
 
+  const topbarProps: React.ComponentProps<typeof Topbar> = {
+    title: currentTitle, page: view?.kind === 'page' ? detail?.page ?? null : null, pages, groups: settings.sidebarGroups,
+    viewKind: view?.kind ?? 'home', saving, editedAt: detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0,
+    favorite: detail?.page.favorite ?? false, commentCount, wordCount: currentWordCount,
+    canGoBack: navigationHistory.index > 0, canGoForward: navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1,
+    canUndo: historyVersion >= 0 && operationHistoryRef.current.canUndo, canRedo: historyVersion >= 0 && operationHistoryRef.current.canRedo,
+    sidebarCollapsed, mobileSidebarOpen,
+    tabs: tabItems, onSelectTab: selectTab, onCloseTab: closeTab, onNewTab: () => setNewTabOpen(true),
+    onSidebarPeekOpen: openSidebarPeek, onSidebarPeekClose: closeSidebarPeek,
+    onBack: () => void goHistory(-1), onForward: () => void goHistory(1),
+    onUndo: () => void undoOperation(), onRedo: () => void redoOperation(),
+    onToggleSidebar: toggleSidebar, onOpenPage: (id) => void openPage(id), onShare: () => setShareOpen(true), onCopyLink: () => void copyPageLink(),
+    onCopyContents: () => void copyPageContents(), onFavorite: () => void toggleFavorite(),
+    onDuplicate: () => void duplicateCurrentPage(), onMove: moveCurrentPage,
+    onAppearanceChange: updatePageAppearance, onToggleLock: togglePageLock,
+    onCustomizeLayout: detail ? (anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor }) : undefined,
+    onOpenGraph: () => openSpecial('graph'), onComments: focusPageComments, onError: showError,
+    onTrash: () => void trashCurrentPage(), onImport: () => openSettings('import'),
+  };
+
   return (
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${peek ? `has-${peek.mode}-peek` : ''}`}
@@ -1937,30 +1975,18 @@ export default function App(): React.ReactElement {
       />
       {mobileSidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close sidebar" onClick={closeMobileSidebar} />}
 
-      <main className="main-pane">
-        <Topbar
-          title={currentTitle} page={view?.kind === 'page' ? detail?.page ?? null : null} pages={pages} groups={settings.sidebarGroups}
-          viewKind={view?.kind ?? 'home'} saving={saving} editedAt={detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0}
-          favorite={detail?.page.favorite ?? false} commentCount={commentCount} wordCount={currentWordCount}
-          canGoBack={navigationHistory.index > 0} canGoForward={navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1}
-          canUndo={historyVersion >= 0 && operationHistoryRef.current.canUndo} canRedo={historyVersion >= 0 && operationHistoryRef.current.canRedo}
-          sidebarCollapsed={sidebarCollapsed} mobileSidebarOpen={mobileSidebarOpen}
-          tabs={tabItems} onSelectTab={selectTab} onCloseTab={closeTab} onNewTab={() => setNewTabOpen(true)}
-          onSidebarPeekOpen={openSidebarPeek} onSidebarPeekClose={closeSidebarPeek}
-          onBack={() => void goHistory(-1)} onForward={() => void goHistory(1)}
-          onUndo={() => void undoOperation()} onRedo={() => void redoOperation()}
-          onToggleSidebar={toggleSidebar} onOpenPage={(id) => void openPage(id)} onShare={() => setShareOpen(true)} onCopyLink={() => void copyPageLink()}
-          onCopyContents={() => void copyPageContents()} onFavorite={() => void toggleFavorite()}
-          onDuplicate={() => void duplicateCurrentPage()} onMove={moveCurrentPage}
-          onAppearanceChange={updatePageAppearance} onToggleLock={togglePageLock}
-          onCustomizeLayout={detail ? (anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor }) : undefined}
-          onOpenGraph={() => openSpecial('graph')} onComments={focusPageComments} onError={showError}
-          onTrash={() => void trashCurrentPage()} onImport={() => openSettings('import')}
-        />
-        <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
-      </main>
+      <div className="workspace-column">
+        <Topbar row="tabs" {...topbarProps} />
+        <div className="workspace-body">
+          <main className="main-pane">
+            <Topbar row="page" {...topbarProps} />
+            <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
+          </main>
 
-      {peek?.mode === 'side' && peekPanel}
+          {peek?.mode === 'side' && peekPanel}
+        </div>
+      </div>
+
       {peek?.mode === 'center' && createPortal(
         <>
           {/* Center Peek is a preview surface, not a modal: keeping it out of a
