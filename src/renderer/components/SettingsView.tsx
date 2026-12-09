@@ -41,7 +41,7 @@ interface Props {
 type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
 type CustomEmojiEntry = AppSettings['customEmoji'][number];
-interface ImportResult { kind: 'page' | 'database' | 'desktop'; name: string; count?: number; warnings?: string[] }
+interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
 interface SectionDefinition {
   id: SectionId;
@@ -183,7 +183,7 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
   }
   if (extension === 'zip') {
     const result = await importNotionZip(file, onProgress);
-    return { kind: 'page', name: file.name, count: result.pages + result.databases, warnings: result.warnings };
+    return { kind: 'zip', name: file.name, pages: result.pages, databases: result.databases, assets: result.assets, warnings: result.warnings };
   }
   if (!['txt', 'md', 'markdown', 'html', 'htm', 'csv', 'tsv'].includes(extension)) {
     throw new Error(`${file.name} is not a supported import file.`);
@@ -579,10 +579,16 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
       }
     }
     if (imported.length > 0) await onDataChanged().catch((error) => errors.push(messageOf(error)));
-    const pageCount = imported.filter((item) => item.kind === 'page').length;
-    const databaseCount = imported.filter((item) => item.kind === 'database').length;
+    const pageCount = imported.reduce((total, item) => total + (item.kind === 'page' ? 1 : item.kind === 'zip' ? (item.pages ?? 0) : 0), 0);
+    const databaseCount = imported.reduce((total, item) => total + (item.kind === 'database' ? 1 : item.kind === 'zip' ? (item.databases ?? 0) : 0), 0);
     const rowCount = imported.filter((item) => item.kind === 'database').reduce((total, item) => total + (item.count ?? 0), 0);
-    const summary = [pageCount > 0 ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : '', databaseCount > 0 ? `${databaseCount} database${databaseCount === 1 ? '' : 's'} (${rowCount} rows)` : '', desktop.length > 0 ? `${desktop.length} PDF/Word file${desktop.length === 1 ? '' : 's'} selected for the desktop picker` : ''].filter(Boolean).join(', ');
+    const assetCount = imported.reduce((total, item) => total + (item.kind === 'zip' ? (item.assets ?? 0) : 0), 0);
+    const summary = [
+      pageCount > 0 ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : '',
+      databaseCount > 0 ? `${databaseCount} database${databaseCount === 1 ? '' : 's'}${rowCount > 0 ? ` (${rowCount} rows)` : ''}` : '',
+      assetCount > 0 ? `${assetCount} media file${assetCount === 1 ? '' : 's'}` : '',
+      desktop.length > 0 ? `${desktop.length} PDF/Word file${desktop.length === 1 ? '' : 's'} selected for the desktop picker` : '',
+    ].filter(Boolean).join(', ');
     const warnings = imported.flatMap((item) => item.warnings ?? []);
     if (summary) onNotice(`Import finished: ${summary}.${warnings.length > 0 ? ` ${warnings.length} file${warnings.length === 1 ? '' : 's'} skipped with a warning: ${warnings.slice(0, 3).join(' ')}` : ''}`);
     else if (warnings.length > 0) onNotice(`Import finished with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}: ${warnings.slice(0, 3).join(' ')}`);

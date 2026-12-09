@@ -255,3 +255,33 @@
 - `npm run build`, `npm run package:win -- --publish never`, `node scripts/packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit`, and `npm audit --audit-level=high` (0 high/critical): all passed cleanly.
 
 **Final Polish Pass C APPROVED (`PASS`). Ready for clean pre-push audit and `git push origin main`.**
+
+---
+
+## Polish Pass D — Notion ZIP >200-Block Fix, Authentic Library, Sidebar↔Editor Drag & Drop, Two-Tier Topbar & Split New-Tab Switcher
+
+### Attempt 1 — Commit `839841a` + Lead Architect Visual QA & Real-ZIP Verification — **VERDICT: `PASS`**
+
+#### Independently Verified Live (6 Proof Screenshots in `%TEMP%\al-dafter-pass-d-proof\` + Real 817-Entry Notion Export ZIP):
+1. **Notion ZIP Import (`src/renderer/notion-import.ts`, `SettingsView.tsx`):**
+   - `insertBlocksChunked` batches `blocks:insert` into `<= 150`-block chunks, eliminating `VaultError: Add no more than 200 blocks at once.` for both ZIP and single-file MD/HTML imports.
+   - **Live stress test against real 817-entry Notion export ZIP** in an isolated temporary vault (immediately wiped after recording counts, zero content logged): completed in **`15.0s`** with **`0` errors**, **`0` `VaultError`**, **`1,423` imported pages** (including row pages across **`32` imported CSV databases**), and a max single-page block count of **`397` blocks** persisted intact!
+   - **Lead Architect polish:** updated `SettingsView.tsx` ZIP toast summary so multi-page ZIP imports report the true imported page, database, and media file counts instead of `"1 page"`.
+2. **Authentic Notion `Library` (`src/renderer/components/LibraryView.tsx`, `05-library-select-all-filters.png`):**
+   - Removed the `📚` emoji; bold `Library` header + blue `+ New page` button; offline tabs (`All`, `Favorites`, workspace `sidebarGroups`, `Meetings`, `Databases` — zero cloud `Shared`/`Skills`/AI); Filter / Sort / Search / View options; tri-state Select-All checkbox + hover row checkboxes + `{N} selected | 🗑 Trash | •••` bulk action pill; expandable subpage carets; hover `[◫ OPEN]`; zero drag-and-drop.
+3. **Cross-Surface Drag & Drop (`src/renderer/page-drag.ts`, `Sidebar.tsx`, `blocks.tsx`, `BlockNoteWorkspaceEditor.tsx`, `06-dnd-sidebar-to-editor-and-back.png`):**
+   - Sidebar reorder (2px blue line), nest on row center (auto-expand), section-header drops, cycle guards; Sidebar → Editor moves page as child + inserts real inline `page` block at drop line; inline `page` block shows Notion hover preview card and drags back to Sidebar cleanly (moving page + deleting old inline block).
+4. **Two-Tier Notion Topbar, Static Section Label & Interactive Breadcrumbs (`Topbar.tsx`, `01`–`03`):**
+   - Row 1: logo-only collapsed trigger (no extra sidebar/inbox/compose icons), `< > ↶ ↷` (Undo/Redo kept next to Back/Forward), open tabs, and `+` New Tab.
+   - Row 2: interactive breadcrumb trail with cascading Radix hierarchy submenus + quiet non-interactive static `.topbar-section-label` `<span>` (clickable `🔒 Private ⌄` button/popover removed) + page actions.
+   - **Lead Architect visual QA catches fixed:** `.breadcrumb-menu` / `.breadcrumb-submenu` set to `overflow: visible` so nested submenus float unclipped to the right, and `.breadcrumb-menu-item > .page-icon { flex: 0 0 auto; }` so icons snap flush left beside titles.
+5. **Split `"Open in new tab..."` Modal (`src/renderer/components/NewTabDialog.tsx`, `04-new-tab-modal-preview.png`):**
+   - Clicking `+` or pressing `Ctrl+T` opens the split switcher (`Open in new tab...`, `Aa Title only`, `In ⌄`, `+ Filter`, pinned `New page`, `Today`/`Yesterday`/`Older`, live right-side page preview card with cover/icon/path/snippet/copy/open — zero AI / zero `New chat`).
+
+#### Final Release Gates:
+- `npm run typecheck`: 0 errors.
+- `npm test`: **168/168 passed** (29 files).
+- Full Playwright E2E (`--workers=1`): **168/168 passed** (0 skipped) on `839841a`, plus `polish-pass-d.spec.ts` (5/5) re-verified after the breadcrumb alignment and import-toast summary polish.
+- `npm run build`, `npm run package:win -- --publish never`, `node scripts/packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit`, `npm audit --audit-level=high` (0 high/critical): all passed cleanly.
+
+**Polish Pass D APPROVED (`PASS`). Ready for live user testing and push on approval.**
