@@ -131,12 +131,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       const footBox = await scoreFooter.boundingBox();
       expect(((footBox?.x ?? 0) + (footBox?.width ?? 0)) - ((labelBox?.x ?? 0) + (labelBox?.width ?? 0))).toBeCloseTo(11, 0);
 
-      // keystroke: ArrowDown opens the Radix menu, Enter commits the first option
+      // keystroke: ArrowDown opens the Radix menu, ArrowDown highlights "Count all", Enter commits
       const statusAggregate = page.getByLabel('Aggregate Status', { exact: true });
       await statusAggregate.focus();
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('listbox')).toBeVisible();
-      await page.keyboard.type('count all');
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toBeVisible();
       await expect(page.locator('.data-table tfoot td.footer-calc').nth(1).locator('.calc-label')).toHaveText(/^Count/i);

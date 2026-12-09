@@ -290,14 +290,14 @@ test('native transparent whiteboard draws, resizes and restores across reload', 
     const box = await canvas.boundingBox();
     expect(box).toBeTruthy();
     if (!box) throw new Error('Whiteboard canvas has no box');
-    // Small pauses between pointer phases let the renderer commit each move
-    // before the next event arrives (stable under a loaded full-suite run).
-    await page.mouse.move(box.x + 80, box.y + 60);
+    // Start below the top floating toolbar (which can wrap to two rows on narrower viewports).
+    const startY = box.y + Math.max(130, Math.round(box.height * 0.45));
+    await page.mouse.move(box.x + 80, startY);
     await page.mouse.down();
     await page.waitForTimeout(60);
-    await page.mouse.move(box.x + 180, box.y + 120, { steps: 12 });
+    await page.mouse.move(box.x + 180, startY + 60, { steps: 12 });
     await page.waitForTimeout(60);
-    await page.mouse.move(box.x + 240, box.y + 90, { steps: 12 });
+    await page.mouse.move(box.x + 240, startY + 30, { steps: 12 });
     await page.waitForTimeout(60);
     await page.mouse.up();
     await expect(page.locator('.whiteboard-element')).toHaveCount(1);
