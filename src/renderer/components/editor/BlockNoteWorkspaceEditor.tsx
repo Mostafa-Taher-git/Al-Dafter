@@ -921,7 +921,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   return (
     <EditorUIContext.Provider value={ui}>
       <div
-        className="blocknote-workspace"
+        className={`blocknote-workspace${pasteMenu ? ' is-paste-menu-open' : ''}`}
         dir="auto"
         data-page-id={pageId}
         onDragOverCapture={(event) => {

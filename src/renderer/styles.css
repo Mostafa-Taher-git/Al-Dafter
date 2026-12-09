@@ -3444,3 +3444,25 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 .import-dropzone p { margin: 3px 0 10px; }
 .equation-placeholder { height: 28px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: 5px; background: transparent; color: var(--faint); font-size: 12px; }
 .equation-placeholder:hover { background: var(--hover); color: var(--muted); }
+
+/* ===== Pass G audit addendum: link toolbar, thumbnails and embed chrome ===== */
+/* 1. Paste-as owns the focus: BlockNote's Edit link bar stays out of the way. */
+.blocknote-workspace.is-paste-menu-open .bn-link-toolbar { display: none !important; }
+.blocknote-workspace .bn-editor a:not(.web-mention-token):not(.notion-page-mention-token):not(.inline-page-block):not(.web-mention-token *) { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.blocknote-workspace .bn-editor a:not(.web-mention-token):hover { color: var(--text); }
+/* 2. Provider bullets: YouTube gets its red play badge. */
+.web-mention-favicon.is-youtube { background: #ff0033; color: #fff; font-size: 7px; }
+.web-mention-hover-image.is-fallback { display: grid; place-items: center; font-size: 28px; }
+.web-mention-hover-image { display: block; width: 100%; height: 124px; object-fit: cover; border-radius: 6px; background: var(--hover); }
+.web-mention-yt-badge { display: grid; place-items: center; width: 42px; height: 30px; border-radius: 7px; background: #ff0033; color: #fff; font-size: 15px; }
+.bookmark-preview-wrap { position: relative; display: flex; flex: 0 0 180px; overflow: hidden; }
+.bookmark-preview-wrap .bookmark-preview { flex: 1; width: 100%; }
+.bookmark-provider-badge { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 34px; height: 24px; border-radius: 5px; background: #ff0033; color: #fff; font-size: 12px; }
+.bookmark-provider-badge.is-large { position: static; width: 46px; height: 32px; font-size: 16px; }
+.bookmark-preview-fallback.is-youtube { background: color-mix(in srgb, #ff0033 12%, var(--hover)); }
+/* 3. Embedded players: no focus ring, no URL row once embedded. */
+.bn-block-outer:has(.embed-block) .bn-block-content { outline: none !important; box-shadow: none !important; }
+.embed-block, .embed-block:focus-within { outline: none; }
+.embed-block-input input:focus-visible { outline: none; }
+.embed-block-input { border-color: transparent; }
+.embed-block-input:focus-within { border-color: var(--line-strong); }

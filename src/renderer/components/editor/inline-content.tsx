@@ -172,7 +172,9 @@ export const webMentionSpec = createReactInlineContentSpec(
     render: ({ inlineContent }) => {
       const props = inlineContent.props;
       const [hovered, setHovered] = useState(false);
+      const [imageFailed, setImageFailed] = useState(false);
       const label = props.author || props.site || 'Web';
+      const isYouTube = props.provider === 'youtube';
       const open = (): void => { if (props.url) void api.openExternal(props.url).catch(() => undefined); };
       return (
         <span
@@ -186,14 +188,14 @@ export const webMentionSpec = createReactInlineContentSpec(
           onClick={open}
           onKeyDown={(event) => { if (event.key === 'Enter') open(); }}
         >
-          <span className="web-mention-favicon" aria-hidden="true">{props.provider === 'youtube' ? '▶' : (props.site || 'W').charAt(0).toUpperCase()}</span>
+          <span className={`web-mention-favicon${isYouTube ? ' is-youtube' : ''}`} aria-hidden="true">{isYouTube ? '▶' : (props.site || 'W').charAt(0).toUpperCase()}</span>
           <span className="web-mention-site">{label}</span>
           <span className="web-mention-title">{props.title || props.url}</span>
           {hovered && (
             <span className="web-mention-hover-card" role="tooltip">
-              {props.image
-                ? <span className="web-mention-hover-image" style={{ backgroundImage: `url("${props.image}")` }} />
-                : <span className="web-mention-hover-image is-fallback" aria-hidden="true">{props.provider === 'youtube' ? '▶' : '🌐'}</span>}
+              {props.image && !imageFailed
+                ? <img className="web-mention-hover-image" src={props.image} alt="" onError={() => setImageFailed(true)} />
+                : <span className="web-mention-hover-image is-fallback" aria-hidden="true">{isYouTube ? <span className="web-mention-yt-badge">▶</span> : '🌐'}</span>}
               <strong>{props.title || props.url}</strong>
               <span className="web-mention-hover-site">{props.site}{props.author ? ` · ${props.author}` : ''}</span>
               <span className="web-mention-hover-url">{props.url}</span>

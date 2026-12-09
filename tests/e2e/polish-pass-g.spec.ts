@@ -78,12 +78,18 @@ test('pasted URL: Mention chip with hover preview persists', async () => {
       await expect(menu.getByRole('option', { name: new RegExp(label) })).toBeVisible();
     }
     await expect(menu.locator('.paste-as-preview')).toBeVisible();
+    await expect(page.locator('.bn-link-toolbar')).toBeHidden();
     await page.keyboard.press('Enter');
     const chip = page.locator('.web-mention-token').first();
     await expect(chip).toBeVisible();
+    await expect(page.locator('.web-mention-favicon.is-youtube').first()).toHaveCSS('background-color', 'rgb(255, 0, 51)');
     await chip.hover();
     await expect(page.locator('.web-mention-hover-card')).toBeVisible();
-    await expect(page.locator('.web-mention-hover-image')).toBeVisible();
+    const hoverImage = page.locator('.web-mention-hover-image').first();
+    await expect(hoverImage).toBeVisible();
+    expect(await expect.poll(() => hoverImage.evaluate((element) => element.tagName === 'IMG'
+      ? (element as HTMLImageElement).naturalWidth > 0
+      : element.classList.contains('is-fallback')), { timeout: 15000 }).toBe(true)).toBeUndefined();
     await page.mouse.move(900, 200);
     await page.waitForTimeout(900);
     await reopen(page, pageId);
@@ -109,6 +115,8 @@ test('pasted URL: Embed video block is resizable, actionable and persists', asyn
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page.locator('.embed-block iframe.embed-iframe')).toBeVisible();
+    await expect(page.locator('.embed-block iframe.embed-iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/xL4y2KyrXj0\?rel=0/);
+    await expect(page.locator('.embed-block-input')).toHaveCount(0);
     await expect(page.locator('.embed-resize-handle')).toHaveCount(2);
     const embed = page.locator('.embed-block').first();
     await embed.hover();
@@ -181,6 +189,8 @@ test('pasted URL: plain URL mode and Escape', async () => {
     for (let index = 0; index < 3; index += 1) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page.locator('.bn-inline-content a[href="https://www.example.org/plain"]').first()).toBeVisible();
+    const plainLink = page.locator('.bn-inline-content a[href="https://www.example.org/plain"]').first();
+    expect(await plainLink.evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe('underline');
 
     expect(errors.errors).toEqual([]);
   } finally {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import type { BlockNoteEditor } from '@blocknote/core';
-import { ChevronRight, ExternalLink, Globe2, Link, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, ExternalLink, Globe2, Link, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageCoverSurface, PageIcon } from '../PageIcon';
 import { useAssetUrl } from '../../assets';
 import { api } from '../../api';
@@ -9,6 +9,7 @@ import type { PageDetail } from '../../../shared/types.js';
 import { renderMath } from '../../../shared/math.js';
 import { useEditorUI } from './editor-context';
 import { mediaEmbedUrl, safeHttpUrl } from './embed-urls';
+import { parseYouTubeId } from '../../../shared/link-preview.js';
 import { endPageDrag, startPageDrag } from '../../page-drag';
 
 type AnyEditor = BlockNoteEditor<any, any, any>;
@@ -185,6 +186,7 @@ export const bookmarkSpec = createReactBlockSpec(
     render: ({ block, editor }) => {
       const { url, title, description, image } = block.props;
       const resolvedImage = useAssetUrl(image || null);
+      const isYouTube = Boolean(parseYouTubeId(url));
       const [draft, setDraft] = useState(url);
       const [imageFailed, setImageFailed] = useState(false);
       useEffect(() => setDraft(url), [url]);
@@ -217,8 +219,13 @@ export const bookmarkSpec = createReactBlockSpec(
       return (
         <div className="bookmark-card">
           {resolvedImage && !imageFailed
-            ? <img className="bookmark-preview" src={resolvedImage} alt="" onError={() => setImageFailed(true)} />
-            : <div className="bookmark-preview bookmark-preview-fallback"><Globe2 size={34} /></div>}
+            ? <div className="bookmark-preview-wrap">
+                <img className="bookmark-preview" src={resolvedImage} alt="" onError={() => setImageFailed(true)} />
+                {isYouTube && <span className="bookmark-provider-badge is-youtube" aria-label="YouTube">▶</span>}
+              </div>
+            : <div className={`bookmark-preview bookmark-preview-fallback${isYouTube ? ' is-youtube' : ''}`}>
+                {isYouTube ? <span className="bookmark-provider-badge is-youtube is-large" aria-label="YouTube">▶</span> : <Globe2 size={34} />}
+              </div>}
           <div className="bookmark-content">
             <input value={title} placeholder="Bookmark title" aria-label="Bookmark title" dir="auto" onChange={(event) => updateProps(editor, block.id, { title: event.target.value })} />
             <input value={description} placeholder="Bookmark description" aria-label="Bookmark description" dir="auto" onChange={(event) => updateProps(editor, block.id, { description: event.target.value })} />
@@ -254,9 +261,10 @@ export const embedSpec = createReactBlockSpec(
       const url = String(block.props.url ?? '');
       const width = Number(block.props.width ?? 0);
       const [draft, setDraft] = useState(url);
+      const [editingUrl, setEditingUrl] = useState(!url);
       const [liveWidth, setLiveWidth] = useState<number | null>(null);
       const liveWidthRef = useRef<number | null>(null);
-      useEffect(() => setDraft(url), [url]);
+      useEffect(() => { setDraft(url); }, [url]);
       const valid = /^https?:\/\//i.test(draft);
       const embedUrl = valid ? mediaEmbedUrl(draft) : null;
       const isDirectVideo = valid && /\.(mp4|webm|ogg|mov)(\?|$)/i.test(draft);
@@ -283,10 +291,12 @@ export const embedSpec = createReactBlockSpec(
       };
       return (
         <div className={`embed-block${shownWidth ? ' has-width' : ''}`} style={shownWidth ? { width: `${shownWidth}px`, maxWidth: '100%' } : undefined}>
-          <div className="embed-block-input">
-            <Globe2 size={17} />
-            <input value={draft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setDraft(event.target.value); updateProps(editor, block.id, { url: event.target.value }); }} />
-          </div>
+          {(!valid || editingUrl) && (
+            <div className="embed-block-input">
+              <Globe2 size={17} />
+              <input autoFocus={Boolean(url)} value={draft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setDraft(event.target.value); updateProps(editor, block.id, { url: event.target.value }); }} onKeyDown={(event) => { if (event.key === 'Enter' && valid) { event.preventDefault(); setEditingUrl(false); } }} onBlur={() => { if (valid) setEditingUrl(false); }} />
+            </div>
+          )}
           {valid && (embedUrl ? (
             <div className="embed-block-preview embed-loom">
               <iframe className="embed-iframe" src={embedUrl} title="Web embed" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
@@ -306,8 +316,9 @@ export const embedSpec = createReactBlockSpec(
               <span className="embed-resize-handle is-right" onPointerDown={(event) => startResize(event, -1)} aria-hidden="true" />
               <div className="embed-hover-actions" contentEditable={false}>
                 <button type="button" aria-label="Open original" title="Open original" onClick={() => void api.openExternal(draft)}><ExternalLink size={13} /></button>
+                <button type="button" aria-label="Edit embed URL" title="Edit URL" onClick={() => setEditingUrl(true)}><Pencil size={13} /></button>
                 <button type="button" aria-label="Copy embed link" title="Copy link" onClick={() => void navigator.clipboard.writeText(draft).catch(() => undefined)}><Link size={13} /></button>
-                <button type="button" aria-label="Delete embed" title="Delete" onClick={() => updateProps(editor, block.id, { url: '', width: 0 })}><Trash2 size={13} /></button>
+                <button type="button" aria-label="Delete embed" title="Delete" onClick={() => { setEditingUrl(true); updateProps(editor, block.id, { url: '', width: 0 }); }}><Trash2 size={13} /></button>
               </div>
             </>
           )}

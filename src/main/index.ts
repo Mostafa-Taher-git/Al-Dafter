@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell, type WebContents } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -106,6 +106,18 @@ function createWindow(): void {
     const timer = setTimeout(finish, 2000);
     ipcMain.once('app:flush-before-close-ack', () => { clearTimeout(timer); finish(); });
   });
+  // A file:// page sends no Referer, which makes YouTube/Vimeo refuse embeds
+  // (Error 153 / blank player). Scope the header override to the players only.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*'] },
+    (details, callback) => {
+      const requestHeaders = details.requestHeaders;
+      if (!requestHeaders.Referer || /^file:/i.test(requestHeaders.Referer)) {
+        requestHeaders.Referer = details.url.includes('vimeo') ? 'https://vimeo.com/' : 'https://www.youtube.com/';
+      }
+      callback({ requestHeaders });
+    },
+  );
   // Native fullscreen (F11 / OS command) hides the overlay controls, so the
   // renderer must release the 144px titlebar reservation while it lasts.
   const sendFullscreen = (full: boolean): void => { window.webContents.send('window:fullscreen-changed', full); };

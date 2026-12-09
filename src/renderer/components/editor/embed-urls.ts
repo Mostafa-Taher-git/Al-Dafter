@@ -53,15 +53,15 @@ export function videoEmbedUrl(url: string): string {
     const parsed = new URL(url);
     if (parsed.hostname === 'youtu.be') {
       const id = parsed.pathname.split('/').filter(Boolean)[0];
-      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : '';
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0` : '';
     }
     if (/(^|\.)youtube\.com$/.test(parsed.hostname)) {
       const id = parsed.searchParams.get('v') ?? parsed.pathname.match(/\/(?:embed|shorts)\/([^/]+)/)?.[1];
-      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : '';
+      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0` : '';
     }
     if (/(^|\.)vimeo\.com$/.test(parsed.hostname)) {
       const id = parsed.pathname.match(/\/(?:video\/)?(\d+)/)?.[1];
-      return id ? `https://player.vimeo.com/video/${encodeURIComponent(id)}` : '';
+      return id ? `https://player.vimeo.com/video/${encodeURIComponent(id)}?dnt=1` : '';
     }
   } catch {
     return '';
