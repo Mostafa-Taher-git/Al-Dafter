@@ -1,5 +1,13 @@
 # AL-Dafter Changelog
 
+## [0.10.1] - 2026-12-10
+
+### Custom Emojis, Mobile Polish & Complete P2P CRDT Sync
+- **Workspace Custom Emojis:** Added Notion-style `Settings → Workspace → Emoji` management panel (searchable table with Image / Name / sortable Date added, Rename & Delete, and blue `Add emoji` uploader) plus the `Custom` section and quick `+` uploader in `IconPicker` — usable on pages, databases, callouts, and comment reactions and synced across all devices via Yjs CRDT.
+- **Complete P2P CRDT & Asset Sync:** Fixed `databaseFromMap` so database columns/options/widths/formats survive Yjs CRDT sync; synced comment emoji reactions and inline selection anchors (with live `al-dafter:p2p-synced` reload); synced workspace settings (`sidebarGroups`, `workspaceName`, `workspaceIcon`, `profileName`, `profileAvatar`, `sidebarTabs`); fixed multi-chunk asset upload validation so partial uploads never fail checksum verification; added `<= 32 KB` chunked AES-256-GCM envelopes and PeerJS binary framing so multi-megabyte cover images, photos, and custom emojis transfer reliably across WebRTC data channels; added `databases.update` to local mutation notifications.
+- **Android & Mobile UI Overhaul:** Added native Android `WindowInsetsCompat` padding (`systemBars | displayCutout | ime`) and dark `#191919` system bars with crisp light status-bar icons; added graceful Android Back button dismissal for open sheets, modals, sidebar drawer, and page history; migrated mobile `•••` Page actions, `Appearance & layout`, `IconPicker`, `CoverPicker`, and database `•••` menus to true viewport-anchored Radix Dialog bottom sheets (fixing the non-opening mobile `•••` button); removed `Customize layout` from the above-title page header strip on both desktop and mobile (kept inside `•••` Page actions); added Chrome 83+ / Android 10–11 WebView compatibility (`target: 'chrome83'`, ES2021–2023 polyfills, explicit `top/right/bottom/left: 0` cover/backdrop geometry, `100vh` fallbacks).
+- **Editor Title Scroll Fix:** Prevented page and database title inputs from scrolling vertically and clipping glyphs on mouse wheel scroll.
+
 ## [0.10.0] - 2026-12-10
 
 ### Major Architecture & Editor Upgrades

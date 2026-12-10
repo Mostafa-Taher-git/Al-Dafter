@@ -50,7 +50,7 @@ function pageView(vault: Vault, pageId: string) {
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: 'al-dafter', version: '0.10.0' });
+  const server = new McpServer({ name: 'al-dafter', version: '0.10.1' });
 
   server.registerTool('al_dafter_status', {
     title: 'Vault status',
