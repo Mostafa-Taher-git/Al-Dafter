@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Download, FileJson,
-  FilePlus2, FileText, Filter, Globe2, HardDrive, HelpCircle, ListFilter,
+  ALargeSmall, ArrowDownWideNarrow, ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Download, FileJson,
+  FilePlus2, FileText, Filter, Globe2, HardDrive, HelpCircle, ListFilter, PanelRight,
   Plus, Search, Star, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import { pageToHtml, pageToMarkdown } from '../page-format';
 export { pageToMarkdown } from '../page-format';
-import type { BlockRecord, PageDetail, PageRecord, SearchResult } from '../../shared/types.js';
+import type { BlockRecord, DatabaseDetail, DatabaseRecord, PageDetail, PageRecord, SearchResult, SidebarGroup } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
-import { NotionDialog } from './RadixUI';
+import { NotionDialog, NotionPopover } from './RadixUI';
+import { sanitizeContent } from '../../shared/content.js';
+import { pageInParent } from '../workspace-helpers.js';
 
 export function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -26,67 +28,194 @@ export function safeFileName(title: string): string {
 }
 
 export function SearchDialog({
-  profileName, onClose, onOpenPage,
+  workspaceName, pages, groups, databases, onClose, onOpenPage, onOpenDatabase,
 }: {
-  profileName: string;
+  workspaceName: string;
+  pages: PageRecord[];
+  groups: SidebarGroup[];
+  databases: DatabaseRecord[];
   onClose: () => void;
   onOpenPage: (id: string) => void;
+  onOpenDatabase: (id: string) => void;
 }): React.ReactElement {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [titleOnly, setTitleOnly] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [dateFilter, setDateFilter] = useState<'any' | 'today' | 'week' | 'month'>('any');
+  const [kindFilter, setKindFilter] = useState<'all' | 'pages' | 'databases'>('all');
+  const [inFilter, setInFilter] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(true);
+  const [filterBarOpen, setFilterBarOpen] = useState(true);
+  const [sortMode, setSortMode] = useState<'best' | 'lastEdited' | 'created'>('best');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [inOpen, setInOpen] = useState(false);
+  const [preview, setPreview] = useState<PageDetail | null>(null);
+  const [databasePreview, setDatabasePreview] = useState<DatabaseDetail | null>(null);
+  const previewCache = useRef(new Map<string, PageDetail>());
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      void api.search(query, 30)
-        .then((rows) => {
-          if (cancelled) return;
-          const filtered = rows.filter((row) => (!titleOnly || row.page.title.toLowerCase().includes(query.toLowerCase())) && (!favoritesOnly || row.page.favorite));
-          setResults(filtered);
-          setSelectedId((current) => current && filtered.some((row) => row.page.id === current) ? current : filtered[0]?.page.id ?? null);
-        })
-        .catch(() => { if (!cancelled) { setResults([]); setSelectedId(null); } })
+      void api.search(query, 50)
+        .then((rows) => { if (!cancelled) setResults(rows); })
+        .catch(() => { if (!cancelled) setResults([]); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }, 120);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [query, titleOnly, favoritesOnly]);
+  }, [query, titleOnly, favoritesOnly, dateFilter, kindFilter, inFilter]);
+
+  const pageById = useMemo(() => new Map(pages.map((page) => [page.id, page])), [pages]);
+  const groupOf = (page: PageRecord): SidebarGroup | undefined => {
+    let root = page;
+    const seen = new Set<string>();
+    while (root.parentId && !seen.has(root.id)) {
+      seen.add(root.id);
+      const parent = pageById.get(root.parentId);
+      if (!parent) break;
+      root = parent;
+    }
+    return groups.find((group) => group.pageIds.includes(root.id));
+  };
+  const parentPath = (page: PageRecord): string => {
+    const chain: string[] = [];
+    let current = page.parentId ? pageById.get(page.parentId) : undefined;
+    const seen = new Set<string>();
+    while (current && !seen.has(current.id) && chain.length < 6) {
+      seen.add(current.id);
+      chain.unshift(current.title || 'Untitled');
+      current = current.parentId ? pageById.get(current.parentId) : undefined;
+    }
+    return chain.join(' / ');
+  };
+
+  interface SearchEntry { key: string; kind: 'page' | 'database'; title: string; icon: string; updatedAt: number; createdAt: number; snippet: string; page?: PageRecord; database?: DatabaseRecord }
+  const entries = useMemo<SearchEntry[]>(() => {
+    const needle = query.trim().toLowerCase();
+    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    const thresholds = { today: startOfToday.getTime(), week: startOfToday.getTime() - 6 * 86400000, month: startOfToday.getTime() - 29 * 86400000 };
+    const pageEntries: SearchEntry[] = results
+      .filter((result) => {
+        const page = result.page;
+        if (titleOnly && needle && !(page.title || 'Untitled').toLowerCase().includes(needle)) return false;
+        if (favoritesOnly && !page.favorite) return false;
+        if (dateFilter !== 'any' && page.updatedAt < thresholds[dateFilter]) return false;
+        if (kindFilter === 'databases') return false;
+        if (inFilter.startsWith('page:') && !pageInParent(page, inFilter.slice(5), pages) && page.id !== inFilter.slice(5)) return false;
+        if (inFilter.startsWith('group:')) {
+          const group = groups.find((item) => item.id === inFilter.slice(6));
+          if (group && groupOf(page)?.id !== group.id) return false;
+        }
+        return true;
+      })
+      .map((result) => ({
+        key: `page:${result.page.id}`, kind: 'page' as const, title: result.page.title || 'Untitled', icon: result.page.icon || 'file-text',
+        updatedAt: result.page.updatedAt, createdAt: result.page.createdAt, snippet: result.snippet, page: result.page,
+      }));
+    const databaseEntries: SearchEntry[] = kindFilter === 'pages' || favoritesOnly ? [] : databases
+      .filter((database) => !needle || database.name.toLowerCase().includes(needle) || (database.description ?? '').toLowerCase().includes(needle))
+      .filter((database) => dateFilter === 'any' || database.updatedAt >= thresholds[dateFilter])
+      .filter((database) => {
+        if (!inFilter) return true;
+        const host = database.pageId ? pageById.get(database.pageId) : undefined;
+        if (!host) return false;
+        if (inFilter.startsWith('page:')) return pageInParent(host, inFilter.slice(5), pages) || host.id === inFilter.slice(5);
+        if (inFilter.startsWith('group:')) {
+          const group = groups.find((item) => item.id === inFilter.slice(6));
+          return !group || groupOf(host)?.id === group.id;
+        }
+        return true;
+      })
+      .map((database) => ({
+        key: `database:${database.id}`, kind: 'database' as const, title: database.name || 'Untitled database', icon: database.icon || 'table-2',
+        updatedAt: database.updatedAt, createdAt: database.createdAt, snippet: database.description, database,
+      }));
+    const all = [...pageEntries, ...databaseEntries];
+    if (sortMode === 'lastEdited') all.sort((left, right) => right.updatedAt - left.updatedAt);
+    else if (sortMode === 'created') all.sort((left, right) => right.createdAt - left.createdAt);
+    return all;
+  }, [databases, dateFilter, favoritesOnly, groupOf, groups, inFilter, kindFilter, pageById, pages, query, results, sortMode, titleOnly]);
+
+  const recencyGroups = useMemo(() => {
+    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+    const today = startOfToday.getTime();
+    const labels = ['Today', 'Yesterday', 'Last 7 days', 'Older'] as const;
+    const buckets: SearchEntry[][] = [[], [], [], []];
+    for (const entry of entries) {
+      const stamp = entry.updatedAt;
+      const index = stamp >= today ? 0 : stamp >= today - 86400000 ? 1 : stamp >= today - 6 * 86400000 ? 2 : 3;
+      buckets[index]!.push(entry);
+    }
+    return labels.map((label, index) => ({ label, rows: buckets[index]! })).filter((group) => group.rows.length > 0);
+  }, [entries]);
+  const flatEntries = useMemo(() => recencyGroups.flatMap((group) => group.rows), [recencyGroups]);
+
+  useEffect(() => {
+    setSelectedKey((current) => current && flatEntries.some((entry) => entry.key === current) ? current : flatEntries[0]?.key ?? null);
+  }, [flatEntries]);
+
+  const selectedEntry = flatEntries.find((entry) => entry.key === selectedKey) ?? null;
+
+  useEffect(() => {
+    const id = selectedEntry?.kind === 'page' ? selectedEntry.page?.id : undefined;
+    if (!id) { setPreview(null); return; }
+    const cached = previewCache.current.get(id);
+    if (cached) { setPreview(cached); return; }
+    let cancelled = false;
+    void api.pages.get(id).then((detail) => { previewCache.current.set(id, detail); if (!cancelled) setPreview(detail); }).catch(() => { if (!cancelled) setPreview(null); });
+    return () => { cancelled = true; };
+  }, [selectedEntry?.kind, selectedEntry?.page?.id]);
+
+  useEffect(() => {
+    const databaseId = selectedEntry?.kind === 'database' ? selectedEntry.database?.id : undefined;
+    if (!databaseId) { setDatabasePreview(null); return; }
+    let cancelled = false;
+    void api.databases.get(databaseId).then((detail) => { if (!cancelled) setDatabasePreview(detail); }).catch(() => { if (!cancelled) setDatabasePreview(null); });
+    return () => { cancelled = true; };
+  }, [selectedEntry?.database?.id, selectedEntry?.kind]);
+
+  const open = (entry: SearchEntry | null = selectedEntry): void => {
+    if (!entry) return;
+    if (entry.kind === 'database' && entry.database) onOpenDatabase(entry.database.id);
+    else if (entry.page) onOpenPage(entry.page.id);
+    onClose();
+  };
+  const copyLink = (entry: SearchEntry | null = selectedEntry): void => {
+    if (!entry) return;
+    const link = `${window.location.href.split('#')[0]}#${entry.kind}=${encodeURIComponent(entry.kind === 'page' ? entry.page?.id ?? '' : entry.database?.id ?? '')}`;
+    void navigator.clipboard.writeText(link).catch(() => undefined);
+  };
 
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); }
+      if (event.key === 'Escape') {
+        // A nested Radix popover owns its own Escape first.
+        if (inOpen || filterOpen || event.defaultPrevented) return;
+        event.preventDefault();
+        onClose();
+        return;
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        setSelectedId((current) => {
-          const index = results.findIndex((result) => result.page.id === current);
-          const next = index + (event.key === 'ArrowDown' ? 1 : -1);
-          return results[(next + results.length) % results.length]?.page.id ?? null;
-        });
+        const index = flatEntries.findIndex((entry) => entry.key === selectedKey);
+        const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+        const entry = flatEntries[(next + flatEntries.length) % Math.max(1, flatEntries.length)];
+        if (entry) setSelectedKey(entry.key);
+        return;
       }
-      if (event.key === 'Enter' && selectedId) {
-        event.preventDefault(); onOpenPage(selectedId); onClose();
-      }
+      if (event.key === 'Enter') { event.preventDefault(); open(); return; }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') { event.preventDefault(); copyLink(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onClose, onOpenPage, results, selectedId]);
+  });
 
-  const selected = results.find((result) => result.page.id === selectedId) ?? null;
-  const today = useMemo(() => new Date().toDateString(), []);
-  const groups = useMemo(() => {
-    const recent: SearchResult[] = [];
-    const earlier: SearchResult[] = [];
-    for (const result of results) {
-      (new Date(result.page.updatedAt).toDateString() === today ? recent : earlier).push(result);
-    }
-    return [{ label: 'Today', rows: recent }, { label: 'Previous 30 days', rows: earlier }];
-  }, [results, today]);
+  const sectionName = (entry: SearchEntry): string => entry.page ? groupOf(entry.page)?.name ?? 'Private' : 'Databases';
+  const sortLabel = sortMode === 'best' ? 'Best match' : sortMode === 'lastEdited' ? 'Last edited' : 'Created';
 
   return (
     <NotionDialog
@@ -98,86 +227,180 @@ export function SearchDialog({
       title="Search workspace"
       initialFocusRef={inputRef}
     >
-        <div className="search-input-wrap">
-          <Search size={19} />
-          <input
-            ref={inputRef}
-            id="workspace-search-input"
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search pages…"
-            aria-label="Search pages"
-            aria-autocomplete="list"
-            aria-controls="workspace-search-results"
-            aria-activedescendant={selectedId ? `workspace-search-result-${selectedId}` : undefined}
-          />
-          <button type="button" className="icon-button small" onClick={onClose} aria-label="Close search"><X size={16} /></button>
-        </div>
+      <div className="search-input-wrap">
+        <Search size={19} />
+        <input
+          ref={inputRef}
+          id="workspace-search-input"
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={`Search in ${workspaceName || 'workspace'}...`}
+          aria-label="Search pages"
+          aria-autocomplete="list"
+          aria-controls="workspace-search-results"
+          aria-activedescendant={selectedKey ? `workspace-search-result-${selectedKey.replace(/[^a-zA-Z0-9_-]/g, '-')}` : undefined}
+        />
+        <button type="button" className={`search-toggle ${previewOpen ? 'is-active' : ''}`} aria-label="Toggle preview pane" aria-pressed={previewOpen} title="Toggle preview" onClick={() => setPreviewOpen((value) => !value)}><PanelRight size={16} /></button>
+        <button type="button" className={`search-toggle ${filterBarOpen ? 'is-active' : ''}`} aria-label="Toggle filters" aria-pressed={filterBarOpen} title="Toggle filters" onClick={() => setFilterBarOpen((value) => !value)}><ListFilter size={16} /></button>
+        <button type="button" className="icon-button small" onClick={onClose} aria-label="Close search"><X size={16} /></button>
+      </div>
+      {filterBarOpen && (
         <div className="search-filterbar">
-          <button type="button" className={titleOnly ? 'is-active' : ''} onClick={() => setTitleOnly((value) => !value)}>Title only</button>
-          <span className="search-filter-static">Created by <strong>{profileName}</strong></span>
-          <span className="search-filter-static">In <strong>Private</strong></span>
-          <div className="search-filter-wrap">
-            <button type="button" className={favoritesOnly ? 'is-active' : ''} onClick={() => setFilterOpen((open) => !open)}><Plus size={13} />Filter</button>
-            {filterOpen && (
-              <div className="search-filter-popover">
-                <button type="button" onClick={() => { setFavoritesOnly((value) => !value); setFilterOpen(false); }}><Star size={14} />{favoritesOnly ? 'Show all pages' : 'Favorites only'}</button>
-              </div>
-            )}
-          </div>
+          <button type="button" className={titleOnly ? 'is-active' : ''} onClick={() => setTitleOnly((value) => !value)}><ALargeSmall size={13} />Title only</button>
+          <NotionPopover
+            open={inOpen} onOpenChange={setInOpen} className="search-filter-popover" role="menu" ariaLabel="Filter by location"
+            trigger={<button type="button" className={inFilter ? 'is-active' : ''} aria-expanded={inOpen}>In <ChevronDown size={12} /></button>}
+          >
+            <button type="button" role="menuitem" onClick={() => { setInFilter(''); setInOpen(false); }}>All locations</button>
+            {groups.map((group) => <button type="button" role="menuitem" key={group.id} onClick={() => { setInFilter(`group:${group.id}`); setInOpen(false); }}>{group.name}</button>)}
+            <div className="search-filter-heading">Pages</div>
+            {pages.filter((page) => !page.trashedAt).slice(0, 20).map((page) => (
+              <button type="button" role="menuitem" key={page.id} onClick={() => { setInFilter(`page:${page.id}`); setInOpen(false); }}><PageIcon name={page.icon} size={13} />{page.title || 'Untitled'}</button>
+            ))}
+          </NotionPopover>
+          <NotionPopover
+            open={filterOpen} onOpenChange={setFilterOpen} className="search-filter-popover" role="menu" ariaLabel="More filters"
+            trigger={<button type="button" className={dateFilter !== 'any' || kindFilter !== 'all' || favoritesOnly ? 'is-active' : ''} aria-expanded={filterOpen}><Plus size={13} />Filter</button>}
+          >
+            <div className="search-filter-heading">Date edited</div>
+            {(['any', 'today', 'week', 'month'] as const).map((value) => (
+              <button type="button" role="menuitem" key={value} className={dateFilter === value ? 'is-active' : ''} onClick={() => { setDateFilter(value); setFilterOpen(false); }}>{value === 'any' ? 'Any time' : value === 'today' ? 'Today' : value === 'week' ? 'Past week' : 'Past month'}</button>
+            ))}
+            <div className="search-filter-heading">Kind</div>
+            {(['all', 'pages', 'databases'] as const).map((value) => (
+              <button type="button" role="menuitem" key={value} className={kindFilter === value ? 'is-active' : ''} onClick={() => { setKindFilter(value); setFilterOpen(false); }}>{value === 'all' ? 'All' : value === 'pages' ? 'Pages' : 'Databases'}</button>
+            ))}
+            <button type="button" role="menuitemcheckbox" aria-checked={favoritesOnly} className={favoritesOnly ? 'is-active' : ''} onClick={() => setFavoritesOnly((value) => !value)}><Star size={13} />Favorites only</button>
+          </NotionPopover>
         </div>
-        <div className="search-content">
-          <div className="search-results" id="workspace-search-results" role="listbox" aria-label="Search results">
-            {loading && <p className="search-hint">Searching…</p>}
-            {!loading && results.length === 0 && <div className="search-hint"><Search size={23} /><strong>No results found</strong><span>Try a different title or keyword.</span></div>}
-            {!loading && groups.map((group) => group.rows.length > 0 && (
-              <section className="search-group" key={group.label}>
-                <h3>{group.label}</h3>
-                {group.rows.map((result) => (
+      )}
+      <div className={`search-content ${previewOpen ? '' : 'is-compact'}`}>
+        <div className="search-results" id="workspace-search-results" role="listbox" aria-label="Search results">
+          {loading && <p className="search-hint">Searching…</p>}
+          {!loading && flatEntries.length === 0 && <div className="search-hint"><Search size={23} /><strong>No results found</strong><span>Try a different title or keyword.</span></div>}
+          {!loading && recencyGroups.map((group) => (
+            <section className="search-group" key={group.label}>
+              <h3>{group.label}</h3>
+              {group.rows.map((entry) => {
+                const path = entry.page ? parentPath(entry.page) : '';
+                return (
                   <button
-                    type="button" key={result.page.id} id={`workspace-search-result-${result.page.id}`}
-                    className={selectedId === result.page.id ? 'is-selected' : ''}
+                    type="button" key={entry.key}
+                    id={`workspace-search-result-${entry.key.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
+                    className={selectedKey === entry.key ? 'is-selected' : ''}
                     role="option"
-                    aria-selected={selectedId === result.page.id}
-                    onMouseEnter={() => setSelectedId(result.page.id)} onClick={() => { onOpenPage(result.page.id); onClose(); }}
+                    aria-selected={selectedKey === entry.key}
+                    onMouseEnter={() => setSelectedKey(entry.key)}
+                    onClick={() => open(entry)}
                   >
-                    <PageIcon name={result.page.icon || 'file-text'} size={18} />
-                    <span><strong dir="auto">{result.page.title || 'Untitled'}</strong><small dir="auto">{result.snippet}</small></span>
+                    <PageIcon name={entry.icon} size={18} />
+                    <span>
+                      <strong dir="auto">{entry.title}</strong>
+                      <small dir="auto">{entry.snippet || (path ? `${sectionName(entry)} / ${path}` : sectionName(entry))}</small>
+                    </span>
                     <ArrowUpRight size={14} />
                   </button>
-                ))}
-              </section>
-            ))}
-          </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+        {previewOpen && (
           <aside className="search-preview">
-            {selected ? (
+            {selectedEntry?.kind === 'page' && preview ? (
               <>
-                {selected.page.cover && <div className="search-preview-cover"><PageCoverSurface cover={selected.page.cover} coverPosition={selected.page.coverPosition} /></div>}
+                {preview.page.cover && (
+                  <div className="search-preview-cover">
+                    <PageCoverSurface cover={preview.page.cover} coverPosition={preview.page.coverPosition} />
+                    <div className="search-preview-float">
+                      <button type="button" aria-label="Copy link from preview" onClick={() => copyLink()}><LinkIcon /></button>
+                      <button type="button" aria-label="Open from preview" onClick={() => open()}><ArrowUpRight size={13} /></button>
+                    </div>
+                  </div>
+                )}
                 <div className="search-preview-body">
-                  <PageIcon name={selected.page.icon || 'file-text'} size={42} />
-                  <h2 dir="auto">{selected.page.title || 'Untitled'}</h2>
-                  <div className="preview-meta"><ProfileAvatar size="tiny" letter={profileName.charAt(0).toUpperCase()} /><span dir="auto">{profileName}</span><span>·</span><span>{new Date(selected.page.updatedAt).toLocaleDateString()}</span></div>
-                  <p dir="auto">{selected.snippet}</p>
-                  <span className="preview-private"><LockIcon />Private</span>
+                  <span className="search-preview-icon"><PageIcon name={preview.page.icon || 'file-text'} size={38} /></span>
+                  <div className="search-preview-crumb"><span>{sectionName(selectedEntry)}</span>{parentPath(preview.page) && <><span>/</span><span>{parentPath(preview.page)}</span></>}</div>
+                  <h2 dir="auto">{preview.page.title || 'Untitled'}</h2>
+                  <MiniBlocks detail={preview} />
                 </div>
               </>
+            ) : selectedEntry?.kind === 'database' && databasePreview ? (
+              <div className="search-preview-body">
+                <span className="search-preview-icon"><PageIcon name={databasePreview.database.icon || 'table-2'} size={38} /></span>
+                <div className="search-preview-crumb"><span>Databases</span></div>
+                <h2 dir="auto">{databasePreview.database.name || 'Untitled database'}</h2>
+                {databasePreview.database.description && <p className="search-preview-description" dir="auto">{databasePreview.database.description}</p>}
+                <div className="mini-table" aria-hidden="true">
+                  <div className="mini-table-head">{databasePreview.database.columns.slice(0, 4).map((column) => <span key={column.id}>{column.name}</span>)}</div>
+                  {Array.from({ length: Math.min(4, Math.max(1, databasePreview.rows.length)) }, (_, index) => (
+                    <div className="mini-table-row" key={index}>{databasePreview.database.columns.slice(0, 4).map((column) => <span key={column.id} />)}</div>
+                  ))}
+                </div>
+              </div>
             ) : <div className="search-preview-empty">Select a page to preview it.</div>}
           </aside>
-        </div>
-        <footer className="search-footer">
-          <span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span>
-          <span><kbd>↵</kbd> to open</span>
-          <span><kbd>Esc</kbd> to close</span>
-          <span className="search-footer-spacer" />
-          <span><kbd>Ctrl</kbd><kbd>K</kbd> Command search</span>
-        </footer>
+        )}
+      </div>
+      <footer className="search-footer">
+        <span><kbd>Ctrl</kbd><kbd>↵</kbd> Open in new tab</span>
+        <span><kbd>Ctrl</kbd><kbd>L</kbd> Copy link</span>
+        <span><kbd>↵</kbd> Open</span>
+        <span><kbd>Esc</kbd> Close</span>
+        <span className="search-footer-spacer" />
+        <button type="button" className="search-sort-toggle" onClick={() => setSortMode((mode) => mode === 'best' ? 'lastEdited' : mode === 'lastEdited' ? 'created' : 'best')}><ArrowDownWideNarrow size={12} />{sortLabel}</button>
+      </footer>
     </NotionDialog>
   );
 }
 
+function LinkIcon(): React.ReactElement {
+  return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
+}
+
 function LockIcon(): React.ReactElement {
   return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>;
+}
+
+/** Crisp miniature of the page's real blocks for the search preview. */
+function MiniBlocks({ detail }: { detail: PageDetail }): React.ReactElement {
+  const visible = detail.blocks.filter((block) => block.content || ['divider', 'table'].includes(block.kind)).slice(0, 14);
+  return (
+    <div className="search-preview-blocks">
+      {visible.map((block) => {
+        const html = block.content ? sanitizeContent(block.content) : '';
+        if (block.kind.startsWith('heading')) {
+          return <div key={block.id} className={`mini-heading mini-heading-${block.kind.slice(-1)}`} dangerouslySetInnerHTML={{ __html: html }} />;
+        }
+        if (block.kind === 'divider') return <hr key={block.id} />;
+        if (block.kind === 'callout') {
+          return <div key={block.id} className="mini-callout"><span aria-hidden="true">{String(block.data.icon ?? '💡')}</span><div dangerouslySetInnerHTML={{ __html: html }} /></div>;
+        }
+        if (block.kind === 'checklist') {
+          return <div key={block.id} className="mini-todo"><span aria-hidden="true">{block.checked ? '☑' : '☐'}</span><div dangerouslySetInnerHTML={{ __html: html }} /></div>;
+        }
+        if (block.kind === 'bulleted' || block.kind === 'numbered') {
+          return <div key={block.id} className="mini-list"><span aria-hidden="true">{block.kind === 'bulleted' ? '•' : '1.'}</span><div dangerouslySetInnerHTML={{ __html: html }} /></div>;
+        }
+        if (block.kind === 'quote') return <blockquote key={block.id} dangerouslySetInnerHTML={{ __html: html }} />;
+        if (block.kind === 'table') {
+          const rows = Array.isArray(block.data.rows) ? block.data.rows as unknown[][] : [];
+          return (
+            <div key={block.id} className="mini-table" aria-hidden="true">
+              {(rows.length ? rows : [['', ''], ['', '']]).slice(0, 4).map((row, index) => (
+                <div key={index} className={index === 0 ? 'mini-table-head' : 'mini-table-row'}>
+                  {(Array.isArray(row) ? row : []).slice(0, 5).map((cell, cellIndex) => <span key={cellIndex}>{String(cell ?? '')}</span>)}
+                </div>
+              ))}
+            </div>
+          );
+        }
+        return <p key={block.id} dangerouslySetInnerHTML={{ __html: html }} />;
+      })}
+      {visible.length === 0 && <p className="search-preview-muted">This page is empty.</p>}
+    </div>
+  );
 }
 
 export function ShareDialog({

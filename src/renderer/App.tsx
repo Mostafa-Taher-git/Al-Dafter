@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Copy, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
+import { ChevronDown, Copy, LayoutTemplate, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
 import type {
@@ -1871,7 +1871,7 @@ export default function App(): React.ReactElement {
                 setPeekMoreOpen(false);
                 const rect = peekMoreAnchorRef.current;
                 if (rect) setCustomizeLayoutFor({ pageId: peek.pageId, anchor: { left: Math.max(8, rect.right - 300), top: rect.bottom + 6 } });
-              }}>Customize layout</button>
+              }}><LayoutTemplate size={14} />Customize layout</button>
               <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setPeekMoreOpen(false); void trashPage(peek.pageId); }}><Trash2 size={14} />Move to Trash</button>
             </div>
           )}
@@ -2028,7 +2028,17 @@ export default function App(): React.ReactElement {
           p2pStatus={p2pStatus} onP2PReconnect={reconnectP2P} onP2PForceSync={forceP2PSync}
         />
       )}
-      {searchOpen && <SearchDialog profileName={settings.profileName} onClose={() => setSearchOpen(false)} onOpenPage={(id) => void openPage(id)} />}
+      {searchOpen && (
+        <SearchDialog
+          workspaceName={settings.workspaceName}
+          pages={pages}
+          groups={settings.sidebarGroups}
+          databases={databases}
+          onClose={() => setSearchOpen(false)}
+          onOpenPage={(id) => void openPage(id)}
+          onOpenDatabase={openDatabase}
+        />
+      )}
       {newTabOpen && (
         <NewTabDialog
           pages={pages} databases={databases} groups={settings.sidebarGroups}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, ArrowLeft, Check, ChevronDown, ChevronRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
-  Download, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Trash2, X,
+  Download, LayoutTemplate, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Trash2, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -1076,7 +1076,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>
         <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); beginTitleEdit(); }}><FileText size={14} />Edit title</button>
         <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>
-        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><SlidersHorizontal size={14} />Edit layout</button>
+        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><LayoutTemplate size={14} />Edit layout</button>
         <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>
       </NotionPopover>
       <NotionPopover

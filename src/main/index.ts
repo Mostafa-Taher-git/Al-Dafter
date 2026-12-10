@@ -106,14 +106,16 @@ function createWindow(): void {
     const timer = setTimeout(finish, 2000);
     ipcMain.once('app:flush-before-close-ack', () => { clearTimeout(timer); finish(); });
   });
-  // A file:// page sends no Referer, which makes YouTube/Vimeo refuse embeds
-  // (Error 153 / blank player). Scope the header override to the players only.
+  // A file:// page sends no Referer (or a file Origin), which makes YouTube
+  // refuse the player with Error 152/153. Scope a neutral HTTPS app identity
+  // to the player hosts only; never spoof youtube.com itself.
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*'] },
     (details, callback) => {
       const requestHeaders = details.requestHeaders;
-      if (!requestHeaders.Referer || /^file:/i.test(requestHeaders.Referer)) {
-        requestHeaders.Referer = details.url.includes('vimeo') ? 'https://vimeo.com/' : 'https://www.youtube.com/';
+      requestHeaders.Referer = details.url.includes('vimeo') ? 'https://vimeo.com/' : 'https://al-dafter.app/';
+      for (const key of Object.keys(requestHeaders)) {
+        if (key.toLowerCase() === 'origin' && /^(file:|null$)/i.test(requestHeaders[key] ?? '')) delete requestHeaders[key];
       }
       callback({ requestHeaders });
     },

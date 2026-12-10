@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare,
-  MoreHorizontal, Network, Palette, Plus, Redo2, Search, Star, Trash2, Undo2, X,
+  LayoutTemplate, MoreHorizontal, Network, Palette, Plus, Redo2, Search, Star, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
@@ -522,7 +522,7 @@ function TopbarBase({
                         const rect = moreButtonRef.current?.getBoundingClientRect();
                         setMoreOpen(false);
                         onCustomizeLayout?.({ left: rect ? Math.max(8, rect.left - 300) : 24, top: rect ? rect.bottom + 6 : 80 });
-                      }}><Palette size={15} /><span>Customize layout</span></button>
+                      }}><LayoutTemplate size={15} /><span>Customize layout</span></button>
                     )}
                     {matches('Lock page') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>}
                     {matches('Import') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>}

@@ -53,11 +53,11 @@ export function videoEmbedUrl(url: string): string {
     const parsed = new URL(url);
     if (parsed.hostname === 'youtu.be') {
       const id = parsed.pathname.split('/').filter(Boolean)[0];
-      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0` : '';
+      return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&playsinline=1&origin=https%3A%2F%2Fal-dafter.app` : '';
     }
     if (/(^|\.)youtube\.com$/.test(parsed.hostname)) {
       const id = parsed.searchParams.get('v') ?? parsed.pathname.match(/\/(?:embed|shorts)\/([^/]+)/)?.[1];
-      return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0` : '';
+      return id ? `https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&playsinline=1&origin=https%3A%2F%2Fal-dafter.app` : '';
     }
     if (/(^|\.)vimeo\.com$/.test(parsed.hostname)) {
       const id = parsed.pathname.match(/\/(?:video\/)?(\d+)/)?.[1];

@@ -115,7 +115,7 @@ test('pasted URL: Embed video block is resizable, actionable and persists', asyn
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page.locator('.embed-block iframe.embed-iframe')).toBeVisible();
-    await expect(page.locator('.embed-block iframe.embed-iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/xL4y2KyrXj0\?rel=0/);
+    await expect(page.locator('.embed-block iframe.embed-iframe')).toHaveAttribute('src', /youtube\.com\/embed\/xL4y2KyrXj0\?rel=0&playsinline=1&origin=/);
     await expect(page.locator('.embed-block-input')).toHaveCount(0);
     await expect(page.locator('.embed-resize-handle')).toHaveCount(2);
     const embed = page.locator('.embed-block').first();
@@ -222,4 +222,5 @@ test('pasted URL: Escape keeps the plain URL', async () => {
     removeTestDir(dataDir);
   }
 });
+
 

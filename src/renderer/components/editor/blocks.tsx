@@ -299,7 +299,7 @@ export const embedSpec = createReactBlockSpec(
           )}
           {valid && (embedUrl ? (
             <div className="embed-block-preview embed-loom">
-              <iframe className="embed-iframe" src={embedUrl} title="Web embed" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+              <iframe className="embed-iframe" src={embedUrl} title="Web embed" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
             </div>
           ) : isDirectVideo ? (
             <video className="embed-direct-video" controls src={draft} />

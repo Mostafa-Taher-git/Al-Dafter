@@ -61,6 +61,8 @@ export interface PageLayout {
   /** Dedicated Layout Editor settings. */
   structure: 'simple' | 'tabbed';
   inlineComments: boolean;
+  /** Notion-style 3-way control; mirrors inlineComments (off => false). */
+  inlineCommentsMode?: 'default' | 'minimal' | 'off';
   propertyIcons: boolean;
   databaseTemplates: boolean;
   /** Ordered wireframe sections shown in the layout editor canvas. */
@@ -74,7 +76,7 @@ export function defaultPageLayout(): PageLayout {
     showIcon: true, showCover: true, showDescription: true,
     discussions: 'expanded', backlinks: 'popover', subpages: 'list',
     propertiesMode: 'list', properties: [],
-    structure: 'simple', inlineComments: true, propertyIcons: true, databaseTemplates: true,
+    structure: 'simple', inlineComments: true, inlineCommentsMode: 'default', propertyIcons: true, databaseTemplates: true,
     sections: ['heading', 'properties', 'discussions', 'content'],
     panelSections: [],
   };
@@ -109,6 +111,7 @@ export function normalizePageLayout(value: unknown): PageLayout {
     properties,
     structure: oneOf(source.structure, ['simple', 'tabbed'] as const, base.structure),
     inlineComments: source.inlineComments === undefined ? base.inlineComments : source.inlineComments === true,
+    inlineCommentsMode: oneOf(source.inlineCommentsMode, ['default', 'minimal', 'off'] as const, source.inlineComments === false ? 'off' : 'default'),
     propertyIcons: source.propertyIcons === undefined ? base.propertyIcons : source.propertyIcons === true,
     databaseTemplates: source.databaseTemplates === undefined ? base.databaseTemplates : source.databaseTemplates === true,
     sections: Array.isArray(source.sections)

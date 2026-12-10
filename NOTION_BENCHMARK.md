@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-09 (v0.9.1, Polish Pass H pre-release audit)
+Last updated: 2026-12-10 (v0.9.2, Polish Pass I)
 
 ## Scope and method
 
@@ -54,6 +54,16 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Polish Pass I verification record (2026-12-10, v0.9.2)
+
+Customize-layout icon, 1:1 Layout Editor, 1:1 Search and the YouTube Electron fix:
+
+- **Layout Editor:** opens below Row 1 (window tabs + native controls remain visible), centered title/preview picker, card-framed canvas capped at 620px and centered on wide screens, live Structure/Tabbed strip, live Page discussions hide/show, live Property icons, live Full width expansion, `Default / Minimal / Off` inline comments, searchable Add-to-page and Add-to-panel popovers with drop previews and exactly eight creatable property types (no Person). Existing drag/reorder/persistence E2E stays green.
+- **Search:** Notion placeholder, preview and filter toggles, title-only/location/date/kind/favorites filters (no Created by), recency groups, rich cached preview with cover, floating actions, icon, breadcrumb, title and miniature blocks/tables, footer shortcuts and sort cycle, compact preview-off mode. Zero AI and zero account UI.
+- **YouTube:** scoped Referer `https://al-dafter.app/`, file Origin stripped, standard embed URL with `origin`, `playsinline` and `rel=0`; live Electron verification loads the real player with no Error 152-4 or 153.
+- **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **188/188** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+- **Proof captures:** `%TEMP%\al-dafter-v0100-proof\` (customize-layout icon, layout editor parity, search split preview + compact, live YouTube embed).
 
 ## Final Polish Pass H verification record (2026-12-09, pre-v0.9.2 audit)
 

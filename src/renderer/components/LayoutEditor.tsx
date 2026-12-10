@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { ChevronDown, Plus, Search } from 'lucide-react';
 import type { DatabaseColumn, DatabaseColumnType, DatabaseRecord, DatabaseRowRecord, PageLayout, PagePatch, PagePropertyLayout, PageRecord } from '../../shared/types.js';
 import { normalizePageLayout } from '../../shared/types.js';
 import { api } from '../api';
 import { NotionSelect } from './NotionSelect';
 import { NotionPopover } from './RadixUI';
+import { PageIcon } from './PageIcon';
 
 type Section = PageLayout['sections'][number];
 type PanelSection = PageLayout['panelSections'][number];
@@ -36,12 +37,10 @@ const CREATABLE_PROPERTY_TYPES: Array<{ type: DatabaseColumnType; label: string 
   { type: 'number', label: 'Number' },
   { type: 'select', label: 'Select' },
   { type: 'multiSelect', label: 'Multi-select' },
-  { type: 'status', label: 'Status' },
   { type: 'date', label: 'Date' },
   { type: 'checkbox', label: 'Checkbox' },
   { type: 'url', label: 'URL' },
-  { type: 'email', label: 'Email' },
-  { type: 'phone', label: 'Phone' },
+  { type: 'filesMedia', label: 'Files & media' },
 ];
 
 const ALL_SECTIONS: Section[] = ['heading', 'properties', 'discussions', 'content'];
@@ -74,6 +73,9 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   const [selected, setSelected] = useState<Section | null>(null);
   const [dragging, setDragging] = useState<Section | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [addQuery, setAddQuery] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewQuery, setPreviewQuery] = useState('');
   const [panelPickerOpen, setPanelPickerOpen] = useState(false);
   const [panelQuery, setPanelQuery] = useState('');
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -90,6 +92,19 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
     return [...base, ...createdColumns.filter((column) => !base.some((item) => item.id === column.id))];
   }, [database?.columns, createdColumns]);
   const previewTitle = previewRow ? String(previewRow.cells.title ?? previewRow.cells[allColumns.find((column) => column.type === 'text')?.id ?? 'title'] ?? 'Untitled') : previewPage.title;
+  const previewLabel = previewRow ? `${previewTitle || 'Untitled'} (row)` : previewPage.title || 'Untitled';
+  const previewOptions = useMemo(() => {
+    const needle = previewQuery.trim().toLowerCase();
+    const list = [
+      ...pages.filter((item) => !item.hiddenInTree).map((item) => ({ id: item.id, label: item.title || 'Untitled', icon: item.icon })),
+      ...rows.filter((row) => row.pageId).map((row) => ({
+        id: `row:${row.id}`,
+        label: `${String(row.cells.title ?? row.cells[allColumns.find((column) => column.type === 'text')?.id ?? 'title'] ?? 'Untitled')} (row)`,
+        icon: '🗂️',
+      })),
+    ];
+    return needle ? list.filter((option) => option.label.toLowerCase().includes(needle)) : list;
+  }, [allColumns, pages, previewQuery, rows]);
 
   // Real database rows for live property previews.
   useEffect(() => {
@@ -190,21 +205,26 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
     }
   };
 
-  /** Add an existing database property to the side panel (property group). */
-  const useExistingProperty = (column: DatabaseColumn): void => {
+  /** Add an existing database property to the page or the side panel. */
+  const useExistingProperty = (column: DatabaseColumn, target: 'page' | 'panel' = 'panel'): void => {
     setDraft((current) => ({
       ...current,
       properties: current.properties.some((entry) => entry.id === column.id)
         ? current.properties
         : [...current.properties, defaultPropertyEntry(column.id, current.properties.length)],
-      sections: current.sections.filter((section) => section !== 'properties'),
-      panelSections: current.panelSections.includes('properties') ? current.panelSections : [...current.panelSections, 'properties'],
+      sections: target === 'page'
+        ? (current.sections.includes('properties') ? current.sections : [...current.sections, 'properties'])
+        : current.sections.filter((section) => section !== 'properties'),
+      panelSections: target === 'panel'
+        ? (current.panelSections.includes('properties') ? current.panelSections : [...current.panelSections, 'properties'])
+        : current.panelSections.filter((section) => section !== 'properties'),
     }));
     setPanelPickerOpen(false);
+    setAddMenuOpen(false);
   };
 
-  /** Create a real database property, then surface it in the side panel. */
-  const createProperty = async (type: DatabaseColumnType, label: string): Promise<void> => {
+  /** Create a real database property, then surface it on the page or side panel. */
+  const createProperty = async (type: DatabaseColumnType, label: string, target: 'page' | 'panel' = 'panel'): Promise<void> => {
     if (!database) { onError('Properties can only be created for a database page.'); return; }
     const existing = allColumns;
     let name = label;
@@ -217,10 +237,15 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
       setDraft((current) => ({
         ...current,
         properties: [...current.properties, defaultPropertyEntry(id, current.properties.length)],
-        sections: current.sections.filter((section) => section !== 'properties'),
-        panelSections: current.panelSections.includes('properties') ? current.panelSections : [...current.panelSections, 'properties'],
+        sections: target === 'page'
+          ? (current.sections.includes('properties') ? current.sections : [...current.sections, 'properties'])
+          : current.sections.filter((section) => section !== 'properties'),
+        panelSections: target === 'panel'
+          ? (current.panelSections.includes('properties') ? current.panelSections : [...current.panelSections, 'properties'])
+          : current.panelSections.filter((section) => section !== 'properties'),
       }));
       setPanelPickerOpen(false);
+      setAddMenuOpen(false);
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
     }
@@ -257,6 +282,11 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   const matchingPanelSections = PANEL_SECTIONS.filter((section) => SECTION_LABELS[section].toLowerCase().includes(panelFilter));
   const matchingColumns = allColumns.filter((column) => `${column.name} ${column.type}`.toLowerCase().includes(panelFilter));
   const matchingPropertyTypes = CREATABLE_PROPERTY_TYPES.filter((entry) => entry.label.toLowerCase().includes(panelFilter));
+  const addFilter = addQuery.trim().toLowerCase();
+  const addSections = availableSections.filter((section) => SECTION_LABELS[section].toLowerCase().includes(addFilter));
+  const addColumns = allColumns.filter((column) => `${column.name} ${column.type}`.toLowerCase().includes(addFilter) && !draft.properties.some((entry) => entry.id === column.id));
+  const addTypes = CREATABLE_PROPERTY_TYPES.filter((entry) => entry.label.toLowerCase().includes(addFilter));
+  const canvasSections = draft.sections.filter((section) => section !== 'discussions' || draft.discussions !== 'off');
 
   const optionToggle = (label: string, checked: boolean, onChange: () => void): React.ReactElement => (
     <label className="layout-option" key={label}>
@@ -292,6 +322,13 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             <>
               <span className="layout-muted">{backlinkCount === null ? 'Counting backlinks…' : backlinkCount === 0 ? 'No backlinks' : `${backlinkCount} backlink${backlinkCount === 1 ? '' : 's'}`}</span>
               <span className="layout-page-title">{previewTitle || 'New page'}</span>
+              {draft.structure === 'tabbed' && (
+                <div className="layout-wireframe-tabs" aria-hidden="true">
+                  <span className="is-active">📄 Content</span>
+                  <span>Properties</span>
+                  <span>Discussions</span>
+                </div>
+              )}
             </>
           )}
           {section === 'properties' && (
@@ -328,7 +365,20 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             ))}
           </div>
           <div className="layout-settings-group">Options</div>
-          {optionToggle('Inline comments', draft.inlineComments, () => change('inlineComments', !draft.inlineComments))}
+          <label className="layout-field"><span>Inline comments</span>
+            <NotionSelect
+              aria-label="Inline comments"
+              value={draft.inlineCommentsMode ?? (draft.inlineComments ? 'default' : 'off')}
+              onChange={(event) => {
+                const mode = event.target.value as 'default' | 'minimal' | 'off';
+                setDraft((current) => ({ ...current, inlineCommentsMode: mode, inlineComments: mode !== 'off' }));
+              }}
+            >
+              <option value="default">Default</option>
+              <option value="minimal">Minimal</option>
+              <option value="off">Off</option>
+            </NotionSelect>
+          </label>
           {optionToggle('Page discussions', draft.discussions !== 'off', () => change('discussions', draft.discussions !== 'off' ? 'off' : 'expanded'))}
           {optionToggle('Property icons', draft.propertyIcons, () => change('propertyIcons', !draft.propertyIcons))}
           {optionToggle('Full width', fullWidth, () => setFullWidth(!fullWidth))}
@@ -416,19 +466,34 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   return (
     <div className="layout-editor" role="dialog" aria-label="Layout editor">
       <header className="layout-editor-topbar">
-        <strong className="layout-editor-title">{page.title || 'Untitled'}</strong>
-        <label className="layout-preview-select">
-          <span>Preview:</span>
-          <NotionSelect value={previewId} aria-label="Preview page" onChange={(event) => setPreviewId(event.target.value)}>
-            {pages.filter((item) => !item.hiddenInTree).slice(0, 100).map((item) => (
-              <option key={item.id} value={item.id}>{item.title || 'Untitled'}</option>
-            ))}
-            {rows.filter((row) => row.pageId).slice(0, 100).map((row) => {
-              const label = String(row.cells.title ?? row.cells[allColumns.find((column) => column.type === 'text')?.id ?? 'title'] ?? 'Untitled');
-              return <option key={`row-${row.id}`} value={`row:${row.id}`}>{`${label} (row)`}</option>;
-            })}
-          </NotionSelect>
-        </label>
+        <div className="layout-editor-title-stack">
+          <span className="layout-editor-title-line">
+            <PageIcon name={page.icon} size={18} />
+            <strong className="layout-editor-title">{page.title || 'Untitled'}</strong>
+          </span>
+          <NotionPopover
+            open={previewOpen}
+            onOpenChange={(open) => { setPreviewOpen(open); if (!open) setPreviewQuery(''); }}
+            className="layout-preview-popover"
+            role="dialog"
+            ariaLabel="Preview page"
+            trigger={<button type="button" className="layout-preview-trigger" aria-label="Preview page" aria-expanded={previewOpen}><span>Preview:</span> <b>{previewLabel}</b> <ChevronDown size={12} aria-hidden="true" /></button>}
+          >
+            <div className="layout-preview-search">
+              <Search size={13} aria-hidden="true" />
+              <input autoFocus value={previewQuery} onChange={(event) => setPreviewQuery(event.target.value)} placeholder="Search pages…" aria-label="Search preview pages" />
+            </div>
+            <div className="layout-preview-list" role="listbox" aria-label="Preview pages">
+              {previewOptions.slice(0, 80).map((option) => (
+                <button type="button" role="option" aria-selected={option.id === previewId} key={option.id} onClick={() => { setPreviewId(option.id); setPreviewOpen(false); }}>
+                  <PageIcon name={option.icon} size={15} />
+                  <span>{option.label}</span>
+                </button>
+              ))}
+              {previewOptions.length === 0 && <span className="layout-muted">No matching pages.</span>}
+            </div>
+          </NotionPopover>
+        </div>
         <div className="layout-editor-actions">
           <button type="button" onClick={onCancel}>× Cancel</button>
           <div className="layout-apply-wrap">
@@ -450,27 +515,63 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         </div>
       </header>
       <div className="layout-editor-workspace">
-        <div className="layout-editor-canvas">
-          <p className="layout-editor-hint">Drag sections with ⋮⋮ to reorder. Select a section to edit its module.</p>
-          {draft.sections.map(renderSection)}
-          <div className="layout-add-wrap">
-            <NotionPopover
-              open={addMenuOpen}
-              onOpenChange={setAddMenuOpen}
-              className="layout-add-menu"
-              role="menu"
-              ariaLabel="Add a module"
-              trigger={<button type="button" className="layout-add-module" aria-label="Add module" aria-haspopup="menu" aria-expanded={addMenuOpen}>+</button>}
-            >
-              {availableSections.length === 0
-                ? <span className="layout-muted" role="status">All modules added</span>
-                : availableSections.map((section) => (
-                  <button type="button" role="menuitem" key={section} onClick={() => { addSection(section); setAddMenuOpen(false); }}>{SECTION_LABELS[section]}</button>
-                ))}
-            </NotionPopover>
+        <div className={`layout-editor-canvas ${addMenuOpen ? 'is-drop-preview' : ''}`}>
+          <div className={`layout-wireframe ${fullWidth ? 'is-full-width' : ''}`}>
+            <p className="layout-editor-hint">Drag sections with ⋮⋮ to reorder. Select a section to edit its module.</p>
+            {canvasSections.map(renderSection)}
+            <div className="layout-add-wrap">
+              <NotionPopover
+                open={addMenuOpen}
+                onOpenChange={(open) => { setAddMenuOpen(open); if (!open) setAddQuery(''); }}
+                className="layout-add-menu"
+                role="menu"
+                ariaLabel="Add a module"
+                trigger={<button type="button" className="layout-add-module" aria-label="Add module" aria-haspopup="menu" aria-expanded={addMenuOpen}>+</button>}
+              >
+                <div className="layout-panel-search">
+                  <Search size={13} aria-hidden="true" />
+                  <input value={addQuery} onChange={(event) => setAddQuery(event.target.value)} placeholder="Add to page…" aria-label="Search page items" />
+                </div>
+                {addSections.length > 0 && (
+                  <div className="layout-panel-group" role="group" aria-label="Page modules">
+                    <span className="layout-panel-group-label">Page modules</span>
+                    {addSections.map((section) => (
+                      <button type="button" role="menuitem" key={section} onClick={() => { addSection(section); setAddMenuOpen(false); }}>{SECTION_LABELS[section]}</button>
+                    ))}
+                  </div>
+                )}
+                {database && addColumns.length > 0 && (
+                  <div className="layout-panel-group" role="group" aria-label="Use an existing property">
+                    <span className="layout-panel-group-label">Use an existing property</span>
+                    {addColumns.map((column) => (
+                      <button type="button" role="menuitem" key={column.id} onClick={() => useExistingProperty(column, 'page')}>
+                        <span className="layout-property-glyph" aria-hidden="true">{PROPERTY_GLYPHS[column.type] ?? '◆'}</span>
+                        <span className="layout-panel-item-name">{column.name}</span>
+                        <small>{column.type}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {database && addTypes.length > 0 && (
+                  <div className="layout-panel-group" role="group" aria-label="Create new property">
+                    <span className="layout-panel-group-label">Create new property</span>
+                    {addTypes.map((entry) => (
+                      <button type="button" role="menuitem" key={entry.type} onClick={() => void createProperty(entry.type, entry.label, 'page')}>
+                        <span className="layout-property-glyph" aria-hidden="true">{PROPERTY_GLYPHS[entry.type] ?? '◆'}</span>
+                        <span className="layout-panel-item-name">{entry.label}</span>
+                        <Plus size={12} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {addSections.length === 0 && (!database || (addColumns.length === 0 && addTypes.length === 0)) && (
+                  <span className="layout-muted" role="status">No matching items.</span>
+                )}
+              </NotionPopover>
+            </div>
           </div>
         </div>
-        <div className={`layout-add-panel${panelCollapsed ? ' is-collapsed' : ''}`}
+        <div className={`layout-add-panel${panelCollapsed ? ' is-collapsed' : ''}${panelPickerOpen ? ' is-drop-preview' : ''}`}
           onDragOver={(event) => event.preventDefault()}
           onDrop={() => { if (dragging === 'properties' || dragging === 'discussions') moveSectionToPanel(dragging); }}
         >
