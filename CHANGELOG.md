@@ -1,5 +1,21 @@
 # AL-Dafter Changelog
 
+## [0.10.0] - 2026-12-10
+
+### Major Architecture & Editor Upgrades
+- **BlockNote Editor & Notion `/` Slash Menu:** Clean-slate BlockNote editor (`0.57.1`) with custom Notion slash menu, canonical block names/sections, markdown shortcuts, `Close menu esc` footer, floating visual hover preview cards, authentic heading scale (`30/24/20/16px`), synced-block propagation, idle external-update reconciliation, and sticky outer-margin **Page Outline Rail**.
+- **Full Block Parity & Fixes:** Toggle headings 1–4 + collapsed-children persistence, block `textColor`/`backgroundColor` round-trip, genuine CSS Grid 2–5 columns surviving reload, interactive Callout emoji & 10-color pickers with dark/light contrast, bundled offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, rich simple tables, raw Video/Audio/File uploads, and live dark-mode `BlockNoteView` theme sync.
+- **Excel-like `Text Table` Block:** First-class inline table block with typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), tinted Select pills, Sort/Filter/Search, `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), keyboard cell navigation, and **zero workspace pages created** for rows.
+- **URL `"Paste as"` Menu:** Pasting any `http(s)://` URL opens a floating `Paste as` popover (`Mention` with hover preview card + YouTube badge, resizable `Embed video`/`Embed` with Electron `Referer` fix resolving YouTube `Error 152-4`, horizontal `Bookmark` card, or plain muted-underline `URL`), backed by an SSRF-guarded, offline-graceful `link:preview` IPC handler.
+- **Database Engine Upgrade:** Migrated Table view to TanStack Table + TanStack Virtual (`1,000+` rows virtualized) and Board view to `@dnd-kit` with 10 Notion column colors, inline `+ New group`, wide View Settings panel (zero AI), hover gutter checkboxes, `[◫ OPEN]`, 2-column Add property picker, Property visibility panel, and Notion Gallery preview canvas.
+
+### Shell, Modals, Import & Performance
+- **Frameless Two-Tier Notion Shell & Side Peek:** `titleBarStyle: 'hidden'` + theme-synced `titleBarOverlay`, Row 1 spanning full width above main pane and Side Peek (single-line `.peek-header` below Row 1, desktop Sidebar coexistence, `F11` fullscreen clearance), exact sidebar icons across Row 1 tabs and Row 2 breadcrumbs for `Home`, `Graph`, `Library`, and `Meetings`, scrollable breadcrumb popovers with flush-left icons and portaled submenus, and static section labels omitted on ungrouped pages.
+- **1:1 Notion `Customize layout` Editor & `Search` (`Ctrl+K`) / `New Tab` (`Ctrl+T`):** Dedicated `Customize layout` icon, Layout Editor framed below Row 1 with centered responsive canvas and live reactive toggles (`Simple`/`Tabbed`, `Page discussions`, `Property icons`, `Full width`, `Inline comments`, `Database templates`), translucent `+ Add to panel` pill, split-preview + compact-mode `Search` (`Ctrl+K`) with opaque surface and miniature page/block previews, emoji-free virtualized `Library` table with Select-All and bulk actions (no DnD), and cross-surface Sidebar ↔ Editor drag-and-drop.
+- **Extension-Based Offline Import:** Chunked Notion ZIP importer (`<= 150` blocks/batch, nested `ExportPart` ZIPs, path-keyed pages — verified on 817-entry / 1,423-page export), real offline `.docx` XML/media importer, and clean extension-only UI (`.md/.txt`, `.html`, `.csv/.tsv`, `.docx`, `.zip`) with zero disabled placeholders.
+- **16,000-Page Scalability & Non-Functional Hardening:** Added permanent `npm run bench:16k` benchmark (`16,000` pages / `32,000` blocks / `20` DBs: New Tab open `17,967 → 540 ms`, New Tab typing `29,704 → 264 ms`, Sidebar DOM `1,877 → 595`, SQLite `search()` `70 → 25 ms`, `PRAGMA integrity_check = ok`) and permanent soak/resilience/security E2E suite (`tests/e2e/soak.spec.ts`).
+- **MCP Agent Server (`v0.10.0`):** Updated all 24 stdio MCP tools to support all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `breadcrumb`, `page`), added `limit`/`offset` pagination to `al_dafter_list_pages` and optional `position` to `al_dafter_move_page`, and added [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md).
+
 ## [0.9.1] - 2026-12-06
 
 - Migrated the shared `NotionSelect` dropdown shell to **Radix Select** (`@radix-ui/react-select`): portaled, collision-aware, fully keyboard accessible, and the last native `<select>` (including its hidden shim) is gone from the app.
@@ -40,10 +56,6 @@
 - Replaced the Customize layout dropdown with Notion's dedicated full-page Layout Editor (top action bar, draggable wireframe canvas, Add to panel, right Page settings with Structure and Options), using a ghost layout-grid hover button.
 - Cleaned the Cover Gallery to valid Color & Gradient and curated covers; replaced the emoji skin-tone select with a hand popover and docked categories in a bottom bar.
 - Bottom-centered Get started with and fixed the empty-page clear/save path: live blank-state tracking, fresh revision for empty drafts and PageDetail refresh after direct IndexedDB flushes.
-
-## [0.8.1] - 2026-12-05
-
-- Applied the Customize layout `Hide when empty` property rule in database table cells (in addition to List / Pinned / Hidden modes, pinning and reordering).
 
 ## [0.8.1] - 2026-12-05
 

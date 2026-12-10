@@ -72,12 +72,22 @@ for (const era of ['legacy', 'modern'] as const) {
         }));
         expect((columns.block as { kind: string }).kind).toBe('columnList');
 
+        const textTable = data(await client.callTool({
+          name: 'al_dafter_append_block',
+          arguments: {
+            pageId: page.id,
+            kind: 'textTable',
+            data: { columns: [{ id: 'c1', name: 'Item', type: 'text' }], rows: [{ id: 'r1', cells: { c1: 'Plain row' } }] },
+          },
+        }));
+        expect((textTable.block as { kind: string }).kind).toBe('textTable');
+
         await client.callTool({
           name: 'al_dafter_update_block',
           arguments: { blockId: block.id, content: 'مهمة محدّثة', checked: true, expectedRevision: block.revision },
         });
         const fetched = data(await client.callTool({ name: 'al_dafter_get_page', arguments: { pageId: page.id } }));
-        expect((fetched.blocks as unknown[]).length).toBe(3);
+        expect((fetched.blocks as unknown[]).length).toBe(4);
 
         const fetchedPage = fetched.page as { id: string; revision: number };
         const updatedPage = await client.callTool({
@@ -96,6 +106,9 @@ for (const era of ['legacy', 'modern'] as const) {
 
         const listed = data(await client.callTool({ name: 'al_dafter_list_pages', arguments: {} }));
         expect((listed.pages as unknown[]).length).toBeGreaterThanOrEqual(3);
+        const paged = data(await client.callTool({ name: 'al_dafter_list_pages', arguments: { limit: 2, offset: 0 } }));
+        expect((paged.pages as unknown[]).length).toBe(2);
+        expect(Number(paged.total)).toBeGreaterThanOrEqual(3);
         const searched = data(await client.callTool({ name: 'al_dafter_search_pages', arguments: { query: 'فكره' } }));
         expect((searched.results as unknown[]).length).toBeGreaterThan(0);
 

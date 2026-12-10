@@ -8,8 +8,9 @@ import type { BlockKind, CellValue } from '../shared/types.js';
 const blockKind = z.enum([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
   'image', 'audio', 'embed', 'toc', 'equation', 'whiteboard', 'bulleted', 'numbered',
-  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file', 'columnList',
-]);
+  'checklist', 'quote', 'callout', 'code', 'divider', 'video', 'bookmark', 'file',
+  'syncedBlock', 'columnList', 'breadcrumb', 'page', 'textTable', 'htmlEmbed', 'mermaid', 'tabs',
+]) satisfies z.ZodType<BlockKind>;
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -49,7 +50,7 @@ function pageView(vault: Vault, pageId: string) {
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: 'al-dafter', version: '0.1.0' });
+  const server = new McpServer({ name: 'al-dafter', version: '0.10.0' });
 
   server.registerTool('al_dafter_status', {
     title: 'Vault status',
@@ -74,16 +75,22 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_list_pages', {
     title: 'List pages',
-    description: 'List pages in hierarchy order. Optionally include trashed pages or filter by parent page.',
+    description: 'List pages in hierarchy order. Optionally include trashed pages, filter by parent page, or paginate large workspaces with limit and offset.',
     inputSchema: z.object({
       includeTrashed: z.boolean().default(false),
       parentId: z.string().nullable().optional(),
+      limit: z.number().int().min(1).max(1000).optional(),
+      offset: z.number().int().min(0).default(0),
     }),
     annotations: readOnly,
-  }, async ({ includeTrashed, parentId }) => {
+  }, async ({ includeTrashed, parentId, limit, offset }) => {
     try {
-      return success({ pages: withVault((vault) => vault.listPages(includeTrashed)
-        .filter((page) => parentId === undefined || page.parentId === parentId)) });
+      return success(withVault((vault) => {
+        const filtered = vault.listPages(includeTrashed)
+          .filter((page) => parentId === undefined || page.parentId === parentId);
+        const pages = limit === undefined ? filtered.slice(offset) : filtered.slice(offset, offset + limit);
+        return { pages, total: filtered.length, offset, limit: limit ?? null };
+      }));
     } catch (error) { return failure(error); }
   });
 
@@ -145,11 +152,15 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_move_page', {
     title: 'Move page',
-    description: 'Move a page under another page or to the root. Cycles are rejected.',
-    inputSchema: z.object({ pageId: z.string().min(1), parentId: z.string().nullable() }),
+    description: 'Move a page under another page or to the root, with an optional sibling position. Cycles are rejected.',
+    inputSchema: z.object({
+      pageId: z.string().min(1),
+      parentId: z.string().nullable(),
+      position: z.number().int().min(0).optional(),
+    }),
     annotations: write,
-  }, async ({ pageId, parentId }) => {
-    try { return success({ page: withVault((vault) => vault.movePage(pageId, parentId)) }); }
+  }, async ({ pageId, parentId, position }) => {
+    try { return success({ page: withVault((vault) => vault.movePage(pageId, parentId, position)) }); }
     catch (error) { return failure(error); }
   });
 
@@ -250,7 +261,7 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_create_database', {
     title: 'Create database',
-    description: 'Create a local table, board, gallery, list, calendar, or timeline database, optionally attached to a page.',
+    description: 'Create a local table, board, gallery, list, calendar, timeline, or feed database, optionally attached to a page.',
     inputSchema: z.object({
       name: z.string().min(1).max(200),
       description: z.string().max(5_000).optional(),
@@ -284,7 +295,7 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_set_database_view', {
     title: 'Set database view',
-    description: 'Switch a local database between table, board, gallery, list, calendar, and timeline views.',
+    description: 'Switch a local database between table, board, gallery, list, calendar, timeline, and feed views.',
     inputSchema: z.object({
       databaseId: z.string().min(1),
       viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed']),

@@ -1,21 +1,20 @@
 # AL-Dafter
 
-AL-Dafter is a private, local-first Notion-style workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with no account, no login, no cloud workspace, and no in-app AI.
+AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI**.
 
 ![AL-Dafter logo](assets/al-dafter-logo.png)
 
-## Features
+## Highlights (`v0.10.0`)
 
-- Live Home dashboard with editable greeting, quick notes, recent pages, tasks, favorites, and reorderable widgets; Home customization syncs through the same encrypted P2P channel.
-- Notion-style sidebar, tabs, page headers, covers, icons, and seamless click-to-type editing.
-- Three-tab icon picker with emoji, tinted vector icons, and custom image upload/link.
-- Advanced blocks: headings and toggles, equations, math, tables, columns, synced blocks, media, bookmarks, files, quotes, and whiteboards.
-- Inline `@` mentions, `[[` page links, backlinks, graph view, favorites, Trash, page lock, import/export, and keyboard shortcuts.
-- Databases with table, board, gallery, list, calendar, and timeline views; nested filters, multi-sort, grouping, aggregations, and row templates.
-- Serverless peer-to-peer sync using Yjs + WebRTC with AES-256-GCM encrypted updates and QR/text pairing.
-- Chunked local asset storage for images, covers, icons, audio, video, and files, synchronized through the same encrypted P2P channel.
-- Local MCP server so external AI agents can control the workspace without adding AI to the app.
-- Native desktop updates and lightweight SHA-256 verified web OTA updates.
+- **BlockNote Editor & Notion `/` Slash Menu:** Seamless click-to-type editing with canonical Notion block names, floating visual hover preview cards, authentic heading scale, sticky Page Outline Rail, block text/background colors, Toggle headings 1–4, real CSS Grid 2–5 columns, Callouts with emoji/color pickers, offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, synced blocks, `Table of contents`, `Breadcrumb`, and a transparent freely resizable **Whiteboard**.
+- **Excel-like `Text Table` Block:** Typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
+- **URL `"Paste as"` Menu:** Pasting any `http(s)://` URL opens a floating Notion popover to choose **`Mention`** (inline chip with hover preview card), **`Embed video` / `Embed`** (resizable player with YouTube/Vimeo support), **`Bookmark`** (horizontal metadata card), or plain **`URL`**, backed by an SSRF-guarded, offline-graceful metadata fetcher.
+- **Databases (TanStack Table + Virtual + dnd-kit):** Virtualized Table, tinted Board (10 Notion colors, strict property grouping, drag-and-drop), Gallery (cover/content preview canvas), List, Feed, Calendar, and Timeline views; inline editable titles, view-tab menus, nested filters, multi-sort, property visibility, and aggregations.
+- **Frameless Two-Tier Shell & Notion Modals:** Integrated window tabs with native titlebar overlay, Side Peek aligned cleanly below Row 1, dedicated icons for the four protected core views (`Home`, `Graph`, `Library`, `Meetings`), Sidebar ↔ Editor drag-and-drop, split `New Tab` (`Ctrl+T`) switcher, 1:1 split-preview `Search` (`Ctrl+K`) with compact toggle, and a live-reactive full-page **`Customize layout`** editor.
+- **Extension-Based Offline Import:** Direct local import for **`.md` / `.txt`**, **`.html`**, **`.csv` / `.tsv`**, **`.docx`** (offline XML/media parser), and **`.zip`** (chunked Notion workspace exports with nested folders, media, and CSV databases).
+- **16,000-Page Scalability:** Verified with a permanent 16,000-page / 32,000-block benchmark (`npm run bench:16k`), bounded sidebar/graph rendering, virtualized Library & tables, and indexed SQLite WAL storage.
+- **Serverless Encrypted P2P Sync:** Direct Yjs + WebRTC sync with AES-256-GCM encryption (PBKDF2-SHA256) and QR/text pairing, including chunked local assets and Home dashboard settings.
+- **Local MCP Server for External Agents:** 24 stdio MCP tools (`@modelcontextprotocol/server`, modern + legacy protocol support) so any external AI agent can read, search, and edit your local workspace without adding AI inside AL-Dafter.
 
 ## Download
 
@@ -23,30 +22,30 @@ Get the latest Windows installer, Linux AppImage/deb, Android APK, and web OTA b
 
 | Platform | Package | Storage |
 | --- | --- | --- |
-| Windows | NSIS installer | `%APPDATA%\AL-Dafter` |
+| Windows | NSIS installer (`AL-Dafter-Setup-*.exe`) | `%APPDATA%\AL-Dafter` |
 | Linux | AppImage or `.deb` | `~/.local/share/AL-Dafter` |
-| Android | APK, Android 8.0+ | App-sandbox IndexedDB |
-| HTTPS / PWA | Web bundle | Browser IndexedDB |
+| Android | APK, Android 8.0+ (target SDK 36) | App-sandbox IndexedDB |
+| HTTPS / PWA | Web bundle (`web-bundle.zip`) | Browser IndexedDB |
 
 ## Quick start
 
 ### Install and run
 
-1. Download the package for your platform from Releases.
+1. Download the package for your platform from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases).
 2. Install or extract it and launch AL-Dafter.
-3. Your workspace is created locally. No sign-up is required.
+3. Your workspace is created locally on first launch — no sign-up or internet connection required.
 4. Optional: open **Settings → Sync & devices**, create a private room, and pair another device with the QR code or pairing text.
 
 ### Develop from source
 
-Requirements: Node.js 22.12+ and npm. Node 24 is recommended.
+Requirements: **Node.js 24** (recommended; required for Playwright E2E) and npm.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Useful commands:
+Verification & packaging commands:
 
 ```bash
 npm run typecheck
@@ -55,42 +54,69 @@ npm run verify
 npm run build
 npm run build:mobile
 npm run test:e2e -- --workers=1
+npm run bench:16k
 npm run security:audit
+npm audit --audit-level=high
 npm run package:win -- --publish never
+npm run package:linux -- --publish never
 npm run package:ota
 ```
 
-See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block authoring, theming, P2P configuration, and release recipes.
+See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block authoring, theming, P2P configuration, and release workflows.
 
-## Privacy and update safety
+## MCP agent access (ready for any agent)
 
-- Workspace data stays in the OS user-data directory or browser/app storage, never in the installation directory.
-- Peer-to-peer sync is direct and end-to-end encrypted. There is no custom sync backend or account service.
-- Update checks use HTTPS GET requests to GitHub Releases. AL-Dafter adds no analytics, telemetry, request bodies, or device identifiers.
-- Native updates verify release metadata, flush renderer edits and queued mutations, and create a timestamped SQLite backup immediately before installation.
-- Web OTA downloads `web-bundle.zip`, verifies the manifest SHA-256 and every unpacked asset, creates a timestamped IndexedDB backup, flushes edits, and only then activates the update.
-- No Ed25519 keys, `PATCH_SIGNING_KEY`, custom update-signing secrets, or machine/device binding are used.
-- CI runs a zero-leak audit over tracked files and release archives for databases, userData, backups, pairing payloads, tokens, private keys, and local user paths.
+AL-Dafter ships a local **stdio MCP server** (`v0.10.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
 
-## Documentation
-
-- [AGENTS.md](AGENTS.md) — canonical rules, commands, stack, and guardrails for human or AI contributors.
-- [CLAUDE.md](CLAUDE.md) — pointer to `AGENTS.md`.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and exact file map.
-- [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — practical modification and release recipes.
-- [NOTION_BENCHMARK.md](NOTION_BENCHMARK.md) — live Notion parity research, implementation history, verification, and known limitations.
-
-## MCP agent access
-
-AL-Dafter includes a local stdio MCP server with 24 tools for pages, blocks, databases, search, settings, backups, and status. External agents can use it without adding accounts or AI features to the app.
+Build and run directly:
 
 ```bash
 npm run build:mcp
 npm run mcp
 ```
 
-See `agent-config.example.json` and `src/mcp/server.ts`.
+### Universal stdio MCP configuration
 
-## Known limitation
+Works with **Claude Desktop**, **Claude Code**, **Cursor**, **Windsurf**, **Codex**, **Antigravity**, and any standard MCP client (also available as a one-click copy inside **Settings → AL-Dafter MCP**):
 
-Concurrent plain-text edits merge correctly across peers. Simultaneous rich-text formatting changes to the same serialized HTML block can still duplicate visible content; structured rich-text CRDT modeling is future work.
+```json
+{
+  "mcpServers": {
+    "al-dafter": {
+      "command": "node",
+      "args": ["/absolute/path/to/Al-Dafter/bin/al-dafter-mcp.js"],
+      "env": {
+        "AL_DAFTER_DATA_DIR": "/optional/custom/vault/directory"
+      }
+    }
+  }
+}
+```
+
+- Omit `AL_DAFTER_DATA_DIR` to connect automatically to your default AL-Dafter desktop vault (`%APPDATA%\AL-Dafter` on Windows, `~/.local/share/AL-Dafter` on Linux, `~/Library/Application Support/AL-Dafter` on macOS).
+- Supports both **modern (`2026-07-28`)** and **legacy** MCP protocol negotiation, optimistic concurrency via `expectedRevision` / `expectedUpdatedAt`, and SQLite WAL concurrent reads/writes while the desktop app is open.
+- See [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md), [agent-config.example.json](agent-config.example.json), and [src/mcp/server.ts](src/mcp/server.ts) for the complete 24-tool reference and structured payload examples.
+
+## Privacy and update safety
+
+- Workspace data stays strictly in the OS user-data directory or browser/app storage, never in the installation directory.
+- Peer-to-peer sync is direct and end-to-end encrypted (`AES-256-GCM`). There is no custom sync server, telemetry, or account service.
+- Update checks use plain HTTPS `GET` requests to GitHub Releases with zero analytics or device identifiers.
+- Native desktop updates and SHA-256 verified web OTA updates always flush pending edits and create a timestamped backup before applying.
+- CI enforces a zero-leak security audit (`npm run security:audit`) over all tracked files and release archives.
+
+## Documentation
+
+- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.10.0`.
+- [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md) — complete setup and 24-tool reference for connecting AI agents via MCP.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and file map.
+- [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — practical development, theming, and release recipes.
+- [docs/qa/QA_REPORT.md](docs/qa/QA_REPORT.md) — functional, non-functional, and 16,000-page benchmark QA report.
+- [NOTION_BENCHMARK.md](NOTION_BENCHMARK.md) — live Notion parity audit, verification history, and known limitations.
+- [AGENTS.md](AGENTS.md) — canonical rules, commands, tech stack, and engineering invariants for contributors.
+- [CLAUDE.md](CLAUDE.md) — pointer to `AGENTS.md`.
+
+## Known limitations
+
+- One embedded database renders per page (`pageDatabase` binds the first database attached to a page).
+- Concurrent plain-text edits merge cleanly across P2P peers; simultaneous rich-text formatting edits on the exact same serialized HTML block can still duplicate visible content.
