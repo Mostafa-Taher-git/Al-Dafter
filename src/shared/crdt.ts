@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { sanitizeContent } from './content.js';
 import type {
-  BlockRecord, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
+  BlockRecord, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
   WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
 import { normalizePageLayout } from './types.js';
@@ -50,6 +50,38 @@ function normalizeHomeSettings(value: unknown): HomeSettings | undefined {
   }).slice(0, 32);
   const icon = typeof value.icon === 'string' && value.icon.trim() ? value.icon.slice(0, 120) : undefined;
   return { greeting: value.greeting.slice(0, 300), quickNote: value.quickNote.slice(0, 100_000), widgets, ...(icon ? { icon } : {}) };
+}
+
+function isSafeCustomEmojiIcon(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  if (/^asset:[a-f0-9]{64}$/i.test(trimmed)) return true;
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return true;
+  if (/^icon:[a-z0-9-]+(?::[a-z0-9#()-]+)?$/i.test(trimmed)) return true;
+  if (/^(javascript|vbscript|data|file):/i.test(trimmed)) return false;
+  return trimmed.length <= 32;
+}
+
+export function normalizeCustomEmojiList(value: unknown): CustomEmojiEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const output: CustomEmojiEntry[] = [];
+  for (const item of value) {
+    if (!record(item)) continue;
+    const rawName = typeof item.name === 'string' ? item.name.trim().slice(0, 40) : '';
+    const rawIcon = typeof item.icon === 'string' ? item.icon.trim() : '';
+    if (!rawName || !isSafeCustomEmojiIcon(rawIcon)) continue;
+    const key = rawName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    output.push({
+      name: rawName,
+      icon: rawIcon,
+      addedAt: typeof item.addedAt === 'number' && Number.isFinite(item.addedAt) ? item.addedAt : 0,
+    });
+    if (output.length >= 500) break;
+  }
+  return output;
 }
 
 export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
@@ -127,7 +159,12 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
     } satisfies WorkspaceAsset];
   }).slice(0, 100_000) : [];
   const home = normalizeHomeSettings(source.home);
-  return { pages, blocks, databases, databaseRows, comments, assets, ...(home ? { home } : {}) };
+  const customEmoji = normalizeCustomEmojiList(source.customEmoji);
+  return {
+    pages, blocks, databases, databaseRows, comments, assets,
+    ...(home ? { home } : {}),
+    ...(customEmoji !== undefined ? { customEmoji } : {}),
+  };
 }
 
 function equal(first: unknown, second: unknown): boolean {
@@ -275,6 +312,19 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
       }
       updateStringArray(order as Y.Array<string>, snapshot.home.widgets.map((widget) => widget.id));
     }
+
+    if (snapshot.customEmoji !== undefined) {
+      const emojiMap = entityMap(doc, 'customEmoji');
+      const keys = new Set<string>();
+      for (const entry of snapshot.customEmoji) {
+        const key = entry.name.toLowerCase();
+        keys.add(key);
+        setFields(ensureMap(emojiMap, key), { name: entry.name, icon: entry.icon, addedAt: entry.addedAt });
+      }
+      removeMissing(emojiMap, keys);
+      const meta = doc.getMap<unknown>('meta');
+      if (meta.get('hasCustomEmoji') !== true) meta.set('hasCustomEmoji', true);
+    }
   }, 'local-snapshot');
 }
 
@@ -417,5 +467,19 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
   }
   const home = homeFromMap(doc.getMap<unknown>('home') as unknown as YMap);
   if (home) snapshot.home = home;
+  const emojiEntries: CustomEmojiEntry[] = [];
+  for (const value of entityMap(doc, 'customEmoji').values()) {
+    if (!(value instanceof Y.Map)) continue;
+    const entry = value as YMap;
+    const name = text(entry.get('name')).trim();
+    const icon = text(entry.get('icon')).trim();
+    if (name && isSafeCustomEmojiIcon(icon)) {
+      emojiEntries.push({ name, icon, addedAt: number(entry.get('addedAt')) });
+    }
+  }
+  const hasCustomEmoji = doc.getMap<unknown>('meta').get('hasCustomEmoji') === true;
+  if (emojiEntries.length > 0 || hasCustomEmoji) {
+    snapshot.customEmoji = emojiEntries.sort((left, right) => right.addedAt - left.addedAt);
+  }
   return normalizeWorkspaceSnapshot(snapshot);
 }

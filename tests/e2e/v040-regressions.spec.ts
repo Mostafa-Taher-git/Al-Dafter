@@ -141,7 +141,9 @@ test('Bug D: Settings modal locks background + resize splitter; height scroll; n
     expect(geo.mainPointerEvents).toBe('none');
     expect(geo.modalHeight).toBeLessThanOrEqual(Math.min(0.82 * geo.viewport, 720) + 1);
     expect(geo.contentScroll === 'auto' || geo.contentScroll === 'scroll').toBe(true);
-    await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toHaveCount(0);
+    // Emoji lives under Workspace (not Connections).
+    const emojiSectionGroup = await page.locator('.settings-nav-group').filter({ hasText: 'Emoji' }).locator('h2').textContent();
+    expect(emojiSectionGroup?.trim()).toBe('Workspace');
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
 

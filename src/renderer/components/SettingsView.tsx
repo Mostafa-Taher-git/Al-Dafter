@@ -20,6 +20,7 @@ import type {
   PageRecord, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
 import { P2PSyncPanel } from './P2PSyncPanel.js';
+import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { NotionSelect } from './NotionSelect';
 import { NotionDialog } from './RadixUI';
 
@@ -41,7 +42,6 @@ interface Props {
 
 type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
-type CustomEmojiEntry = AppSettings['customEmoji'][number];
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
 interface SectionDefinition {
@@ -60,8 +60,8 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
   { id: 'sidebar', label: 'Sidebar', description: 'Choose the tabs and navigation shown in your workspace.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation presets collapse preview' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
+  { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
   { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools claude codex cursor gemini devin figma config' },
-  // NOTE: no invented `Emoji` Connections tab (Bug D). Custom emoji remains in the icon picker.
   { id: 'sync', label: 'Sync & devices', description: 'Pair devices directly with encrypted peer-to-peer sync.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code webrtc p2p encrypted room peers offline' },
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
 ];
@@ -92,27 +92,6 @@ function messageOf(error: unknown): string {
 
 function initials(name: string): string {
   return name.trim().charAt(0).toUpperCase() || 'A';
-}
-
-function normalizeCustomEmoji(value: AppSettings['customEmoji'] | undefined): CustomEmojiEntry[] {
-  const candidate: unknown = value;
-  if (Array.isArray(candidate)) {
-    return candidate.flatMap((item, index) => {
-      if (typeof item === 'string') return [{ name: `Emoji ${index + 1}`, icon: item, addedAt: Date.now() }];
-      if (!item || typeof item !== 'object') return [];
-      const record = item as Record<string, unknown>;
-      const name = record.name ?? record.title;
-      const icon = record.icon ?? record.emoji ?? record.value ?? record.character;
-      const addedAt = record.addedAt;
-      return typeof name === 'string' && typeof icon === 'string'
-        ? [{ name, icon, addedAt: typeof addedAt === 'number' ? addedAt : Date.now() }]
-        : [];
-    });
-  }
-  if (candidate && typeof candidate === 'object') {
-    return Object.entries(candidate).flatMap(([name, icon]) => typeof icon === 'string' ? [{ name, icon, addedAt: Date.now() }] : []);
-  }
-  return [];
 }
 
 function fileTitle(file: File): string {
@@ -349,8 +328,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [profileName, setProfileName] = useState(settings.profileName);
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName);
   const [workspaceIcon, setWorkspaceIcon] = useState(settings.workspaceIcon);
-  const [emojiName, setEmojiName] = useState('');
-  const [emojiValue, setEmojiValue] = useState('');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [integrity, setIntegrity] = useState('');
   const [agent, setAgent] = useState<AgentAccessConfig | null>(null);
@@ -358,7 +335,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [backingUp, setBackingUp] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState('');
-  const [emojiSaving, setEmojiSaving] = useState(false);
   const [workspaceIconSaving, setWorkspaceIconSaving] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -406,7 +382,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
 
   const activeDefinition = SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0]!;
   const ActiveIcon = activeDefinition.icon;
-  const customEmoji = useMemo(() => normalizeCustomEmoji(settings.customEmoji), [settings.customEmoji]);
   const sidebarTabs = (Array.isArray(settings.sidebarTabs) ? settings.sidebarTabs : []) as SidebarTabId[];
   const sidebarGroups = Array.isArray(settings.sidebarGroups) ? settings.sidebarGroups : [];
   const groupPages = pages.filter((page) => !page.hiddenInTree && !page.parentId);
@@ -532,37 +507,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
 
   const setTabs = (updater: (tabs: SidebarTabId[]) => SidebarTabId[]): void => {
     void onSidebarTabsChange((tabs) => updater(tabs as SidebarTabId[]) as AppSettings['sidebarTabs']);
-  };
-
-  const addEmoji = async (event: React.FormEvent): Promise<void> => {
-    event.preventDefault();
-    if (emojiSaving) return;
-    const name = emojiName.trim();
-    const emoji = emojiValue.trim();
-    if (!name || !emoji) { onError('Enter a name and an emoji.'); return; }
-    if (customEmoji.some((item) => item.name.toLowerCase() === name.toLowerCase())) { onError('An emoji with that name already exists.'); return; }
-    const next = [...customEmoji, { name, icon: emoji, addedAt: Date.now() }];
-    setEmojiSaving(true);
-    try {
-      if (await onSettings({ customEmoji: next })) {
-        setEmojiName('');
-        setEmojiValue('');
-        onNotice('Custom emoji added.');
-      }
-    } finally {
-      setEmojiSaving(false);
-    }
-  };
-
-  const removeEmoji = async (name: string): Promise<void> => {
-    if (emojiSaving) return;
-    const next = customEmoji.filter((item) => item.name !== name);
-    setEmojiSaving(true);
-    try {
-      if (await onSettings({ customEmoji: next })) onNotice('Custom emoji removed.');
-    } finally {
-      setEmojiSaving(false);
-    }
   };
 
   const pickFiles = (accept: string): void => {
@@ -792,20 +736,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           </>
         );
       case 'emoji':
-        return (
-          <>
-            <SettingsGroup title="Custom emoji" description="Create named emoji for your workspace. They are saved in your local settings.">
-              <form className="emoji-add-form" onSubmit={addEmoji}>
-                <label htmlFor="custom-emoji-name">Name<input id="custom-emoji-name" value={emojiName} onChange={(event) => setEmojiName(event.target.value)} placeholder="e.g. ship" maxLength={40} /></label>
-                <label htmlFor="custom-emoji-value">Emoji<input id="custom-emoji-value" value={emojiValue} onChange={(event) => setEmojiValue(event.target.value)} placeholder="🚢" maxLength={16} /></label>
-                <button type="submit" className="secondary-button" disabled={emojiSaving}><Plus size={15} />{emojiSaving ? 'Saving…' : 'Add emoji'}</button>
-              </form>
-              {customEmoji.length === 0 ? <div className="settings-empty-state"><Smile size={25} /><strong>No custom emoji yet</strong><span>Add a name and an emoji to create your first one.</span></div> : (
-                <div className="emoji-table-wrap"><table className="emoji-table"><thead><tr><th>Name</th><th>Emoji</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{customEmoji.map((emoji) => <tr key={emoji.name}><td dir="auto">{emoji.name}</td><td><span className="custom-emoji-preview">{emoji.icon}</span><code dir="ltr">{emoji.icon}</code></td><td><button type="button" className="icon-button small" aria-label={`Remove ${emoji.name} emoji`} disabled={emojiSaving} onClick={() => void removeEmoji(emoji.name)}><Trash2 size={15} /></button></td></tr>)}</tbody></table></div>
-              )}
-            </SettingsGroup>
-          </>
-        );
+        return <WorkspaceEmojiPanel onError={onError} />;
       case 'sync':
         return <P2PSyncPanel settings={settings} status={p2pStatus} onSettings={onSettings} onReconnect={onP2PReconnect} onForceSync={onP2PForceSync} onNotice={onNotice} onError={onError} />;
       case 'updates':

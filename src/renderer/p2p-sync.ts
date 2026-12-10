@@ -51,7 +51,11 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
         api.p2p.snapshot(),
         api.settings.get<Partial<AppSettings>>('app-settings', {}),
       ]);
-      return settings.home ? { ...snapshot, home: settings.home } : snapshot;
+      return {
+        ...snapshot,
+        ...(settings.home ? { home: settings.home } : {}),
+        ...(Array.isArray(settings.customEmoji) ? { customEmoji: settings.customEmoji } : {}),
+      };
     },
     apply: (snapshot) => api.p2p.apply(snapshot),
     isInitialized: (roomId) => api.p2p.isInitialized(roomId),

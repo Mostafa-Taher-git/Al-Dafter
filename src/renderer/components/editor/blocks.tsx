@@ -3,6 +3,7 @@ import { createReactBlockSpec } from '@blocknote/react';
 import type { BlockNoteEditor } from '@blocknote/core';
 import { ChevronRight, ExternalLink, Globe2, Link, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageCoverSurface, PageIcon } from '../PageIcon';
+import { useCustomEmoji } from '../../custom-emoji-context';
 import { useAssetUrl } from '../../assets';
 import { api } from '../../api';
 import type { PageDetail } from '../../../shared/types.js';
@@ -51,6 +52,7 @@ export const calloutSpec = createReactBlockSpec(
   },
   {
     render: ({ block, editor, contentRef }) => {
+      const { customEmojis } = useCustomEmoji();
       const icon = String(block.props.icon ?? '💡');
       const color = String(block.props.color ?? 'yellow');
       const [open, setOpen] = useState(false);
@@ -64,12 +66,26 @@ export const calloutSpec = createReactBlockSpec(
       };
       return (
         <div className={`callout-block callout-${color}`} data-callout-color={color}>
-          <button type="button" className="callout-icon" contentEditable={false} aria-label="Change callout icon and color" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{icon}</button>
+          <button type="button" className="callout-icon" contentEditable={false} aria-label="Change callout icon and color" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            <PageIcon name={icon} size={18} />
+          </button>
           {open && (
             <div className="callout-picker" contentEditable={false} role="dialog" aria-label="Callout icon and color">
               <div className="callout-picker-emoji">
                 {emojis.map((emoji) => <button type="button" key={emoji} onClick={() => applyIcon(emoji)}>{emoji}</button>)}
               </div>
+              {customEmojis.length > 0 && (
+                <div className="callout-picker-custom" aria-label="Custom callout emojis">
+                  <span className="callout-picker-label">Custom</span>
+                  <div className="callout-picker-emoji">
+                    {customEmojis.map((entry) => (
+                      <button type="button" key={entry.name} aria-label={entry.name} title={`:${entry.name}:`} onClick={() => applyIcon(entry.icon)}>
+                        <PageIcon name={entry.icon} size={18} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <input
                 value={draft}
                 aria-label="Callout icon"

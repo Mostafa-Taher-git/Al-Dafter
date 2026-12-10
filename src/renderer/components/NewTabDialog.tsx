@@ -271,7 +271,7 @@ export function NewTabDialog({
             {blocks.map((block) => (
               <div key={block.id} className={`new-tab-preview-line kind-${block.kind}`}>
                 {block.kind === 'checklist' && <span className="new-tab-check" aria-hidden="true">{block.checked ? '☑' : '☐'}</span>}
-                {block.kind === 'callout' && <span aria-hidden="true">{String(block.data.icon ?? '💡')}</span>}
+                {block.kind === 'callout' && <span aria-hidden="true"><PageIcon name={String(block.data.icon ?? '💡')} size={14} /></span>}
                 {block.kind === 'divider'
                   ? <hr />
                   : <span dangerouslySetInnerHTML={{ __html: sanitizeContent(block.content) }} />}

@@ -69,10 +69,21 @@ async function assertAssetHash(asset: WorkspaceAsset): Promise<void> {
   if (hash !== asset.id) throw new Error('The asset checksum does not match its content.');
 }
 
-function settingsWithHome(settings: Record<string, unknown>, home: HomeSettings | undefined): Record<string, unknown> {
+function settingsWithSnapshotFields(
+  settings: Record<string, unknown>,
+  home: HomeSettings | undefined,
+  customEmoji: WorkspaceSnapshot['customEmoji'],
+): Record<string, unknown> {
   const current = settings['app-settings'];
   const base = current && typeof current === 'object' && !Array.isArray(current) ? current as Record<string, unknown> : {};
-  return { ...settings, 'app-settings': { ...base, ...(home ? { home } : {}) } };
+  return {
+    ...settings,
+    'app-settings': {
+      ...base,
+      ...(home ? { home } : {}),
+      ...(customEmoji !== undefined ? { customEmoji } : {}),
+    },
+  };
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -124,9 +135,10 @@ function settingsRows(): Array<{ key: string; value: unknown }> {
 
 function metaRows(): Array<{ key: string; value: unknown }> {
   const rows: Array<{ key: string; value: unknown }> = Object.entries(state.meta)
-    .filter(([key]) => key !== 'workspaceHome')
+    .filter(([key]) => key !== 'workspaceHome' && key !== 'workspaceCustomEmoji')
     .map(([key, value]) => ({ key, value }));
   if (state.snapshot.home) rows.push({ key: 'workspaceHome', value: state.snapshot.home });
+  if (state.snapshot.customEmoji !== undefined) rows.push({ key: 'workspaceCustomEmoji', value: state.snapshot.customEmoji });
   return rows;
 }
 
@@ -199,8 +211,16 @@ export async function initializeLocalApi(): Promise<void> {
     const settingsHome = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
       ? (appSettings as Record<string, unknown>).home
       : undefined;
-    const storedHome = normalizeWorkspaceSnapshot({ ...emptyWorkspaceSnapshot(), home: settingsHome ?? state.meta.workspaceHome }).home;
-    if (storedHome) state.snapshot.home = storedHome;
+    const settingsCustomEmoji = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
+      ? (appSettings as Record<string, unknown>).customEmoji
+      : undefined;
+    const storedSnapshotMeta = normalizeWorkspaceSnapshot({
+      ...emptyWorkspaceSnapshot(),
+      home: settingsHome ?? state.meta.workspaceHome,
+      customEmoji: settingsCustomEmoji ?? state.meta.workspaceCustomEmoji,
+    });
+    if (storedSnapshotMeta.home) state.snapshot.home = storedSnapshotMeta.home;
+    if (storedSnapshotMeta.customEmoji !== undefined) state.snapshot.customEmoji = storedSnapshotMeta.customEmoji;
     if (persisted.snapshot.assets?.length) state.snapshot.assets = persisted.snapshot.assets;
     else state.snapshot.assets = state.snapshot.assets ?? [];
     if (state.changeVersion > persisted.changeVersion) await persist();
@@ -598,8 +618,13 @@ export const localApi: ALDafterApi = {
     set: async <T,>(key: string, value: T): Promise<void> => { await mutate((draft) => {
       draft.settings[key] = value;
       if (key === 'app-settings' && value && typeof value === 'object' && !Array.isArray(value)) {
-        const home = normalizeWorkspaceSnapshot({ ...emptyWorkspaceSnapshot(), home: (value as Record<string, unknown>).home }).home;
-        if (home) draft.snapshot.home = home;
+        const synced = normalizeWorkspaceSnapshot({
+          ...emptyWorkspaceSnapshot(),
+          home: (value as Record<string, unknown>).home,
+          customEmoji: (value as Record<string, unknown>).customEmoji,
+        });
+        if (synced.home) draft.snapshot.home = synced.home;
+        if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
       }
     }); },
     merge: async <T,>(key: string, patch: Partial<T>, fallback: T): Promise<T> => mutate((draft) => {
@@ -607,9 +632,14 @@ export const localApi: ALDafterApi = {
       const merged = { ...(typeof current === 'object' && !Array.isArray(current) ? current as Record<string, unknown> : {}), ...patch } as T;
       draft.settings[key] = merged;
       if (key === 'app-settings') {
-        const home = normalizeWorkspaceSnapshot({ ...emptyWorkspaceSnapshot(), home: (merged as Record<string, unknown>).home }).home;
-        if (home) draft.snapshot.home = home;
+        const synced = normalizeWorkspaceSnapshot({
+          ...emptyWorkspaceSnapshot(),
+          home: (merged as Record<string, unknown>).home,
+          customEmoji: (merged as Record<string, unknown>).customEmoji,
+        });
+        if (synced.home) draft.snapshot.home = synced.home;
         else delete draft.snapshot.home;
+        if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
       }
       return clone(merged);
     }),
@@ -662,7 +692,9 @@ export const localApi: ALDafterApi = {
       const normalized = normalizeWorkspaceSnapshot(snapshot);
       for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
       draft.snapshot = normalized;
-      if (normalized.home) draft.settings = settingsWithHome(draft.settings, normalized.home);
+      if (normalized.home || normalized.customEmoji !== undefined) {
+        draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji);
+      }
     }); },
     isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },
     markInitialized: async (roomId) => { await mutate((draft) => { draft.meta[`p2pInitialized:${roomId}`] = true; }); },

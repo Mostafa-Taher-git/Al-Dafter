@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
+import { useCustomEmoji } from '../custom-emoji-context';
 import { NotionPopover } from './RadixUI';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
@@ -46,6 +47,7 @@ interface Props {
 }
 
 export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek, onCustomizeLayout, layoutConfig }: Props): React.ReactElement {
+  const { customEmojis } = useCustomEmoji();
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [views, setViews] = useState<SavedDatabaseView[]>([]);
@@ -1094,6 +1096,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             <button key={name} type="button" className={database.icon === name ? 'is-active' : ''} aria-label={`Use icon ${name}`} onClick={() => void saveDatabaseIcon(name)}><PageIcon name={name} size={20} /></button>
           ))}
         </div>
+        {customEmojis.length > 0 && (
+          <>
+            <div className="popover-title database-icon-custom-title">Custom</div>
+            <div className="database-icon-grid">
+              {customEmojis.map((entry) => (
+                <button key={entry.name} type="button" className={database.icon === entry.icon ? 'is-active' : ''} aria-label={`Use custom emoji ${entry.name}`} title={`:${entry.name}:`} onClick={() => void saveDatabaseIcon(entry.icon)}><PageIcon name={entry.icon} size={20} /></button>
+              ))}
+            </div>
+          </>
+        )}
         <button type="button" className="database-icon-remove" onClick={() => void saveDatabaseIcon('')}>Remove icon</button>
       </NotionPopover>
     </div>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Link as LinkIcon, Search, Shuffle, Upload, X } from 'lucide-react';
+import { Check, LayoutGrid, Link as LinkIcon, Plus, PlusCircle, Search, Shuffle, Upload, X } from 'lucide-react';
 import { PAGE_ICON_OPTIONS, PAGE_VECTOR_ICONS, PageIcon } from './PageIcon';
 import { uploadAsset } from '../assets';
+import { deriveEmojiName, useCustomEmoji } from '../custom-emoji-context';
 import { NotionPopover } from './RadixUI';
 
 const EMOJI_CATEGORIES = [
@@ -40,7 +41,7 @@ const ICON_COLORS = [
 
 const TONE_EMOJIS = new Set(['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '🫶', '🤟', '🤘', '👈', '👉', '👆', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🙏', '💪', '🦾']);
 
-/** Only real Unicode emoji belong in the Emojis tab; custom/vector asset refs do not. */
+/** Only real Unicode emoji belong in the localStorage Recent row; custom/vector asset refs live in Custom. */
 function isUnicodeEmoji(value: string): boolean {
   if (!value || value.length > 32) return false;
   if (/^(asset:|icon:|https?:|data:)/i.test(value)) return false;
@@ -74,6 +75,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
   onClose: () => void;
   onError: (message: string) => void;
 }): React.ReactElement {
+  const { customEmojis, addCustomEmoji } = useCustomEmoji();
   const [tab, setTab] = useState<'emoji' | 'icons' | 'custom'>('emoji');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('recent');
@@ -84,8 +86,15 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
   const [recent, setRecent] = useState<string[]>(readRecent);
   const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [pendingName, setPendingName] = useState('');
+  const [saveToCustom, setSaveToCustom] = useState(true);
   const [link, setLink] = useState('');
+  const [addingCustom, setAddingCustom] = useState(false);
+  const [customDraftName, setCustomDraftName] = useState('');
+  const [customDraftIcon, setCustomDraftIcon] = useState<string | null>(null);
+  const [customSaving, setCustomSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const customFileInputRef = useRef<HTMLInputElement>(null);
 
   const choose = (icon: string): void => {
     remember(icon);
@@ -96,10 +105,18 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
 
   const filteredEmojis = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    const source = category === 'recent' ? recent.filter(isUnicodeEmoji) : EMOJI_CATEGORIES.find((item) => item.id === category)?.emojis ?? [];
+    const source = category === 'recent'
+      ? recent.filter(isUnicodeEmoji)
+      : EMOJI_CATEGORIES.find((item) => item.id === category)?.emojis ?? [];
     const unique = Array.from(new Set([...PAGE_ICON_OPTIONS.map((item) => item.icon).filter(isUnicodeEmoji), ...source]));
     return unique.filter((icon) => !normalized || icon.includes(normalized) || PAGE_ICON_OPTIONS.find((item) => item.icon === icon)?.label.toLowerCase().includes(normalized));
   }, [category, query, recent]);
+
+  const filteredCustomEmojis = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return customEmojis;
+    return customEmojis.filter((entry) => entry.name.toLowerCase().includes(normalized));
+  }, [customEmojis, query]);
 
   const filteredIcons = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -111,11 +128,53 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
     try {
       const reference = await uploadAsset(file, { maxDimension: 256, mime: 'image/webp', quality: 0.9 });
       setPending(reference);
+      setPendingName(deriveEmojiName(file.name));
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
     } finally {
       setUploading(false);
     }
+  };
+
+  const uploadCustomDraft = async (file: File): Promise<void> => {
+    setCustomSaving(true);
+    try {
+      const reference = await uploadAsset(file, { maxDimension: 128, mime: 'image/webp', quality: 0.9 });
+      setCustomDraftIcon(reference);
+      if (!customDraftName.trim()) setCustomDraftName(deriveEmojiName(file.name));
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCustomSaving(false);
+    }
+  };
+
+  const saveCustomDraft = async (): Promise<void> => {
+    if (!customDraftIcon || customSaving) return;
+    setCustomSaving(true);
+    try {
+      const created = await addCustomEmoji({ name: customDraftName || 'custom-emoji', icon: customDraftIcon });
+      if (created) {
+        setAddingCustom(false);
+        setCustomDraftIcon(null);
+        setCustomDraftName('');
+        choose(created.icon);
+      }
+    } finally {
+      setCustomSaving(false);
+    }
+  };
+
+  const commitUploadTab = async (): Promise<void> => {
+    if (!pending || uploading) return;
+    if (saveToCustom && pending.startsWith('asset:')) {
+      await addCustomEmoji({
+        name: pendingName || 'custom-emoji',
+        icon: pending,
+        autoDeduplicate: true,
+      });
+    }
+    choose(pending);
   };
 
   const applyLink = (): void => {
@@ -132,12 +191,23 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       const file = Array.from(event.clipboardData?.files ?? []).find((item) => item.type.startsWith('image/'));
       if (!file) return;
       event.preventDefault();
-      setTab('custom');
-      void upload(file);
+      if (addingCustom) {
+        void uploadCustomDraft(file);
+      } else {
+        setTab('custom');
+        void upload(file);
+      }
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
   });
+
+  const openAddCustom = (): void => {
+    setTab('emoji');
+    setAddingCustom(true);
+    setCustomDraftIcon(null);
+    setCustomDraftName('');
+  };
 
   return (
     <NotionPopover
@@ -152,25 +222,73 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
     >
       <div className="icon-picker-tabs" role="tablist" aria-label="Icon source">
         {(['emoji', 'icons', 'custom'] as const).map((item) => (
-          <button key={item} type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'is-active' : ''} onClick={() => { setTab(item); setQuery(''); }}>
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={tab === item}
+            className={tab === item ? 'is-active' : ''}
+            onClick={() => { setTab(item); setQuery(''); setAddingCustom(false); }}
+          >
             {item === 'emoji' ? 'Emojis' : item === 'icons' ? 'Icons' : 'Upload'}
           </button>
         ))}
         <button type="button" className="icon-picker-remove" onClick={onRemove}>Remove</button>
       </div>
-      {tab !== 'custom' && (
+      {tab !== 'custom' && !addingCustom && (
         <label className="icon-picker-search">
           <Search size={15} />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter…" aria-label="Filter icons" autoFocus />
           {query && <button type="button" aria-label="Clear icon filter" onClick={() => setQuery('')}><X size={13} /></button>}
-          <button type="button" aria-label="Random icon" title="Random" onClick={() => choose(tab === 'emoji' ? filteredEmojis[Math.floor(Math.random() * filteredEmojis.length)] ?? '✨' : `icon:${filteredIcons[Math.floor(Math.random() * filteredIcons.length)]?.icon ?? 'star'}:${color}`)}><Shuffle size={14} /></button>
+          <button
+            type="button"
+            aria-label="Random icon"
+            title="Random"
+            onClick={() => choose(tab === 'emoji' ? filteredEmojis[Math.floor(Math.random() * filteredEmojis.length)] ?? '✨' : `icon:${filteredIcons[Math.floor(Math.random() * filteredIcons.length)]?.icon ?? 'star'}:${color}`)}
+          >
+            <Shuffle size={14} />
+          </button>
           {tab === 'emoji' && (
-            <button type="button" aria-label="Select skin tone" title="Select skin tone" aria-expanded={skinOpen}
-              onClick={(event) => { setSkinAnchor(event.currentTarget); setSkinOpen((open) => !open); }}>✋</button>
+            <button
+              type="button"
+              aria-label="Select skin tone"
+              title="Select skin tone"
+              aria-expanded={skinOpen}
+              onClick={(event) => { setSkinAnchor(event.currentTarget); setSkinOpen((open) => !open); }}
+            >
+              ✋
+            </button>
           )}
         </label>
       )}
-      {tab === 'emoji' && (
+      {tab === 'emoji' && addingCustom && (
+        <div className="icon-picker-upload icon-picker-add-custom">
+          <div className="icon-picker-section-title">Add custom emoji</div>
+          <button type="button" className="icon-upload-dropzone is-compact" onClick={() => customFileInputRef.current?.click()} disabled={customSaving}>
+            {customDraftIcon ? <PageIcon name={customDraftIcon} size={48} /> : <Upload size={22} />}
+            <strong>{customSaving ? 'Uploading…' : customDraftIcon ? 'Choose another image' : 'Upload emoji image'}</strong>
+            <span>PNG, JPG, GIF, or WebP · Ctrl+V to paste · synced across devices</span>
+          </button>
+          <label className="icon-custom-name-field">
+            <span>Emoji name</span>
+            <input
+              value={customDraftName}
+              onChange={(event) => setCustomDraftName(event.target.value)}
+              placeholder="e.g. playstation"
+              aria-label="Custom emoji name"
+              maxLength={40}
+              onKeyDown={(event) => { if (event.key === 'Enter' && customDraftIcon) { event.preventDefault(); void saveCustomDraft(); } }}
+            />
+          </label>
+          <div className="icon-picker-upload-actions">
+            <button type="button" className="secondary-button" onClick={() => setAddingCustom(false)}>Cancel</button>
+            <button type="button" className="primary-button" disabled={!customDraftIcon || customSaving} onClick={() => void saveCustomDraft()}>
+              <Check size={14} />Save
+            </button>
+          </div>
+        </div>
+      )}
+      {tab === 'emoji' && !addingCustom && (
         <>
           {skinOpen && (
             <NotionPopover
@@ -184,23 +302,93 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
               align="end"
             >
               {SKIN_TONES.map((tone) => (
-                <button key={tone.id} type="button" aria-label={tone.label} title={tone.label}
+                <button
+                  key={tone.id}
+                  type="button"
+                  aria-label={tone.label}
+                  title={tone.label}
                   className={skinTone === tone.id ? 'is-active' : ''}
-                  onClick={() => { setSkinTone(tone.id); setSkinOpen(false); }}>✋{tone.modifier}</button>
+                  onClick={() => { setSkinTone(tone.id); setSkinOpen(false); }}
+                >
+                  ✋{tone.modifier}
+                </button>
               ))}
             </NotionPopover>
           )}
-          <div className="icon-picker-section-title">{EMOJI_CATEGORIES.find((item) => item.id === category)?.label ?? 'Emojis'}</div>
-          <div className="icon-picker-grid" role="grid" aria-label="Emojis">
-            {filteredEmojis.map((icon) => {
-              const modifier = SKIN_TONES.find((tone) => tone.id === skinTone)?.modifier ?? '';
-              const displayed = modifier && TONE_EMOJIS.has(icon) ? `${icon}${modifier}` : icon;
-              return <button key={icon} type="button" role="gridcell" aria-label={icon} title={icon} onClick={() => choose(displayed)}>{displayed}</button>;
-            })}
+          <div className="icon-picker-scroll">
+            {category !== 'custom' && (
+              <>
+                <div className="icon-picker-section-title">{EMOJI_CATEGORIES.find((item) => item.id === category)?.label ?? 'Emojis'}</div>
+                <div className="icon-picker-grid" role="grid" aria-label="Emojis">
+                  {filteredEmojis.map((icon) => {
+                    const modifier = SKIN_TONES.find((tone) => tone.id === skinTone)?.modifier ?? '';
+                    const displayed = modifier && TONE_EMOJIS.has(icon) ? `${icon}${modifier}` : icon;
+                    return <button key={icon} type="button" role="gridcell" aria-label={icon} title={icon} onClick={() => choose(displayed)}>{displayed}</button>;
+                  })}
+                </div>
+              </>
+            )}
+            <div className="icon-picker-custom-section" aria-label="Custom emojis">
+              <div className="icon-picker-section-title">Custom</div>
+              <div className="icon-picker-grid icon-picker-custom-grid" role="grid" aria-label="Custom emojis">
+                <button
+                  type="button"
+                  role="gridcell"
+                  className="icon-picker-custom-add"
+                  aria-label="Add custom emoji"
+                  title="Add custom emoji"
+                  onClick={openAddCustom}
+                >
+                  <Plus size={16} />
+                </button>
+                {filteredCustomEmojis.map((entry) => (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    role="gridcell"
+                    className="icon-picker-custom-item"
+                    aria-label={entry.name}
+                    title={`:${entry.name}:`}
+                    onClick={() => choose(entry.icon)}
+                  >
+                    <PageIcon name={entry.icon} size={22} />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
           <div className="icon-picker-bottom-bar">
             <div className="icon-picker-categories" role="tablist" aria-label="Emoji categories">
-              {EMOJI_CATEGORIES.map((item) => <button key={item.id} type="button" className={category === item.id ? 'is-active' : ''} aria-label={item.label} title={item.label} onClick={() => setCategory(item.id)}>{item.icon}</button>)}
+              {EMOJI_CATEGORIES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={category === item.id ? 'is-active' : ''}
+                  aria-label={item.label}
+                  title={item.label}
+                  onClick={() => setCategory(item.id)}
+                >
+                  {item.icon}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`icon-picker-cat-vector ${category === 'custom' ? 'is-active' : ''}`}
+                aria-label="Custom"
+                title="Custom emojis"
+                onClick={() => setCategory('custom')}
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-picker-cat-vector"
+                aria-label="Add custom emoji shortcut"
+                title="Add custom emoji"
+                onClick={openAddCustom}
+              >
+                <PlusCircle size={15} />
+              </button>
             </div>
           </div>
         </>
@@ -225,11 +413,29 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
             <strong>{uploading ? 'Uploading…' : pending ? 'Choose a different image' : 'Upload an image'}</strong>
             <span>PNG, JPG, GIF, or WebP · Ctrl+V to paste · stored locally</span>
           </button>
+          {pending && pending.startsWith('asset:') && (
+            <div className="icon-upload-save-custom">
+              <label className="icon-upload-save-toggle">
+                <input type="checkbox" checked={saveToCustom} onChange={(event) => setSaveToCustom(event.target.checked)} />
+                <span>Also save to workspace custom emojis</span>
+              </label>
+              {saveToCustom && (
+                <input
+                  value={pendingName}
+                  onChange={(event) => setPendingName(event.target.value)}
+                  placeholder="Emoji name"
+                  aria-label="Uploaded emoji name"
+                  maxLength={40}
+                />
+              )}
+            </div>
+          )}
           <div className="icon-upload-link"><LinkIcon size={14} /><input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Or paste an image link…" aria-label="Custom icon URL" dir="ltr" /><button type="button" className="secondary-button" onClick={applyLink}>Use link</button></div>
-          <div className="icon-picker-upload-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" disabled={!pending || uploading} onClick={() => pending && choose(pending)}><Check size={14} />Save</button></div>
+          <div className="icon-picker-upload-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" disabled={!pending || uploading} onClick={() => void commitUploadTab()}><Check size={14} />Save</button></div>
         </div>
       )}
       <input ref={inputRef} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabIndex={-1} aria-label="Upload custom icon" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} />
+      <input ref={customFileInputRef} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabIndex={-1} aria-label="Upload custom emoji image" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadCustomDraft(file); }} />
       {value && <span className="visually-hidden">Current icon: {value}</span>}
     </NotionPopover>
   );

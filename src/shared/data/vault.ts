@@ -1011,8 +1011,12 @@ export class Vault {
       const asset = asRow<AssetRow>(row);
       return { id: asset.id, mime: asset.mime, size: asset.size, chunks: JSON.parse(asset.chunks_json) as string[] };
     });
-    const settings = this.getSetting<{ home?: HomeSettings }>('app-settings', {});
-    return { pages, blocks, databases, databaseRows, comments, assets, ...(settings.home ? { home: settings.home } : {}) };
+    const settings = this.getSetting<{ home?: HomeSettings; customEmoji?: WorkspaceSnapshot['customEmoji'] }>('app-settings', {});
+    return {
+      pages, blocks, databases, databaseRows, comments, assets,
+      ...(settings.home ? { home: settings.home } : {}),
+      ...(Array.isArray(settings.customEmoji) ? { customEmoji: settings.customEmoji } : {}),
+    };
   }
 
   applyWorkspaceSnapshot(input: WorkspaceSnapshot): void {
@@ -1129,9 +1133,13 @@ export class Vault {
       deleteMissing('databases', databaseIds);
       deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
       deleteMissing('pages', pageIds);
-      if (snapshot.home) {
+      if (snapshot.home || snapshot.customEmoji !== undefined) {
         const current = this.getSetting<Record<string, unknown>>('app-settings', {});
-        this.setSetting('app-settings', { ...current, home: snapshot.home });
+        this.setSetting('app-settings', {
+          ...current,
+          ...(snapshot.home ? { home: snapshot.home } : {}),
+          ...(snapshot.customEmoji !== undefined ? { customEmoji: snapshot.customEmoji } : {}),
+        });
       }
       this.setAppMeta('p2p_last_applied', String(Date.now()));
     });

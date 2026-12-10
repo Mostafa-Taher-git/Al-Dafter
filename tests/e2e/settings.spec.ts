@@ -10,12 +10,10 @@ test('opens every Settings section and keeps mobile navigation accessible', asyn
     const page = launched.page;
     await openSettings(page);
     await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
-    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
+    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'Emoji', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
       await page.getByRole('button', { name: section, exact: true }).click();
       await expect(page.locator('.settings-content-header h2')).toHaveText(section);
     }
-    // Bug D: no invented `Emoji` Connections tab.
-    await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     const navigation = page.getByRole('complementary', { name: 'Settings navigation' });
     await expect(navigation).toHaveAttribute('inert', '');
@@ -143,19 +141,91 @@ test('retries settings polling after a local save overlaps an external commit', 
   }
 });
 
-test('removed invented Emoji Connections tab in Settings (Bug D)', async () => {
+test('Workspace Emoji settings and IconPicker Custom section share synced uploaded emojis everywhere', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir, { AL_DAFTER_TEST_FAIL_SETTINGS_ONCE: '1' });
+    const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    await page.evaluate(() => history.replaceState(null, '', '?settings-failure-test'));
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC',
+      'base64',
+    );
+
+    // 1. Settings → Workspace → Emoji (no multi-user "Added by" or "Limit to workspace owners")
     await openSettings(page);
-    // No invented `Emoji` tab in CONNECTIONS; Connections holds only real integrations.
-    await expect(page.getByRole('button', { name: 'Emoji', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Sync & devices', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'AL-Dafter MCP', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Emoji', exact: true }).click();
+    await expect(page.locator('.settings-content-header h2')).toHaveText('Emoji');
+    await expect(page.getByText('Added by')).toHaveCount(0);
+    await expect(page.getByText(/workspace owners/i)).toHaveCount(0);
+    await expect(page.locator('.emoji-count')).toHaveText('0 emojis');
+
+    await page.getByRole('button', { name: 'Add emoji', exact: true }).click();
+    await page.getByLabel('Choose custom emoji image').setInputFiles({
+      name: 'icons8-playstation-94.png',
+      mimeType: 'image/png',
+      buffer: pngBytes,
+    });
+    await expect(page.locator('#workspace-emoji-name')).toHaveValue('icons8-playstation-94');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.locator('.emoji-count')).toHaveText('1 emoji');
+    await expect(page.locator('.emoji-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.emoji-table')).toContainText('icons8-playstation-94');
+
+    // Rename via ••• menu
+    await page.getByRole('button', { name: 'More actions for icons8-playstation-94' }).click();
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+    const renameInput = page.getByLabel('Rename icons8-playstation-94');
+    await renameInput.fill('playstation');
+    await renameInput.press('Enter');
+    await expect(page.locator('.emoji-table')).toContainText('playstation');
+
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+
+    // 2. IconPicker Custom section shows uploaded emoji + circular + uploader
+    await page.locator('.editor-header').hover();
+    const addIconBtn = page.getByRole('button', { name: 'Add icon', exact: true });
+    if (await addIconBtn.count() > 0) await addIconBtn.click();
+    else await page.getByRole('button', { name: 'Change page icon' }).click();
+    const picker = page.getByRole('dialog', { name: 'Choose page icon' });
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('.icon-picker-custom-section')).toBeVisible();
+    await expect(picker.locator('.icon-picker-custom-add')).toBeVisible();
+    await picker.locator('.icon-picker-custom-section').getByRole('gridcell', { name: 'playstation', exact: true }).click();
+    await expect(picker).toHaveCount(0);
+    await expect(page.locator('.page-icon-button img')).toBeVisible();
+
+    // 3. Uploading from IconPicker's + button saves to workspace Custom emojis too
+    await page.getByRole('button', { name: 'Change page icon' }).click();
+    await page.locator('.icon-picker-custom-add').click();
+    await page.getByLabel('Upload custom emoji image').setInputFiles({
+      name: 'xbox-logo.png',
+      mimeType: 'image/png',
+      buffer: pngBytes,
+    });
+    await expect(page.getByLabel('Custom emoji name')).toHaveValue('xbox-logo');
+    await page.getByRole('dialog', { name: 'Choose page icon' }).getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Choose page icon' })).toHaveCount(0);
+
+    // 4. Callout block picker lists and renders custom emojis
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('/callout');
+    await page.locator('.notion-slash-item').filter({ hasText: 'Callout' }).first().click();
+    await page.locator('.callout-icon').first().click();
+    await page.locator('.callout-picker-custom').getByRole('button', { name: 'playstation', exact: true }).click();
+    await expect(page.locator('.callout-icon img').first()).toBeVisible();
+
+    // 5. P2P snapshot includes both customEmoji entries and their asset binary
+    const synced = await page.evaluate(async () => {
+      const snap = await window.alDafter.p2p.snapshot();
+      return {
+        names: (snap.customEmoji ?? []).map((item) => item.name).sort(),
+        assetCount: (snap.assets ?? []).length,
+      };
+    });
+    expect(synced.names).toEqual(['playstation', 'xbox-logo']);
+    expect(synced.assetCount).toBeGreaterThanOrEqual(1);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

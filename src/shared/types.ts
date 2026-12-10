@@ -406,6 +406,12 @@ export interface InboxItem {
   createdAt: number;
 }
 
+export interface CustomEmojiEntry {
+  name: string;
+  icon: string;
+  addedAt: number;
+}
+
 export interface AppSettings {
   language: 'ar' | 'en';
   theme: 'light' | 'dark' | 'system';
@@ -425,7 +431,7 @@ export interface AppSettings {
   landingPageId: string | null;
   sidebarTabs: string[];
   sidebarGroups: SidebarGroup[];
-  customEmoji: Array<{ name: string; icon: string; addedAt: number }>;
+  customEmoji: CustomEmojiEntry[];
   notificationsEnabled: boolean;
   /** A→Z Inbox feed: local notices persisted for the sidebar Inbox popover. */
   inboxItems?: InboxItem[];
@@ -449,6 +455,7 @@ export interface WorkspaceSnapshot {
   comments: PageComment[];
   assets?: WorkspaceAsset[];
   home?: HomeSettings;
+  customEmoji?: CustomEmojiEntry[];
 }
 
 export interface P2PRoomCredentials {
