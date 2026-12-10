@@ -1213,7 +1213,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
   transform: translate(-50%, -50%);
 }
 .search-backdrop { padding-top: 9vh; }
-.search-dialog { display: flex; flex-direction: column; width: min(1006px, calc(100vw - 72px)); height: min(700px, calc(100dvh - 48px)); overflow: hidden; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--panel-raised) 90%, transparent); box-shadow: var(--line-strong) 0 0 0 1px, rgb(25 25 25 / 64%) 0 24px 48px 0, rgb(25 25 25 / 56%) 0 4px 12px 0; }
+.search-dialog { display: flex; flex-direction: column; width: min(1006px, calc(100vw - 72px)); height: min(700px, calc(100dvh - 48px)); overflow: hidden; border: 0; border-radius: 20px; background: var(--menu-bg); box-shadow: var(--line-strong) 0 0 0 1px, rgb(25 25 25 / 64%) 0 24px 48px 0, rgb(25 25 25 / 56%) 0 4px 12px 0; }
 .search-input-wrap { display: flex; align-items: center; flex: 0 0 60px; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .search-input-wrap input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--text); font-size: 16px; line-height: 24px; }
 .search-input-wrap input::placeholder { color: var(--muted); }
