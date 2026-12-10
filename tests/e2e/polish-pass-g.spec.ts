@@ -2,6 +2,23 @@ import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, collect
 import type { ElectronApplication, Page } from './helpers.js';
 
 const VIDEO_URL = 'https://youtu.be/xL4y2KyrXj0';
+const ONE_PX_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=',
+  'base64',
+);
+
+/** Keep third-party embed/thumbnail fetches deterministic offline and on CI IPs. */
+async function stubExternalMedia(page: Page): Promise<void> {
+  await page.route(/^https:\/\/(www\.)?youtube\.com\/embed\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body>YouTube embed stub</body></html>' }),
+  );
+  await page.route(/^https:\/\/i\.ytimg\.com\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: ONE_PX_PNG }),
+  );
+  await page.route(/^https:\/\/www\.example\.(com|org|net)\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: ONE_PX_PNG }),
+  );
+}
 
 async function openFreshPage(page: Page): Promise<string> {
   const pageId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Paste as page' })).page.id);
@@ -70,6 +87,7 @@ test('pasted URL: Mention chip with hover preview persists', async () => {
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
+    await stubExternalMedia(page);
     const errors = collectPageErrors(page);
     const pageId = await openFreshPage(page);
     await pasteUrl(app, page, VIDEO_URL);
@@ -91,7 +109,10 @@ test('pasted URL: Mention chip with hover preview persists', async () => {
       ? (element as HTMLImageElement).naturalWidth > 0
       : element.classList.contains('is-fallback')), { timeout: 15000 }).toBe(true)).toBeUndefined();
     await page.mouse.move(900, 200);
-    await page.waitForTimeout(900);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.some((block) => block.content.includes('web-mention-token') || block.content.includes('youtu.be'));
+    }, pageId), { timeout: 15000 }).toBe(true);
     await reopen(page, pageId);
     await expect(page.locator('.web-mention-token').first()).toBeVisible();
     expect(errors.errors).toEqual([]);
@@ -109,6 +130,7 @@ test('pasted URL: Embed video block is resizable, actionable and persists', asyn
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
+    await stubExternalMedia(page);
     const errors = collectPageErrors(page);
     const pageId = await openFreshPage(page);
     await pasteUrl(app, page, VIDEO_URL);
@@ -159,6 +181,7 @@ test('pasted URL: Bookmark card and plain URL link', async () => {
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
+    await stubExternalMedia(page);
     const errors = collectPageErrors(page);
     const pageId = await openFreshPage(page);
     await pasteUrl(app, page, 'https://www.example.com/article');
@@ -167,7 +190,10 @@ test('pasted URL: Bookmark card and plain URL link', async () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.bookmark-card')).toBeVisible();
     await expect(page.locator('.bookmark-card .bookmark-content')).toContainText('example.com');
-    await page.waitForTimeout(900);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.some((block) => block.kind === 'bookmark');
+    }, pageId), { timeout: 15000 }).toBe(true);
     await reopen(page, pageId);
     await expect(page.locator('.bookmark-card')).toBeVisible();
 
@@ -186,6 +212,7 @@ test('pasted URL: plain URL mode and Escape', async () => {
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
+    await stubExternalMedia(page);
     const errors = collectPageErrors(page);
     const pageId = await openFreshPage(page);
     // Plain URL mode keeps an underlined hyperlink.
@@ -211,6 +238,7 @@ test('pasted URL: Escape keeps the plain URL', async () => {
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
+    await stubExternalMedia(page);
     const errors = collectPageErrors(page);
     await openFreshPage(page);
     // Escape keeps the pasted URL as plain text.

@@ -105,12 +105,18 @@ test('blocks round-trip: toggle headings, collapse, colors, real columns, callou
     await editCell.click();
     await page.keyboard.press('End');
     await page.keyboard.type(' edited');
-    await page.waitForTimeout(900);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.some((block) => block.kind === 'table' && JSON.stringify(block.data).includes('Edit me edited'));
+    }, ids.page), { timeout: 15000 }).toBe(true);
 
     // Toggle collapse hides children and survives a reload.
     await page.locator('.toggle-arrow').first().click();
     await expect(page.getByText('Hidden child')).toBeHidden();
-    await page.waitForTimeout(900);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.some((block) => block.kind === 'toggleHeading2' && block.data.collapsed === true);
+    }, ids.page), { timeout: 15000 }).toBe(true);
 
     await page.reload();
     await page.waitForSelector('.app-shell');
@@ -168,7 +174,10 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Status cell');
 
-    await page.waitForTimeout(900);
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.some((block) => block.kind === 'textTable' && JSON.stringify(block.data).includes('Alpha row') && JSON.stringify(block.data).includes('Score'));
+    }, pageId), { timeout: 15000 }).toBe(true);
     expect(await page.evaluate(async () => (await window.alDafter.pages.list(true)).length)).toBe(pagesBefore);
 
     await page.reload();

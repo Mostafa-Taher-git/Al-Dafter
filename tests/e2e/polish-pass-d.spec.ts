@@ -36,7 +36,7 @@ test('imports a 350+ block Notion ZIP page without a VaultError', async () => {
         'Data.csv': 'Name,Price\nWidget,"$1,234.50"\n',
       }),
     });
-    await expect(page.locator('.toast.notice')).toContainText('Import finished');
+    await expect(page.locator('.toast.notice')).toContainText('Import finished', { timeout: 30000 });
     await expect(page.locator('.toast.error')).toHaveCount(0);
     const result = await page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);

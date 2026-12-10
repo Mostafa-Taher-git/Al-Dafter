@@ -104,6 +104,13 @@ test('light theme keeps slash, paste and Text Table surfaces opaque', async () =
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 800 });
+    const onePxPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=',
+      'base64',
+    );
+    await page.route(/^https:\/\/i\.ytimg\.com\//, (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: onePxPng }),
+    );
     const errors = collectPageErrors(page);
     await page.evaluate(async () => { await window.alDafter.settings.merge('app-settings', { theme: 'light' }, { theme: 'dark' }); });
     await page.reload();
