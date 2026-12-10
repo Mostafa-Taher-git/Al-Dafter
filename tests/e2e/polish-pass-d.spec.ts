@@ -279,6 +279,9 @@ test('opens the split New Tab switcher with a live preview from + and Ctrl+T', a
     await page.reload();
     await page.waitForSelector('.app-shell');
 
+    // Resting the pointer where the dialog list will mount must not steal the
+    // default "New page" selection before the user moves the mouse.
+    await page.mouse.move(460, 420);
     await page.keyboard.press('Control+t');
     const dialog = page.getByRole('dialog', { name: 'Open in new tab' });
     await expect(dialog).toBeVisible();

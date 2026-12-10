@@ -65,6 +65,14 @@ export function NewTabDialog({
   const previewCache = useRef(new Map<string, PageDetail>());
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  const selectOnPointerMove = useCallback((key: string, event: React.MouseEvent): void => {
+    const previous = lastPointerRef.current;
+    if (previous && previous.x === event.clientX && previous.y === event.clientY) return;
+    lastPointerRef.current = { x: event.clientX, y: event.clientY };
+    setSelectedKey((current) => (current === key ? current : key));
+  }, []);
 
   const deferredQuery = useDeferredValue(query);
   const needle = deferredQuery.trim().toLowerCase();
@@ -352,7 +360,7 @@ export function NewTabDialog({
               className={`new-tab-item new-tab-new ${selectedKey === NEW_PAGE_KEY ? 'is-selected' : ''}`}
               role="option"
               aria-selected={selectedKey === NEW_PAGE_KEY}
-              onMouseEnter={() => setSelectedKey(NEW_PAGE_KEY)}
+              onMouseMove={(event) => selectOnPointerMove(NEW_PAGE_KEY, event)}
               onClick={() => activate(flatItems.find((item) => item.key === NEW_PAGE_KEY) ?? null)}
             >
               <span className="new-tab-item-icon"><Plus size={15} /></span>
@@ -371,7 +379,7 @@ export function NewTabDialog({
                   className={`new-tab-item ${selectedKey === item.key ? 'is-selected' : ''}`}
                   role="option"
                   aria-selected={selectedKey === item.key}
-                  onMouseEnter={() => setSelectedKey(item.key)}
+                  onMouseMove={(event) => selectOnPointerMove(item.key, event)}
                   onClick={() => activate(item)}
                 >
                   <span className="new-tab-item-icon"><PageIcon name={item.icon} size={16} /></span>

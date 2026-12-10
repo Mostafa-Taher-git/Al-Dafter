@@ -56,6 +56,7 @@ export function SearchDialog({
   const [databasePreview, setDatabasePreview] = useState<DatabaseDetail | null>(null);
   const previewCache = useRef(new Map<string, PageDetail>());
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -292,7 +293,12 @@ export function SearchDialog({
                     className={selectedKey === entry.key ? 'is-selected' : ''}
                     role="option"
                     aria-selected={selectedKey === entry.key}
-                    onMouseEnter={() => setSelectedKey(entry.key)}
+                    onMouseMove={(event) => {
+                      const previous = lastPointerRef.current;
+                      if (previous && previous.x === event.clientX && previous.y === event.clientY) return;
+                      lastPointerRef.current = { x: event.clientX, y: event.clientY };
+                      if (selectedKey !== entry.key) setSelectedKey(entry.key);
+                    }}
                     onClick={() => open(entry)}
                   >
                     <PageIcon name={entry.icon} size={18} />

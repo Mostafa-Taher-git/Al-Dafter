@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 120000,
   expect: { timeout: 10000 },
   workers: 1,
-  reporter: [['list']],
+  reporter: process.env.CI ? [['list'], ['github']] : [['list']],
   use: {
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
