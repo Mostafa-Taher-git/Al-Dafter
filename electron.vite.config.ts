@@ -44,6 +44,7 @@ export default defineConfig({
     },
     plugins: [react()],
     build: {
+      target: 'chrome83',
       rollupOptions: {
         input: pathFromRoot('src/renderer/index.html'),
       },
