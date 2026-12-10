@@ -285,3 +285,35 @@
 - `npm run build`, `npm run package:win -- --publish never`, `node scripts/packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit`, `npm audit --audit-level=high` (0 high/critical): all passed cleanly.
 
 **Polish Pass D APPROVED (`PASS`). Ready for live user testing and push on approval.**
+
+---
+
+## v0.10.0 Final QA - Passes E-J, Permanent 16,000-Page Benchmark & Full Functional / Non-Functional Sweep
+
+### Attempt 1 - Pass E `9c81b69`-family, Pass F `6b46536`, Pass G `6b46536`-family, Pass H `491db2f`/`6e12fbf`, Pass I `298768c`, Pass J `89f7f3a` + this expansion - **VERDICT: `PASS`**
+
+#### Functional sweep (full suite): every feature exercised by 191 live Electron E2E tests + 185 unit/integration tests
+- Pages CRUD, deep nesting, Trash/Restore, Undo/Redo, locked pages, Sidebar<->Editor drag & drop.
+- Every slash block (Text/Headings/Lists/Toggle + Toggle headings/Page/Callout/Quote/Table/Text Table/Divider/Link to page/Media/Database views/TOC/Block equation/Whiteboard/Breadcrumb/Synced block/2-5 columns/Mermaid/Tabs/Inline date, equation, emoji, mention/Embed/HTML/Turn into/Actions/Text & Background colors), the whiteboard, synced blocks and backlinks.
+- URL `Paste as` Mention / Embed video / Bookmark / URL, with reload persistence.
+- All database views (Table, Board, Gallery, List, Feed, Calendar, Timeline), filters/sorts/groups/properties, Layout Editor, Search, New Tab, Import (.md/.txt/.html/.csv/.tsv/.docx/.zip) and Export, Comments, P2P encrypted sync and the MCP server.
+- Defects found and fixed during the sweep: KaTeX double rendering, dark-mode callout contrast, toggle chevron box, Text Table select pills / focus ring, `.docx` copy, Side Peek header wrapping, slash-menu metrics, Edit-link toolbar over Paste-as, YouTube thumbnail fallback + Error 152-4 referer, embed URL row disappearing mid-typing, Escape closing Search when a popover was open, sidebar windowing hiding pages in small vaults, and two durability/sync regressions from the 16k flush experiments (both reverted to the proven behavior).
+
+#### Non-functional sweep
+- **Permanent benchmark (`npm run bench:16k`, `scripts/benchmark-16k.mjs` + `tests/bench/benchmark-16k.bench.ts`):** isolated `%TEMP%` vault (16,000 pages / 32,000 blocks / 20 databases incl. 1,000 rows), all thresholds PASS, vault always deleted:
+  `startup 3168 ms`, `sidebar DOM 595`, `page switch 639 ms`, `typing 30 chars 4456 ms`, `Library open 493 ms`, `Search open 142 ms`, `New Tab open 540 ms`, `Graph open 1026 ms (400 nodes)`, `SQLite listPages 134 ms`, `search 24.6 ms`, `backlinks 240 ms`, `graphLinks 68 ms`, `integrity ok`, renderer heap 104 MB / process working set 745 MB.
+- **Memory/scale soak (`tests/e2e/soak.spec.ts`):** 20 open/close cycles of Search, New Tab, Settings and Layout Editor plus page switches keep DOM and JS heap bounded (< 40 MB heap churn, < 5,000 DOM nodes). A 1,000-row database renders fewer than 80 DOM rows at top and bottom (virtualized), and a 500-block page opens under 8 s and persists an edit. `PRAGMA integrity_check` returns `ok`.
+- **Reliability/durability:** WAL vault, abrupt-close durability (existing test), revision-conflict recovery, corrupt ZIP and malformed DOCX imports fail with a clean toast while the app keeps running.
+- **Security/privacy:** XSS vectors are stripped on write and render (no script execution, no `javascript:` hrefs), the HTML block runs in `sandbox="allow-scripts"` without same-origin, SSRF validators block loopback/private/link-local/`file:`/`javascript:` (unit-tested), IPC payloads are vault-validated, `security:audit` passes and `npm audit --audit-level=high` reports 0 high/critical.
+- **Accessibility/themes/i18n/viewports:** keyboard Escape/Arrow/Tab across modals, menus and the Text Table; Dark and Light themes; Arabic RTL; 390, 1280, 1920 and 2560 widths with zero horizontal overflow; Electron zoom 0.6 and 2.0.
+
+#### Final gates
+- `npm run typecheck`: clean.
+- `npm test`: **185/185** (31 files).
+- `npm run build`: clean.
+- Full Playwright E2E (`--workers=1`): **191/191 passed**, 0 skipped.
+- `npm run bench:16k`: all performance thresholds passed.
+- `npm run package:win -- --publish never`, `node scripts/packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit`: passed.
+- `npm audit --audit-level=high`: 0 high/critical (10 moderate dev-chain advisories remain).
+
+**v0.10.0 APPROVED (`PASS`). Ready for the Lead Architect version bump and release.**
