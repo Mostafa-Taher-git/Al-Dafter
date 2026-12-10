@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Download, Image, MessageSquare, Upload } from 'lucide-react';
+import { ChevronDown, Download, Image, MessageSquare, Smile, Upload } from 'lucide-react';
 import { api } from '../api';
 import type { BlockKind, NewBlockInput, PageRecord } from '../../shared/types.js';
 import { defaultPageLayout, normalizePageLayout } from '../../shared/types.js';
@@ -16,16 +16,6 @@ import type { EditorProps } from './page-chrome.js';
 import { NotionDialog, NotionPopover } from './RadixUI';
 import { FindInPageBar } from './FindInPage.js';
 import { BlockNoteWorkspaceEditor } from './editor/BlockNoteWorkspaceEditor.js';
-
-function LayoutGridIcon(): React.ReactElement {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="5" height="14" rx="1" />
-      <rect x="8" y="1" width="7" height="6" rx="1" />
-      <rect x="8" y="9" width="7" height="6" rx="1" />
-    </svg>
-  );
-}
 
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
@@ -274,6 +264,7 @@ export function Editor({
       ariaLabel="Page cover"
       side="bottom"
       align="end"
+      mobileSheet
     >
       <div className="cover-menu-tabs" role="tablist" aria-label="Cover source">
         {(['gallery', 'upload', 'link', 'unsplash'] as const).map((tab) => (
@@ -430,14 +421,10 @@ export function Editor({
           </div>
           {/* Dedicated flow row above the title — never absolutely positioned over it. */}
           <div className="page-header-actions">
-            {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }}><span aria-hidden="true">☺</span>Add icon</button>}
-            {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={(event) => { setCoverAnchor(event.currentTarget); setCoverMenu((open) => !open); }}><Image size={15} />Add cover</button>}
+            {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }}><Smile size={15} aria-hidden="true" />Add icon</button>}
+            {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={(event) => { setCoverAnchor(event.currentTarget); setCoverMenu((open) => !open); }}><Image size={15} aria-hidden="true" />Add cover</button>}
             {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />}
-            {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} />Add comment</button>}
-            {!detail.page.locked && <button type="button" className="customize-layout-button" onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              onCustomizeLayout?.({ left: rect.left, top: rect.bottom + 6 });
-            }}><LayoutGridIcon />Customize layout</button>}
+            {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} aria-hidden="true" />Add comment</button>}
           </div>
           {detail.page.locked ? (
             <h1 className="editor-title locked-title" dir="auto">{title || 'Untitled'}</h1>

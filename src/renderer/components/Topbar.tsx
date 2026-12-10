@@ -458,6 +458,7 @@ function TopbarBase({
               ariaLabel="Page actions"
               side="bottom"
               align="end"
+              mobileSheet
               contentRef={menuRef}
               trigger={<button ref={moreButtonRef} type="button" className="icon-button" aria-label="More page actions" title="More" aria-expanded={moreOpen} aria-haspopup="menu">
                 <MoreHorizontal size={18} />

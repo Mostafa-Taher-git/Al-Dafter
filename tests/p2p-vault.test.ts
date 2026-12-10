@@ -90,4 +90,114 @@ describe('P2P SQLite bridge', () => {
     target.applyWorkspaceSnapshot(snapshotFromDoc(docB));
     expect(target.getSetting<{ customEmoji?: unknown }>('app-settings', {}).customEmoji).toEqual([]);
   });
+
+  it('syncs every workspace detail across devices through Yjs CRDT: pages, multi-chunk covers, emojis, blocks, databases+columns, comments+reactions+anchors, and sidebar groups', () => {
+    const source = open();
+
+    // Multi-chunk cover image (> 24 KB so it spans 2 chunks)
+    const coverBytes = Buffer.alloc(36_000, 0xab);
+    const coverAssetId = createHash('sha256').update(coverBytes).digest('hex');
+    const chunk0 = coverBytes.subarray(0, 24_576).toString('base64');
+    const chunk1 = coverBytes.subarray(24_576).toString('base64');
+    // Partial upload must NOT be exported in snapshot or fail assertAssetHash
+    source.putAssetChunk({ id: coverAssetId, mime: 'image/webp', size: coverBytes.length, index: 0, chunk: chunk0 });
+    expect(source.getWorkspaceSnapshot().assets?.some((a) => a.id === coverAssetId)).toBe(false);
+    // Complete the multi-chunk upload
+    source.putAssetChunk({ id: coverAssetId, mime: 'image/webp', size: coverBytes.length, index: 1, chunk: chunk1 });
+    expect(source.getWorkspaceSnapshot().assets?.some((a) => a.id === coverAssetId)).toBe(true);
+
+    // Custom emoji + profile avatar assets
+    const emojiBytes = Buffer.from('custom-emoji-binary', 'utf8');
+    const emojiAssetId = createHash('sha256').update(emojiBytes).digest('hex');
+    source.putAssetChunk({ id: emojiAssetId, mime: 'image/webp', size: emojiBytes.length, index: 0, chunk: emojiBytes.toString('base64') });
+
+    // Page with cover, icon, fullWidth, layout, blocks, database + columns + rows, comment + anchor + reactions
+    const page = source.createPage({ title: 'Master Synced Page', icon: `asset:${emojiAssetId}` }).page;
+    source.updatePage(page.id, {
+      cover: `asset:${coverAssetId}`,
+      coverPosition: 'center 25%',
+      favorite: true,
+      fullWidth: true,
+      smallText: true,
+      fontStyle: 'serif',
+    });
+    const inserted = source.insertBlocks(page.id, [
+      { kind: 'heading1', content: '<h1>Synced Heading</h1>' },
+      { kind: 'paragraph', content: '<p>Synced paragraph with highlighted anchor</p>' },
+      { kind: 'image', content: '', data: { url: `asset:${coverAssetId}`, caption: 'Cover preview' } },
+      { kind: 'whiteboard', content: '', data: { elements: [{ id: 'el-1', type: 'rect', x: 10, y: 20, width: 100, height: 60, color: '#2383e2' }], width: 640, height: 360 } },
+    ]);
+    const db = source.createDatabase({
+      name: 'Synced Projects',
+      pageId: page.id,
+      columns: [
+        { id: 'title', name: 'Project', type: 'text' },
+        { id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Doing', 'Done'] },
+        { id: 'budget', name: 'Budget', type: 'number', format: 'currency' },
+      ],
+    });
+    source.addDatabaseRow(db.id, { title: 'Mobile Release', status: 'Doing', budget: 500 });
+    const comment = source.addComment(page.id, '<p>Looks great!</p>', null, { blockId: inserted[1]!.id, text: 'highlighted anchor' });
+    source.toggleCommentReaction(comment.id, `asset:${emojiAssetId}`, 'Mostafa');
+
+    const sidebarGroups = [{ id: 'work', name: 'Work', pageIds: [page.id] }];
+    const customEmoji = [{ name: 'spark', icon: `asset:${emojiAssetId}`, addedAt: 1_750_000_000_000 }];
+    source.mergeSetting('app-settings', {
+      workspaceName: 'Mostafa Workspace',
+      workspaceIcon: '🚀',
+      profileName: 'Mostafa',
+      profileAvatar: `asset:${emojiAssetId}`,
+      sidebarGroups,
+      customEmoji,
+    }, {});
+
+    // Sync through Yjs CRDT
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    applySnapshotToDoc(docA, source.getWorkspaceSnapshot());
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+
+    const target = open();
+    target.applyWorkspaceSnapshot(snapshotFromDoc(docB));
+
+    // Verify page details + cover + icon + blocks
+    const syncedPage = target.getPage(page.id);
+    expect(syncedPage.page.title).toBe('Master Synced Page');
+    expect(syncedPage.page.icon).toBe(`asset:${emojiAssetId}`);
+    expect(syncedPage.page.cover).toBe(`asset:${coverAssetId}`);
+    expect(syncedPage.page.coverPosition).toBe('center 25%');
+    expect(syncedPage.page.fullWidth).toBe(true);
+    expect(syncedPage.page.fontStyle).toBe('serif');
+    expect(syncedPage.blocks).toHaveLength(4);
+    expect(syncedPage.blocks[2]?.data).toMatchObject({ url: `asset:${coverAssetId}`, caption: 'Cover preview' });
+    expect(syncedPage.blocks[3]?.kind).toBe('whiteboard');
+
+    // Verify multi-chunk cover asset resolves identically
+    expect(target.resolveAsset(coverAssetId)).toBe(`data:image/webp;base64,${coverBytes.toString('base64')}`);
+
+    // Verify database columns + options + rows survived Yjs CRDT!
+    const syncedDb = target.getDatabase(db.id);
+    expect(syncedDb.database.name).toBe('Synced Projects');
+    expect(syncedDb.database.columns).toHaveLength(3);
+    expect(syncedDb.database.columns[1]?.options).toEqual(['Todo', 'Doing', 'Done']);
+    expect(syncedDb.database.columns[2]?.format).toBe('currency');
+    expect(syncedDb.rows[0]?.cells).toMatchObject({ title: 'Mobile Release', status: 'Doing', budget: 500 });
+
+    // Verify comment + inline anchor + custom emoji reaction
+    const syncedComments = target.listComments(page.id);
+    expect(syncedComments).toHaveLength(1);
+    expect(syncedComments[0]?.anchor).toEqual({ blockId: inserted[1]!.id, text: 'highlighted anchor' });
+    expect(syncedComments[0]?.reactions).toEqual([{ emoji: `asset:${emojiAssetId}`, users: ['Mostafa'] }]);
+
+    // Verify workspace settings + sidebarGroups + customEmoji
+    const syncedSettings = target.getSetting<Record<string, unknown>>('app-settings', {});
+    expect(syncedSettings).toMatchObject({
+      workspaceName: 'Mostafa Workspace',
+      workspaceIcon: '🚀',
+      profileName: 'Mostafa',
+      profileAvatar: `asset:${emojiAssetId}`,
+      sidebarGroups,
+      customEmoji,
+    });
+  });
 });

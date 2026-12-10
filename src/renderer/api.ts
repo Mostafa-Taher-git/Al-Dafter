@@ -4,7 +4,7 @@ import { localApi, prepareLocalApi } from './local-api.js';
 const NOTIFIED_MUTATIONS = new Set([
   'pages.create', 'pages.import', 'pages.update', 'pages.move', 'pages.trash', 'pages.restore', 'pages.delete', 'pages.emptyTrash',
   'blocks.flush', 'blocks.insert', 'blocks.update', 'blocks.move', 'blocks.delete',
-  'databases.create', 'databases.setView', 'databases.updateColumns',
+  'databases.create', 'databases.update', 'databases.setView', 'databases.updateColumns',
   'databaseRows.add', 'databaseRows.update', 'databaseRows.delete',
   'comments.add', 'comments.update', 'comments.resolve', 'comments.delete', 'comments.toggleReaction',
   'settings.set', 'settings.merge',

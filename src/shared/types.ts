@@ -447,6 +447,15 @@ export interface WorkspaceAsset {
   chunks: string[];
 }
 
+export interface SyncedWorkspaceSettings {
+  workspaceName?: string;
+  workspaceIcon?: string;
+  profileName?: string;
+  profileAvatar?: string;
+  sidebarGroups?: SidebarGroup[];
+  sidebarTabs?: string[];
+}
+
 export interface WorkspaceSnapshot {
   pages: PageRecord[];
   blocks: BlockRecord[];
@@ -456,6 +465,7 @@ export interface WorkspaceSnapshot {
   assets?: WorkspaceAsset[];
   home?: HomeSettings;
   customEmoji?: CustomEmojiEntry[];
+  workspaceSettings?: SyncedWorkspaceSettings;
 }
 
 export interface P2PRoomCredentials {

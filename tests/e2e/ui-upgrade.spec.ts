@@ -28,7 +28,7 @@ test('header actions flow above the title and the cover is taller', async () => 
     expect(actions).not.toBeNull();
     expect(title).not.toBeNull();
     expect(actions!.y + actions!.height).toBeLessThanOrEqual(title!.y + 1);
-    await expect(page.locator('.page-header-actions')).toContainText('Customize layout');
+    await expect(page.locator('.page-header-actions')).not.toContainText('Customize layout');
 
     await page.evaluate(async (pageId) => { await window.alDafter.pages.update(pageId, { cover: '#d3e5ef', coverPosition: 'center 50%' }); }, id);
     await page.reload();
@@ -141,8 +141,8 @@ test('full-page Layout Editor persists structure and options', async () => {
     await page.reload();
     await page.waitForSelector('.app-shell');
     await openPageByTitle(page, 'Layout editor target');
-    await page.locator('.editor-header').hover();
-    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    await page.locator('[aria-label="More page actions"]').last().click();
+    await page.getByRole('menuitem', { name: 'Customize layout' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Layout editor' });
     await expect(editor).toBeVisible();

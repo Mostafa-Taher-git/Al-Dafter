@@ -29,11 +29,11 @@ import type {
   WorkspaceSnapshot,
 } from '../types.js';
 import { normalizePageLayout } from '../types.js';
-import { normalizeWorkspaceSnapshot } from '../crdt.js';
+import { normalizeWorkspaceSnapshot, normalizeWorkspaceSettings } from '../crdt.js';
 import { getDataDir, getDatabasePath } from './paths.js';
 import { seedReferenceWorkspace } from './seed.js';
 import { runVaultMigration } from './vault-migrate.js';
-import { SCHEMA_VERSION, BLOCK_KINDS, DATABASE_VIEW_TYPES, assertAssetHash, DatabaseRowAppearance, VaultError, AssetRow, PageRow, BlockRow, DatabaseRow, DataRow, CommentRow, mapPage, mapBlock, mapDatabase, mapDataRow, mapComment,
+import { SCHEMA_VERSION, BLOCK_KINDS, DATABASE_VIEW_TYPES, assertAssetHash, isCompleteAsset, DatabaseRowAppearance, VaultError, AssetRow, PageRow, BlockRow, DatabaseRow, DataRow, CommentRow, mapPage, mapBlock, mapDatabase, mapDataRow, mapComment,
   optionalText, jsonObject, normalizeBlockData, normalizeDatabaseColumns, normalizeDatabaseCells, reconcileDatabaseOptions, rowTitle, normalizeViewConfig, commentContent, asRow, readAppMeta, writeAppMeta, readVaultStatus, readSetting, writeSetting, mergeSettingValues } from './vault-helpers.js';
 export { SCHEMA_VERSION, VaultError };
 export type { DatabaseRowAppearance };
@@ -1010,12 +1010,16 @@ export class Vault {
     const assets = this.db.prepare('SELECT * FROM assets ORDER BY created_at').all().map((row) => {
       const asset = asRow<AssetRow>(row);
       return { id: asset.id, mime: asset.mime, size: asset.size, chunks: JSON.parse(asset.chunks_json) as string[] };
-    });
-    const settings = this.getSetting<{ home?: HomeSettings; customEmoji?: WorkspaceSnapshot['customEmoji'] }>('app-settings', {});
+    }).filter(isCompleteAsset);
+    const settings = this.getSetting<Record<string, unknown>>('app-settings', {});
+    const home = settings.home as HomeSettings | undefined;
+    const customEmoji = Array.isArray(settings.customEmoji) ? settings.customEmoji as WorkspaceSnapshot['customEmoji'] : undefined;
+    const workspaceSettings = normalizeWorkspaceSettings(settings);
     return {
       pages, blocks, databases, databaseRows, comments, assets,
-      ...(settings.home ? { home: settings.home } : {}),
-      ...(Array.isArray(settings.customEmoji) ? { customEmoji: settings.customEmoji } : {}),
+      ...(home ? { home } : {}),
+      ...(customEmoji !== undefined ? { customEmoji } : {}),
+      ...(workspaceSettings ? { workspaceSettings } : {}),
     };
   }
 
@@ -1099,14 +1103,17 @@ export class Vault {
       }
 
       const upsertComment = this.db.prepare(`
-        INSERT INTO comments (id, page_id, parent_id, content, resolved, created_at, updated_at)
-        VALUES (?, ?, NULL, ?, ?, ?, ?)
+        INSERT INTO comments (id, page_id, parent_id, content, resolved, reactions, anchor_json, created_at, updated_at)
+        VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           page_id = excluded.page_id, content = excluded.content, resolved = excluded.resolved,
+          reactions = excluded.reactions, anchor_json = excluded.anchor_json,
           created_at = excluded.created_at, updated_at = MAX(comments.updated_at, excluded.updated_at)
       `);
       for (const comment of snapshot.comments) {
-        upsertComment.run(comment.id, comment.pageId, sanitizeContent(comment.content), comment.resolved ? 1 : 0, comment.createdAt, comment.updatedAt);
+        const reactionsJson = comment.reactions && comment.reactions.length > 0 ? JSON.stringify(comment.reactions) : null;
+        const anchorJson = comment.anchor ? JSON.stringify(comment.anchor) : null;
+        upsertComment.run(comment.id, comment.pageId, sanitizeContent(comment.content), comment.resolved ? 1 : 0, reactionsJson, anchorJson, comment.createdAt, comment.updatedAt);
       }
       const commentIds = new Set(snapshot.comments.map((comment) => comment.id));
       const updateCommentParent = this.db.prepare('UPDATE comments SET parent_id = ? WHERE id = ?');
@@ -1133,10 +1140,11 @@ export class Vault {
       deleteMissing('databases', databaseIds);
       deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
       deleteMissing('pages', pageIds);
-      if (snapshot.home || snapshot.customEmoji !== undefined) {
+      if (snapshot.home || snapshot.customEmoji !== undefined || snapshot.workspaceSettings) {
         const current = this.getSetting<Record<string, unknown>>('app-settings', {});
         this.setSetting('app-settings', {
           ...current,
+          ...(snapshot.workspaceSettings ?? {}),
           ...(snapshot.home ? { home: snapshot.home } : {}),
           ...(snapshot.customEmoji !== undefined ? { customEmoji: snapshot.customEmoji } : {}),
         });

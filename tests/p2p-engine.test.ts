@@ -274,4 +274,51 @@ describe('P2P sync engine', () => {
       wrong.dispose();
     }
   });
+
+  it('chunks large encrypted updates (e.g. cover images > 32 KB) and reassembles them identically on peers', async () => {
+    const room = generateP2PRoom();
+    const baseline = new Y.Doc();
+    applySnapshotToDoc(baseline, workspace());
+    const persisted = Y.encodeStateAsUpdate(baseline);
+    baseline.destroy();
+    const firstStore = new MemoryStore(workspace(), persisted);
+    const secondStore = new MemoryStore(workspace(), persisted);
+    const first = new P2PSyncEngine(firstStore);
+    const second = new P2PSyncEngine(secondStore);
+    try {
+      await Promise.all([first.configure(room), second.configure(room)]);
+      await vi.waitFor(() => expect(second.getStatus().peers).toBe(1), { timeout: 5000 });
+
+      // Simulate a ~72 KB multi-chunk cover image asset that exceeds MAX_ENVELOPE_BYTES (32 KB)
+      const largeBytes = new Uint8Array(72_000);
+      for (let i = 0; i < largeBytes.length; i += 1) largeBytes[i] = (i * 31) & 0xff;
+      const digest = await crypto.subtle.digest('SHA-256', largeBytes);
+      const assetId = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      const toB64 = (slice: Uint8Array): string => {
+        let bin = '';
+        for (let i = 0; i < slice.length; i += 1) bin += String.fromCharCode(slice[i]!);
+        return btoa(bin);
+      };
+      const chunks = [
+        toB64(largeBytes.subarray(0, 24_576)),
+        toB64(largeBytes.subarray(24_576, 49_152)),
+        toB64(largeBytes.subarray(49_152)),
+      ];
+      const next = structuredClone(firstStore.state);
+      next.pages[0]!.cover = `asset:${assetId}`;
+      next.assets = [{ id: assetId, mime: 'image/webp', size: largeBytes.byteLength, chunks }];
+      await firstStore.apply(next);
+      window.dispatchEvent(new Event('al-dafter:local-mutation'));
+      await first.forceSync();
+      for (const provider of mock.providers) provider.broadcastState();
+
+      await vi.waitFor(() => {
+        expect(secondStore.state.pages[0]?.cover).toBe(`asset:${assetId}`);
+        expect(secondStore.state.assets?.[0]?.chunks).toEqual(chunks);
+      }, { timeout: 5000 });
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
 });

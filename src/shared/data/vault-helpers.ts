@@ -50,11 +50,15 @@ export function completeAssetBytes(asset: WorkspaceAsset): Buffer | null {
   return size === asset.size ? Buffer.concat(parts) : null;
 }
 
+export function isCompleteAsset(asset: WorkspaceAsset): boolean {
+  return completeAssetBytes(asset) !== null;
+}
+
 export function assertAssetHash(asset: WorkspaceAsset): void {
   const bytes = completeAssetBytes(asset);
   if (!bytes) {
     const size = asset.chunks.reduce((total, chunk) => total + (chunk ? Buffer.from(chunk, 'base64').byteLength : 0), 0);
-    if (size > asset.size || (!asset.chunks.some((chunk) => !chunk) && size !== asset.size)) throw new VaultError('validation', 'The asset chunks are invalid.');
+    if (size > asset.size) throw new VaultError('validation', 'The asset chunks are invalid.');
     return;
   }
   if (createHash('sha256').update(bytes).digest('hex') !== asset.id) throw new VaultError('validation', 'The asset checksum does not match its content.');

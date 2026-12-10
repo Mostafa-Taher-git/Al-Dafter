@@ -37,6 +37,7 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
       side="bottom"
       align="start"
       sideOffset={0}
+      mobileSheet
       onCloseAutoFocus={(event) => { event.preventDefault(); returnFocusRef.current?.focus(); }}
       onFocusOutside={(event) => event.preventDefault()}
     >

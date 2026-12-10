@@ -562,6 +562,27 @@ export default function App(): React.ReactElement {
     }
   }, [openDatabase, openPage, openSpecial]);
 
+  useEffect(() => {
+    const win = window as unknown as { __alDafterHandleBack?: () => boolean };
+    win.__alDafterHandleBack = (): boolean => {
+      const overlay = document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"].is-mobile-sheet, .is-mobile-sheet, .modal-backdrop, .settings-backdrop, .mobile-sheet-backdrop');
+      if (overlay) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        return true;
+      }
+      if (mobileSidebarOpen) {
+        setMobileSidebarOpen(false);
+        return true;
+      }
+      if (navigationHistoryRef.current.index > 0) {
+        void goHistory(-1);
+        return true;
+      }
+      return false;
+    };
+    return () => { delete win.__alDafterHandleBack; };
+  }, [goHistory, mobileSidebarOpen]);
+
   const openWorkspaceTab = useCallback((tab: WorkspaceTab): void => {
     if (tab.kind === 'page') void openPage(tab.id);
     else if (tab.kind === 'database') openDatabase(tab.id);

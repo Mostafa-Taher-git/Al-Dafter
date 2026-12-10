@@ -1269,6 +1269,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             className="database-popover more-popover"
             side="bottom"
             align="end"
+            mobileSheet
           >
               <button type="button" onClick={() => { setHideCompleted((value) => !value); setToolbarPopover(null); }}><span className={`filter-checkbox ${hideCompleted ? 'is-checked' : ''}`}>{hideCompleted && <Check size={11} />}</span>Hide completed</button>
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); setToolbarPopover(null); }}><X size={14} />Clear filters</button>

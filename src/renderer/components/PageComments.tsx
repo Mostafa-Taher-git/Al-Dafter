@@ -114,14 +114,15 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     };
     paint();
     const onMutation = (): void => paint();
-    document.addEventListener('al-dafter:local-mutation', onMutation);
-    document.addEventListener('al-dafter:p2p-synced', onMutation);
+    const onSynced = (): void => { void load(); paint(); };
+    window.addEventListener('al-dafter:local-mutation', onMutation);
+    window.addEventListener('al-dafter:p2p-synced', onSynced);
     return () => {
-      document.removeEventListener('al-dafter:local-mutation', onMutation);
-      document.removeEventListener('al-dafter:p2p-synced', onMutation);
+      window.removeEventListener('al-dafter:local-mutation', onMutation);
+      window.removeEventListener('al-dafter:p2p-synced', onSynced);
       clearAnchorHighlights();
     };
-  }, [comments]);
+  }, [comments, load]);
 
   // Click a highlighted passage → jump to its thread (caretRangeFromPoint, so
   // no DOM mutation of the editor either).

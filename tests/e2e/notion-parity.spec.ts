@@ -155,8 +155,8 @@ test('Customize layout loads real properties; Cancel discards and Apply persists
     const page = launched.page;
     const { pageId } = await seedDatabasePage(page, 'table');
     await openPageByTitle(page, 'Courses page');
-    await page.locator('.editor-header').hover();
-    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    await page.locator('[aria-label="More page actions"]').last().click();
+    await page.getByRole('menuitem', { name: 'Customize layout' }).click();
     const editor = page.getByRole('dialog', { name: 'Layout editor' });
     await expect(editor).toBeVisible();
 
@@ -178,8 +178,8 @@ test('Customize layout loads real properties; Cancel discards and Apply persists
     expect(await page.evaluate(async (id) => (await window.alDafter.pages.get(id)).page.fullWidth, pageId)).toBe(false);
 
     // Apply persists.
-    await page.locator('.editor-header').hover();
-    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    await page.locator('[aria-label="More page actions"]').last().click();
+    await page.getByRole('menuitem', { name: 'Customize layout' }).click();
     const second = page.getByRole('dialog', { name: 'Layout editor' });
     await second.getByLabel('Full width').check();
     await second.getByLabel('Property icons').uncheck();
@@ -316,8 +316,8 @@ test('Layout Editor inspector edits real properties and moves modules to the pan
     const { pageId } = await seedDatabasePage(page, 'table');
     const { errors } = collectPageErrors(page);
     await openPageByTitle(page, 'Courses page');
-    await page.locator('.editor-header').hover();
-    await page.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    await page.locator('[aria-label="More page actions"]').last().click();
+    await page.getByRole('menuitem', { name: 'Customize layout' }).click();
     const editor = page.getByRole('dialog', { name: 'Layout editor' });
     await expect(editor).toBeVisible();
 

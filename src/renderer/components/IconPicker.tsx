@@ -219,6 +219,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       ariaLabel="Choose page icon"
       side="bottom"
       align="start"
+      mobileSheet
     >
       <div className="icon-picker-tabs" role="tablist" aria-label="Icon source">
         {(['emoji', 'icons', 'custom'] as const).map((item) => (

@@ -1,7 +1,7 @@
 import { sanitizeContent } from '../shared/content.js';
 import { fallbackLinkPreview } from '../shared/link-preview.js';
 import packageJson from '../../package.json';
-import { emptyWorkspaceSnapshot, normalizeWorkspaceSnapshot } from '../shared/crdt.js';
+import { emptyWorkspaceSnapshot, normalizeWorkspaceSettings, normalizeWorkspaceSnapshot } from '../shared/crdt.js';
 import type { ALDafterApi } from '../shared/api.js';
 import type {
   AgentAccessConfig, BackupResult, BacklinkRecord, BlockMoveOptions, BlockRecord,
@@ -57,11 +57,15 @@ function completeAssetBytes(asset: WorkspaceAsset): Uint8Array<ArrayBuffer> | nu
   return bytes;
 }
 
+function isCompleteAsset(asset: WorkspaceAsset): boolean {
+  return completeAssetBytes(asset) !== null;
+}
+
 async function assertAssetHash(asset: WorkspaceAsset): Promise<void> {
   const bytes = completeAssetBytes(asset);
   if (!bytes) {
     const size = asset.chunks.reduce((total, chunk) => total + (chunk ? decodedChunk(chunk).byteLength : 0), 0);
-    if (size > asset.size || (!asset.chunks.some((chunk) => !chunk) && size !== asset.size)) throw new Error('The asset chunks are invalid.');
+    if (size > asset.size) throw new Error('The asset chunks are invalid.');
     return;
   }
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -73,6 +77,7 @@ function settingsWithSnapshotFields(
   settings: Record<string, unknown>,
   home: HomeSettings | undefined,
   customEmoji: WorkspaceSnapshot['customEmoji'],
+  workspaceSettings: WorkspaceSnapshot['workspaceSettings'],
 ): Record<string, unknown> {
   const current = settings['app-settings'];
   const base = current && typeof current === 'object' && !Array.isArray(current) ? current as Record<string, unknown> : {};
@@ -80,6 +85,7 @@ function settingsWithSnapshotFields(
     ...settings,
     'app-settings': {
       ...base,
+      ...(workspaceSettings ?? {}),
       ...(home ? { home } : {}),
       ...(customEmoji !== undefined ? { customEmoji } : {}),
     },
@@ -622,9 +628,11 @@ export const localApi: ALDafterApi = {
           ...emptyWorkspaceSnapshot(),
           home: (value as Record<string, unknown>).home,
           customEmoji: (value as Record<string, unknown>).customEmoji,
+          workspaceSettings: normalizeWorkspaceSettings(value),
         });
         if (synced.home) draft.snapshot.home = synced.home;
         if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
+        if (synced.workspaceSettings) draft.snapshot.workspaceSettings = synced.workspaceSettings;
       }
     }); },
     merge: async <T,>(key: string, patch: Partial<T>, fallback: T): Promise<T> => mutate((draft) => {
@@ -636,10 +644,12 @@ export const localApi: ALDafterApi = {
           ...emptyWorkspaceSnapshot(),
           home: (merged as Record<string, unknown>).home,
           customEmoji: (merged as Record<string, unknown>).customEmoji,
+          workspaceSettings: normalizeWorkspaceSettings(merged),
         });
         if (synced.home) draft.snapshot.home = synced.home;
         else delete draft.snapshot.home;
         if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
+        if (synced.workspaceSettings) draft.snapshot.workspaceSettings = synced.workspaceSettings;
       }
       return clone(merged);
     }),
@@ -687,13 +697,18 @@ export const localApi: ALDafterApi = {
   p2p: {
     loadState: async (roomId) => { await initializeLocalApi(); return state.syncDocs[roomId] ?? null; },
     saveState: async (roomId, value) => { await mutate((draft) => { draft.syncDocs[roomId] = value; }); },
-    snapshot: async () => { await initializeLocalApi(); return clone(state.snapshot); },
+    snapshot: async () => {
+      await initializeLocalApi();
+      const snapshot = clone(state.snapshot);
+      if (snapshot.assets) snapshot.assets = snapshot.assets.filter(isCompleteAsset);
+      return snapshot;
+    },
     apply: async (snapshot) => { await mutate(async (draft) => {
       const normalized = normalizeWorkspaceSnapshot(snapshot);
       for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
       draft.snapshot = normalized;
-      if (normalized.home || normalized.customEmoji !== undefined) {
-        draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji);
+      if (normalized.home || normalized.customEmoji !== undefined || normalized.workspaceSettings) {
+        draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji, normalized.workspaceSettings);
       }
     }); },
     isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },

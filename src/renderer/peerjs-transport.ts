@@ -16,9 +16,37 @@ interface PeerJsRoomOptions {
   onError: (message: string) => void;
 }
 
+const MAX_FRAME_BYTES = 32_768;
+const FRAME_MAGIC_0 = 0xAD;
+const FRAME_MAGIC_1 = 0x01;
+const FRAME_HEADER_BYTES = 14;
+
+function splitFrames(payload: Uint8Array): Uint8Array[] {
+  if (payload.byteLength <= MAX_FRAME_BYTES) return [payload];
+  const transferId = crypto.getRandomValues(new Uint8Array(8));
+  const partCount = Math.ceil(payload.byteLength / MAX_FRAME_BYTES);
+  const frames: Uint8Array[] = [];
+  for (let partIndex = 0; partIndex < partCount; partIndex += 1) {
+    const start = partIndex * MAX_FRAME_BYTES;
+    const slice = payload.subarray(start, Math.min(payload.byteLength, start + MAX_FRAME_BYTES));
+    const frame = new Uint8Array(FRAME_HEADER_BYTES + slice.byteLength);
+    frame[0] = FRAME_MAGIC_0;
+    frame[1] = FRAME_MAGIC_1;
+    frame.set(transferId, 2);
+    frame[10] = (partIndex >> 8) & 0xff;
+    frame[11] = partIndex & 0xff;
+    frame[12] = (partCount >> 8) & 0xff;
+    frame[13] = partCount & 0xff;
+    frame.set(slice, FRAME_HEADER_BYTES);
+    frames.push(frame);
+  }
+  return frames;
+}
+
 export class PeerJsRoomTransport {
   private peer: Peer | null = null;
   private readonly connections = new Set<DataConnection>();
+  private readonly incomingFrames = new Map<string, { partCount: number; parts: Map<number, Uint8Array> }>();
   private hostConnection: DataConnection | null = null;
   private isHost = false;
   private stopped = true;
@@ -34,7 +62,7 @@ export class PeerJsRoomTransport {
       if (origin === 'peerjs') return;
       if (this.isHost) this.broadcast(update);
       else if (this.hostConnection?.open) {
-        try { this.hostConnection.send(update); } catch { /* The close event schedules reconnection. */ }
+        this.sendPayload(this.hostConnection, update);
       }
     };
   }
@@ -101,7 +129,7 @@ export class PeerJsRoomTransport {
       if (this.stopped) return;
       this.options.onPeers(this.isHost ? this.connections.size : 1);
       try {
-        connection.send(Y.encodeStateAsUpdate(this.options.doc));
+        this.sendPayload(connection, Y.encodeStateAsUpdate(this.options.doc));
       } catch {
         this.options.onError('The peer connection could not receive the current sync state.');
       }
@@ -111,8 +139,10 @@ export class PeerJsRoomTransport {
       try {
         const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : null;
         if (!bytes) return;
-        Y.applyUpdate(this.options.doc, bytes, 'peerjs');
-        if (this.isHost) this.broadcast(bytes, connection);
+        const payload = this.reassembleFrame(bytes);
+        if (!payload) return;
+        Y.applyUpdate(this.options.doc, payload, 'peerjs');
+        if (this.isHost) this.broadcast(payload, connection);
       } catch {
         this.options.onError('A peer sent an invalid encrypted sync envelope.');
       }
@@ -131,10 +161,50 @@ export class PeerJsRoomTransport {
     });
   }
 
+  private sendPayload(connection: DataConnection, payload: Uint8Array): void {
+    for (const frame of splitFrames(payload)) {
+      try { connection.send(frame); } catch { /* A closed peer is removed by its close event. */ break; }
+    }
+  }
+
+  private reassembleFrame(bytes: Uint8Array): Uint8Array | null {
+    if (bytes.byteLength < FRAME_HEADER_BYTES || bytes[0] !== FRAME_MAGIC_0 || bytes[1] !== FRAME_MAGIC_1) {
+      return bytes;
+    }
+    const transferId = Array.from(bytes.subarray(2, 10)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const partIndex = (bytes[10]! << 8) | bytes[11]!;
+    const partCount = (bytes[12]! << 8) | bytes[13]!;
+    if (partCount < 1 || partCount > 2048 || partIndex >= partCount) return null;
+    const slice = bytes.subarray(FRAME_HEADER_BYTES);
+    let entry = this.incomingFrames.get(transferId);
+    if (!entry || entry.partCount !== partCount) {
+      entry = { partCount, parts: new Map() };
+      this.incomingFrames.set(transferId, entry);
+    }
+    entry.parts.set(partIndex, slice);
+    if (entry.parts.size < partCount) return null;
+    this.incomingFrames.delete(transferId);
+    let total = 0;
+    const ordered: Uint8Array[] = [];
+    for (let index = 0; index < partCount; index += 1) {
+      const part = entry.parts.get(index);
+      if (!part) return null;
+      ordered.push(part);
+      total += part.byteLength;
+    }
+    const assembled = new Uint8Array(total);
+    let offset = 0;
+    for (const part of ordered) {
+      assembled.set(part, offset);
+      offset += part.byteLength;
+    }
+    return assembled;
+  }
+
   private broadcast(update: Uint8Array, exclude?: DataConnection): void {
     for (const connection of this.connections) {
       if (connection === exclude || !connection.open) continue;
-      try { connection.send(update); } catch { /* A closed peer is removed by its close event. */ }
+      this.sendPayload(connection, update);
     }
   }
 
@@ -158,6 +228,7 @@ export class PeerJsRoomTransport {
     this.options.doc.off('update', this.updateHandler);
     for (const connection of this.connections) connection.close();
     this.connections.clear();
+    this.incomingFrames.clear();
     this.hostConnection = null;
     this.peer?.destroy();
     this.peer = null;

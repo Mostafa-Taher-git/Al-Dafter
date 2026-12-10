@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { WebrtcProvider } from 'y-webrtc';
 import { PeerJsRoomTransport } from './peerjs-transport.js';
-import { applySnapshotToDoc, snapshotFromDoc } from '../shared/crdt.js';
+import { applySnapshotToDoc, normalizeWorkspaceSettings, snapshotFromDoc } from '../shared/crdt.js';
 import { deriveP2PRoomKey, decryptP2PUpdate, encryptP2PUpdate, type EncryptedUpdate } from '../shared/p2p-crypto.js';
 import { p2pRoomName } from '../shared/p2p.js';
 import type { AppSettings, P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
@@ -18,12 +18,41 @@ export interface P2PSyncStore {
 
 const SIGNALING_SERVERS = ['wss://signaling.yjs.dev', 'wss://y-webrtc-eu.fly.dev'];
 const STUN_SERVERS = ['stun:stun.l.google.com:19302', 'stun:global.stun.twilio.com:3478'];
+const MAX_ENVELOPE_BYTES = 32_768;
+const MAX_BATCH_PARTS = 2048;
 
-function isEnvelope(value: unknown): value is EncryptedUpdate {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-    && typeof (value as EncryptedUpdate).id === 'string'
-    && typeof (value as EncryptedUpdate).iv === 'string'
-    && typeof (value as EncryptedUpdate).data === 'string';
+interface ChunkedEncryptedUpdate extends EncryptedUpdate {
+  batchId?: string;
+  partIndex?: number;
+  partCount?: number;
+}
+
+function isEnvelope(value: unknown): value is ChunkedEncryptedUpdate {
+  if (!Boolean(value) || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as ChunkedEncryptedUpdate;
+  if (typeof candidate.id !== 'string' || typeof candidate.iv !== 'string' || typeof candidate.data !== 'string') return false;
+  if (candidate.batchId !== undefined) {
+    if (typeof candidate.batchId !== 'string' || !candidate.batchId) return false;
+    if (!Number.isSafeInteger(candidate.partIndex) || !Number.isSafeInteger(candidate.partCount)) return false;
+    if ((candidate.partCount ?? 0) < 1 || (candidate.partCount ?? 0) > MAX_BATCH_PARTS) return false;
+    if ((candidate.partIndex ?? -1) < 0 || (candidate.partIndex ?? 0) >= (candidate.partCount ?? 0)) return false;
+  }
+  return true;
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.byteLength;
+  }
+  return output;
+}
+
+function randomBatchId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12))).map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -51,10 +80,12 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
         api.p2p.snapshot(),
         api.settings.get<Partial<AppSettings>>('app-settings', {}),
       ]);
+      const workspaceSettings = normalizeWorkspaceSettings(settings);
       return {
         ...snapshot,
         ...(settings.home ? { home: settings.home } : {}),
         ...(Array.isArray(settings.customEmoji) ? { customEmoji: settings.customEmoji } : {}),
+        ...(workspaceSettings ? { workspaceSettings } : {}),
       };
     },
     apply: (snapshot) => api.p2p.apply(snapshot),
@@ -75,6 +106,8 @@ export class P2PSyncEngine {
   private roomKey: CryptoKey | null = null;
   private credentials: P2PRoomCredentials | null = null;
   private readonly seen = new Set<string>();
+  private readonly pendingBatches = new Map<string, { partCount: number; parts: Map<number, Uint8Array> }>();
+  private lastPublishedStateKey: string | null = null;
   private readonly listeners = new Set<(status: P2PSyncStatus) => void>();
   private readonly store: P2PSyncStore;
   private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
@@ -134,6 +167,8 @@ export class P2PSyncEngine {
     this.wire = new Y.Doc();
     this.envelopes = null;
     this.seen.clear();
+    this.pendingBatches.clear();
+    this.lastPublishedStateKey = null;
     this.processingEnvelopes = Promise.resolve();
     this.localPollQueue = Promise.resolve();
     this.localSyncQueued = false;
@@ -185,7 +220,7 @@ export class P2PSyncEngine {
   private processWireEnvelopes(): void {
     const key = this.roomKey;
     if (!this.envelopes || !key) return;
-    const pending = this.envelopes.toArray().filter((item): item is EncryptedUpdate => isEnvelope(item) && !this.seen.has(item.id));
+    const pending = this.envelopes.toArray().filter((item): item is ChunkedEncryptedUpdate => isEnvelope(item) && !this.seen.has(item.id));
     if (pending.length === 0) return;
     this.processingEnvelopes = this.processingEnvelopes.then(async () => {
       const credentials = this.credentials;
@@ -195,6 +230,7 @@ export class P2PSyncEngine {
       this.applyingRemote = true;
       const mutationVersion = this.localMutationVersion;
       let decryptionFailed = false;
+      let appliedRemoteUpdate = false;
       let localBaseline: Y.Doc | null = null;
       let baselineVector: Uint8Array = new Uint8Array();
       try {
@@ -207,10 +243,34 @@ export class P2PSyncEngine {
           if (this.seen.has(envelope.id)) continue;
           this.seen.add(envelope.id);
           try {
-            const update = await decryptP2PUpdate(envelope, key);
+            const decrypted = await decryptP2PUpdate(envelope, key);
             if (this.credentials !== credentials || this.disposed) return;
-            Y.applyUpdate(this.doc, update, 'remote');
-            this.setStatus({ state: 'syncing', message: null });
+            if (envelope.batchId && typeof envelope.partIndex === 'number' && typeof envelope.partCount === 'number') {
+              let batch = this.pendingBatches.get(envelope.batchId);
+              if (!batch || batch.partCount !== envelope.partCount) {
+                batch = { partCount: envelope.partCount, parts: new Map() };
+                this.pendingBatches.set(envelope.batchId, batch);
+              }
+              batch.parts.set(envelope.partIndex, decrypted);
+              if (batch.parts.size === batch.partCount) {
+                const ordered: Uint8Array[] = [];
+                for (let index = 0; index < batch.partCount; index += 1) {
+                  const slice = batch.parts.get(index);
+                  if (!slice) break;
+                  ordered.push(slice);
+                }
+                if (ordered.length === batch.partCount) {
+                  this.pendingBatches.delete(envelope.batchId);
+                  Y.applyUpdate(this.doc, concatBytes(ordered), 'remote');
+                  appliedRemoteUpdate = true;
+                }
+              }
+              this.setStatus({ state: 'syncing', message: null });
+            } else {
+              Y.applyUpdate(this.doc, decrypted, 'remote');
+              appliedRemoteUpdate = true;
+              this.setStatus({ state: 'syncing', message: null });
+            }
           } catch {
             decryptionFailed = true;
             this.decryptionError = true;
@@ -218,7 +278,7 @@ export class P2PSyncEngine {
           }
         }
         if (this.localMutationVersion === mutationVersion) {
-          if (!decryptionFailed) await this.materializeRemoteInternal();
+          if (!decryptionFailed && appliedRemoteUpdate) await this.materializeRemoteInternal();
         } else this.localSyncQueued = true;
       } finally {
         this.applyingRemote = false;
@@ -268,15 +328,35 @@ export class P2PSyncEngine {
   private async publishUpdate(update: Uint8Array): Promise<void> {
     const key = this.roomKey;
     const envelopes = this.envelopes;
-    if (!key || !envelopes || this.disposed) return;
-    const envelope = await encryptP2PUpdate(update, key);
-    if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
-    this.seen.add(envelope.id);
-    envelopes.push([envelope]);
+    if (!key || !envelopes || this.disposed || update.byteLength === 0) return;
+    if (update.byteLength <= MAX_ENVELOPE_BYTES) {
+      const envelope = await encryptP2PUpdate(update, key);
+      if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
+      this.seen.add(envelope.id);
+      envelopes.push([envelope]);
+      return;
+    }
+    const batchId = randomBatchId();
+    const partCount = Math.ceil(update.byteLength / MAX_ENVELOPE_BYTES);
+    for (let partIndex = 0; partIndex < partCount; partIndex += 1) {
+      const start = partIndex * MAX_ENVELOPE_BYTES;
+      const slice = update.subarray(start, Math.min(update.byteLength, start + MAX_ENVELOPE_BYTES));
+      const base = await encryptP2PUpdate(slice, key);
+      if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
+      const envelope: ChunkedEncryptedUpdate = { ...base, batchId, partIndex, partCount };
+      this.seen.add(envelope.id);
+      envelopes.push([envelope]);
+    }
   }
 
-  private async publishSnapshot(): Promise<void> {
+  private async publishSnapshot(force = false): Promise<void> {
     if (!this.roomKey || !this.credentials) return;
+    const stateKey = bytesToBase64(Y.encodeStateVector(this.doc));
+    if (!force && this.lastPublishedStateKey === stateKey) {
+      this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
+      return;
+    }
+    this.lastPublishedStateKey = stateKey;
     await this.publishUpdate(Y.encodeStateAsUpdate(this.doc));
     this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
   }
@@ -410,7 +490,7 @@ export class P2PSyncEngine {
     await this.processingEnvelopes;
     await this.pollLocal();
     this.setStatus({ state: 'syncing', message: null });
-    await this.publishSnapshot();
+    await this.publishSnapshot(true);
   }
 
   reconnect(): void {

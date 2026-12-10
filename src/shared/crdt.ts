@@ -2,7 +2,7 @@ import * as Y from 'yjs';
 import { sanitizeContent } from './content.js';
 import type {
   BlockRecord, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
-  WorkspaceAsset, WorkspaceSnapshot,
+  SidebarGroup, SyncedWorkspaceSettings, WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
 import { normalizePageLayout } from './types.js';
 
@@ -60,6 +60,55 @@ function isSafeCustomEmojiIcon(value: string): boolean {
   if (/^icon:[a-z0-9-]+(?::[a-z0-9#()-]+)?$/i.test(trimmed)) return true;
   if (/^(javascript|vbscript|data|file):/i.test(trimmed)) return false;
   return trimmed.length <= 32;
+}
+
+export function normalizeWorkspaceSettings(value: unknown): SyncedWorkspaceSettings | undefined {
+  if (!record(value)) return undefined;
+  const output: SyncedWorkspaceSettings = {};
+  if (typeof value.workspaceName === 'string') output.workspaceName = value.workspaceName.slice(0, 120);
+  if (typeof value.workspaceIcon === 'string') output.workspaceIcon = value.workspaceIcon.slice(0, 512);
+  if (typeof value.profileName === 'string') output.profileName = value.profileName.slice(0, 120);
+  if (typeof value.profileAvatar === 'string') output.profileAvatar = value.profileAvatar.slice(0, 512);
+  if (Array.isArray(value.sidebarGroups)) {
+    const seen = new Set<string>();
+    const groups: SidebarGroup[] = [];
+    for (const item of value.sidebarGroups) {
+      if (!record(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
+      if (typeof item.name !== 'string') continue;
+      seen.add(item.id);
+      const pageIds = Array.isArray(item.pageIds)
+        ? Array.from(new Set(item.pageIds.filter((pid): pid is string => typeof pid === 'string' && pid.length > 0))).slice(0, 10_000)
+        : [];
+      groups.push({ id: item.id.slice(0, 120), name: item.name.slice(0, 120), pageIds });
+      if (groups.length >= 100) break;
+    }
+    output.sidebarGroups = groups;
+  }
+  if (Array.isArray(value.sidebarTabs)) {
+    output.sidebarTabs = Array.from(new Set(value.sidebarTabs.filter((tab): tab is string => typeof tab === 'string' && tab.length > 0))).slice(0, 32);
+  }
+  return Object.keys(output).length > 0 ? output : undefined;
+}
+
+function normalizeCommentReactions(value: unknown): PageComment['reactions'] {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const output: NonNullable<PageComment['reactions']> = [];
+  for (const item of value) {
+    if (!record(item) || typeof item.emoji !== 'string' || !item.emoji.trim()) continue;
+    const users = Array.isArray(item.users)
+      ? Array.from(new Set(item.users.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).map((u) => u.slice(0, 120)))).slice(0, 100)
+      : [];
+    if (users.length === 0) continue;
+    output.push({ emoji: item.emoji.trim().slice(0, 512), users });
+    if (output.length >= 100) break;
+  }
+  return output.length > 0 ? output : undefined;
+}
+
+function normalizeCommentAnchor(value: unknown): PageComment['anchor'] {
+  if (!record(value)) return undefined;
+  if (typeof value.blockId !== 'string' || !value.blockId || typeof value.text !== 'string' || !value.text) return undefined;
+  return { blockId: value.blockId.slice(0, 120), text: value.text.slice(0, 500) };
 }
 
 export function normalizeCustomEmojiList(value: unknown): CustomEmojiEntry[] | undefined {
@@ -137,9 +186,14 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
   }).slice(0, 1_000_000) : [];
   const comments = Array.isArray(source.comments) ? source.comments.flatMap((item) => {
     if (!record(item) || typeof item.id !== 'string' || !item.id || typeof item.pageId !== 'string' || !pageIds.has(item.pageId)) return [];
+    const reactions = normalizeCommentReactions(item.reactions);
+    const anchor = normalizeCommentAnchor(item.anchor);
     return [{
       id: item.id, pageId: item.pageId, parentId: typeof item.parentId === 'string' ? item.parentId : null,
-      content: sanitizeContent(text(item.content)), resolved: boolean(item.resolved), createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
+      content: sanitizeContent(text(item.content)), resolved: boolean(item.resolved),
+      ...(reactions ? { reactions } : {}),
+      ...(anchor ? { anchor } : {}),
+      createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),
     } satisfies PageComment];
   }).slice(0, 1_000_000) : [];
   const assets = Array.isArray(source.assets) ? source.assets.flatMap((item) => {
@@ -160,10 +214,12 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
   }).slice(0, 100_000) : [];
   const home = normalizeHomeSettings(source.home);
   const customEmoji = normalizeCustomEmojiList(source.customEmoji);
+  const workspaceSettings = normalizeWorkspaceSettings(source.workspaceSettings);
   return {
     pages, blocks, databases, databaseRows, comments, assets,
     ...(home ? { home } : {}),
     ...(customEmoji !== undefined ? { customEmoji } : {}),
+    ...(workspaceSettings ? { workspaceSettings } : {}),
   };
 }
 
@@ -279,7 +335,12 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
 
     const comments = entityMap(doc, 'comments');
     removeMissing(comments, new Set(snapshot.comments.map((comment) => comment.id)));
-    for (const comment of snapshot.comments) setFields(ensureMap(comments, comment.id), comment as unknown as Record<string, unknown>);
+    for (const comment of snapshot.comments) {
+      const target = ensureMap(comments, comment.id);
+      setFields(target, comment as unknown as Record<string, unknown>);
+      if (!comment.reactions && target.has('reactions')) target.delete('reactions');
+      if (!comment.anchor && target.has('anchor')) target.delete('anchor');
+    }
 
     const assets = entityMap(doc, 'assets');
     removeMissing(assets, new Set((snapshot.assets ?? []).map((asset) => asset.id)));
@@ -324,6 +385,11 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
       removeMissing(emojiMap, keys);
       const meta = doc.getMap<unknown>('meta');
       if (meta.get('hasCustomEmoji') !== true) meta.set('hasCustomEmoji', true);
+    }
+
+    if (snapshot.workspaceSettings) {
+      const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
+      setFields(wsMap, snapshot.workspaceSettings as unknown as Record<string, unknown>);
     }
   }, 'local-snapshot');
 }
@@ -372,7 +438,8 @@ function databaseFromMap(id: string, value: YMap): DatabaseRecord | null {
     viewType: value.get('viewType') === 'board' || value.get('viewType') === 'gallery' || value.get('viewType') === 'list' || value.get('viewType') === 'calendar' || value.get('viewType') === 'timeline' || value.get('viewType') === 'feed' ? value.get('viewType') as DatabaseRecord['viewType'] : 'table',
     viewConfig: record(value.get('viewConfig')) ? value.get('viewConfig') as Record<string, unknown> : {}, position: number(value.get('position')),
     columns: order.flatMap((columnId) => {
-      const column = columns?.get(columnId);
+      const raw = columns?.get(columnId);
+      const column = raw instanceof Y.Map ? Object.fromEntries((raw as YMap).entries()) : raw;
       return record(column) ? [column as unknown as DatabaseColumn] : [];
     }), createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
   };
@@ -391,9 +458,13 @@ function rowFromMap(id: string, value: YMap): DatabaseRowRecord {
 }
 
 function commentFromMap(id: string, value: YMap): PageComment {
+  const reactions = normalizeCommentReactions(value.get('reactions'));
+  const anchor = normalizeCommentAnchor(value.get('anchor'));
   return {
     id, pageId: text(value.get('pageId')), parentId: typeof value.get('parentId') === 'string' ? value.get('parentId') as string : null,
     content: text(value.get('content')), resolved: boolean(value.get('resolved')),
+    ...(reactions ? { reactions } : {}),
+    ...(anchor ? { anchor } : {}),
     createdAt: number(value.get('createdAt')), updatedAt: number(value.get('updatedAt')),
   };
 }
@@ -480,6 +551,11 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
   const hasCustomEmoji = doc.getMap<unknown>('meta').get('hasCustomEmoji') === true;
   if (emojiEntries.length > 0 || hasCustomEmoji) {
     snapshot.customEmoji = emojiEntries.sort((left, right) => right.addedAt - left.addedAt);
+  }
+  const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
+  if (wsMap.size > 0) {
+    const workspaceSettings = normalizeWorkspaceSettings(Object.fromEntries(wsMap.entries()));
+    if (workspaceSettings) snapshot.workspaceSettings = workspaceSettings;
   }
   return normalizeWorkspaceSnapshot(snapshot);
 }

@@ -33,6 +33,19 @@ test('external vault edits refresh the open GUI and mobile has no overflow', asy
     await page.waitForTimeout(250);
     const sizes = await page.evaluate(() => ({ width: innerWidth, scroll: document.body.scrollWidth }));
     expect(sizes.scroll).toBeLessThanOrEqual(sizes.width);
+    await expect(page.locator('.page-header-actions')).not.toContainText('Customize layout');
+    await page.locator('[aria-label="More page actions"]').last().click();
+    const sheet = page.getByRole('menu', { name: 'Page actions' });
+    await expect(sheet).toBeVisible();
+    const box = await sheet.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+    await expect(sheet.getByRole('menuitem', { name: 'Customize layout' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
     await page.screenshot({ path: 'test-results/e2e-mobile.png', fullPage: true });
   } finally {
     await app?.close();

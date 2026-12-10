@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react';
 
 /**
@@ -155,14 +155,72 @@ export interface NotionPopoverProps {
   contentRef?: RefObject<HTMLDivElement | null>;
   /** Override the portal target; defaults to the nearest modal dialog when there is one. */
   portalContainer?: HTMLElement | null;
+  /** Render as a true viewport-anchored bottom sheet on narrow mobile viewports (<= 760px). */
+  mobileSheet?: boolean;
+}
+
+function useIsMobileViewport(enabled: boolean): boolean {
+  const [matches, setMatches] = useState<boolean>(() => (
+    enabled && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 760px)').matches
+      : false
+  ));
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      setMatches(false);
+      return;
+    }
+    const query = window.matchMedia('(max-width: 760px)');
+    setMatches(query.matches);
+    const onChange = (event: MediaQueryListEvent): void => setMatches(event.matches);
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    }
+    query.addListener(onChange);
+    return () => query.removeListener(onChange);
+  }, [enabled]);
+  return enabled && matches;
 }
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef, portalContainer,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef, portalContainer, mobileSheet = false,
 }: NotionPopoverProps): ReactElement {
   const virtualRef = anchor ? { current: anchor } : undefined;
   const modalHost = useContext(ModalLayerContext);
+  const asSheet = useIsMobileViewport(mobileSheet);
+  const [sheetElement, setSheetElement] = useState<HTMLDivElement | null>(null);
+
+  if (asSheet) {
+    return (
+      <Dialog.Root open={open} onOpenChange={onOpenChange}>
+        {trigger ? <Dialog.Trigger asChild>{trigger}</Dialog.Trigger> : null}
+        <Dialog.Portal container={portalContainer ?? modalHost ?? undefined}>
+          <Dialog.Overlay className="mobile-sheet-backdrop" />
+          <Dialog.Content
+            ref={(node) => {
+              setSheetElement(node);
+              if (contentRef) (contentRef as { current: HTMLDivElement | null }).current = node;
+            }}
+            className={`${className ?? ''} is-mobile-sheet`.trim()}
+            role={role}
+            aria-label={ariaLabel}
+            aria-describedby={undefined}
+            style={contentStyle}
+            onOpenAutoFocus={onOpenAutoFocus}
+            onCloseAutoFocus={onCloseAutoFocus}
+            onEscapeKeyDown={onEscapeKeyDown}
+            onKeyDown={onKeyDown}
+          >
+            <Dialog.Title className="visually-hidden">{ariaLabel ?? 'Menu'}</Dialog.Title>
+            <ModalLayerContext.Provider value={sheetElement}>{children}</ModalLayerContext.Provider>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <Popover.Trigger asChild>{trigger}</Popover.Trigger> : null}

@@ -140,7 +140,8 @@ test('Center Peek and Side Peek header actions work: cover, icon, comment, custo
     await expect(iconPicker).toBeHidden();
     await side.getByRole('button', { name: 'Add comment', exact: true }).click();
     await expect(side.locator('.page-comments')).toBeVisible();
-    await side.getByRole('button', { name: 'Customize layout', exact: true }).click();
+    await side.getByRole('button', { name: 'More peek page actions' }).click();
+    await page.getByRole('menuitem', { name: 'Customize layout' }).click();
     const layout = page.locator('.layout-editor');
     await expect(layout).toBeVisible();
     await layout.getByRole('button', { name: /Cancel/ }).click();
