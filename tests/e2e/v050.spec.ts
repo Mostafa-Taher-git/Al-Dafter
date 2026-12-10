@@ -75,6 +75,22 @@ test('new page: first block sits right below H1 and title Enter focuses it', asy
     });
     expect(geometry.blockTop - geometry.titleBottom).toBeLessThanOrEqual(40);
     expect(geometry.blockTop - geometry.titleBottom).toBeGreaterThanOrEqual(0);
+    // Wheel-scrolling directly over the page title must never internally scroll or clip its glyphs.
+    await title.fill('Programing');
+    const titleBox = await title.boundingBox();
+    expect(titleBox).not.toBeNull();
+    await page.mouse.move(titleBox!.x + 80, titleBox!.y + titleBox!.height / 2);
+    await page.mouse.wheel(0, 240);
+    await page.waitForTimeout(100);
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(100);
+    const titleScroll = await title.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      scrollTop: el.scrollTop,
+    }));
+    expect(titleScroll.scrollHeight).toBeLessThanOrEqual(titleScroll.clientHeight + 1);
+    expect(titleScroll.scrollTop).toBe(0);
     await title.focus();
     await title.press('Enter');
     await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.bn-editor')))).toBe(true);
