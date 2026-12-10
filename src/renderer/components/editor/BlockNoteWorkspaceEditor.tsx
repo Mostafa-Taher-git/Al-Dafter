@@ -407,7 +407,7 @@ function useBlockNotePersistence(options: {
     onDirtyChange(true);
     // A synchronous flush keeps an immediate app close from losing the last
     // edit (tests/e2e/editor-save.spec.ts requires it). The async save loop
-    // below still does the real batching work.
+    // below still does the batching work.
     flushSync();
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => void run(), 350);

@@ -15,6 +15,7 @@ import type {
   DatabaseRecord,
   DatabaseRowRecord,
   DatabaseViewType,
+  GraphLinksPayload,
   HomeSettings,
   NewBlockInput,
   PageComment,
@@ -54,6 +55,12 @@ export class Vault {
     this.db.exec('PRAGMA synchronous = NORMAL');
     try {
       this.migrate();
+      // Idempotent hot-path indexes (also applied to already-migrated vaults).
+      this.db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_pages_updated ON pages(updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_pages_trash_parent ON pages(trashed_at, parent_id, position);
+        CREATE INDEX IF NOT EXISTS idx_blocks_page_id ON blocks(page_id);
+      `);
     } catch (error) {
       this.db.close();
       throw error;
@@ -594,23 +601,27 @@ export class Vault {
       });
     }
     const term = `%${normalized}%`;
-    const rows = this.db.prepare(`
-      SELECT p.*, (
-        SELECT b.content_text FROM blocks b
-        WHERE b.page_id = p.id AND b.content_search LIKE ?
-        ORDER BY b.position LIMIT 1
-      ) AS snippet
-      FROM pages p
-      WHERE ${trashSql} ${scopeSql} AND (
-        p.title_search LIKE ? OR EXISTS (
-          SELECT 1 FROM blocks b WHERE b.page_id = p.id AND b.content_search LIKE ?
-        )
-      )
-      ORDER BY p.updated_at DESC LIMIT ?
-    `).all(term, ...scopeParams, term, term, safeLimit);
+    // Two bounded scans instead of a correlated subquery per page: title hits,
+    // then pages owning a matching block. The final IN query stays small.
+    const matchedIds = new Set<string>();
+    for (const row of this.db.prepare(
+      `SELECT p.id FROM pages p WHERE ${trashSql} ${scopeSql} AND p.title_search LIKE ? ORDER BY p.updated_at DESC LIMIT ?`,
+    ).all(...scopeParams, term, safeLimit) as unknown as Array<{ id: string }>) matchedIds.add(row.id);
+    if (matchedIds.size < safeLimit) {
+      const blockPageIds = this.db.prepare('SELECT DISTINCT page_id FROM blocks WHERE content_search LIKE ? LIMIT ?')
+        .all(term, safeLimit * 4) as unknown as Array<{ page_id: string }>;
+      for (const row of blockPageIds) matchedIds.add(row.page_id);
+    }
+    if (matchedIds.size === 0) return [];
+    const ids = [...matchedIds];
+    const rows = this.db.prepare(
+      `SELECT * FROM pages p WHERE ${trashSql} ${scopeSql} AND p.id IN (${ids.map(() => '?').join(',')}) ORDER BY p.updated_at DESC LIMIT ?`,
+    ).all(...scopeParams, ...ids, safeLimit) as unknown as PageRow[];
+    const snippetQuery = this.db.prepare('SELECT content_text FROM blocks WHERE page_id = ? AND content_search LIKE ? ORDER BY position LIMIT 1');
     return rows.map((row) => {
-      const pageRow = asRow<PageRow & { snippet: string | null }>(row);
-      return { page: mapPage(pageRow), snippet: pageRow.snippet || pageRow.title };
+      const page = mapPage(row);
+      const snippet = asRow<{ content_text: string } | undefined>(snippetQuery.get(page.id, term))?.content_text;
+      return { page, snippet: snippet || page.title };
     });
   }
 
@@ -624,8 +635,11 @@ export class Vault {
     // One join instead of listBlocks() per page: backlinks stays linear on big vaults.
     const blockRows = this.db.prepare(`
       SELECT b.* FROM blocks b JOIN pages p ON p.id = b.page_id
-      WHERE p.trashed_at IS NULL ORDER BY p.position, b.position
-    `).all();
+      WHERE p.trashed_at IS NULL
+        AND b.content LIKE '%' || ? || '%'
+        AND (b.content LIKE '%#page=%' OR b.content LIKE '%data-page-id%' OR b.content LIKE '%[[%')
+      ORDER BY p.position, b.position
+    `).all(pageId);
     for (const row of blockRows) {
       const block = mapBlock(asRow<BlockRow>(row));
       const source = pageById.get(block.pageId);
@@ -648,6 +662,19 @@ export class Vault {
       results.push({ page: source, blockId: block.id, snippet: htmlToPlainText(block.content).slice(0, 240) });
     }
     return results;
+  }
+
+  /** Bounded graph payload: page hierarchy plus only link-bearing block content. */
+  graphLinks(): GraphLinksPayload {
+    const pages = (this.db.prepare('SELECT id, parent_id FROM pages WHERE trashed_at IS NULL AND hidden_in_tree = 0').all() as unknown as Array<{ id: string; parent_id: string | null }>)
+      .map((row) => ({ id: row.id, parentId: row.parent_id }));
+    const links = (this.db.prepare(`
+      SELECT b.page_id, b.content FROM blocks b JOIN pages p ON p.id = b.page_id
+      WHERE p.trashed_at IS NULL AND p.hidden_in_tree = 0
+        AND (b.content LIKE '%#page=%' OR b.content LIKE '%data-page-id%' OR b.content LIKE '%[[%')
+    `).all() as unknown as Array<{ page_id: string; content: string }>)
+      .map((row) => ({ pageId: row.page_id, content: row.content }));
+    return { pages, links };
   }
 
   listDatabases(): DatabaseRecord[] {

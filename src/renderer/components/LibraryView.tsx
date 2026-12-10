@@ -129,16 +129,18 @@ function LibraryViewBase({
       }
       return true;
     });
-    const compare = (left: PageRecord, right: PageRecord): number => {
-      if (sortKey === 'title-asc') return left.title.localeCompare(right.title);
-      if (sortKey === 'title-desc') return right.title.localeCompare(left.title);
+    // Precompute sort keys once (plain comparisons, no localeCompare per pair).
+    const keyed = base.map((page) => ({ page, title: page.title.toLowerCase(), updatedAt: page.updatedAt, createdAt: page.createdAt }));
+    keyed.sort((left, right) => {
+      if (sortKey === 'title-asc') return left.title < right.title ? -1 : left.title > right.title ? 1 : 0;
+      if (sortKey === 'title-desc') return left.title < right.title ? 1 : left.title > right.title ? -1 : 0;
       if (sortKey === 'edited-asc') return left.updatedAt - right.updatedAt;
       if (sortKey === 'created-desc') return right.createdAt - left.createdAt;
       return right.updatedAt - left.updatedAt;
-    };
+    });
     // Sorting before the tree walk keeps every sibling group ordered while
     // children stay nested under their expanded parent.
-    const baseSorted = base.slice().sort(compare);
+    const baseSorted = keyed.map((item) => item.page);
     const tree = activeTab === 'all'
       ? visibleLibraryRows(baseSorted, expanded)
       : baseSorted.map((page) => ({ page, depth: 0 }));

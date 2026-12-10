@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALargeSmall, ArrowDownWideNarrow, ArrowLeft, ArrowUpRight, Check, ChevronDown, Copy, Download, FileJson,
   FilePlus2, FileText, Filter, Globe2, HardDrive, HelpCircle, ListFilter, PanelRight,
@@ -94,8 +94,9 @@ export function SearchDialog({
   };
 
   interface SearchEntry { key: string; kind: 'page' | 'database'; title: string; icon: string; updatedAt: number; createdAt: number; snippet: string; page?: PageRecord; database?: DatabaseRecord }
+  const deferredQuery = useDeferredValue(query);
   const entries = useMemo<SearchEntry[]>(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = deferredQuery.trim().toLowerCase();
     const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
     const thresholds = { today: startOfToday.getTime(), week: startOfToday.getTime() - 6 * 86400000, month: startOfToday.getTime() - 29 * 86400000 };
     const pageEntries: SearchEntry[] = results

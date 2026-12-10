@@ -134,9 +134,13 @@ export function Backlinks({ pageId, revision, onOpenPage, onError }: {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    void api.backlinks(pageId).then((rows) => { if (!cancelled) setLinks(rows); })
-      .catch((error) => { if (!cancelled) onError(error instanceof Error ? error.message : String(error)); });
-    return () => { cancelled = true; };
+    // Debounce: every keystroke bumps the page revision, but backlinks only
+    // need to refresh once the edit settles.
+    const timer = window.setTimeout(() => {
+      void api.backlinks(pageId).then((rows) => { if (!cancelled) setLinks(rows); })
+        .catch((error) => { if (!cancelled) onError(error instanceof Error ? error.message : String(error)); });
+    }, 700);
+    return () => { cancelled = true; window.clearTimeout(timer); };
   }, [pageId, revision, onError]);
   if (links.length === 0) return null;
   return (

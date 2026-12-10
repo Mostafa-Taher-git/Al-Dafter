@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-10 (v0.9.2, Polish Pass I)
+Last updated: 2026-12-10 (v0.9.2, Polish Pass J)
 
 ## Scope and method
 
@@ -54,6 +54,32 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Polish Pass J verification record (2026-12-10, v0.10.0)
+
+16,000-page stress benchmark and deep optimization:
+
+| Metric | Before | After |
+|---|---|---|
+| Startup to interactive | 3,737 ms | 2,676 ms |
+| Sidebar rows / DOM nodes | 106 / 1,877 | 40 / 595 |
+| Page switch | 773 ms | 175 ms |
+| Typing 30 chars | 4,859 ms | 4,465 ms |
+| Library open | 515 ms | ~500 ms |
+| Search open | 160 ms | 141 ms |
+| New Tab open | 17,967 ms | 564 ms |
+| New Tab typing | 29,704 ms | 264 ms |
+| Breadcrumb open / N more | 74 / 325 ms | 55 / 303 ms |
+| Graph open (nodes) | 1,270 ms (0) | 482 ms (400) |
+| Renderer JS heap | 97 MB | 64 MB |
+| `listPages()` | 205 ms | 168 ms |
+| `search()` / Arabic | 70 / 75 ms | 25 / 23 ms |
+| `backlinks()` | 560 ms | 241 ms |
+| Graph data load | ~6,963 ms (N+1) | bounded `graphLinks()` |
+
+- The benchmark vault (16,000 pages, 32,000 blocks, 20 databases incl. a 1,000-row one, Arabic + English titles, favorites) was seeded outside Git in `%TEMP%\al-dafter-bench-16k\` and deleted after the proof capture.
+- **Verification:** `npm run typecheck` clean; `npm test` **185/185** (31 files); full Playwright E2E **188/188** (`--workers=1`, 0 skipped); `npm run build`, `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical (10 moderate dev-chain advisories remain).
+- **Proof capture:** `%TEMP%\al-dafter-v0100-proof\05-16000-pages-benchmark.png`.
 
 ## Polish Pass I verification record (2026-12-10, v0.9.2)
 

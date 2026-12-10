@@ -948,6 +948,9 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible' || workspaceRefreshRef.current) return;
+      // Never refresh the 16k-page list while unsaved editor work is pending:
+      // the synchronous save IPC would queue behind a full workspace reload.
+      if (editorDirtyRef.current) return;
       void (async () => {
         workspaceRefreshRef.current = true;
         try {

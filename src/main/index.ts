@@ -315,6 +315,7 @@ function registerIpc(): void {
 
   ipcMain.handle('search:query', (_event, payload: { query: string; limit?: number; includeTrashed?: boolean }) => requireVault().search(payload.query, payload.limit, null, payload.includeTrashed));
   ipcMain.handle('backlinks:list', (_event, pageId: string) => requireVault().backlinks(pageId));
+  ipcMain.handle('graph:links', () => requireVault().graphLinks());
   ipcMain.handle('export:print-pdf', async (_event, payload: { html: string; fileName: string }) => {
     const result = await dialog.showSaveDialog({
       title: 'Export page as PDF',

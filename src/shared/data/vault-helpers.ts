@@ -162,12 +162,18 @@ export interface CommentRow {
   updated_at: number;
 }
 
+const EMPTY_LAYOUT = normalizePageLayout(undefined);
+
 function parseLayout(value: string | null | undefined): PageRecord['layout'] {
-  if (!value) return normalizePageLayout(undefined);
+  // Most pages keep the default '{}' layout: clone the shared default instead
+  // of re-running normalization for every row (16k pages adds up).
+  if (!value || value === '{}') {
+    return { ...EMPTY_LAYOUT, properties: [...EMPTY_LAYOUT.properties], sections: [...EMPTY_LAYOUT.sections], panelSections: [...EMPTY_LAYOUT.panelSections] };
+  }
   try {
     return normalizePageLayout(JSON.parse(value));
   } catch {
-    return normalizePageLayout(undefined);
+    return { ...EMPTY_LAYOUT, properties: [...EMPTY_LAYOUT.properties], sections: [...EMPTY_LAYOUT.sections], panelSections: [...EMPTY_LAYOUT.panelSections] };
   }
 }
 

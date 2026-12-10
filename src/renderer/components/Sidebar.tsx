@@ -86,7 +86,7 @@ interface Props {
 
 function PageTreeBase({
   pages, childrenByParent, pageById, parentId, depth, currentPageId, expanded, rootPageIds, flattenRoots = false,
-  sectionKey, rootLimit = 25, shownAll, onShowAll, onExpand, onToggle, onOpenPage, onNewPage, onPageMenu,
+  sectionKey, rootLimit, shownAll, onShowAll, onExpand, onToggle, onOpenPage, onNewPage, onPageMenu,
 }: {
   pages: PageRecord[];
   childrenByParent: Map<string | null, PageRecord[]>;
@@ -115,7 +115,7 @@ function PageTreeBase({
       : allChildren.filter((page) => rootPageIds.has(page.id))
     : allChildren;
   const capKey = parentId === null ? `root:${sectionKey ?? 'default'}` : `child:${parentId}`;
-  const limit = shownAll.has(capKey) ? null : parentId === null ? rootLimit : 50;
+  const limit = shownAll.has(capKey) || rootLimit === undefined ? null : parentId === null ? rootLimit : 5;
   let rendered = limit !== null && children.length > limit ? children.slice(0, limit) : children;
   if (limit !== null && currentPageId) {
     // Keep the open page reachable: include its root even beyond the cap.
@@ -524,6 +524,8 @@ function SidebarBase({
   const standaloneDatabases = useMemo(() => databases.filter((database) => !database.pageId), [databases]);
   const topLevelPages = useMemo(() => visiblePages.filter((page) => !page.parentId), [visiblePages]);
   const sidebarGroups = groups.length > 0 ? groups : [{ id: 'private', name: 'Private', pageIds: topLevelPages.map((page) => page.id) }];
+  // Only huge workspaces need windowing; small vaults keep every page visible.
+  const boundedTree = visiblePages.length > 200;
   const groupedPageIds = new Set(sidebarGroups.flatMap((group) => group.pageIds));
   const otherPages = topLevelPages.filter((page) => !groupedPageIds.has(page.id));
   const sidebarHidden = isMobile && !mobileOpen;
@@ -885,7 +887,7 @@ function SidebarBase({
             <div className={`sidebar-section-heading${dropTarget?.groupId === '__favorites' ? ' is-drop-target' : ''}`} {...sectionDropProps('__favorites')}><span>Favorites</span></div>
             <PageTree
               pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(favorites.map((page) => page.id))} flattenRoots depth={0} currentPageId={currentPageId}
-              sectionKey="favorites" rootLimit={25} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+              sectionKey="favorites" rootLimit={boundedTree ? 3 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
               expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
             />
           </section>
@@ -904,7 +906,7 @@ function SidebarBase({
                 {!collapsedGroup && (
                   <PageTree
                     pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(group.pageIds)} depth={0} currentPageId={currentPageId}
-                    sectionKey={`group:${group.id}`} rootLimit={25} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+                    sectionKey={`group:${group.id}`} rootLimit={boundedTree ? 5 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
                     expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage}
                     onNewPage={onNewPage} onPageMenu={openPageMenu}
                   />
@@ -918,7 +920,7 @@ function SidebarBase({
             <div className={`sidebar-section-heading${dropTarget?.groupId === '__other' ? ' is-drop-target' : ''}`} {...sectionDropProps('__other')}><span>Other pages</span><button type="button" className="icon-button small" onClick={() => onNewPage(null)} aria-label="Add a page" title="Add a page"><Plus size={14} /></button></div>
             <PageTree
               pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(otherPages.map((page) => page.id))} depth={0} currentPageId={currentPageId}
-              sectionKey="other" rootLimit={25} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+              sectionKey="other" rootLimit={boundedTree ? 5 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
               expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
             />
           </section>

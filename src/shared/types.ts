@@ -338,6 +338,12 @@ export interface SearchResult {
   snippet: string;
 }
 
+/** Bounded payload for the graph view: hierarchy + only link-bearing block HTML. */
+export interface GraphLinksPayload {
+  pages: Array<{ id: string; parentId: string | null }>;
+  links: Array<{ pageId: string; content: string }>;
+}
+
 export interface BacklinkRecord {
   page: PageRecord;
   blockId: string;

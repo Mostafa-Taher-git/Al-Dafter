@@ -481,6 +481,15 @@ export const localApi: ALDafterApi = {
     return results;
   },
   printPdf: async () => null,
+  graphLinks: async () => {
+    await initializeLocalApi();
+    return {
+      pages: state.snapshot.pages.filter((page) => page.trashedAt === null && !page.hiddenInTree).map((page) => ({ id: page.id, parentId: page.parentId })),
+      links: state.snapshot.blocks
+        .filter((block) => block.content.includes('#page=') || block.content.includes('data-page-id') || block.content.includes('[['))
+        .map((block) => ({ pageId: block.pageId, content: block.content })),
+    };
+  },
   databases: {
     list: async () => { await initializeLocalApi(); return clone(state.snapshot.databases); },
     get: async (databaseId) => { await initializeLocalApi(); return clone(databaseDetail(state, databaseId)); },

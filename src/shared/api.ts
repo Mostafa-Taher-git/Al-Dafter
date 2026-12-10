@@ -61,6 +61,8 @@ export interface ALDafterApi {
   };
   search(query: string, limit?: number, includeTrashed?: boolean): Promise<SearchResult[]>;
   backlinks(pageId: string): Promise<BacklinkRecord[]>;
+  /** Bounded graph payload: page hierarchy + only link-bearing block content. */
+  graphLinks(): Promise<import('./types.js').GraphLinksPayload>;
   printPdf(html: string, fileName: string): Promise<string | null>;
   databases: {
     list(): Promise<DatabaseRecord[]>;

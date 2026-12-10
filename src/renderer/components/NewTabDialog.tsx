@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ALargeSmall, ChevronDown, CornerDownLeft, Database as DatabaseIcon, FileText, Filter, Link2, PanelRight,
   Plus, Search, Star, X,
@@ -66,7 +66,8 @@ export function NewTabDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  const needle = query.trim().toLowerCase();
+  const deferredQuery = useDeferredValue(query);
+  const needle = deferredQuery.trim().toLowerCase();
 
   const pageMatches = useCallback((page: PageRecord): boolean => {
     if (needle) {
@@ -100,6 +101,24 @@ export function NewTabDialog({
       }));
   }, [databases, needle, typeFilter]);
 
+  // One O(N·depth) pass instead of pageAncestors per page (O(N²) at 16k).
+  const pathById = useMemo(() => {
+    const byId = new Map(pages.map((page) => [page.id, page]));
+    const cache = new Map<string, string>();
+    const resolve = (page: PageRecord, seen: Set<string>): string => {
+      const cached = cache.get(page.id);
+      if (cached !== undefined) return cached;
+      if (!page.parentId || seen.has(page.id)) { cache.set(page.id, ''); return ''; }
+      seen.add(page.id);
+      const parent = byId.get(page.parentId);
+      const result = parent ? [resolve(parent, seen), parent.title || 'Untitled'].filter(Boolean).join(' / ') : '';
+      cache.set(page.id, result);
+      return result;
+    };
+    for (const page of pages) resolve(page, new Set());
+    return cache;
+  }, [pages]);
+
   const pageItems = useMemo<SwitcherItem[]>(() => pages
     .filter((page) => !page.trashedAt && pageMatches(page))
     .map((page) => ({
@@ -109,9 +128,9 @@ export function NewTabDialog({
       title: page.title || 'Untitled',
       icon: page.icon || 'file-text',
       updatedAt: page.updatedAt,
-      parentPath: parentPathOf(page, pages),
+      parentPath: pathById.get(page.id) ?? '',
       page,
-    })), [pageMatches, pages]);
+    })), [pageMatches, pages, pathById]);
 
   const showNewPage = !needle || 'new page'.includes(needle);
   const recents = useMemo(() => [...pageItems, ...databaseItems].sort((left, right) => right.updatedAt - left.updatedAt), [databaseItems, pageItems]);

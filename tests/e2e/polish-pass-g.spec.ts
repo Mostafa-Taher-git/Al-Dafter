@@ -120,6 +120,7 @@ test('pasted URL: Embed video block is resizable, actionable and persists', asyn
     await expect(page.locator('.embed-resize-handle')).toHaveCount(2);
     const embed = page.locator('.embed-block').first();
     await embed.hover();
+    await expect(page.locator('.embed-hover-actions')).toBeVisible();
     await expect(page.locator('.embed-hover-actions')).toHaveCSS('opacity', '1');
     await page.evaluate(() => {
       const handle = document.querySelector<HTMLElement>('.embed-resize-handle.is-right');
@@ -131,8 +132,11 @@ test('pasted URL: Embed video block is resizable, actionable and persists', asyn
       window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: rect.x - 140, clientY: y, pointerId: 7 }));
       return (document.querySelector('.embed-block') as HTMLElement).style.width;
     });
-    await page.waitForTimeout(700);
-    await page.waitForTimeout(900);
+    // Wait for the width to reach the vault before reloading (async save debounce).
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return Number(detail.blocks.find((block) => block.kind === 'embed')?.data.width ?? 0);
+    }, pageId), { timeout: 15000 }).toBeGreaterThan(240);
     await reopen(page, pageId);
     await expect(page.locator('.embed-block iframe.embed-iframe')).toBeVisible();
     const storedWidth = await page.evaluate(async (id) => {

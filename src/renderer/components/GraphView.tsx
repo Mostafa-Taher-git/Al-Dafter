@@ -84,7 +84,7 @@ function buildGraph(pages: PageRecord[], links: Array<[string, string]>): GraphD
       tone: TONES[Math.floor(hash(`${page.id}:tone`) * TONES.length)] ?? 'blue',
     };
   });
-  return { nodes: layoutNodes(nodes, edges), edges };
+  return { nodes: nodes.length > 400 ? nodes : layoutNodes(nodes, edges), edges };
 }
 
 function layoutNodes(nodes: GraphNode[], edges: GraphEdge[]): GraphNode[] {
@@ -177,46 +177,40 @@ export function GraphView({ pages, onOpenPage, onError }: {
   onErrorRef.current = onError;
 
   const visiblePages = useMemo(() => pages.filter((page) => page.trashedAt === null && !page.hiddenInTree), [pages]);
-  const pageSignature = useMemo(() => visiblePages.map((page) => [
-    page.id, page.title, page.icon, page.parentId, page.revision, page.updatedAt,
-  ].join(':')).sort().join('|'), [visiblePages]);
+  // Cheap change signal: graph links do not depend on titles or icons.
+  const pageSignature = useMemo(() => `${visiblePages.length}:${visiblePages.reduce((sum, page) => sum + page.revision, 0)}`, [visiblePages]);
 
   useEffect(() => {
     let cancelled = false;
-    const current = [...pagesRef.current].filter((page) => page.trashedAt === null && !page.hiddenInTree)
-      .sort((a, b) => a.id.localeCompare(b.id));
-    const ids = new Set(current.map((page) => page.id));
-    const titles = new Map<string, string[]>();
-    for (const page of current) {
-      const key = normalizeTitle(page.title);
-      if (!key) continue;
-      const values = titles.get(key) ?? [];
-      values.push(page.id);
-      titles.set(key, values);
-    }
-    const links: Array<[string, string]> = [];
-    const failed: string[] = [];
     setLoading(true);
-    void (async () => {
-      for (let offset = 0; offset < current.length; offset += 24) {
-        const batch = current.slice(offset, offset + 24);
-        const results = await Promise.all(batch.map(async (page) => {
-          try { return { page, detail: await api.pages.get(page.id) }; }
-          catch { return { page, detail: null }; }
-        }));
-        if (cancelled) return;
-        for (const result of results) {
-          if (!result.detail) { failed.push(result.page.id); continue; }
-          for (const block of result.detail.blocks) {
-            for (const target of extractLinks(block.content, ids, titles)) links.push([result.page.id, target]);
-          }
-        }
-      }
+    void api.graphLinks().then((payload) => {
       if (cancelled) return;
+      const byId = new Map(pagesRef.current.map((page) => [page.id, page]));
+      const current = payload.pages
+        .map((entry) => byId.get(entry.id))
+        .filter((page): page is PageRecord => Boolean(page) && page!.trashedAt === null && !page!.hiddenInTree)
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const ids = new Set(current.map((page) => page.id));
+      const titles = new Map<string, string[]>();
+      for (const page of current) {
+        const key = normalizeTitle(page.title);
+        if (!key) continue;
+        const values = titles.get(key) ?? [];
+        values.push(page.id);
+        titles.set(key, values);
+      }
+      const links: Array<[string, string]> = [];
+      for (const block of payload.links) {
+        if (!ids.has(block.pageId)) continue;
+        for (const target of extractLinks(block.content, ids, titles)) links.push([block.pageId, target]);
+      }
       setData(buildGraph(current, links));
       setLoading(false);
-      if (failed.length) onErrorRef.current(`Could not load links for ${plural(failed.length, 'page')}. Page hierarchy links are still available.`);
-    })();
+    }).catch((error) => {
+      if (cancelled) return;
+      setLoading(false);
+      onErrorRef.current(error instanceof Error ? error.message : String(error));
+    });
     return () => { cancelled = true; };
   }, [pageSignature]);
 

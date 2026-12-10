@@ -205,9 +205,28 @@ test('1,500-page workspace stays bounded and responsive', async () => {
       await page.locator(`.page-tree-row[data-page-id="${firstRoot}"] .tree-page-link`).first().click();
       await page.locator('.bn-editor').first().waitFor({ timeout: 30000 });
       expect(Date.now() - switchStart).toBeLessThan(5000);
+      // 16k-safe bounds: the sidebar stays a small windowed tree.
+      expect(await page.locator('.sidebar-tree *').count()).toBeLessThan(600);
+      // Breadcrumb "N more" paginates instead of mounting every sibling.
+      await page.locator('.breadcrumb-segment').first().click();
+      await expect(page.locator('.breadcrumb-menu-popover')).toBeVisible();
+      for (let index = 0; index < 3; index += 1) {
+        const more = page.locator('.breadcrumb-menu-more').first();
+        if (await more.count() === 0) break;
+        await more.click();
+        await page.waitForTimeout(80);
+      }
+      expect(await page.locator('.breadcrumb-menu-item').count()).toBeLessThanOrEqual(120);
+      await page.keyboard.press('Escape');
+      // The graph is capped at 400 rendered nodes.
+      await page.getByRole('button', { name: 'Graph', exact: true }).click();
+      await page.waitForSelector('.graph-view');
+      await page.waitForTimeout(900);
+      expect(await page.locator('.graph-node').count()).toBeLessThanOrEqual(400);
     }
   } finally {
     await app?.close();
     removeTestDir(dataDir);
   }
 });
+

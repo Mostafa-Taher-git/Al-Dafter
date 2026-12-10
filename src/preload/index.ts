@@ -63,6 +63,7 @@ const api: ALDafterApi = {
   },
   search: (query, limit, includeTrashed = false) => ipcRenderer.invoke('search:query', { query, limit, includeTrashed }),
   backlinks: (pageId) => ipcRenderer.invoke('backlinks:list', pageId),
+  graphLinks: () => ipcRenderer.invoke('graph:links'),
   printPdf: (html, fileName) => ipcRenderer.invoke('export:print-pdf', { html, fileName }),
   databases: {
     list: () => ipcRenderer.invoke('databases:list'),
