@@ -14,8 +14,11 @@ function formatAddedDate(timestamp: number): string {
 }
 
 function AlbumThumbnail({ cover, alt }: { cover: string; alt: string }): React.ReactElement {
-  const resolved = useAssetUrl(cover.startsWith('asset:') ? cover : null);
-  return <img src={resolved ?? cover} alt={alt} loading="lazy" />;
+  const isAsset = cover.startsWith('asset:');
+  const resolved = useAssetUrl(isAsset ? cover : null);
+  const src = isAsset ? resolved : cover;
+  if (!src) return <div className="album-thumb-loading" aria-label={alt} />;
+  return <img src={src} alt={alt} loading="lazy" />;
 }
 
 /** Workspace Cover Album: reusable uploaded/linked covers synced over CRDT P2P. */
@@ -40,7 +43,7 @@ export function WorkspaceAlbumPanel({ onError }: { onError: (message: string) =>
   }, [coverAlbum, filter, sortDir]);
 
   const handleFile = async (file: File): Promise<void> => {
-    if (!file.type.startsWith('image/')) {
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
       onError('Choose a PNG, JPG, GIF, or WebP image.');
       return;
     }

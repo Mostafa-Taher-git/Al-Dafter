@@ -178,13 +178,16 @@ export function Editor({
   const savedCovers = albumNeedle
     ? coverAlbum.filter((entry) => entry.name.toLowerCase().includes(albumNeedle) || entry.cover.toLowerCase().includes(albumNeedle))
     : coverAlbum;
+  const curatedCovers = albumNeedle
+    ? COVER_OPTIONS.filter((cover) => cover.name.toLowerCase().includes(albumNeedle))
+    : COVER_OPTIONS;
   const uploadCover = async (file: File): Promise<void> => {
     if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP cover image.'); return; }
     setCoverUploading(true);
     try {
       const reference = await uploadAsset(file, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 });
       await onCoverSave(reference, 'center 50%');
-      void addCoverToAlbum({ cover: reference, source: 'upload', name: file.name }).catch(() => undefined);
+      void addCoverToAlbum({ cover: reference, source: 'upload', name: file.name.replace(/\.[^.]+$/, '') }).catch(() => undefined);
       setCoverMenu(false);
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
@@ -337,7 +340,7 @@ export function Editor({
             )}
           <div className="cover-gallery-heading">Curated</div>
           <div className="cover-grid">
-            {COVER_OPTIONS.map((cover) => (
+            {curatedCovers.map((cover) => (
               <button type="button" key={`museum-${cover.value}`} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
                 <img src={coverUrl(cover.value)} alt={cover.name} />
               </button>
@@ -646,6 +649,9 @@ export function Editor({
 
 /** Album thumbnail: local assets resolve through the asset store, links load directly. */
 function AlbumCover({ cover, alt }: { cover: string; alt: string }): React.ReactElement {
-  const resolved = useAssetUrl(cover.startsWith('asset:') ? cover : null);
-  return <img src={resolved ?? cover} alt={alt} loading="lazy" />;
+  const isAsset = cover.startsWith('asset:');
+  const resolved = useAssetUrl(isAsset ? cover : null);
+  const src = isAsset ? resolved : cover;
+  if (!src) return <div className="album-thumb-loading" aria-label={alt} />;
+  return <img src={src} alt={alt} loading="lazy" />;
 }

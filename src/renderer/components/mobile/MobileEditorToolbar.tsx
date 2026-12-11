@@ -53,10 +53,13 @@ export function MobileEditorToolbar({
     };
   }, []);
 
-  if (window.innerWidth > 760) return null;
+  useEffect(() => {
+    document.documentElement.classList.toggle('is-mobile-editor-focused', focused);
+    return () => { document.documentElement.classList.remove('is-mobile-editor-focused'); };
+  }, [focused]);
 
   const current = (): ReturnType<typeof editor.getTextCursorPosition>['block'] => editor.getTextCursorPosition().block;
-  const keepFocus = (event: React.MouseEvent): void => event.preventDefault();
+  const keepFocus = (event: React.MouseEvent | React.PointerEvent): void => event.preventDefault();
   const toggleType = (type: string): void => {
     const block = current();
     try { editor.updateBlock(block.id, { type: block.type === type ? 'paragraph' : type } as never); } catch { /* unsupported */ }
@@ -84,34 +87,38 @@ export function MobileEditorToolbar({
 
   return (
     <div className={`mobile-editor-toolbar${focused ? '' : ' is-idle'}`} role="toolbar" aria-label="Mobile editor actions" data-testid="mobile-editor-toolbar">
-      <NotionPopover
-        open={insertOpen}
-        onOpenChange={setInsertOpen}
-        className="mobile-insert-menu"
-        role="menu"
-        ariaLabel="Insert block"
-        mobileSheet
-        trigger={<button type="button" className="mobile-editor-tool" aria-label="Insert block" onMouseDown={keepFocus}><Plus size={17} /></button>}
-      >
-        <div className="mobile-sheet-title">Insert block<span className="mobile-sheet-grip" aria-hidden="true" /></div>
-        <div className="mobile-insert-grid">
-          {INSERT_ITEMS.map((item) => (
-            <button type="button" key={item.label} onMouseDown={keepFocus} onClick={() => applyBlock(item.block)}>{item.label}</button>
-          ))}
-        </div>
-      </NotionPopover>
-      <button type="button" className="mobile-editor-tool is-letter" aria-label="Cycle heading" onMouseDown={keepFocus} onClick={cycleHeading}>H</button>
-      <button type="button" className="mobile-editor-tool" aria-label="Toggle to-do" onMouseDown={keepFocus} onClick={() => toggleType('checkListItem')}><CheckSquare size={16} /></button>
-      <button type="button" className="mobile-editor-tool" aria-label="Toggle bulleted list" onMouseDown={keepFocus} onClick={() => toggleType('bulletListItem')}><List size={16} /></button>
-      <button type="button" className="mobile-editor-tool" aria-label="Toggle numbered list" onMouseDown={keepFocus} onClick={() => toggleType('numberedListItem')}><ListOrdered size={16} /></button>
-      <button type="button" className="mobile-editor-tool is-letter" aria-label="Bold" onMouseDown={keepFocus} onClick={() => toggleStyle('bold')}>B</button>
-      <button type="button" className="mobile-editor-tool is-letter is-italic" aria-label="Italic" onMouseDown={keepFocus} onClick={() => toggleStyle('italic')}>I</button>
-      <button type="button" className="mobile-editor-tool is-letter is-underline" aria-label="Underline" onMouseDown={keepFocus} onClick={() => toggleStyle('underline')}>U</button>
-      <button type="button" className="mobile-editor-tool" aria-label="Inline code" onMouseDown={keepFocus} onClick={() => toggleStyle('code')}><Code2 size={16} /></button>
-      <button type="button" className="mobile-editor-tool" aria-label="Undo" onMouseDown={keepFocus} onClick={() => history('undo')}><Undo2 size={16} /></button>
-      <button type="button" className="mobile-editor-tool" aria-label="Redo" onMouseDown={keepFocus} onClick={() => history('redo')}><Redo2 size={16} /></button>
-      <MobileBlockActionsSheet editor={editor} profileName={profileName} onComment={onComment} />
-      <button type="button" className="mobile-editor-tool mobile-hide-keyboard" aria-label="Hide keyboard" onMouseDown={keepFocus} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}><EyeOff size={16} /></button>
+      <div className="mobile-editor-tools-scroll">
+        <NotionPopover
+          open={insertOpen}
+          onOpenChange={setInsertOpen}
+          className="mobile-insert-menu"
+          role="menu"
+          ariaLabel="Insert block"
+          mobileSheet
+          trigger={<button type="button" className="mobile-editor-tool" aria-label="Insert block" onMouseDown={keepFocus} onPointerDown={keepFocus}><Plus size={17} /></button>}
+        >
+          <div className="mobile-sheet-title">Insert block<span className="mobile-sheet-grip" aria-hidden="true" /></div>
+          <div className="mobile-insert-grid">
+            {INSERT_ITEMS.map((item) => (
+              <button type="button" key={item.label} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => applyBlock(item.block)}>{item.label}</button>
+            ))}
+          </div>
+        </NotionPopover>
+        <button type="button" className="mobile-editor-tool is-letter" aria-label="Cycle heading" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={cycleHeading}>H</button>
+        <button type="button" className="mobile-editor-tool" aria-label="Toggle to-do" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleType('checkListItem')}><CheckSquare size={16} /></button>
+        <button type="button" className="mobile-editor-tool" aria-label="Toggle bulleted list" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleType('bulletListItem')}><List size={16} /></button>
+        <button type="button" className="mobile-editor-tool" aria-label="Toggle numbered list" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleType('numberedListItem')}><ListOrdered size={16} /></button>
+        <button type="button" className="mobile-editor-tool is-letter" aria-label="Bold" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('bold')}>B</button>
+        <button type="button" className="mobile-editor-tool is-letter is-italic" aria-label="Italic" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('italic')}>I</button>
+        <button type="button" className="mobile-editor-tool is-letter is-underline" aria-label="Underline" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('underline')}>U</button>
+        <button type="button" className="mobile-editor-tool" aria-label="Inline code" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('code')}><Code2 size={16} /></button>
+        <button type="button" className="mobile-editor-tool" aria-label="Undo" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => history('undo')}><Undo2 size={16} /></button>
+        <button type="button" className="mobile-editor-tool" aria-label="Redo" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => history('redo')}><Redo2 size={16} /></button>
+      </div>
+      <div className="mobile-editor-tools-pinned">
+        <MobileBlockActionsSheet editor={editor} profileName={profileName} onComment={onComment} />
+        <button type="button" className="mobile-editor-tool mobile-hide-keyboard" aria-label="Hide keyboard" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}><EyeOff size={16} /></button>
+      </div>
     </div>
   );
 }

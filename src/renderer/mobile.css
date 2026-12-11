@@ -53,8 +53,8 @@
   .mobile-workspace-head button { height: 20px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 10px; text-align: start; }
   .mobile-workspace-menu > button, .mobile-inbox-menu > button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; text-align: start; }
   .mobile-workspace-menu > button:hover, .mobile-inbox-menu > button:hover { background: var(--hover); }
-  .mobile-sheet-title { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; color: var(--text); font-size: 13px; font-weight: 600; }
-  .mobile-sheet-grip { position: absolute; top: 2px; left: 50%; width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); transform: translateX(-50%); }
+  .mobile-sheet-title { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding-top: 10px; color: var(--text); font-size: 13px; font-weight: 600; }
+  .mobile-sheet-grip { position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); transform: translateX(-50%); }
   .mobile-sheet-empty { padding: 12px 8px 18px; color: var(--faint); font-size: 12px; text-align: center; }
   .mobile-inbox-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
   .mobile-inbox-item.is-read { opacity: .65; }
@@ -68,7 +68,7 @@
   .mobile-bottom-bar > * { pointer-events: auto; }
   .mobile-bottom-circle { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--menu-bg); color: var(--text); box-shadow: var(--menu-shadow); }
   .mobile-bottom-pill { flex: 0 1 220px; height: 38px; border: 1px solid var(--line); border-radius: 999px; background: var(--menu-bg); color: var(--muted); font-size: 13px; box-shadow: var(--menu-shadow); }
-  .app-shell:has(.mobile-bottom-bar) .main-scroll { padding-bottom: 76px; }
+  .main-scroll { padding-bottom: 76px; }
 
   /* ---------- Home hub ---------- */
   .mobile-home-hub { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 6px 6px 96px; }
@@ -80,12 +80,12 @@
   .mobile-recent-card { position: relative; display: flex; flex: 0 0 148px; flex-direction: column; height: 124px; overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); scroll-snap-align: start; text-align: start; }
   .mobile-recent-cover { display: block; height: 64px; overflow: hidden; }
   .mobile-recent-cover img { width: 100%; height: 100%; object-fit: cover; }
-  .mobile-recent-cover.tint-blue { background: color-mix(in srgb, #337ea9 26%, var(--panel)); }
-  .mobile-recent-cover.tint-green { background: color-mix(in srgb, #4dab5c 26%, var(--panel)); }
-  .mobile-recent-cover.tint-amber { background: color-mix(in srgb, #cb912f 26%, var(--panel)); }
-  .mobile-recent-cover.tint-violet { background: color-mix(in srgb, #9065b0 26%, var(--panel)); }
-  .mobile-recent-cover.tint-rose { background: color-mix(in srgb, #c14c8f 26%, var(--panel)); }
-  .mobile-recent-icon { position: absolute; top: 48px; left: 10px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--panel-raised); }
+  .mobile-recent-cover.tint-blue { background: color-mix(in srgb, #337ea9 34%, var(--panel)); }
+  .mobile-recent-cover.tint-green { background: color-mix(in srgb, #4dab5c 34%, var(--panel)); }
+  .mobile-recent-cover.tint-amber { background: color-mix(in srgb, #cb912f 34%, var(--panel)); }
+  .mobile-recent-cover.tint-violet { background: color-mix(in srgb, #9065b0 34%, var(--panel)); }
+  .mobile-recent-cover.tint-rose { background: color-mix(in srgb, #c14c8f 34%, var(--panel)); }
+  .mobile-recent-icon { position: absolute; top: 48px; inset-inline-start: 10px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-raised); }
   .mobile-recent-title { display: -webkit-box; overflow: hidden; margin-top: auto; padding: 24px 9px 7px; color: var(--text); font-size: 11px; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .mobile-home-section { display: flex; flex-direction: column; }
   .mobile-home-section-head { display: flex; align-items: center; justify-content: space-between; }
@@ -107,28 +107,39 @@
   .mobile-page-menu-move .notion-select-trigger { min-width: 120px; }
 
   /* ---------- Above-keyboard editor toolbar ---------- */
-  .mobile-editor-toolbar { position: fixed; z-index: 70; right: 0; bottom: 0; left: 0; display: flex; align-items: center; gap: 1px; height: 44px; padding: 0 3px; overflow-x: auto; border-top: 1px solid var(--line); background: var(--menu-bg); scrollbar-width: none; }
-  .mobile-editor-toolbar::-webkit-scrollbar { display: none; }
+  .mobile-editor-toolbar { position: fixed; z-index: 70; right: 0; bottom: 0; left: 0; display: flex; align-items: center; height: 44px; padding: 0; border-top: 1px solid var(--line); background: var(--menu-bg); }
+  .mobile-editor-tools-scroll { display: flex; align-items: center; flex: 1 1 auto; gap: 1px; min-width: 0; height: 100%; padding: 0 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .mobile-editor-tools-scroll::-webkit-scrollbar { display: none; }
+  .mobile-editor-tools-pinned { display: flex; align-items: center; flex: 0 0 auto; gap: 1px; height: 100%; padding: 0 4px; border-inline-start: 1px solid var(--line); background: var(--menu-bg); }
   .mobile-editor-tool { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 14px; }
   .mobile-editor-tool:active { background: var(--hover); }
   .mobile-editor-tool.is-letter { font-weight: 700; }
   .mobile-editor-tool.is-italic { font-style: italic; }
   .mobile-editor-tool.is-underline { text-decoration: underline; }
-  .mobile-hide-keyboard { margin-inline-start: auto; color: var(--muted); }
+  .mobile-hide-keyboard { color: var(--muted); }
   .mobile-insert-menu, .mobile-block-actions { z-index: var(--z-menu); display: flex; flex-direction: column; width: min(420px, calc(100vw - 12px)); padding: 4px 8px 10px; border: 1px solid var(--menu-border); border-radius: 12px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
   .mobile-insert-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
   .mobile-insert-grid button { height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 12px; }
   .mobile-insert-grid button:hover { background: var(--hover); }
-  .mobile-action-card { display: flex; flex-direction: column; gap: 1px; margin: 4px 0; padding: 4px; border-radius: 10px; background: var(--panel); }
-  .mobile-action-card button { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 14px; text-align: start; }
-  .mobile-action-card button:hover { background: var(--hover); }
-  .mobile-action-card button.is-danger { color: var(--danger); }
+  .mobile-action-card { display: flex; flex-direction: column; gap: 1px; margin: 4px 0; padding: 4px; border-radius: 10px; background: var(--panel-raised); }
+  .mobile-action-card > button { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 14px; text-align: start; }
+  .mobile-action-card > button:hover { background: var(--hover); }
+  .mobile-action-card > button.is-danger { color: var(--danger); }
   .mobile-turn-into { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px 4px 5px; }
   .mobile-turn-into button { height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; text-align: start; }
-  .mobile-color-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+  .mobile-color-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
   .mobile-color-row > span { color: var(--muted); font-size: 12px; }
-  .mobile-color-swatches { display: flex; flex-wrap: wrap; gap: 3px; }
-  .mobile-color-swatch { width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 4px; }
+  .mobile-color-swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+  .mobile-color-swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; }
+  .mobile-color-swatch.background-gray { background: #787774; }
+  .mobile-color-swatch.background-brown { background: #9f6b53; }
+  .mobile-color-swatch.background-orange { background: #d9730d; }
+  .mobile-color-swatch.background-yellow { background: #cb912f; }
+  .mobile-color-swatch.background-green { background: #448361; }
+  .mobile-color-swatch.background-blue { background: #337ea9; }
+  .mobile-color-swatch.background-purple { background: #9065b0; }
+  .mobile-color-swatch.background-pink { background: #c14c8a; }
+  .mobile-color-swatch.background-red { background: #d44c47; }
   .mobile-action-footer { padding: 6px 8px 2px; color: var(--faint); font-size: 11px; }
 
   /* ---------- Full-screen bottom-input Search ---------- */
@@ -139,6 +150,7 @@
   .search-filterbar { order: 1; }
   .search-content { order: 2; flex: 1 1 auto; min-height: 0; }
   .search-input-wrap { order: 3; flex: 0 0 54px; border-top: 1px solid var(--line); border-bottom: 0; padding: 0 10px; }
+  .search-input-wrap .search-toggle[aria-label='Toggle preview pane'] { display: none; }
   .search-footer { order: 4; }
   .search-results { min-height: 0; overflow-y: auto; }
   .search-results button { min-height: 48px; }
@@ -146,7 +158,7 @@
 
   /* ---------- Databases ---------- */
   .database-view { padding-right: 12px; padding-left: 12px; }
-  .data-table th:first-child, .data-table td:first-child { position: sticky; left: 0; z-index: 2; background: var(--bg); }
+  .data-table th:first-child, .data-table td:first-child { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--bg); }
   .board-column { flex: 0 0 84vw !important; min-width: 84vw !important; scroll-snap-align: start; }
   .board-columns, .database-board, .board-view { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
 
@@ -164,8 +176,10 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
 .meetings-empty-state strong { color: var(--text); font-size: 16px; }
 .meetings-empty-state span { color: var(--muted); font-size: 12px; }
 .meetings-empty-state button { margin-top: 8px; }
-/* The editor toolbar owns the bottom edge while the editor is focused. */
+/* The editor toolbar owns the bottom edge while the editor is focused or IME is open.
+   Avoid :has() in this selector list because Chrome 83 WebView drops the whole rule. */
 @media (max-width: 760px) {
-  .app-shell:has(.mobile-editor-toolbar:not(.is-idle)) .mobile-bottom-bar { bottom: calc(52px + env(safe-area-inset-bottom)); }
+  html.is-ime-open .mobile-bottom-bar,
+  html.is-mobile-editor-focused .mobile-bottom-bar { display: none !important; }
   .mobile-editor-toolbar.is-idle { display: none; }
 }

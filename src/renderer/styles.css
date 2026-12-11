@@ -3684,9 +3684,12 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .cover-album-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .cover-album-item { position: relative; }
 .cover-album-item > button:first-child { width: 100%; height: 58px; overflow: hidden; padding: 0; border: 0; border-radius: 5px; background: var(--hover); }
-.cover-album-item img { width: 100%; height: 100%; object-fit: cover; }
+.cover-album-item img, .album-thumb-loading { width: 100%; height: 100%; object-fit: cover; background: var(--hover); }
 .cover-album-remove { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; font-size: 11px; opacity: 0; }
 .cover-album-item:hover .cover-album-remove, .cover-album-remove:focus-visible { opacity: 1; }
+@media (hover: none), (max-width: 760px) {
+  .cover-album-remove { opacity: .9; }
+}
 .workspace-album-panel { display: flex; flex-direction: column; gap: 14px; }
 .album-panel-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .album-panel-spacer { flex: 1; }

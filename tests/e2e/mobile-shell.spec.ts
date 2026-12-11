@@ -31,6 +31,11 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
     await page.waitForTimeout(300);
     const errors = collectErrors(page);
 
+    // Blur initial editor focus so the floating bottom bar is shown in browsing mode
+    // (when the editor is focused, the above-keyboard editor toolbar takes the bottom edge).
+    if (await page.locator('[data-testid="mobile-editor-toolbar"]:visible').count() > 0) {
+      await page.getByRole('button', { name: 'Hide keyboard', exact: true }).click();
+    }
     // Bottom bar on the page view (no AI wording anywhere).
     await expect(page.locator('[data-testid="mobile-bottom-bar"]')).toBeVisible();
     const bottomBar = page.locator('[data-testid="mobile-bottom-bar"]');
@@ -56,13 +61,16 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
     expect(await workspaceMenu.getByText(/Switch workspace|Upgrade plan|Members|Ask AI/i).count()).toBe(0);
     await page.keyboard.press('Escape');
 
-    // Home hub: recents carousel + expandable workspace tree.
+    // Home hub: recents carousel + workspace tree expanded by default.
     const hub = page.locator('[data-testid="mobile-home-hub"]');
     await expect(hub).toBeVisible();
     await expect(hub.getByRole('button', { name: /Recents/ })).toBeVisible();
     await expect(hub.locator('.mobile-recents-carousel')).toBeVisible();
-    await hub.locator('.mobile-home-section-toggle').first().click();
     const addInside = hub.locator('[aria-label^="Add a page inside"]').first();
+    await expect(addInside).toBeVisible();
+    // Collapse and re-expand the first section toggle to prove toggle works.
+    await hub.locator('.mobile-home-section-toggle').first().click();
+    await hub.locator('.mobile-home-section-toggle').first().click();
     await expect(addInside).toBeVisible();
     const before = await page.evaluate(async () => (await window.alDafter.pages.list(true)).length);
     await addInside.click();

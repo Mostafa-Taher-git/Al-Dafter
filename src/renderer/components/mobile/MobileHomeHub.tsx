@@ -30,7 +30,7 @@ export function MobileHomeHub({
 }): React.ReactElement {
   const [recentsOpen, setRecentsOpen] = useState(true);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [sectionOpen, setSectionOpen] = useState<Set<string>>(() => new Set());
+  const [sectionCollapsed, setSectionCollapsed] = useState<Set<string>>(() => new Set());
   const [shown, setShown] = useState<Record<string, number>>({});
   const [menu, setMenu] = useState<PageMenuState | null>(null);
 
@@ -51,7 +51,8 @@ export function MobileHomeHub({
   const otherRoots = (childrenByParent.get(null) ?? []).filter((page) => !groupedIds.has(page.id));
 
   const toggle = (id: string): void => setExpanded((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const toggleSection = (id: string): void => setSectionOpen((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const toggleSection = (id: string): void => setSectionCollapsed((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const isSectionOpen = (id: string): boolean => !sectionCollapsed.has(id);
   const openMenu = (page: PageRecord, anchor: HTMLElement): void => setMenu({ page, anchor });
   const tint = (id: string): string => ['blue', 'green', 'amber', 'violet', 'rose'][id.charCodeAt(0) % 5] ?? 'blue';
 
@@ -82,7 +83,7 @@ export function MobileHomeHub({
   };
 
   const section = (id: string, label: string, rows: PageRecord[], onAdd: () => void, alwaysOpen = false): React.ReactElement => {
-    const open = alwaysOpen || sectionOpen.has(id);
+    const open = alwaysOpen || isSectionOpen(id);
     return (
       <section className="mobile-home-section" key={id} aria-label={`${label} pages`}>
         <div className="mobile-home-section-head">
@@ -146,12 +147,12 @@ export function MobileHomeHub({
       {groups.map((group) => (
         <section key={group.id} className="mobile-home-section" aria-label={`${group.name} pages`}>
           <div className="mobile-home-section-head">
-            <button type="button" className="mobile-home-section-toggle" aria-expanded={sectionOpen.has(group.id) || false} onClick={() => toggleSection(group.id)}>
-              <ChevronDown size={13} className={sectionOpen.has(group.id) ? '' : 'is-collapsed'} /><span dir="auto">{group.name}</span>
+            <button type="button" className="mobile-home-section-toggle" aria-expanded={isSectionOpen(group.id)} onClick={() => toggleSection(group.id)}>
+              <ChevronDown size={13} className={isSectionOpen(group.id) ? '' : 'is-collapsed'} /><span dir="auto">{group.name}</span>
             </button>
             <button type="button" className="mobile-home-section-add" aria-label={`Add a page to ${group.name}`} onClick={() => onCreatePageInGroup(group.id)}><Plus size={15} /></button>
           </div>
-          {sectionOpen.has(group.id) && (
+          {isSectionOpen(group.id) && (
             <div className="mobile-home-tree">
               {group.pageIds.map((id) => {
                 const page = pageById.get(id);
