@@ -1,5 +1,20 @@
 # AL-Dafter Changelog
 
+## [0.11.0] - 2026-12-11
+
+### Mobile-First Experience (Android / <= 760px) & Workspace Cover Album
+- **Dedicated Mobile-First Shell (`<= 760px`, Desktop untouched):**
+  - **Mobile Top Pill Navigation Bar:** Circular workspace avatar menu (local workspace status, P2P Sync, Settings, Trash, Help — zero AI/account/billing items), sidebar drawer trigger, and pill navigation for the 4 protected core views (`Home`, `Graph`, `Library`, `Meetings`) plus a local `Inbox` bottom sheet.
+  - **Mobile Home Hub:** Collapsible horizontal `Recents` snap card carousel (exclusively on Mobile Home, never in the sidebar) paired with a full-width, default-expanded touch workspace page tree (`Favorites`, `Private`, custom `sidebarGroups`) with 47px touch rows, `+` subpage creation, `•••` page action bottom sheets, and `View more` pagination.
+  - **Single-Row 48px Mobile Page Header & Floating Bottom Bar:** Replaced desktop's stacked 2-tier topbar on mobile pages with a clean single-row header (`<` Back, drawer trigger, title + section subtitle, compact tab-count pill, Share, `•••` bottom sheet) and a thumb-reachable floating bottom bar (`Search` · `Jump to page…` · `New page`, zero AI) that automatically hides while typing (Chrome 83 WebView compatible, zero `:has()` dependency).
+  - **Above-Keyboard Mobile Editor Toolbar & Grouped Block `Actions` Sheet:** Fixed 44px touch editing bar docked flush above the Android soft keyboard with scrollable formatting controls (`+` Insert block sheet, `H` cycle heading, To-do, Bulleted/Numbered list, Bold/Italic/Underline/Code, Undo/Redo) and pinned right controls (`•••` Block Actions Sheet and Hide keyboard) using `onMouseDown` + `onPointerDown` focus preservation. The grouped rounded-card `Actions` sheet adds `Insert below`, `Turn into`, 10 Notion color swatches, `Copy link to block`, `Duplicate`, touch-friendly `Move up`/`Move down`, `Delete`, and `Comment`.
+  - **Full-Screen Bottom-Input Mobile Search & Touch Databases:** Full visible-viewport Search sheet with bold top header, scrollable 48px result rows, and the search input + filter controls docked at the bottom directly above the keyboard. Board views use 84vw horizontal snap columns + `Move to group…` in the card menu; Table views use RTL-safe sticky first columns (`inset-inline-start: 0`); Meetings renders a centered offline empty state.
+- **Workspace Cover Album (Reusable Covers + P2P CRDT Sync):**
+  - Renamed the Cover Picker's 4th tab from `Unsplash` to **`Album`** (`Gallery` · `Upload` · `Link` · `Album`). Uploading a cover or adding one from a link automatically saves (deduplicated) into **Saved covers** for 1-click reuse across any page, alongside searchable **Curated** offline covers.
+  - Added **`Settings → Workspace → Album`** (`WorkspaceAlbumPanel.tsx`) right under `Emoji` with cover thumbnails, search, sortable date added, `Add cover` (upload, `Ctrl+V` paste, or link URL), rename, and delete.
+  - Synced `coverAlbum` across Windows, Linux, Android, and Web via Yjs CRDT (`src/shared/crdt.ts`) with strict `asset:<64-hex>` / `http(s)://` validation and unit + E2E coverage.
+- **Verification:** `npm run typecheck` clean, `npm test` 197/197 (33 files), full Playwright E2E 198/198 (0 skipped, including new `tests/e2e/mobile-shell.spec.ts` across Portrait/IME/Landscape/Light/Dark/RTL and Cover Album E2E), live Pixel 5 + Gboard visual verification, and `npm run security:audit` pass.
+
 ## [0.10.2] - 2026-12-11
 
 ### Android Soft-Keyboard (IME) Fixes & CRDT Convergence Hardening
