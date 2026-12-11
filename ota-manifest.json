@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "version": "0.10.0",
-  "createdAt": "2026-12-10T15:44:23.687Z",
+  "version": "0.10.1",
+  "createdAt": "2026-12-11T08:29:04.140Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.10.0/web-bundle.zip",
-    "sha256": "86919ed44971ce169484ac27437f6fedefe98305ba3eadfadb0a6f704c74a7b8",
-    "size": 14577641
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.10.1/web-bundle.zip",
+    "sha256": "7322bf4cb4894c3d8103bc59dd2fdae7f6561faeda88c6a1669536af67ad20d6",
+    "size": 14616167
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "81010fc54ce9a8733d966bcdb86b7d352dc5fce34cff451ee62eaef1a734eb4f",
+      "sha256": "7c17a26b15bef4d20b8125513b58367393e116e3467eacf942b31029407c9652",
       "size": 1271
     },
     {
@@ -30,8 +30,8 @@
       "size": 88269
     },
     {
-      "path": "/assets/emoji-data-Ce7-M3q7.js",
-      "sha256": "4e2aad328050d5d770d499dcb0f0b96ada064ff0e337774f6df6d0d65c968378",
+      "path": "/assets/emoji-data-DH_k-vv5.js",
+      "sha256": "90d3d9541d4cdc291061836caf2bcc71df2d33c386dab3eb7e8da5e6c37a0342",
       "size": 61910
     },
     {
@@ -45,8 +45,8 @@
       "size": 66534
     },
     {
-      "path": "/assets/esm-D-a4TQtu.js",
-      "sha256": "a6155d2a1b91b021a81ca54a0d08fd97f489e5d1ae55c655498d42183f88b4f4",
+      "path": "/assets/esm-Cqk1GjTV.js",
+      "sha256": "264ac1a9f64fd0586a4d2ba359766f50575dfb50e20f40b7563430051c14ea3a",
       "size": 883330
     },
     {
@@ -70,14 +70,14 @@
       "size": 174291
     },
     {
-      "path": "/assets/index-BQ7yQMYh.css",
-      "sha256": "549b1e5d42c3d63838e9173d23d6ddfa1ad02d9ac3d5ae4ddc3162bfc4d8c640",
-      "size": 446756
+      "path": "/assets/index-DBfnqfIj.js",
+      "sha256": "f363d5e3e586c5745096317cd540649ee6af6d63921062ec742cd41e50ee74ea",
+      "size": 6625021
     },
     {
-      "path": "/assets/index-CMs1D0-W.js",
-      "sha256": "c232ea386f7ae9da250c91741ea29207f5ed893cc73cbeff8279c68325520b0a",
-      "size": 6400120
+      "path": "/assets/index-DtH8k37r.css",
+      "sha256": "890f67f93e846426b04d4354f51d713caec0db7446b40e0c403b49e12f8c6fa2",
+      "size": 455279
     },
     {
       "path": "/assets/is-2Fb-0w_j-lKYCBmBK.js",
@@ -650,8 +650,8 @@
       "size": 86650
     },
     {
-      "path": "/assets/web-B-yb_JlP.js",
-      "sha256": "12fbecf94377d470452e7a2e78dddcc26db19045a69c4348b6b5f544b83c69e8",
+      "path": "/assets/web-D18SBD4w.js",
+      "sha256": "2dc106cb40b5185e494cbbaca4ed7f2f28a866b053c7728b592d4154ff81ca75",
       "size": 6469
     },
     {
