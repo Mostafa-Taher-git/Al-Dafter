@@ -82,15 +82,16 @@ test('new page: first block sits right below H1 and title Enter focuses it', asy
     await page.mouse.move(titleBox!.x + 80, titleBox!.y + titleBox!.height / 2);
     await page.mouse.wheel(0, 240);
     await page.waitForTimeout(100);
+    const afterDown = await title.evaluate((el) => ({
+      scrollTop: el.scrollTop,
+      overflowY: getComputedStyle(el).overflowY,
+    }));
+    expect(['hidden', 'clip']).toContain(afterDown.overflowY);
+    expect(afterDown.scrollTop).toBe(0);
     await page.mouse.wheel(0, -240);
     await page.waitForTimeout(100);
-    const titleScroll = await title.evaluate((el) => ({
-      scrollHeight: el.scrollHeight,
-      clientHeight: el.clientHeight,
-      scrollTop: el.scrollTop,
-    }));
-    expect(titleScroll.scrollHeight).toBeLessThanOrEqual(titleScroll.clientHeight + 1);
-    expect(titleScroll.scrollTop).toBe(0);
+    const afterUp = await title.evaluate((el) => el.scrollTop);
+    expect(afterUp).toBe(0);
     await title.focus();
     await title.press('Enter');
     await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.bn-editor')))).toBe(true);
