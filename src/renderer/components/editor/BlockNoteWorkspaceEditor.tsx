@@ -743,12 +743,14 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase,
   }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase]);
 
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
   // Mobile IME: BlockNote's formatting toolbar may only appear for real,
   // non-empty text selections - never for a collapsed cursor - and the active
   // caret must stay above the soft keyboard.
   useEffect(() => {
-    const workspace = document.querySelector('.blocknote-workspace');
     const update = (): void => {
+      const workspace = workspaceRef.current;
       const selection = window.getSelection();
       const anchor = selection?.anchorNode;
       const inside = Boolean(workspace && anchor && workspace.contains(anchor));
@@ -954,6 +956,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   return (
     <EditorUIContext.Provider value={ui}>
       <div
+        ref={workspaceRef}
         className={`blocknote-workspace${pasteMenu ? ' is-paste-menu-open' : ''}`}
         dir="auto"
         data-page-id={pageId}

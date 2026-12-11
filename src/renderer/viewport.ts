@@ -19,11 +19,20 @@ export interface ImeMetrics {
 
 export const IME_OPEN_THRESHOLD = 120;
 
-export function computeImeMetrics(innerHeight: number, visualHeight: number, visualOffsetTop = 0, threshold = IME_OPEN_THRESHOLD): ImeMetrics {
+export function computeImeMetrics(
+  innerHeight: number,
+  visualHeight: number,
+  visualOffsetTop = 0,
+  threshold = IME_OPEN_THRESHOLD,
+  baselineHeight?: number,
+): ImeMetrics {
   const layoutHeight = Number.isFinite(innerHeight) ? Math.max(0, innerHeight) : 0;
   const visibleHeight = Number.isFinite(visualHeight) ? Math.max(0, Math.min(layoutHeight || visualHeight, visualHeight)) : layoutHeight;
   const visibleTop = Number.isFinite(visualOffsetTop) ? Math.max(0, visualOffsetTop) : 0;
-  const keyboardInset = Math.max(0, layoutHeight - visibleHeight - visibleTop);
+  const layoutInset = Math.max(0, layoutHeight - visibleHeight - visibleTop);
+  const restHeight = baselineHeight !== undefined && Number.isFinite(baselineHeight) ? Math.max(layoutHeight, baselineHeight) : layoutHeight;
+  const baselineInset = Math.max(0, restHeight - visibleHeight - visibleTop);
+  const keyboardInset = Math.max(layoutInset, baselineInset);
   return { keyboardInset, visibleHeight, visibleTop, keyboardOpen: keyboardInset > threshold };
 }
 
@@ -34,22 +43,40 @@ export function applyViewportMetrics(root: HTMLElement, metrics: ImeMetrics): vo
   root.classList.toggle('is-ime-open', metrics.keyboardOpen);
 }
 
-/** Subscribe to visualViewport changes; returns a cleanup function. */
+/** Subscribe to visualViewport and layout resize changes; returns a cleanup function. */
 export function installVisualViewportTracking(): () => void {
-  const viewport = typeof window === 'undefined' ? null : window.visualViewport;
-  if (!viewport) return () => undefined;
+  if (typeof window === 'undefined') return () => undefined;
+  const viewport = window.visualViewport;
   const root = document.documentElement;
+  let lastWidth = Math.round(viewport?.width ?? window.innerWidth);
+  let baselineHeight = Math.max(window.innerHeight, viewport?.height ?? window.innerHeight);
+
   const update = (): void => {
-    applyViewportMetrics(root, computeImeMetrics(window.innerHeight, viewport.height, viewport.offsetTop));
+    const currentWidth = Math.round(viewport?.width ?? window.innerWidth);
+    const visualHeight = viewport?.height ?? window.innerHeight;
+    const visualTop = viewport?.offsetTop ?? 0;
+    if (Math.abs(currentWidth - lastWidth) > 2) {
+      lastWidth = currentWidth;
+      baselineHeight = Math.max(window.innerHeight, visualHeight);
+    } else if (Math.max(window.innerHeight, visualHeight) > baselineHeight) {
+      baselineHeight = Math.max(window.innerHeight, visualHeight);
+    }
+    applyViewportMetrics(root, computeImeMetrics(window.innerHeight, visualHeight, visualTop, IME_OPEN_THRESHOLD, baselineHeight));
+  };
+  const onOrientationChange = (): void => {
+    lastWidth = -1;
+    update();
   };
   update();
-  viewport.addEventListener('resize', update);
-  viewport.addEventListener('scroll', update);
-  window.addEventListener('orientationchange', update);
+  viewport?.addEventListener('resize', update);
+  viewport?.addEventListener('scroll', update);
+  window.addEventListener('resize', update);
+  window.addEventListener('orientationchange', onOrientationChange);
   return () => {
-    viewport.removeEventListener('resize', update);
-    viewport.removeEventListener('scroll', update);
-    window.removeEventListener('orientationchange', update);
+    viewport?.removeEventListener('resize', update);
+    viewport?.removeEventListener('scroll', update);
+    window.removeEventListener('resize', update);
+    window.removeEventListener('orientationchange', onOrientationChange);
   };
 }
 

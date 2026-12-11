@@ -24,4 +24,11 @@ describe('IME viewport metrics', () => {
     expect(computeImeMetrics(800, 600, 0, 100).keyboardOpen).toBe(true);
     expect(computeImeMetrics(800, 720, 0, 100).keyboardOpen).toBe(false);
   });
+
+  it('detects IME open when Android adjustResize shrinks innerHeight and visualHeight together', () => {
+    const metrics = computeImeMetrics(460, 460, 0, 120, 844);
+    expect(metrics.visibleHeight).toBe(460);
+    expect(metrics.keyboardInset).toBe(384);
+    expect(metrics.keyboardOpen).toBe(true);
+  });
 });

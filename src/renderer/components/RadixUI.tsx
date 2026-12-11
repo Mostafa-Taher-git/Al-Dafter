@@ -207,8 +207,12 @@ export function NotionPopover({
             role={role}
             aria-label={ariaLabel}
             aria-describedby={undefined}
+            tabIndex={-1}
             style={contentStyle}
-            onOpenAutoFocus={onOpenAutoFocus}
+            onOpenAutoFocus={onOpenAutoFocus ?? ((event) => {
+              event.preventDefault();
+              (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+            })}
             onCloseAutoFocus={onCloseAutoFocus}
             onEscapeKeyDown={onEscapeKeyDown}
             onKeyDown={onKeyDown}

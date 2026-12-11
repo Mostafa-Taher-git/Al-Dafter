@@ -32,6 +32,9 @@ test('IME-shrunk viewport keeps Search, New Tab and the IconPicker usable', asyn
     await page.waitForTimeout(400);
     await fits('.search-dialog');
     await expect(page.locator('.search-results')).toBeVisible();
+    const searchResultsBox = await page.locator('.search-results').boundingBox();
+    expect(searchResultsBox!.width, 'search-results full width').toBeGreaterThanOrEqual(300);
+    expect(searchResultsBox!.height, 'search-results visible height').toBeGreaterThanOrEqual(100);
     await page.keyboard.press('Escape');
 
     // New Tab while typing.
@@ -41,6 +44,9 @@ test('IME-shrunk viewport keeps Search, New Tab and the IconPicker usable', asyn
     await page.waitForTimeout(400);
     await fits('.new-tab-dialog');
     await expect(page.locator('.new-tab-results')).toBeVisible();
+    const newTabResultsBox = await page.locator('.new-tab-results').boundingBox();
+    expect(newTabResultsBox!.width, 'new-tab-results full width').toBeGreaterThanOrEqual(300);
+    expect(newTabResultsBox!.height, 'new-tab-results visible height').toBeGreaterThanOrEqual(100);
     await page.keyboard.press('Escape');
 
     // Icon picker must not summon the keyboard and must stay fully visible.

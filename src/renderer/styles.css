@@ -3643,17 +3643,29 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
     transform: none !important;
     border-radius: 12px !important;
   }
+  /* Search & New Tab use an explicit visible-viewport height so flex:1 results
+     never collapse or collide with sibling chrome when the soft keyboard opens. */
+  .modal-backdrop ~ .search-dialog,
+  .modal-backdrop ~ .new-tab-dialog {
+    height: calc(var(--vvh, 100dvh) - 16px) !important;
+  }
   .search-dialog .search-content,
-  .new-tab-dialog .new-tab-body { min-height: 0; }
+  .new-tab-dialog .new-tab-body {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-height: 0;
+  }
   .search-results, .new-tab-results { min-height: 0; overflow-y: auto; }
   .new-tab-dialog .new-tab-preview, .search-dialog .search-preview { display: none; }
-  .new-tab-footer, .search-footer { flex: 0 0 auto; }
+  .new-tab-footer, .search-footer { display: none !important; }
   /* Pickers and popovers never outgrow the visible viewport behind the keyboard. */
+  .is-mobile-sheet,
   .icon-picker, .cover-menu, .page-appearance-menu, .more-popover, .inbox-popover, .sidebar-popover {
     max-height: calc(var(--vvh, 100dvh) - 16px) !important;
   }
   .icon-picker { display: flex; flex-direction: column; overflow: hidden; }
-  .icon-picker-grid { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }
+  .icon-picker-scroll { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+  .icon-picker-scroll .icon-picker-grid { flex: none; min-height: 0; overflow: visible; }
+  .icon-picker-grid-vectors { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .icon-picker-bottom-bar { flex: 0 0 auto; }
   /* BlockNote's formatting toolbar only shows for real, non-empty selections. */
   .blocknote-workspace:not(.has-text-selection) .bn-formatting-toolbar { display: none !important; }

@@ -343,7 +343,8 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
     }
 
     const assets = entityMap(doc, 'assets');
-    removeMissing(assets, new Set((snapshot.assets ?? []).map((asset) => asset.id)));
+    const activeAssetIds = new Set((snapshot.assets ?? []).map((asset) => asset.id));
+    removeMissing(assets, activeAssetIds);
     // Chunk payloads live in a ROOT-level map keyed by `<assetId>:<index>`.
     // Two peers uploading the same asset concurrently would otherwise each
     // create the same nested `chunks` Y.Map and one whole subtree would lose;
@@ -357,6 +358,13 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
         const key = `${asset.id}:${index}`;
         if (!chunkStore.has(key) || chunkStore.get(key) !== chunk) chunkStore.set(key, chunk);
       });
+    }
+    // Garbage-collect chunks belonging to deleted assets so the CRDT doc never leaks orphaned binaries.
+    // Keep all chunks of active assets so a peer with a partial upload never deletes chunks uploaded by another peer.
+    for (const key of Array.from(chunkStore.keys())) {
+      const sep = key.lastIndexOf(':');
+      const ownerId = sep > 0 ? key.slice(0, sep) : key;
+      if (!activeAssetIds.has(ownerId)) chunkStore.delete(key);
     }
 
     if (snapshot.home) {

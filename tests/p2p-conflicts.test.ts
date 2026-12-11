@@ -209,5 +209,27 @@ describe('P2P offline conflict convergence', () => {
     expect(restored.customEmoji).toEqual(source.customEmoji);
     expect(restored.workspaceSettings?.sidebarGroups).toEqual(source.workspaceSettings?.sidebarGroups);
   });
+
+  it('garbage-collects root assetChunks entries when an asset is deleted', () => {
+    const doc = new Y.Doc();
+    const assetId = 'c'.repeat(64);
+    const withAsset = edited((snapshot) => {
+      snapshot.assets = [{
+        id: assetId,
+        mime: 'image/webp',
+        size: 512,
+        chunks: [Buffer.from('chunk-0').toString('base64'), Buffer.from('chunk-1').toString('base64')],
+      }];
+    });
+    applySnapshotToDoc(doc, withAsset);
+    expect(doc.getMap('assetChunks').size).toBe(2);
+
+    const withoutAsset = edited((snapshot) => {
+      snapshot.assets = [];
+    });
+    applySnapshotToDoc(doc, withoutAsset);
+    expect(doc.getMap('assetChunks').size).toBe(0);
+    expect(snapshotFromDoc(doc).assets).toEqual([]);
+  });
 });
 
