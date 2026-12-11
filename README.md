@@ -4,7 +4,7 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 
 ![AL-Dafter logo](assets/al-dafter-logo.png)
 
-## Highlights (`v0.10.1`)
+## Highlights (`v0.10.2`)
 
 - **BlockNote Editor & Notion `/` Slash Menu:** Seamless click-to-type editing with canonical Notion block names, floating visual hover preview cards, authentic heading scale, sticky Page Outline Rail, block text/background colors, Toggle headings 1–4, real CSS Grid 2–5 columns, Callouts with emoji/color pickers, offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, synced blocks, `Table of contents`, `Breadcrumb`, and a transparent freely resizable **Whiteboard**.
 - **Excel-like `Text Table` Block:** Typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
@@ -66,7 +66,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 
 ## MCP agent access (ready for any agent)
 
-AL-Dafter ships a local **stdio MCP server** (`v0.10.1`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
+AL-Dafter ships a local **stdio MCP server** (`v0.10.2`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
 
 Build and run directly:
 
@@ -107,7 +107,7 @@ Works with **Claude Desktop**, **Claude Code**, **Cursor**, **Windsurf**, **Code
 
 ## Documentation
 
-- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.10.1`.
+- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.10.2`.
 - [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md) — complete setup and 24-tool reference for connecting AI agents via MCP.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and file map.
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — practical development, theming, and release recipes.

@@ -1,5 +1,13 @@
 # AL-Dafter Changelog
 
+## [0.10.2] - 2026-12-11
+
+### Android Soft-Keyboard (IME) Fixes & CRDT Convergence Hardening
+- **Android Single-Pass IME & System-Bar Insets:** Disabled Capacitor 8's competing `SystemBars` inset listener (`insetsHandling: 'disable'` in `capacitor.config.ts`) and unified `systemBars | displayCutout | ime` padding into a single `DecorView` listener in `MainActivity.java` that zeroes handled insets downstream rather than returning `CONSUMED`. Eliminates double-subtraction of keyboard height that previously collapsed the WebView above Android soft keyboards and caused blank voids on Samsung/Pixel phones.
+- **Mobile IME Viewport, Sheets & Dialogs:** Added `visualViewport` + baseline-height tracking (`src/renderer/viewport.ts` exposing `--vvh`, `--vv-top`, `--kb-inset`, and `html.is-ime-open`). Prevented Radix mobile bottom sheets (`IconPicker`, `CoverPicker`, `•••`) from auto-focusing filter inputs on touch devices, fixed `.search-content` CSS cascade order so mobile search results stay full-width, gave mobile `Search` and `New Tab` dialogs explicit `--vvh` height while hiding desktop shortcut footers, and pinned BlockNote's formatting toolbar on mobile strictly to non-empty text selections (scoped per editor instance so Side Peek works independently) while keeping the active caret scrolled into view.
+- **Deterministic P2P CRDT Convergence & Chunk GC:** Sorted all entity arrays in `snapshotFromDoc` for byte-identical convergence across peers, moved asset chunks to root-level `assetChunks` keyed `${assetId}:${index}` (preventing mid-upload concurrent nested-map overwrite loss while keeping legacy fallback reads), and added garbage collection for deleted assets' chunk entries.
+- **Verification & Test Expansion:** Expanded unit/integration suite (`tests/viewport.test.ts`, `tests/p2p-conflicts.test.ts` — 197/197 tests) and E2E coverage (`tests/e2e/mobile-ime.spec.ts`), verified live on Android Pixel 5 with Gboard open, and confirmed 16k-page benchmark (`npm run bench:16k`) and security audits pass.
+
 ## [0.10.1] - 2026-12-10
 
 ### Custom Emojis, Mobile Polish & Complete P2P CRDT Sync
