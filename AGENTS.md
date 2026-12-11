@@ -301,6 +301,15 @@ rules below.
 - **CRDT determinism and asset durability.** `snapshotFromDoc()` sorts every entity list (Y.Map order is client-local) and asset chunks now live in the root-level `assetChunks` map keyed `<assetId>:<index>`, so two peers uploading chunks of the same asset concurrently merge instead of one subtree being discarded (legacy nested chunks are still read). Covered by `tests/p2p-conflicts.test.ts` (concurrent offline edits, long offline drift with mid-upload reconnect, snapshot round-trip).
 - **Verification:** `npm run typecheck` clean; `npm test` **195/195** (33 files); full Playwright E2E **192/192** (`--workers=1`, 0 skipped); `npm run bench:16k` all thresholds pass; `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical. The Android debug APK builds and installs on the Pixel 5 emulator; live device UI verification was blocked because the emulator was held by another device session.
 
+### Polish Pass L (mobile-first, v0.11.0)
+
+- **Mobile-first shell (`src/renderer/components/mobile/`, `mobile.css`).** Everything is scoped to `<= 760px`; desktop markup and CSS are unchanged. Hub views get the pill bar (workspace avatar menu, sidebar drawer trigger, Home/Graph/Library/Meetings/Inbox), page views get one 48px header row (back, drawer, title + section, tab counter, share, `•••`), and a floating bottom bar provides Search, the offline `Jump to page…` switcher and New page. No AI, accounts, upgrade or members entries exist.
+- **Home hub.** Recents carousel (snap scrolling) plus the full workspace tree with section expanders, add-page buttons, per-row actions and `View more` pagination. The sidebar keeps no Recents section.
+- **Editor toolbar.** An above-keyboard 44px toolbar (insert sheet, heading cycle, to-do/bullet/numbered toggles, bold/italic/underline/code, undo/redo, block actions, hide keyboard) where every control calls `preventDefault()` on mousedown so the keyboard never dismisses. The grouped block actions sheet offers insert, turn-into, colors, copy link, duplicate, move up/down, delete and comment, with a `Last edited · <profile>` footer and no AI.
+- **Search.** On mobile it becomes a full visible-viewport sheet with the input docked at the bottom above the keyboard and a scrollable result list.
+- **Databases.** Board columns snap horizontally at 84vw, the table pins its first column, and card menus include `Move to group…` for touch users.
+- **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **197/197** (`--workers=1`, 0 skipped) including the new `mobile-shell.spec.ts`; `security:audit` and `npm audit --audit-level=high` pass; the Android debug APK builds.
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.

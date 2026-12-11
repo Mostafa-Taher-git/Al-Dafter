@@ -9,6 +9,10 @@ import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { NewTabDialog } from './components/NewTabDialog';
 import { LibraryView } from './components/LibraryView';
+import { MobileTopPills } from './components/mobile/MobileTopPills.js';
+import { MobileBottomBar } from './components/mobile/MobileBottomBar.js';
+import { MobileHomeHub } from './components/mobile/MobileHomeHub.js';
+import { computeImeMetrics } from './viewport';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
 import { DatabaseView } from './components/DatabaseView';
@@ -30,6 +34,7 @@ import type { PageDragPayload } from './page-drag';
 // overrides in styles.css win the cascade (slash menu, side menu, toolbars).
 import '@blocknote/ariakit/style.css';
 import './styles.css';
+import './mobile.css';
 
 export default function App(): React.ReactElement {
   const [loading, setLoading] = useState(true);
@@ -58,11 +63,29 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
   }, [settings.language]);
+  useEffect(() => {
+    const update = (): void => {
+      setIsMobileViewport(window.innerWidth <= 760);
+      const viewport = window.visualViewport;
+      setImeOpen(viewport ? computeImeMetrics(window.innerHeight, viewport.height, viewport.offsetTop).keyboardOpen : false);
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
+    };
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => window.innerWidth <= 760);
+  const [imeOpen, setImeOpen] = useState(false);
   const [sidebarPeekOpen, setSidebarPeekOpen] = useState(false);
   const sidebarPeekOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarPeekCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1834,6 +1857,19 @@ export default function App(): React.ReactElement {
         />
       );
     }
+    if (isMobileViewport) {
+      return (
+        <MobileHomeHub
+          pages={pages} groups={settings.sidebarGroups} currentPageId={null}
+          onOpenPage={(id) => void openPage(id)}
+          onCreateSubpage={(parentId) => void createPage('', parentId, undefined, undefined, true)}
+          onCreatePageInGroup={(groupId) => void createPage('', null, groupId || undefined)}
+          onRenamePage={renamePage} onToggleFavorite={toggleFavoritePage} onDuplicatePage={duplicatePage}
+          onMovePageToSection={(id, groupId) => movePagesToSection([id], groupId)}
+          onCopyPageLink={copyPageLinkById} onTrashPage={(id) => void trashPage(id)}
+        />
+      );
+    }
     return (
       <HomeView
         settings={settings} pages={pages} databases={databases} profileName={settings.profileName}
@@ -1956,6 +1992,7 @@ export default function App(): React.ReactElement {
     : view && ['home', 'favorites', 'trash', 'graph', 'meetings', 'library', 'settings'].includes(view.kind)
       ? view.kind as SpecialView : null;
 
+  const isHubView = Boolean(view && ['home', 'graph', 'library', 'meetings', 'favorites', 'trash'].includes(view.kind));
   const topbarProps: React.ComponentProps<typeof Topbar> = {
     title: currentTitle, page: view?.kind === 'page' ? detail?.page ?? null : null, pages, groups: settings.sidebarGroups,
     viewKind: view?.kind ?? 'home', saving, editedAt: detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0,
@@ -1972,7 +2009,7 @@ export default function App(): React.ReactElement {
     onDuplicate: () => void duplicateCurrentPage(), onMove: moveCurrentPage,
     onAppearanceChange: updatePageAppearance, onToggleLock: togglePageLock,
     onCustomizeLayout: detail ? (anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor }) : undefined,
-    onOpenGraph: () => openSpecial('graph'), onComments: focusPageComments, onError: showError,
+    onOpenGraph: () => openSpecial('graph'), onHome: () => openSpecial('home'), onComments: focusPageComments, onError: showError,
     onTrash: () => void trashCurrentPage(), onImport: () => openSettings('import'),
   };
 
@@ -1991,7 +2028,7 @@ export default function App(): React.ReactElement {
     >
       <Sidebar
         pages={pages} databases={databases.filter((database) => !database.pageId)}
-        currentPageId={view?.kind === 'page' ? view.id : null}
+        currentPageId={null}
         currentDatabaseId={view?.kind === 'database' ? view.id : null}
         special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
         onPeekOpen={openSidebarPeek} onPeekClose={closeSidebarPeek}
@@ -2013,7 +2050,19 @@ export default function App(): React.ReactElement {
       />
       {mobileSidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close sidebar" onClick={closeMobileSidebar} />}
 
-      <div className="workspace-column">
+      <div className="workspace-column" data-mobile-hub={isMobileViewport && isHubView ? 'true' : undefined}>
+        {isMobileViewport && isHubView && (
+          <MobileTopPills
+            active={view && view.kind !== 'page' && view.kind !== 'database' ? view.kind : null}
+            workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} p2pStatus={p2pStatus}
+            inboxItems={settings.inboxItems ?? []}
+            onInboxItemsChange={(updater) => updateSettings((current) => ({ inboxItems: updater(current.inboxItems ?? []) }))}
+            onToggleSidebar={toggleSidebar}
+            onOpenView={(id) => openSpecial(id as SpecialView)}
+            onOpenSettings={() => openSettings('general')} onOpenSync={() => openSettings('sync')}
+            onOpenTrash={() => openSpecial('trash')} onOpenHelp={() => openSettings('general')}
+          />
+        )}
         <Topbar row="tabs" {...topbarProps} />
         <div className="workspace-body">
           <main className="main-pane">
@@ -2024,6 +2073,14 @@ export default function App(): React.ReactElement {
           {peek?.mode === 'side' && peekPanel}
         </div>
       </div>
+
+      {isMobileViewport && !imeOpen && !settingsOpen && !searchOpen && !newTabOpen && !shareOpen && !peek && !customizeLayoutFor && (
+        <MobileBottomBar
+          onSearch={() => setSearchOpen(true)}
+          onQuickSwitcher={() => setNewTabOpen(true)}
+          onNewPage={() => void createPage('', null)}
+        />
+      )}
 
       {peek?.mode === 'center' && createPortal(
         <>

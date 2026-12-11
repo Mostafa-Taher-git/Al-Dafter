@@ -336,3 +336,22 @@
 
 #### Verification
 `npm run typecheck` clean; `npm test` **195/195** (33 files); full Playwright E2E **192/192** (0 skipped); `npm run bench:16k` all thresholds PASS; `package:win`, `packaged-smoke`, `package:ota`, `security:audit` pass; `npm audit --audit-level=high` 0 high/critical.
+
+---
+
+## Mobile-First Experience (Pass L, v0.11.0)
+
+### Attempt 1 - Commit pending - **VERDICT: `PASS`**
+
+#### Delivered (all scoped to <=760px; desktop CSS/markup untouched)
+- Mobile pill bar for hub views, single 48px page header, floating bottom action bar, Home hub (recents carousel + full workspace tree), above-keyboard editor toolbar, grouped block actions sheet, full-width bottom-input Search, board snap columns + `Move to group…`, sticky table first column, mobile Meetings empty state. No AI, no accounts, no upgrade/members.
+- Preserved contracts: `Open sidebar` drawer + backdrop, 44px sidebar footer/quick button, `More page actions` bottom sheet with `Customize layout`, IME 390x380 Search/New Tab/IconPicker behavior, no `.bn-formatting-toolbar` for a collapsed cursor.
+
+#### Defects found & fixed during the pass
+- Editor toolbar unmounted when a sheet took focus (the portaled sheet disappeared): the toolbar now stays mounted and is hidden with CSS while idle.
+- Bottom action bar overlapped the editor toolbar: it now stacks above it while the editor is focused.
+- Board card menu `Move to group…` verified; the board test needed the sidebar drawer opened first on mobile.
+- One pre-existing E2E depended on the sidebar being expanded (collapsed by default since Pass E); it now expands its parent explicitly.
+
+#### Verification
+`npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **197/197** (0 skipped) across portrait 390x844, IME 390x380, landscape 844x390, Light/Dark and Arabic RTL; `security:audit` and `npm audit --audit-level=high` (0 high/critical) pass; Android debug APK builds with Gradle/JBR.

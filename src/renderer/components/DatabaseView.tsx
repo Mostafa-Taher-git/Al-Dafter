@@ -1004,6 +1004,28 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row)); }}><PanelRightOpen size={14} />Open in side peek</button>
             )}
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); void duplicateRow(row); }}><Copy size={14} />Duplicate</button>
+            {(() => {
+              const groupColumn = database.columns.find((column) => column.id === config.groupBy)
+                ?? database.columns.find((column) => column.type === 'status' || column.type === 'select');
+              if (!groupColumn) return null;
+              const options = Array.from(new Set([
+                ...(groupColumn.options ?? []),
+                ...(detail?.rows ?? []).map((item) => String(item.cells[groupColumn.id] ?? '')).filter(Boolean),
+              ]));
+              if (options.length === 0) return null;
+              return (
+                <div className="board-card-move" role="group" aria-label="Move to group">
+                  <span>Move to group…</span>
+                  {options.map((option) => (
+                    <button
+                      type="button" role="menuitem" key={option}
+                      className={String(row.cells[groupColumn.id] ?? '') === option ? 'is-active' : ''}
+                      onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void saveCell(row, groupColumn.id, option, row.revision); }}
+                    >{option}</button>
+                  ))}
+                </div>
+              );
+            })()}
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
           </NotionPopover>

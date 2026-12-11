@@ -229,6 +229,7 @@ export function SearchDialog({
       title="Search workspace"
       initialFocusRef={inputRef}
     >
+      <div className="search-mobile-header" aria-hidden="true">Search</div>
       <div className="search-input-wrap">
         <Search size={19} />
         <input

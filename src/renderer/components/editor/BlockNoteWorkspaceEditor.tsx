@@ -25,6 +25,7 @@ import {
   MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2, Workflow,
 } from 'lucide-react';
 import { NotionSlashMenu, type NotionSlashItem } from './SlashMenu';
+import { MobileEditorToolbar } from '../mobile/MobileEditorToolbar.js';
 
 export interface BlockNoteWorkspaceEditorProps {
   pageId: string;
@@ -44,6 +45,7 @@ export interface BlockNoteWorkspaceEditorProps {
   onCreatePage: () => Promise<PageRecord | null>;
   onCreateDatabase: (type?: DatabaseViewType) => Promise<void>;
   onComment: () => void;
+  profileName?: string;
   onError: (message: string) => void;
   /** Sidebar page dropped between editor blocks. */
   onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
@@ -474,7 +476,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
     onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onOpenPage,
-    onCreatePage, onCreateDatabase, onComment, onError, onPageDrop,
+    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop,
   } = props;
   const theme = useColorScheme();
   const initialContent = useMemo(() => {
@@ -1010,6 +1012,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
         </BlockNoteView>
+        <MobileEditorToolbar editor={editor} profileName={profileName ?? 'Local user'} onComment={onComment} />
         {pasteMenu && (
           <div className="paste-as-menu" style={{ top: pasteMenu.top, left: pasteMenu.left }} role="listbox" aria-label="Paste as">
             <div className="paste-as-header">Paste as</div>

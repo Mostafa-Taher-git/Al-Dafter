@@ -517,9 +517,12 @@ test('trashing a parent closes an open child editor', async () => {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    await page.locator('.page-tree-row').filter({ hasText: 'Child page' }).locator('.tree-page-link').click();
-    await expect(page.locator('.editor-title')).toHaveValue('Child page');
     const parentRow = page.locator('.page-tree-row').filter({ hasText: 'Parent page' });
+    const childLink = page.locator('.page-tree-row').filter({ hasText: 'Child page' }).locator('.tree-page-link');
+    // The sidebar starts collapsed: expand the parent before opening the child.
+    if (await childLink.count() === 0) await parentRow.locator('.tree-chevron').click();
+    await childLink.click();
+    await expect(page.locator('.editor-title')).toHaveValue('Child page');
     await parentRow.hover();
     await parentRow.getByRole('button', { name: 'Delete, duplicate, and more for Parent page', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();

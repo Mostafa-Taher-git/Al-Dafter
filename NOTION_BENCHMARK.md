@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-11 (v0.10.1, Pass K mobile IME + CRDT audit)
+Last updated: 2026-12-11 (v0.10.2, Pass L mobile-first)
 
 ## Scope and method
 
@@ -54,6 +54,17 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Polish Pass L verification record (2026-12-11, v0.11.0)
+
+Mobile-first experience (desktop unchanged):
+
+- **Shell:** mobile pill bar on hub views (workspace avatar menu, `Open sidebar`, Home/Graph/Library/Meetings/Inbox), a single 48px page header (back, drawer, title + section, tab counter, share, `•••` bottom sheet), and a floating bottom bar (Search, `Jump to page…`, New page). Zero AI/account/upgrade items.
+- **Home hub:** recents snap carousel + expandable workspace tree with add-page, row actions and pagination; no Recents in the sidebar.
+- **Editor:** above-keyboard toolbar with insert sheet, heading cycle, list toggles, marks, undo/redo, grouped block actions sheet (turn into, colors, duplicate, move, delete, comment, `Last edited`) and hide-keyboard; mousedown is always prevented so the IME stays open.
+- **Search:** full-viewport mobile sheet with a bottom-docked input and scrollable results.
+- **Databases/Meetings:** 84vw snap board columns, sticky first table column, card `Move to group…`, centered mobile meetings empty state.
+- **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **197/197** (`--workers=1`, 0 skipped) including portrait, IME 390x380, landscape, light theme, Arabic RTL and the existing mobile contracts; `security:audit` and `npm audit --audit-level=high` pass; Android debug APK builds.
 
 ## Polish Pass K verification record (2026-12-11, v0.10.1)
 

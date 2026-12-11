@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare,
-  LayoutTemplate, MoreHorizontal, Network, Palette, Plus, Redo2, Search, Star, Trash2, Undo2, X,
+  LayoutTemplate, MoreHorizontal, Network, Palette, PanelLeftOpen, Plus, Redo2, Search, Share2, Star, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
@@ -28,6 +28,7 @@ interface PageBarProps {
   canRedo: boolean;
   onUndo: () => void;
   onOpenPage: (id: string) => void;
+  onHome: () => void;
   onShare: () => void;
   onCopyLink: () => void;
   onCopyContents: () => void;
@@ -298,7 +299,7 @@ function TopbarBase({
   title, page, pages, groups, viewKind, saving, editedAt, favorite, commentCount, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, tabs, onSelectTab, onCloseTab, onNewTab,
   onBack, onForward, onUndo, onRedo,
-  onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
+  onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onHome, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
   onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
   row = 'both',
 }: Props): React.ReactElement {
@@ -417,6 +418,10 @@ function TopbarBase({
       )}
       {row !== 'tabs' && (
       <div className="topbar-row topbar-page-row">
+        <span className="mobile-page-lead">
+          <button type="button" className="mobile-page-back" aria-label="Go back" onClick={() => { if (canGoBack) onBack(); else onHome(); }}><ChevronLeft size={19} /></button>
+          <button type="button" className="mobile-sidebar-trigger" aria-label="Open sidebar" onClick={onToggleSidebar}><PanelLeftOpen size={17} /></button>
+        </span>
         <div className="breadcrumbs">
           {isPage ? (
             <PageBreadcrumbs page={page} pages={pages} groups={groups} onOpenPage={onOpenPage} />
@@ -429,6 +434,10 @@ function TopbarBase({
         </div>
 
         <div className="topbar-actions">
+          <button type="button" className="mobile-tab-count" aria-label="Open tabs" onClick={onNewTab}>
+            <span aria-hidden="true">▤</span>{tabs.length}
+          </button>
+          <button type="button" className="mobile-share-button" aria-label="Share page" onClick={onShare}><Share2 size={17} /></button>
           <span className={`save-state ${saving ? 'is-saving' : ''}`} aria-live="polite">
             {saving ? 'Saving…' : editedLabel(editedAt)}
           </span>

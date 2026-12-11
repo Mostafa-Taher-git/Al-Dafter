@@ -61,6 +61,17 @@ export function MeetingsView({ pages, onOpenPage, onNewMeeting }: {
         </button>
       </header>
 
+      {meetings.length === 0 && (
+        <div className="meetings-empty-state">
+          <CalendarDays size={26} aria-hidden="true" />
+          <strong>No meetings yet</strong>
+          <span>Capture local meeting notes anytime</span>
+          <button type="button" className="primary-button" onClick={() => onNewMeeting(`Meeting — ${selected.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`)}>
+            <Plus size={14} /> Start new meeting
+          </button>
+        </div>
+      )}
+
       <div className="meetings-layout">
         <div className="meetings-calendar" role="grid" aria-label="Meetings calendar">
           <div className="meetings-calendar-head">

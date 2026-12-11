@@ -1,0 +1,264 @@
+import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, Vault } from './helpers.js';
+import type { ElectronApplication, Page } from './helpers.js';
+
+async function openHome(page: Page): Promise<void> {
+  if (await page.locator('.center-peek-backdrop').count() > 0) {
+    await page.locator('.center-peek-backdrop').click({ position: { x: 4, y: 4 } });
+    await expect(page.locator('.page-peek.center-peek')).toHaveCount(0);
+  }
+  if (await page.locator('.sidebar.is-mobile-open').count() === 0) {
+    await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+  }
+  await page.locator('.sidebar-nav').getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.locator('.mobile-top-pills')).toBeVisible();
+}
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console.error: ${message.text()}`); });
+  return errors;
+}
+
+test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const errors = collectErrors(page);
+
+    // Bottom bar on the page view (no AI wording anywhere).
+    await expect(page.locator('[data-testid="mobile-bottom-bar"]')).toBeVisible();
+    const bottomBar = page.locator('[data-testid="mobile-bottom-bar"]');
+    for (const label of ['Search workspace', 'Quick switcher', 'New page']) {
+      await expect(bottomBar.getByRole('button', { name: label, exact: true })).toBeVisible();
+    }
+    expect(await page.getByText(/Ask AI|Notetaker|Upgrade plan|Switch workspace|Members/i).count()).toBe(0);
+
+    await openHome(page);
+    const pills = page.locator('.mobile-top-pills');
+    for (const label of ['Home', 'Graph', 'Library', 'Meetings', 'Inbox']) {
+      await expect(pills.getByRole('button', { name: new RegExp(`^${label}`) }).first()).toBeVisible();
+    }
+    await expect(page.locator('.workspace-column[data-mobile-hub="true"] .topbar-tab-row')).toBeHidden();
+
+    // Workspace avatar menu: local-only entries.
+    await page.getByRole('button', { name: 'Workspace menu', exact: true }).click();
+    const workspaceMenu = page.getByRole('menu', { name: 'Workspace menu' });
+    await expect(workspaceMenu).toBeVisible();
+    for (const label of ['Settings', 'Trash', 'Help & shortcuts']) {
+      await expect(workspaceMenu.getByRole('menuitem', { name: new RegExp(label) })).toBeVisible();
+    }
+    expect(await workspaceMenu.getByText(/Switch workspace|Upgrade plan|Members|Ask AI/i).count()).toBe(0);
+    await page.keyboard.press('Escape');
+
+    // Home hub: recents carousel + expandable workspace tree.
+    const hub = page.locator('[data-testid="mobile-home-hub"]');
+    await expect(hub).toBeVisible();
+    await expect(hub.getByRole('button', { name: /Recents/ })).toBeVisible();
+    await expect(hub.locator('.mobile-recents-carousel')).toBeVisible();
+    await hub.locator('.mobile-home-section-toggle').first().click();
+    const addInside = hub.locator('[aria-label^="Add a page inside"]').first();
+    await expect(addInside).toBeVisible();
+    const before = await page.evaluate(async () => (await window.alDafter.pages.list(true)).length);
+    await addInside.click();
+    await expect.poll(() => page.evaluate(async () => (await window.alDafter.pages.list(true)).length), { timeout: 15000 }).toBeGreaterThan(before);
+    // The subpage opens in Center Peek: close it deterministically before navigating.
+    await expect(page.locator('.page-peek.center-peek')).toBeVisible();
+    await page.locator('.center-peek-backdrop').click({ position: { x: 4, y: 4 } });
+    await expect(page.locator('.page-peek.center-peek')).toHaveCount(0);
+    await openHome(page);
+
+    // Pill navigation opens Graph/Library/Meetings with the same shell.
+    for (const label of ['Graph', 'Library', 'Meetings']) {
+      await pills.getByRole('button', { name: new RegExp(`^${label}`) }).first().click();
+      await expect(pills).toBeVisible();
+      await expect(page.locator('.mobile-top-pills .mobile-pill.is-active')).toHaveText(label);
+    }
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('mobile page header is one 48px row and the editor toolbar edits blocks without losing focus', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const errors = collectErrors(page);
+
+    const row = page.locator('.topbar-page-row');
+    await expect(row).toBeVisible();
+    expect((await row.boundingBox())?.height ?? 0).toBeLessThanOrEqual(50);
+    for (const label of ['Go back', 'Open sidebar', 'More page actions']) {
+      await expect(page.getByRole('button', { name: label, exact: true }).first()).toBeVisible();
+    }
+    await expect(page.locator('.mobile-tab-count')).toBeVisible();
+    await expect(page.locator('.topbar-tab-row')).toBeHidden();
+
+    // The ••• sheet still opens the page actions.
+    await page.getByRole('button', { name: 'More page actions', exact: true }).last().click();
+    const sheet = page.getByRole('menu', { name: 'Page actions' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('menuitem', { name: 'Customize layout' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Mobile editor toolbar appears when the editor is focused.
+    const block = page.locator('.bn-inline-content').first();
+    await block.click();
+    const toolbar = page.locator('[data-testid="mobile-editor-toolbar"]');
+    await expect(toolbar).toBeVisible();
+    await page.keyboard.type('hello mobile');
+    await page.keyboard.press('Control+a');
+    await toolbar.getByRole('button', { name: 'Bold', exact: true }).click();
+    await expect(page.locator('.bn-inline-content strong').first()).toBeVisible();
+    await toolbar.getByRole('button', { name: 'Cycle heading', exact: true }).click();
+    await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
+    await toolbar.getByRole('button', { name: 'Toggle to-do', exact: true }).click();
+    await expect(page.locator('[data-content-type="checkListItem"]').first()).toBeVisible();
+
+    // Block actions sheet: duplicate, move, delete, comment, footer.
+    const blocksBefore = await page.locator('.bn-block-outer').count();
+    await toolbar.getByRole('button', { name: 'Block actions', exact: true }).click();
+    const actions = page.getByRole('dialog', { name: 'Block actions' });
+    await expect(actions).toBeVisible();
+    await expect(actions).toContainText('Last edited');
+    await expect(actions.getByText(/Ask AI|AI block|Notetaker/i)).toHaveCount(0);
+    await actions.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await expect.poll(() => page.locator('.bn-block-outer').count()).toBeGreaterThan(blocksBefore);
+    const afterDuplicate = await page.locator('.bn-block-outer').count();
+    await page.locator('.bn-inline-content').first().click();
+    await toolbar.getByRole('button', { name: 'Block actions', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Block actions' }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect.poll(() => page.locator('.bn-block-outer').count()).toBe(afterDuplicate - 1);
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('mobile search docks its input at the bottom and filters results', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    // Blur the editor so the above-keyboard toolbar gives way to the floating bar.
+    await page.locator('.editor-title').click();
+    await page.getByRole('button', { name: 'Search workspace', exact: true }).click();
+    const search = page.getByRole('dialog', { name: 'Search workspace' });
+    await expect(search).toBeVisible();
+    await expect(page.locator('.search-mobile-header')).toBeVisible();
+    const inputBox = await page.locator('.search-input-wrap').boundingBox();
+    const resultsBox = await page.locator('.search-results').boundingBox();
+    expect(inputBox!.y).toBeGreaterThan(resultsBox!.y);
+    await page.getByRole('textbox', { name: 'Search pages' }).fill('page');
+    await page.waitForTimeout(350);
+    await expect(page.locator('.search-results')).toBeVisible();
+    expect(await page.locator('.search-results [role="option"]').count()).toBeGreaterThan(0);
+
+    // IME-shrunk viewport stays inside 380px with a usable results list.
+    await page.setViewportSize({ width: 390, height: 380 });
+    await page.waitForTimeout(300);
+    const dialogBox = await search.boundingBox();
+    expect(dialogBox!.y).toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.y + dialogBox!.height).toBeLessThanOrEqual(381);
+    const compactResults = await page.locator('.search-results').boundingBox();
+    expect(compactResults!.width).toBeGreaterThanOrEqual(300);
+    expect(compactResults!.height).toBeGreaterThanOrEqual(100);
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('mobile board moves a card between groups from the card menu', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const vault = Vault.open(dataDir);
+    let databaseId = '';
+    try {
+      databaseId = vault.createDatabase({
+        name: 'Mobile board', pageId: null, viewType: 'board',
+        columns: [
+          { id: 'title', name: 'Name', type: 'text' },
+          { id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Done'] },
+        ],
+        viewConfig: { groupBy: 'status' },
+      }).id;
+      vault.addDatabaseRow(databaseId, { title: 'Card A', status: 'Todo' });
+      vault.addDatabaseRow(databaseId, { title: 'Card B', status: 'Done' });
+    } finally { vault.close(); }
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    await page.locator('.database-row').filter({ hasText: 'Mobile board' }).first().click();
+    await expect(page.locator('.board-column')).toHaveCount(2);
+    await page.getByRole('button', { name: 'More actions for Card A', exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Card actions' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByText('Move to group…', { exact: true })).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Done', exact: true }).click();
+    await expect.poll(() => page.evaluate(async (id) => {
+      const detail = await window.alDafter.databases.get(id);
+      return detail.rows.find((row) => row.cells.title === 'Card A')?.cells.status;
+    }, databaseId), { timeout: 15000 }).toBe('Done');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('mobile landscape, light theme and Arabic RTL stay overflow-free', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(300);
+    await expect(page.locator('.topbar-page-row')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    for (const [width, height] of [[390, 844], [390, 380], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width}x${height}`).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(async () => { await window.alDafter.settings.merge('app-settings', { theme: 'light', language: 'ar' }, { theme: 'dark', language: 'en' }); });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await openHome(page);
+    await expect(page.locator('.mobile-top-pills')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

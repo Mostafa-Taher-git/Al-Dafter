@@ -476,6 +476,7 @@ export function Editor({
               onCreatePage={onCreateChildPage}
               onCreateDatabase={onCreateDatabase}
               onComment={focusComments}
+              profileName={profileName}
               onError={onError}
               onPageDrop={onPageDrop}
             />
