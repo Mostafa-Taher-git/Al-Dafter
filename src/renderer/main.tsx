@@ -10,6 +10,7 @@ import 'katex/dist/katex.min.css';
 import App from './App';
 import { NotionTooltipProvider } from './components/RadixUI';
 import { prepareRuntimeApi } from './api';
+import { installVisualViewportTracking } from './viewport';
 import { registerPwa } from './pwa';
 
 const container = document.getElementById('root');
@@ -19,6 +20,7 @@ const root = createRoot(container);
 
 async function bootstrap(): Promise<void> {
   await prepareRuntimeApi();
+  installVisualViewportTracking();
   if (!Capacitor.isNativePlatform()) registerPwa();
   root.render(<StrictMode><NotionTooltipProvider><App /></NotionTooltipProvider></StrictMode>);
 }

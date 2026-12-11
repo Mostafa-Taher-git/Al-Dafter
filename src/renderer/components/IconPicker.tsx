@@ -4,6 +4,7 @@ import { PAGE_ICON_OPTIONS, PAGE_VECTOR_ICONS, PageIcon } from './PageIcon';
 import { uploadAsset } from '../assets';
 import { deriveEmojiName, useCustomEmoji } from '../custom-emoji-context';
 import { NotionPopover } from './RadixUI';
+import { shouldAutoFocusInput } from '../viewport';
 
 const EMOJI_CATEGORIES = [
   { id: 'recent', label: 'Recent', icon: '🕘', emojis: [] as string[] },
@@ -239,7 +240,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       {tab !== 'custom' && !addingCustom && (
         <label className="icon-picker-search">
           <Search size={15} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter…" aria-label="Filter icons" autoFocus />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter…" aria-label="Filter icons" autoFocus={shouldAutoFocusInput()} />
           {query && <button type="button" aria-label="Clear icon filter" onClick={() => setQuery('')}><X size={13} /></button>}
           <button
             type="button"

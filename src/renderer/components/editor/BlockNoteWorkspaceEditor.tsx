@@ -743,6 +743,36 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase,
   }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase]);
 
+  // Mobile IME: BlockNote's formatting toolbar may only appear for real,
+  // non-empty text selections - never for a collapsed cursor - and the active
+  // caret must stay above the soft keyboard.
+  useEffect(() => {
+    const workspace = document.querySelector('.blocknote-workspace');
+    const update = (): void => {
+      const selection = window.getSelection();
+      const anchor = selection?.anchorNode;
+      const inside = Boolean(workspace && anchor && workspace.contains(anchor));
+      const hasRange = Boolean(selection && !selection.isCollapsed && selection.toString().trim());
+      workspace?.classList.toggle('has-text-selection', inside && hasRange);
+    };
+    document.addEventListener('selectionchange', update);
+    update();
+    return () => document.removeEventListener('selectionchange', update);
+  }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const onResize = (): void => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active) return;
+      if (!active.closest('.blocknote-workspace') && !active.classList.contains('editor-title')) return;
+      window.setTimeout(() => active.scrollIntoView({ block: 'nearest' }), 80);
+    };
+    viewport.addEventListener('resize', onResize);
+    return () => viewport.removeEventListener('resize', onResize);
+  }, []);
+
   const pageItems = useCallback((query: string): PageRecord[] => pages
     .filter((page) => !page.hiddenInTree && !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(query.toLowerCase()))
     .slice(0, 8), [pages]);

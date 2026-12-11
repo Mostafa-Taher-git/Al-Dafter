@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-10 (v0.9.2, Polish Pass J)
+Last updated: 2026-12-11 (v0.10.1, Pass K mobile IME + CRDT audit)
 
 ## Scope and method
 
@@ -54,6 +54,15 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Polish Pass K verification record (2026-12-11, v0.10.1)
+
+Mobile IME, CRDT conflict convergence and final pre-release audit:
+
+- **Mobile IME:** the visual viewport drives `--vvh`/`--vv-top`/`--kb-inset`; Search/New Tab/Move/Share/pickers fill the visible above-keyboard area with scrollable results, IconPicker and menus are capped, pickers no longer auto-focus on touch, and BlockNote's formatting toolbar only appears for a real selection with the caret kept in view.
+- **CRDT audit:** converged snapshots are now deterministic (sorted entity lists); asset chunks moved to the root-level `assetChunks` map so concurrent/mid-upload peers merge instead of losing a subtree. New tests cover concurrent offline edits across pages, blocks, databases, comments, emoji, home and sidebar groups; long offline drift with assets/whiteboards/trash; and a full snapshot round-trip.
+- **Verification:** `npm run typecheck` clean; `npm test` **195/195** (33 files); full Playwright E2E **192/192** (`--workers=1`, 0 skipped); `npm run bench:16k` all thresholds pass (startup 4,056 ms, sidebar 595 nodes, New Tab 555 ms, search 25 ms, backlinks 227 ms, graphLinks 70 ms); `npm run package:win -- --publish never`, `packaged-smoke.mjs`, `npm run package:ota`, `npm run security:audit` pass; `npm audit --audit-level=high` reports 0 high/critical.
+- **Android:** debug APK builds and installs on the Pixel 5 emulator; live UI verification was blocked by an emulator session held by another agent.
 
 ## Polish Pass J verification record (2026-12-10, v0.10.0)
 

@@ -344,16 +344,19 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
 
     const assets = entityMap(doc, 'assets');
     removeMissing(assets, new Set((snapshot.assets ?? []).map((asset) => asset.id)));
+    // Chunk payloads live in a ROOT-level map keyed by `<assetId>:<index>`.
+    // Two peers uploading the same asset concurrently would otherwise each
+    // create the same nested `chunks` Y.Map and one whole subtree would lose;
+    // root-level types always merge, so distinct chunks are never discarded.
+    const chunkStore = doc.getMap<unknown>('assetChunks') as unknown as YMap;
     for (const asset of snapshot.assets ?? []) {
       const target = ensureMap(assets, asset.id);
       setFields(target, { mime: asset.mime, size: asset.size });
-      const chunks = ensureMap(target, 'chunks');
-      const entries = asset.chunks.map((chunk, index) => ({ chunk, index })).filter((item) => item.chunk.length > 0);
-      const indexes = new Set(entries.map((item) => String(item.index)));
-      for (const key of Array.from(chunks.keys())) if (!indexes.has(key)) chunks.delete(key);
-      for (const { chunk, index } of entries) {
-        if (!chunks.has(String(index)) || chunks.get(String(index)) !== chunk) chunks.set(String(index), chunk);
-      }
+      asset.chunks.forEach((chunk, index) => {
+        if (!chunk) return;
+        const key = `${asset.id}:${index}`;
+        if (!chunkStore.has(key) || chunkStore.get(key) !== chunk) chunkStore.set(key, chunk);
+      });
     }
 
     if (snapshot.home) {
@@ -495,14 +498,20 @@ function homeFromMap(value: YMap): HomeSettings | undefined {
   });
 }
 
-function assetFromMap(id: string, value: YMap): WorkspaceAsset | null {
+function assetFromMap(doc: Y.Doc, id: string, value: YMap): WorkspaceAsset | null {
   const mime = value.get('mime');
   const size = value.get('size');
-  const chunks = value.get('chunks');
-  if (typeof mime !== 'string' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > ASSET_SIZE_LIMIT || !(chunks instanceof Y.Map)) return null;
-  const rawEntries = Array.from((chunks as YMap).entries());
-  if (rawEntries.length > ASSET_CHUNK_LIMIT) return null;
-  const entries = rawEntries.map(([key, chunk]) => [key, chunk] as const);
+  if (typeof mime !== 'string' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > ASSET_SIZE_LIMIT) return null;
+  // Root-level chunk store merges across peers; fall back to the legacy nested map.
+  const entries: Array<[string, unknown]> = [];
+  for (const [key, chunk] of doc.getMap<unknown>('assetChunks').entries()) {
+    if (typeof key === 'string' && key.startsWith(`${id}:`)) entries.push([key.slice(id.length + 1), chunk]);
+  }
+  if (entries.length === 0) {
+    const legacy = value.get('chunks');
+    if (legacy instanceof Y.Map) for (const [key, chunk] of (legacy as YMap).entries()) entries.push([String(key), chunk]);
+  }
+  if (entries.length > ASSET_CHUNK_LIMIT) return null;
   if (entries.some(([key, chunk]) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) > ASSET_CHUNK_LIMIT - 1 || typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
   const normalizedIndexes = new Set(entries.map(([key]) => Number(key)));
   if (normalizedIndexes.size !== entries.length) return null;
@@ -533,7 +542,7 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
   for (const [id, value] of entityMap(doc, 'databaseRows').entries()) if (value instanceof Y.Map) snapshot.databaseRows.push(rowFromMap(id, value as YMap));
   for (const [id, value] of entityMap(doc, 'comments').entries()) if (value instanceof Y.Map) snapshot.comments.push(commentFromMap(id, value as YMap));
   for (const [id, value] of entityMap(doc, 'assets').entries()) if (value instanceof Y.Map) {
-    const asset = assetFromMap(id, value as YMap);
+    const asset = assetFromMap(doc, id, value as YMap);
     if (asset) snapshot.assets!.push(asset);
   }
   const home = homeFromMap(doc.getMap<unknown>('home') as unknown as YMap);
@@ -557,5 +566,13 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
     const workspaceSettings = normalizeWorkspaceSettings(Object.fromEntries(wsMap.entries()));
     if (workspaceSettings) snapshot.workspaceSettings = workspaceSettings;
   }
+  // Y.Map iteration order is client-local; sort every entity list so two
+  // converged peers serialize byte-identical snapshots.
+  snapshot.pages.sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+  snapshot.blocks.sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+  snapshot.databases.sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+  snapshot.databaseRows.sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+  snapshot.comments.sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
+  snapshot.assets?.sort((left, right) => left.id.localeCompare(right.id));
   return normalizeWorkspaceSnapshot(snapshot);
 }

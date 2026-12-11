@@ -317,3 +317,22 @@
 - `npm audit --audit-level=high`: 0 high/critical (10 moderate dev-chain advisories remain).
 
 **v0.10.0 APPROVED (`PASS`). Ready for the Lead Architect version bump and release.**
+
+---
+
+## Mobile IME, CRDT Conflict & Pre-Release Audit (v0.10.1, Pass K)
+
+### Attempt 1 - Commit pending - **VERDICT: `PASS` (Pixel 5 live check blocked by an external device session)**
+
+#### The 3 real-device bugs
+1. **IconPicker above the keyboard:** the filter input auto-focused on touch, summoning the IME. `shouldAutoFocusInput()` now focuses only on fine-pointer desktop widths; the picker is capped by the visible viewport (`--vvh`) with a scrollable grid and fixed bottom category bar.
+2. **New Tab / Search collapse while typing:** dialogs sized against `100dvh`, which Android WebView keeps at the pre-keyboard height. `src/renderer/viewport.ts` publishes the visual viewport (`--vvh`, `--vv-top`, `--kb-inset`, `html.is-ime-open`); on mobile the dialogs fill the visible area with `min-height:0` scrollable result lists.
+3. **BlockNote toolbar + vanished typing area:** the formatting toolbar is hidden on mobile unless a non-empty selection exists, and the caret scrolls into view when the IME resizes.
+
+#### Hidden errors uncovered by the exploratory/conflict matrix
+- **Non-deterministic snapshots:** `snapshotFromDoc()` serialized Y.Map iteration order (client-local), so two converged peers could produce different arrays. Every entity list is now sorted.
+- **Lost multi-chunk asset uploads:** concurrent peers created the same nested `chunks` Y.Map, and Yjs discarded one whole subtree. Chunks now live in the root-level `assetChunks` map keyed `<assetId>:<index>` (legacy nested chunks still read), so mid-upload reconnects merge.
+- **Android APK** builds and installs on the Pixel 5 emulator; the emulator was held by another device session for 120s, so live tapping was not performed (no other session was closed, per device rules).
+
+#### Verification
+`npm run typecheck` clean; `npm test` **195/195** (33 files); full Playwright E2E **192/192** (0 skipped); `npm run bench:16k` all thresholds PASS; `package:win`, `packaged-smoke`, `package:ota`, `security:audit` pass; `npm audit --audit-level=high` 0 high/critical.
