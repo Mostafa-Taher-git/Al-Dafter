@@ -504,9 +504,20 @@ export default function App(): React.ReactElement {
 
   useEffect(() => {
     if (!peek) return;
-    // Nested overlays (popovers, menus, selects) prevent Escape when they handle
-    // it; only close the peek when nothing inside consumed the key.
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Escape' && !event.defaultPrevented) closePeek(); };
+    // Nested overlays (popovers, menus, selects, modals) handle their own Escape;
+    // yield only when a nested overlay or active drag exists so @dnd-kit's 50ms
+    // post-click PointerSensor detach timer cannot swallow Escape on a freshly opened peek.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('.board-card.is-dragging')) return;
+      if (event.defaultPrevented) {
+        const hasNestedOverlay = Boolean(document.querySelector(
+          '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .peek-parent-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search',
+        ));
+        if (hasNestedOverlay) return;
+      }
+      closePeek();
+    };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [closePeek, peek]);

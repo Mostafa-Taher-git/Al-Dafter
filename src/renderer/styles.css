@@ -591,7 +591,7 @@ img { max-width: 100%; }
 .has-cover .editor-icon-wrap.is-empty { margin-top: -16px; margin-bottom: 0; }
 .page-icon-button { display: grid; place-items: center; width: 78px; height: 78px; padding: 0; border: 0; border-radius: 6px; background: transparent; }
 .page-icon-button:hover { background: rgb(255 255 255 / 5%); }
-.editor-title { display: block; width: 100%; max-width: none; height: auto; min-height: 52px; margin: 0; padding: 4px 8px; overflow: hidden; border: 0; background: transparent; color: var(--text-strong); font-size: 40px; font-weight: 700; line-height: 1.35; letter-spacing: -.025em; }
+.editor-title { display: block; width: 100%; max-width: none; height: auto; min-height: 52px; margin: 0; padding: 4px 8px; overflow: hidden; border: 0; background: transparent; color: var(--text-strong); font-size: 40px; font-weight: 700; line-height: normal; letter-spacing: -.025em; }
 .editor-title::placeholder { color: var(--text-strong); opacity: 1; }
 .editor-title:focus-visible { outline: none; }
 .editor-description { max-width: 689px; margin: 7px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
@@ -638,7 +638,7 @@ img { max-width: 100%; }
 .page-blocks { position: relative; width: 100%; max-width: 100%; padding-top: 22px; }
 .font-serif .editor-title { font-family: Lyon-Text, Georgia, ui-serif, serif; }
 .font-mono .editor-title { font-family: iawriter-mono, Nitti, Menlo, Courier, monospace; }
-.small-text .editor-title { min-height: 40px; font-size: 32px; line-height: 1.25; }
+.small-text .editor-title { min-height: 40px; font-size: 32px; line-height: normal; }
 .full-width .editor-header-inner, .full-width .editor-body { max-width: 100%; padding-left: clamp(16px, 2.5vw, 40px); padding-right: clamp(16px, 2.5vw, 40px); }
 .full-width .page-blocks { max-width: 100%; }
 .locked-title { cursor: default; }
@@ -1855,7 +1855,7 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
 .icon-picker-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .icon-picker-custom-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .cover-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.editor-title { height: auto; min-height: 44px; padding: 2px 0; font-size: 32px; line-height: 1.25; }
+.editor-title { height: auto; min-height: 44px; padding: 2px 0; font-size: 32px; line-height: normal; }
 .editor-description { font-size: 13px; }
 .page-blocks { max-width: 100%; padding-top: 18px; }
 /* Mobile bottom sheets (Notion mobile parity). Inline positions are overridden with !important. */
@@ -2382,7 +2382,7 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .board-card-pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 3px; background: var(--hover); color: var(--muted); font-size: 10px; }
 .database-title-block { min-width: 0; }
 .database-title-block h1 { cursor: text; }
-.database-title-input { width: 100%; max-width: 560px; height: auto; min-height: 38px; padding: 2px 4px; overflow: hidden; border: 0; border-radius: 4px; background: transparent; color: var(--text-strong); font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; outline: 2px solid #2383e2; outline-offset: 1px; }
+.database-title-input { width: 100%; max-width: 560px; height: auto; min-height: 38px; padding: 2px 4px; overflow: hidden; border: 0; border-radius: 4px; background: transparent; color: var(--text-strong); font-size: 28px; font-weight: 700; line-height: normal; letter-spacing: -.02em; outline: 2px solid #2383e2; outline-offset: 1px; }
 .database-title-menu-wrap { position: relative; display: flex; align-self: flex-start; }
 .database-title-menu-button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); opacity: 0; transition: opacity .12s ease; }
 .database-header:hover .database-title-menu-button, .database-title-menu-button:focus-visible, .database-title-menu-button[aria-expanded='true'] { opacity: 1; }

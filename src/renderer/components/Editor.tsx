@@ -433,6 +433,7 @@ export function Editor({
               ref={titleRef} className="editor-title" value={title}
               onChange={(event) => { titleGenerationRef.current += 1; setTitle(event.target.value); markTitleDirty(true); }}
               onBlur={() => void commitTitle()}
+              onScroll={(event) => { if (event.currentTarget.scrollTop !== 0) event.currentTarget.scrollTop = 0; }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault(); event.currentTarget.blur();

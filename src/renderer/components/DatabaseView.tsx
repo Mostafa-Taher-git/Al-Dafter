@@ -1055,6 +1055,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         <input className="database-title-input" autoFocus value={titleDraft} aria-label="Database title"
           onChange={(event) => setTitleDraft(event.target.value)}
           onBlur={() => void saveTitle()}
+          onScroll={(event) => { if (event.currentTarget.scrollTop !== 0) event.currentTarget.scrollTop = 0; }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
             if (event.key === 'Escape') { event.preventDefault(); setTitleEditing(false); setTitleDraft(database.name); }
