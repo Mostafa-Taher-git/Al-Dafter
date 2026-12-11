@@ -11,7 +11,6 @@ import { NewTabDialog } from './components/NewTabDialog';
 import { LibraryView } from './components/LibraryView';
 import { MobileTopPills } from './components/mobile/MobileTopPills.js';
 import { MobileBottomBar } from './components/mobile/MobileBottomBar.js';
-import { MobileHomeHub } from './components/mobile/MobileHomeHub.js';
 import { computeImeMetrics } from './viewport';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
@@ -1855,19 +1854,6 @@ export default function App(): React.ReactElement {
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
           onDelete={deletePage} onEmptyTrash={emptyTrash}
           onClose={() => { if (pages[0]) void openPage(pages[0].id); else setView({ kind: 'home' }); }}
-        />
-      );
-    }
-    if (isMobileViewport) {
-      return (
-        <MobileHomeHub
-          pages={pages} groups={settings.sidebarGroups} currentPageId={null}
-          onOpenPage={(id) => void openPage(id)}
-          onCreateSubpage={(parentId) => void createPage('', parentId, undefined, undefined, true)}
-          onCreatePageInGroup={(groupId) => void createPage('', null, groupId || undefined)}
-          onRenamePage={renamePage} onToggleFavorite={toggleFavoritePage} onDuplicatePage={duplicatePage}
-          onMovePageToSection={(id, groupId) => movePagesToSection([id], groupId)}
-          onCopyPageLink={copyPageLinkById} onTrashPage={(id) => void trashPage(id)}
         />
       );
     }

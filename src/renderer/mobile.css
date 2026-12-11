@@ -3,7 +3,6 @@
 
 .mobile-top-pills,
 .mobile-bottom-bar,
-.mobile-home-hub,
 .mobile-editor-toolbar,
 .mobile-page-lead,
 .mobile-tab-count,
@@ -70,41 +69,14 @@
   .mobile-bottom-pill { flex: 0 1 220px; height: 38px; border: 1px solid var(--line); border-radius: 999px; background: var(--menu-bg); color: var(--muted); font-size: 13px; box-shadow: var(--menu-shadow); }
   .main-scroll { padding-bottom: 76px; }
 
-  /* ---------- Home hub ---------- */
-  .mobile-home-hub { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 6px 6px 96px; }
-  .mobile-recents { display: flex; flex-direction: column; }
-  .mobile-recents-toggle, .mobile-home-section-toggle { display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
-  .mobile-recents-toggle svg.is-collapsed, .mobile-home-section-toggle svg.is-collapsed { transform: rotate(-90deg); }
-  .mobile-recents-carousel { display: flex; gap: 8px; overflow-x: auto; padding: 2px 4px 10px; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .mobile-recents-carousel::-webkit-scrollbar { display: none; }
-  .mobile-recent-card { position: relative; display: flex; flex: 0 0 148px; flex-direction: column; height: 124px; overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); scroll-snap-align: start; text-align: start; }
-  .mobile-recent-cover { display: block; height: 64px; overflow: hidden; }
-  .mobile-recent-cover img { width: 100%; height: 100%; object-fit: cover; }
-  .mobile-recent-cover.tint-blue { background: color-mix(in srgb, #337ea9 34%, var(--panel)); }
-  .mobile-recent-cover.tint-green { background: color-mix(in srgb, #4dab5c 34%, var(--panel)); }
-  .mobile-recent-cover.tint-amber { background: color-mix(in srgb, #cb912f 34%, var(--panel)); }
-  .mobile-recent-cover.tint-violet { background: color-mix(in srgb, #9065b0 34%, var(--panel)); }
-  .mobile-recent-cover.tint-rose { background: color-mix(in srgb, #c14c8f 34%, var(--panel)); }
-  .mobile-recent-icon { position: absolute; top: 48px; inset-inline-start: 10px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-raised); }
-  .mobile-recent-title { display: -webkit-box; overflow: hidden; margin-top: auto; padding: 24px 9px 7px; color: var(--text); font-size: 11px; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .mobile-home-section { display: flex; flex-direction: column; }
-  .mobile-home-section-head { display: flex; align-items: center; justify-content: space-between; }
-  .mobile-home-section-add { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
-  .mobile-home-tree { display: flex; flex-direction: column; }
-  .mobile-tree-row { display: flex; align-items: center; gap: 1px; min-height: 47px; padding-inline-end: 3px; border-radius: 6px; }
-  .mobile-tree-row.is-active { background: var(--active); }
-  .mobile-tree-caret { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 34px; padding: 0; border: 0; background: transparent; color: var(--faint); }
-  .mobile-tree-open { display: flex; flex: 1 1 auto; align-items: center; gap: 7px; min-width: 0; height: 46px; padding: 0 4px; border: 0; background: transparent; color: var(--text); font-size: 14px; text-align: start; }
-  .mobile-tree-open > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-tree-action { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--faint); }
-  .mobile-tree-action:hover { background: var(--hover); color: var(--text); }
-  .mobile-tree-more { height: 32px; margin-inline-start: 26px; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-align: start; }
-  .mobile-home-empty-section { padding: 6px 10px; color: var(--faint); font-size: 12px; }
-  .mobile-page-menu { z-index: var(--z-menu); display: flex; flex-direction: column; width: min(320px, calc(100vw - 16px)); padding: 6px; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
-  .mobile-page-menu > button { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; text-align: start; }
-  .mobile-page-menu > button:hover { background: var(--hover); }
-  .mobile-page-menu-move { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 9px; color: var(--muted); font-size: 12px; }
-  .mobile-page-menu-move .notion-select-trigger { min-width: 120px; }
+  /* ---------- Signature HomeView mobile polish ---------- */
+  .home-view { padding: 20px 16px 104px; }
+  .home-header { margin-bottom: 20px; }
+  .home-greeting-input { font-size: 24px; }
+  .home-view-live .home-quick-actions,
+  .home-quick-actions { grid-template-columns: 1fr; gap: 8px; margin-bottom: 24px; }
+  .home-quick-actions > button { min-height: 60px; padding: 11px 12px; }
+  .home-widgets { gap: 24px; }
 
   /* ---------- Above-keyboard editor toolbar ---------- */
   .mobile-editor-toolbar { position: fixed; z-index: 70; right: 0; bottom: 0; left: 0; display: flex; align-items: center; height: 44px; padding: 0; border-top: 1px solid var(--line); background: var(--menu-bg); }

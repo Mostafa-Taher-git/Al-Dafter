@@ -61,25 +61,12 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
     expect(await workspaceMenu.getByText(/Switch workspace|Upgrade plan|Members|Ask AI/i).count()).toBe(0);
     await page.keyboard.press('Escape');
 
-    // Home hub: recents carousel + workspace tree expanded by default.
-    const hub = page.locator('[data-testid="mobile-home-hub"]');
-    await expect(hub).toBeVisible();
-    await expect(hub.getByRole('button', { name: /Recents/ })).toBeVisible();
-    await expect(hub.locator('.mobile-recents-carousel')).toBeVisible();
-    const addInside = hub.locator('[aria-label^="Add a page inside"]').first();
-    await expect(addInside).toBeVisible();
-    // Collapse and re-expand the first section toggle to prove toggle works.
-    await hub.locator('.mobile-home-section-toggle').first().click();
-    await hub.locator('.mobile-home-section-toggle').first().click();
-    await expect(addInside).toBeVisible();
-    const before = await page.evaluate(async () => (await window.alDafter.pages.list(true)).length);
-    await addInside.click();
-    await expect.poll(() => page.evaluate(async () => (await window.alDafter.pages.list(true)).length), { timeout: 15000 }).toBeGreaterThan(before);
-    // The subpage opens in Center Peek: close it deterministically before navigating.
-    await expect(page.locator('.page-peek.center-peek')).toBeVisible();
-    await page.locator('.center-peek-backdrop').click({ position: { x: 4, y: 4 } });
-    await expect(page.locator('.page-peek.center-peek')).toHaveCount(0);
-    await openHome(page);
+    // Signature AL-Dafter HomeView stays preserved on mobile (greeting, icon, quick actions, widgets).
+    const home = page.locator('.home-view');
+    await expect(home).toBeVisible();
+    await expect(home.locator('.home-greeting-input')).toBeVisible();
+    await expect(home.locator('.home-greeting-icon')).toBeVisible();
+    await expect(home.locator('.home-widgets')).toBeVisible();
 
     // Pill navigation opens Graph/Library/Meetings with the same shell.
     for (const label of ['Graph', 'Library', 'Meetings']) {
