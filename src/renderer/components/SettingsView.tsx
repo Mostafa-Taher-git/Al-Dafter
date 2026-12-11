@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bell, BookOpen, Check, ChevronRight, Copy, Database, DatabaseBackup,
-  Download, ExternalLink, FileText, FolderInput, Globe2, HardDrive, Home, Languages,
+  Download, ExternalLink, FileText, FolderInput, Globe2, HardDrive, Home, Image as ImageIcon, Languages,
   LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, Plus, RefreshCw, Search,
   Settings2, ShieldCheck, Smile, Star, Sun, Trash2, Upload, UserRound, Wifi,
   Wrench, X, type LucideIcon,
@@ -21,6 +21,7 @@ import type {
 } from '../../shared/types.js';
 import { P2PSyncPanel } from './P2PSyncPanel.js';
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
+import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { NotionSelect } from './NotionSelect';
 import { NotionDialog } from './RadixUI';
 
@@ -40,7 +41,7 @@ interface Props {
   onP2PForceSync: () => Promise<void>;
 }
 
-type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'sync' | 'updates';
+type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
@@ -61,6 +62,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'sidebar', label: 'Sidebar', description: 'Choose the tabs and navigation shown in your workspace.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation presets collapse preview' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
+  { id: 'album', label: 'Album', description: 'Reusable covers saved across the workspace', group: 'Workspace', icon: ImageIcon, keywords: 'cover album images uploads links workspace' },
   { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools claude codex cursor gemini devin figma config' },
   { id: 'sync', label: 'Sync & devices', description: 'Pair devices directly with encrypted peer-to-peer sync.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code webrtc p2p encrypted room peers offline' },
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
@@ -737,6 +739,8 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
         );
       case 'emoji':
         return <WorkspaceEmojiPanel onError={onError} />;
+      case 'album':
+        return <WorkspaceAlbumPanel onError={onError} />;
       case 'sync':
         return <P2PSyncPanel settings={settings} status={p2pStatus} onSettings={onSettings} onReconnect={onP2PReconnect} onForceSync={onP2PForceSync} onNotice={onNotice} onError={onError} />;
       case 'updates':

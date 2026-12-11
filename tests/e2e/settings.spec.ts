@@ -10,7 +10,7 @@ test('opens every Settings section and keeps mobile navigation accessible', asyn
     const page = launched.page;
     await openSettings(page);
     await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
-    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'Emoji', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
+    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'Emoji', 'Album', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
       await page.getByRole('button', { name: section, exact: true }).click();
       await expect(page.locator('.settings-content-header h2')).toHaveText(section);
     }
@@ -311,3 +311,84 @@ test('Phase 2 imports Markdown formatting lists and equations through Settings',
     removeTestDir(dataDir);
   }
 });
+
+
+test('cover album records uploads and links, reuses them, renames, deletes and syncs in the snapshot', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64');
+    const pageId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Album source' })).page.id);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    await expect(page.locator('.editor-title')).toHaveValue('Album source');
+
+    // Upload a cover from the picker: it is saved in the album.
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Add cover', exact: true }).click();
+    const cover = page.getByRole('dialog', { name: 'Page cover' });
+    await cover.getByRole('tab', { name: 'Upload', exact: true }).click();
+    await page.getByLabel('Upload cover image').setInputFiles({ name: 'sunset.png', mimeType: 'image/png', buffer: image });
+    await expect(page.locator('.page-cover-image')).toBeVisible();
+    await page.locator('.page-cover').hover();
+    await page.locator('.cover-actions button').filter({ hasText: 'Change' }).click();
+    await cover.getByRole('tab', { name: 'Album', exact: true }).click();
+    await expect(cover.locator('.cover-album-item')).toHaveCount(1);
+
+    // The Album panel in Settings shows it.
+    await page.keyboard.press('Escape');
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Album', exact: true }).click();
+    await expect(page.locator('.workspace-album-panel')).toContainText('1 cover');
+    const firstCard = page.locator('.album-panel-card').first();
+    await expect(firstCard).toBeVisible();
+    // Rename through the ••• menu.
+    await firstCard.getByRole('button', { name: /More actions for/ }).click();
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+    const renameInput = page.getByLabel(/Cover name/);
+    await renameInput.fill('Sunset cover');
+    await renameInput.press('Enter');
+    await expect(page.locator('.album-panel-card').first()).toContainText('Sunset cover');
+    // The album is persisted in workspace settings (merged into the P2P snapshot by the sync engine; see p2p-conflicts.test.ts).
+    expect(await page.evaluate(async () => ((await window.alDafter.settings.get('app-settings', {} as { coverAlbum?: unknown[] })).coverAlbum?.length ?? 0))).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+
+    // A linked cover is saved too.
+    await page.locator('.page-cover').hover();
+    await page.locator('.cover-actions button').filter({ hasText: 'Change' }).click();
+    await cover.getByRole('tab', { name: 'Link', exact: true }).click();
+    await cover.getByLabel('Cover image link').fill('https://images.example.com/linked-cover.png');
+    await cover.getByRole('button', { name: 'Apply', exact: true }).click();
+    await page.locator('.page-cover').hover();
+    await page.locator('.cover-actions button').filter({ hasText: 'Change' }).click();
+    await cover.getByRole('tab', { name: 'Album', exact: true }).click();
+    await expect(cover.locator('.cover-album-item')).toHaveCount(2);
+
+    // Reuse a saved cover on another page.
+    const secondId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Album target' })).page.id);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${secondId}"] .tree-page-link`).click();
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Add cover', exact: true }).click();
+    await cover.getByRole('tab', { name: 'Album', exact: true }).click();
+    await cover.locator('.cover-album-item button').first().click();
+    await expect(page.locator('.page-cover-image')).toBeVisible();
+
+    // Deleting from the album panel works.
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Album', exact: true }).click();
+    const before = await page.locator('.album-panel-card').count();
+    await page.locator('.album-panel-card').first().getByRole('button', { name: /More actions for/ }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    await expect.poll(() => page.locator('.album-panel-card').count()).toBe(before - 1);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

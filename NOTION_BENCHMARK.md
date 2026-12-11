@@ -64,7 +64,8 @@ Mobile-first experience (desktop unchanged):
 - **Editor:** above-keyboard toolbar with insert sheet, heading cycle, list toggles, marks, undo/redo, grouped block actions sheet (turn into, colors, duplicate, move, delete, comment, `Last edited`) and hide-keyboard; mousedown is always prevented so the IME stays open.
 - **Search:** full-viewport mobile sheet with a bottom-docked input and scrollable results.
 - **Databases/Meetings:** 84vw snap board columns, sticky first table column, card `Move to group…`, centered mobile meetings empty state.
-- **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **197/197** (`--workers=1`, 0 skipped) including portrait, IME 390x380, landscape, light theme, Arabic RTL and the existing mobile contracts; `security:audit` and `npm audit --audit-level=high` pass; Android debug APK builds.
+- **Workspace Cover Album:** the cover picker's `Album` tab (formerly `Unsplash`) auto-saves uploaded and linked covers, supports filtering, one-click reuse and removal, and keeps the curated covers below. `Settings → Workspace → Album` manages them (upload/paste/link, rename, sort, delete). Entries sync through the CRDT exactly like custom emojis, allow only `asset:<64-hex>`/http(s) references and deduplicate by cover value.
+- **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **198/198** (`--workers=1`, 0 skipped) including portrait, IME 390x380, landscape, light theme, Arabic RTL and the existing mobile contracts; `security:audit` and `npm audit --audit-level=high` pass; Android debug APK builds.
 
 ## Polish Pass K verification record (2026-12-11, v0.10.1)
 

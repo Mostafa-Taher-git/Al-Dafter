@@ -126,7 +126,7 @@ test('Center Peek and Side Peek header actions work: cover, icon, comment, custo
     await side.locator('.page-cover').hover();
     await side.locator('.cover-actions button').filter({ hasText: 'Change' }).click();
     await expect(coverMenu).toBeVisible();
-    await coverMenu.getByRole('tab', { name: 'Unsplash', exact: true }).click();
+    await coverMenu.getByRole('tab', { name: 'Album', exact: true }).click();
     await coverMenu.locator('.cover-grid button').first().click();
     await expect(side.locator('.page-cover-image')).toBeVisible();
 

@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarTabs: ['home', 'graph', 'favorites', 'private', 'databases', 'trash'],
   sidebarGroups: [],
   customEmoji: [],
+  coverAlbum: [],
   notificationsEnabled: true,
   inboxItems: [],
   home: {

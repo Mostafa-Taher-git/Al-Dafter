@@ -412,6 +412,15 @@ export interface CustomEmojiEntry {
   addedAt: number;
 }
 
+/** A reusable cover saved in the workspace album (uploaded asset or http link). */
+export interface CoverAlbumEntry {
+  id: string;
+  name: string;
+  cover: string;
+  source: 'upload' | 'link';
+  addedAt: number;
+}
+
 export interface AppSettings {
   language: 'ar' | 'en';
   theme: 'light' | 'dark' | 'system';
@@ -432,6 +441,7 @@ export interface AppSettings {
   sidebarTabs: string[];
   sidebarGroups: SidebarGroup[];
   customEmoji: CustomEmojiEntry[];
+  coverAlbum: CoverAlbumEntry[];
   notificationsEnabled: boolean;
   /** A→Z Inbox feed: local notices persisted for the sidebar Inbox popover. */
   inboxItems?: InboxItem[];
@@ -465,6 +475,7 @@ export interface WorkspaceSnapshot {
   assets?: WorkspaceAsset[];
   home?: HomeSettings;
   customEmoji?: CustomEmojiEntry[];
+  coverAlbum?: CoverAlbumEntry[];
   workspaceSettings?: SyncedWorkspaceSettings;
 }
 

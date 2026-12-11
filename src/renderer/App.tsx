@@ -23,6 +23,7 @@ import { OperationHistory, type HistoryOperation } from './history';
 import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
 import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
 import { CustomEmojiProvider } from './custom-emoji-context';
+import { CoverAlbumProvider } from './cover-album-context';
 import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
@@ -2015,6 +2016,7 @@ export default function App(): React.ReactElement {
 
   return (
     <CustomEmojiProvider settings={settings} onSettings={updateSettings} onNotice={showNotice} onError={showError}>
+    <CoverAlbumProvider settings={settings} onSettings={updateSettings} onNotice={showNotice} onError={showError}>
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${peek ? `has-${peek.mode}-peek` : ''}`}
       style={{ '--peek-width': `${peekWidth}%` } as React.CSSProperties}
@@ -2164,6 +2166,7 @@ export default function App(): React.ReactElement {
         </div>
       )}
     </div>
+    </CoverAlbumProvider>
     </CustomEmojiProvider>
   );
 }

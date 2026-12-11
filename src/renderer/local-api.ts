@@ -77,6 +77,7 @@ function settingsWithSnapshotFields(
   settings: Record<string, unknown>,
   home: HomeSettings | undefined,
   customEmoji: WorkspaceSnapshot['customEmoji'],
+  coverAlbum: WorkspaceSnapshot['coverAlbum'],
   workspaceSettings: WorkspaceSnapshot['workspaceSettings'],
 ): Record<string, unknown> {
   const current = settings['app-settings'];
@@ -88,6 +89,7 @@ function settingsWithSnapshotFields(
       ...(workspaceSettings ?? {}),
       ...(home ? { home } : {}),
       ...(customEmoji !== undefined ? { customEmoji } : {}),
+      ...(coverAlbum !== undefined ? { coverAlbum } : {}),
     },
   };
 }
@@ -141,10 +143,11 @@ function settingsRows(): Array<{ key: string; value: unknown }> {
 
 function metaRows(): Array<{ key: string; value: unknown }> {
   const rows: Array<{ key: string; value: unknown }> = Object.entries(state.meta)
-    .filter(([key]) => key !== 'workspaceHome' && key !== 'workspaceCustomEmoji')
+    .filter(([key]) => key !== 'workspaceHome' && key !== 'workspaceCustomEmoji' && key !== 'workspaceCoverAlbum')
     .map(([key, value]) => ({ key, value }));
   if (state.snapshot.home) rows.push({ key: 'workspaceHome', value: state.snapshot.home });
   if (state.snapshot.customEmoji !== undefined) rows.push({ key: 'workspaceCustomEmoji', value: state.snapshot.customEmoji });
+  if (state.snapshot.coverAlbum !== undefined) rows.push({ key: 'workspaceCoverAlbum', value: state.snapshot.coverAlbum });
   return rows;
 }
 
@@ -220,13 +223,18 @@ export async function initializeLocalApi(): Promise<void> {
     const settingsCustomEmoji = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
       ? (appSettings as Record<string, unknown>).customEmoji
       : undefined;
+    const settingsCoverAlbum = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
+      ? (appSettings as Record<string, unknown>).coverAlbum
+      : undefined;
     const storedSnapshotMeta = normalizeWorkspaceSnapshot({
       ...emptyWorkspaceSnapshot(),
       home: settingsHome ?? state.meta.workspaceHome,
       customEmoji: settingsCustomEmoji ?? state.meta.workspaceCustomEmoji,
+      coverAlbum: settingsCoverAlbum ?? state.meta.workspaceCoverAlbum,
     });
     if (storedSnapshotMeta.home) state.snapshot.home = storedSnapshotMeta.home;
     if (storedSnapshotMeta.customEmoji !== undefined) state.snapshot.customEmoji = storedSnapshotMeta.customEmoji;
+    if (storedSnapshotMeta.coverAlbum !== undefined) state.snapshot.coverAlbum = storedSnapshotMeta.coverAlbum;
     if (persisted.snapshot.assets?.length) state.snapshot.assets = persisted.snapshot.assets;
     else state.snapshot.assets = state.snapshot.assets ?? [];
     if (state.changeVersion > persisted.changeVersion) await persist();
@@ -628,10 +636,12 @@ export const localApi: ALDafterApi = {
           ...emptyWorkspaceSnapshot(),
           home: (value as Record<string, unknown>).home,
           customEmoji: (value as Record<string, unknown>).customEmoji,
+          coverAlbum: (value as Record<string, unknown>).coverAlbum,
           workspaceSettings: normalizeWorkspaceSettings(value),
         });
         if (synced.home) draft.snapshot.home = synced.home;
         if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
+        if (synced.coverAlbum !== undefined) draft.snapshot.coverAlbum = synced.coverAlbum;
         if (synced.workspaceSettings) draft.snapshot.workspaceSettings = synced.workspaceSettings;
       }
     }); },
@@ -644,11 +654,13 @@ export const localApi: ALDafterApi = {
           ...emptyWorkspaceSnapshot(),
           home: (merged as Record<string, unknown>).home,
           customEmoji: (merged as Record<string, unknown>).customEmoji,
+          coverAlbum: (merged as Record<string, unknown>).coverAlbum,
           workspaceSettings: normalizeWorkspaceSettings(merged),
         });
         if (synced.home) draft.snapshot.home = synced.home;
         else delete draft.snapshot.home;
         if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
+        if (synced.coverAlbum !== undefined) draft.snapshot.coverAlbum = synced.coverAlbum;
         if (synced.workspaceSettings) draft.snapshot.workspaceSettings = synced.workspaceSettings;
       }
       return clone(merged);
@@ -707,8 +719,8 @@ export const localApi: ALDafterApi = {
       const normalized = normalizeWorkspaceSnapshot(snapshot);
       for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
       draft.snapshot = normalized;
-      if (normalized.home || normalized.customEmoji !== undefined || normalized.workspaceSettings) {
-        draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji, normalized.workspaceSettings);
+      if (normalized.home || normalized.customEmoji !== undefined || normalized.coverAlbum !== undefined || normalized.workspaceSettings) {
+        draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji, normalized.coverAlbum, normalized.workspaceSettings);
       }
     }); },
     isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },

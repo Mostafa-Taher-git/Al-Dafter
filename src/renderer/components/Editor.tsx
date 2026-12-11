@@ -6,6 +6,8 @@ import { defaultPageLayout, normalizePageLayout } from '../../shared/types.js';
 import { coverUrl, isCoverGradient, PageIcon } from './PageIcon';
 import { IconPicker } from './IconPicker';
 import { uploadAsset, useAssetUrl } from '../assets';
+import { useCoverAlbum } from '../cover-album-context';
+import { shouldAutoFocusInput } from '../viewport';
 import { DatabaseView } from './DatabaseView';
 import { PageComments } from './PageComments';
 import {
@@ -32,7 +34,10 @@ export function Editor({
   const [coverMenu, setCoverMenu] = useState(false);
   const [coverAnchor, setCoverAnchor] = useState<HTMLElement | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
-  const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link' | 'unsplash'>('gallery');
+  const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link' | 'album'>('gallery');
+  const [albumQuery, setAlbumQuery] = useState('');
+  const albumInputRef = useRef<HTMLInputElement>(null);
+  const { coverAlbum, addCoverToAlbum, removeAlbumCover } = useCoverAlbum();
   const [coverLink, setCoverLink] = useState('');
   const [repositioning, setRepositioning] = useState(false);
   const [templateMenu, setTemplateMenu] = useState(false);
@@ -169,12 +174,17 @@ export function Editor({
   const isBlank = !database && !detail.page.locked && !detail.page.cover && blocksBlank && !detail.children.length;
 
   const positionValue = Number.parseInt(coverPosition.match(/(\d+)%/)?.[1] ?? '50', 10);
+  const albumNeedle = albumQuery.trim().toLowerCase();
+  const savedCovers = albumNeedle
+    ? coverAlbum.filter((entry) => entry.name.toLowerCase().includes(albumNeedle) || entry.cover.toLowerCase().includes(albumNeedle))
+    : coverAlbum;
   const uploadCover = async (file: File): Promise<void> => {
     if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { onError('Choose a PNG, JPG, GIF, or WebP cover image.'); return; }
     setCoverUploading(true);
     try {
       const reference = await uploadAsset(file, { maxDimension: 1920, mime: 'image/webp', quality: 0.86 });
       await onCoverSave(reference, 'center 50%');
+      void addCoverToAlbum({ cover: reference, source: 'upload', name: file.name }).catch(() => undefined);
       setCoverMenu(false);
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
@@ -186,7 +196,13 @@ export function Editor({
     const url = coverLink.trim();
     if (!/^https?:\/\//i.test(url)) { onError('Enter a valid http or https cover image URL.'); return; }
     void onCoverSave(url, 'center 50%')
-      .then(() => { setCoverLink(''); setCoverMenu(false); })
+      .then(() => {
+        let host = 'Linked cover';
+        try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* keep default */ }
+        void addCoverToAlbum({ cover: url, source: 'link', name: host }).catch(() => undefined);
+        setCoverLink('');
+        setCoverMenu(false);
+      })
       .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
   const startReposition = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -267,9 +283,9 @@ export function Editor({
       mobileSheet
     >
       <div className="cover-menu-tabs" role="tablist" aria-label="Cover source">
-        {(['gallery', 'upload', 'link', 'unsplash'] as const).map((tab) => (
+        {(['gallery', 'upload', 'link', 'album'] as const).map((tab) => (
           <button key={tab} type="button" role="tab" aria-selected={coverTab === tab} className={coverTab === tab ? 'is-active' : ''} onClick={() => setCoverTab(tab)}>
-            {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : tab === 'link' ? 'Link' : 'Unsplash'}
+            {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : tab === 'link' ? 'Link' : 'Album'}
           </button>
         ))}
         <button type="button" className="cover-menu-remove" onClick={() => { void onCoverSave(null, null).then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>Remove</button>
@@ -298,9 +314,28 @@ export function Editor({
           ))}
         </>
       )}
-      {coverTab === 'unsplash' && (
+      {coverTab === 'album' && (
         <>
-          <div className="cover-gallery-heading">Museum collection · local</div>
+          <div className="cover-album-search">
+            <input value={albumQuery} onChange={(event) => setAlbumQuery(event.target.value)} placeholder="Filter album…" aria-label="Filter album" autoFocus={shouldAutoFocusInput()} />
+            <button type="button" className="cover-album-add" onClick={() => albumInputRef.current?.click()}><span aria-hidden="true">+</span>Add cover</button>
+          </div>
+          <div className="cover-gallery-heading">Saved covers</div>
+          {savedCovers.length === 0
+            ? <p className="cover-album-empty">Uploaded and linked covers appear here for one-click reuse.</p>
+            : (
+              <div className="cover-grid cover-album-grid">
+                {savedCovers.map((entry) => (
+                  <div className="cover-album-item" key={entry.id}>
+                    <button type="button" title={entry.name} onClick={() => { void onCoverSave(entry.cover, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>
+                      <AlbumCover cover={entry.cover} alt={entry.name} />
+                    </button>
+                    <button type="button" className="cover-album-remove" aria-label={`Remove ${entry.name} from album`} onClick={() => void removeAlbumCover(entry.id)}>×</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          <div className="cover-gallery-heading">Curated</div>
           <div className="cover-grid">
             {COVER_OPTIONS.map((cover) => (
               <button type="button" key={`museum-${cover.value}`} onClick={() => { void onCoverSave(cover.value, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }} title={cover.name}>
@@ -308,6 +343,7 @@ export function Editor({
               </button>
             ))}
           </div>
+          <input ref={albumInputRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Upload a cover to the album" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadCover(file); }} />
         </>
       )}
       {coverTab === 'upload' && (
@@ -606,4 +642,10 @@ export function Editor({
       )}
     </article>
   );
+}
+
+/** Album thumbnail: local assets resolve through the asset store, links load directly. */
+function AlbumCover({ cover, alt }: { cover: string; alt: string }): React.ReactElement {
+  const resolved = useAssetUrl(cover.startsWith('asset:') ? cover : null);
+  return <img src={resolved ?? cover} alt={alt} loading="lazy" />;
 }

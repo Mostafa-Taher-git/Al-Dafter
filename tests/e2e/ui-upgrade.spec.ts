@@ -60,7 +60,7 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
     await page.locator('.editor-header').hover();
     await page.getByRole('button', { name: 'Add cover', exact: true }).click();
     const cover = page.getByRole('dialog', { name: 'Page cover' });
-    for (const tab of ['Gallery', 'Upload', 'Link', 'Unsplash']) {
+    for (const tab of ['Gallery', 'Upload', 'Link', 'Album']) {
       await expect(cover.getByRole('tab', { name: tab, exact: true })).toBeVisible();
     }
     await expect(cover.getByText('Texturelabs')).toHaveCount(0);
@@ -72,8 +72,8 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
       return images.filter((image) => (image as HTMLImageElement).naturalWidth === 0).length;
     });
     await expect.poll(brokenCovers).toBe(0);
-    await cover.getByRole('tab', { name: 'Unsplash', exact: true }).click();
-    await expect(cover.getByText('Museum collection · local')).toBeVisible();
+    await cover.getByRole('tab', { name: 'Album', exact: true }).click();
+    await expect(cover.getByText('Curated', { exact: true })).toBeVisible();
     await expect(cover.getByText('Curated · Space & nature')).toHaveCount(0);
     await expect.poll(brokenCovers).toBe(0);
     await page.keyboard.press('Escape');

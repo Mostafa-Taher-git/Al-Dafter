@@ -51,6 +51,7 @@ function baseline(): WorkspaceSnapshot {
     assets: [],
     home: { greeting: 'Hello', quickNote: '', widgets: [{ id: 'recent', type: 'recent', enabled: true }] },
     customEmoji: [{ name: 'base', icon: '🙂', addedAt: 1 }],
+    coverAlbum: [{ id: 'cover-base', name: 'Base cover', cover: 'https://example.com/base.png', source: 'link', addedAt: 1 }],
     workspaceSettings: { workspaceName: 'Shared workspace', sidebarGroups: [{ id: 'group-1', name: 'Private', pageIds: ['page-root'] }] },
   };
 }
@@ -104,6 +105,7 @@ describe('P2P offline conflict convergence', () => {
       snapshot.comments.find((item) => item.id === 'comment-1')!.resolved = true;
       snapshot.comments.find((item) => item.id === 'comment-1')!.reactions = [{ emoji: '🔥', users: ['Local user'] }];
       snapshot.customEmoji = [...(snapshot.customEmoji ?? []), { name: 'a', icon: '🅰', addedAt: 2 }];
+      snapshot.coverAlbum = [...(snapshot.coverAlbum ?? []), { id: 'cover-a', name: 'Cover A', cover: 'https://example.com/a.png', source: 'link', addedAt: 2 }];
       snapshot.home = { ...snapshot.home!, greeting: 'Greeting A', quickNote: 'Note from A' };
       snapshot.workspaceSettings = { ...snapshot.workspaceSettings!, sidebarGroups: [{ id: 'group-a', name: 'A group', pageIds: ['page-child'] }] };
     });
@@ -124,6 +126,7 @@ describe('P2P offline conflict convergence', () => {
       snapshot.comments.find((item) => item.id === 'comment-1')!.resolved = false;
       snapshot.comments.push(comment('comment-b', { content: 'New from B' }));
       snapshot.customEmoji = [...(snapshot.customEmoji ?? []), { name: 'b', icon: '🅱', addedAt: 3 }];
+      snapshot.coverAlbum = [...(snapshot.coverAlbum ?? []), { id: 'cover-b', name: 'Cover B', cover: 'asset:' + 'c'.repeat(64), source: 'upload', addedAt: 3 }];
       snapshot.home = { ...snapshot.home!, greeting: 'Greeting B' };
     });
 
@@ -158,6 +161,8 @@ describe('P2P offline conflict convergence', () => {
     expect(result.left.comments.map((item) => item.id)).toEqual(expect.arrayContaining(['comment-1', 'comment-reply', 'comment-b']));
     const mergedComment = result.left.comments.find((item) => item.id === 'comment-1')!;
     expect(mergedComment.reactions?.some((reaction) => reaction.emoji === '🔥')).toBe(true);
+    // Cover album entries from both offline peers survive.
+    expect((result.left.coverAlbum ?? []).map((item) => item.id).sort()).toEqual(['cover-a', 'cover-b', 'cover-base']);
     // Custom emoji and home fields merge.
     expect((result.left.customEmoji ?? []).map((item) => item.name)).toEqual(expect.arrayContaining(['base', 'a', 'b']));
     expect(result.left.home!.quickNote).toBe('Note from A');

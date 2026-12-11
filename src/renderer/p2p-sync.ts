@@ -85,6 +85,7 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
         ...snapshot,
         ...(settings.home ? { home: settings.home } : {}),
         ...(Array.isArray(settings.customEmoji) ? { customEmoji: settings.customEmoji } : {}),
+        ...(Array.isArray(settings.coverAlbum) ? { coverAlbum: settings.coverAlbum } : {}),
         ...(workspaceSettings ? { workspaceSettings } : {}),
       };
     },

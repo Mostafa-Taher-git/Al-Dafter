@@ -308,7 +308,8 @@ rules below.
 - **Editor toolbar.** An above-keyboard 44px toolbar (insert sheet, heading cycle, to-do/bullet/numbered toggles, bold/italic/underline/code, undo/redo, block actions, hide keyboard) where every control calls `preventDefault()` on mousedown so the keyboard never dismisses. The grouped block actions sheet offers insert, turn-into, colors, copy link, duplicate, move up/down, delete and comment, with a `Last edited · <profile>` footer and no AI.
 - **Search.** On mobile it becomes a full visible-viewport sheet with the input docked at the bottom above the keyboard and a scrollable result list.
 - **Databases.** Board columns snap horizontally at 84vw, the table pins its first column, and card menus include `Move to group…` for touch users.
-- **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **197/197** (`--workers=1`, 0 skipped) including the new `mobile-shell.spec.ts`; `security:audit` and `npm audit --audit-level=high` pass; the Android debug APK builds.
+- **Workspace Cover Album.** The cover picker's fourth tab is `Album` (replacing `Unsplash`): uploads and linked covers are auto-saved to `AppSettings.coverAlbum`, searchable, reusable in one click, removable, with the curated bundled covers underneath. `Settings → Workspace → Album` manages the entries (upload, paste, link, rename, sort, delete) through `WorkspaceAlbumPanel.tsx`. The album syncs over the same CRDT path as custom emojis (`normalizeCoverAlbumList`, root-level Yjs entity map, local-api meta, P2P snapshot), accepts only `asset:<64-hex>` or `http(s)` references, and deduplicates by cover value.
+- **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **198/198** (`--workers=1`, 0 skipped) including the new `mobile-shell.spec.ts` and the cover-album flow; `security:audit` and `npm audit --audit-level=high` pass; the Android debug APK builds.
 
 ### Storage and updates
 

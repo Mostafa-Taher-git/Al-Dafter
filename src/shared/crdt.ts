@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { sanitizeContent } from './content.js';
 import type {
-  BlockRecord, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
+  BlockRecord, CoverAlbumEntry, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
   SidebarGroup, SyncedWorkspaceSettings, WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
 import { normalizePageLayout } from './types.js';
@@ -111,6 +111,35 @@ function normalizeCommentAnchor(value: unknown): PageComment['anchor'] {
   return { blockId: value.blockId.slice(0, 120), text: value.text.slice(0, 500) };
 }
 
+/** Safe reusable cover reference: a local asset hash or an http(s) URL only. */
+export function isSafeCoverReference(value: string): boolean {
+  return /^(asset:[a-f0-9]{64}|https?:\/\/)/i.test(value.trim());
+}
+
+export function normalizeCoverAlbumList(value: unknown): CoverAlbumEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const output: CoverAlbumEntry[] = [];
+  for (const item of value) {
+    if (!record(item)) continue;
+    const cover = typeof item.cover === 'string' ? item.cover.trim() : '';
+    if (!cover || cover.length > 4096 || !isSafeCoverReference(cover)) continue;
+    const key = cover.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 120) : '';
+    output.push({
+      id: typeof item.id === 'string' && item.id ? item.id.slice(0, 120) : 'cover-' + (output.length + 1),
+      name: name || 'Cover',
+      cover,
+      source: item.source === 'upload' ? 'upload' : 'link',
+      addedAt: typeof item.addedAt === 'number' && Number.isFinite(item.addedAt) ? item.addedAt : 0,
+    });
+    if (output.length >= 2000) break;
+  }
+  return output;
+}
+
 export function normalizeCustomEmojiList(value: unknown): CustomEmojiEntry[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const seen = new Set<string>();
@@ -214,11 +243,13 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
   }).slice(0, 100_000) : [];
   const home = normalizeHomeSettings(source.home);
   const customEmoji = normalizeCustomEmojiList(source.customEmoji);
+  const coverAlbum = normalizeCoverAlbumList(source.coverAlbum);
   const workspaceSettings = normalizeWorkspaceSettings(source.workspaceSettings);
   return {
     pages, blocks, databases, databaseRows, comments, assets,
     ...(home ? { home } : {}),
     ...(customEmoji !== undefined ? { customEmoji } : {}),
+    ...(coverAlbum !== undefined ? { coverAlbum } : {}),
     ...(workspaceSettings ? { workspaceSettings } : {}),
   };
 }
@@ -398,8 +429,33 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
       if (meta.get('hasCustomEmoji') !== true) meta.set('hasCustomEmoji', true);
     }
 
+    if (snapshot.coverAlbum !== undefined) {
+      const albumMap = entityMap(doc, 'coverAlbum');
+      const keys = new Set<string>();
+      for (const entry of snapshot.coverAlbum) {
+        keys.add(entry.id);
+        setFields(ensureMap(albumMap, entry.id), { name: entry.name, cover: entry.cover, source: entry.source, addedAt: entry.addedAt });
+      }
+      removeMissing(albumMap, keys);
+      const meta = doc.getMap<unknown>('meta');
+      if (meta.get('hasCoverAlbum') !== true) meta.set('hasCoverAlbum', true);
+    }
+
     if (snapshot.workspaceSettings) {
-      const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
+      const albumEntries: CoverAlbumEntry[] = [];
+  for (const [id, value] of entityMap(doc, 'coverAlbum').entries()) {
+    if (!(value instanceof Y.Map)) continue;
+    const entry = value as YMap;
+    const cover = text(entry.get('cover')).trim();
+    if (!cover || !isSafeCoverReference(cover)) continue;
+    const name = text(entry.get('name')).trim();
+    albumEntries.push({ id, name: name || 'Cover', cover, source: entry.get('source') === 'upload' ? 'upload' : 'link', addedAt: number(entry.get('addedAt')) });
+  }
+  const hasCoverAlbum = doc.getMap<unknown>('meta').get('hasCoverAlbum') === true;
+  if (albumEntries.length > 0 || hasCoverAlbum) {
+    snapshot.coverAlbum = albumEntries.sort((left, right) => right.addedAt - left.addedAt || left.id.localeCompare(right.id));
+  }
+  const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
       setFields(wsMap, snapshot.workspaceSettings as unknown as Record<string, unknown>);
     }
   }, 'local-snapshot');
@@ -568,6 +624,19 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
   const hasCustomEmoji = doc.getMap<unknown>('meta').get('hasCustomEmoji') === true;
   if (emojiEntries.length > 0 || hasCustomEmoji) {
     snapshot.customEmoji = emojiEntries.sort((left, right) => right.addedAt - left.addedAt);
+  }
+  const albumEntries: CoverAlbumEntry[] = [];
+  for (const [id, value] of entityMap(doc, 'coverAlbum').entries()) {
+    if (!(value instanceof Y.Map)) continue;
+    const entry = value as YMap;
+    const cover = text(entry.get('cover')).trim();
+    if (!cover || !isSafeCoverReference(cover)) continue;
+    const name = text(entry.get('name')).trim();
+    albumEntries.push({ id, name: name || 'Cover', cover, source: entry.get('source') === 'upload' ? 'upload' : 'link', addedAt: number(entry.get('addedAt')) });
+  }
+  const hasCoverAlbum = doc.getMap<unknown>('meta').get('hasCoverAlbum') === true;
+  if (albumEntries.length > 0 || hasCoverAlbum) {
+    snapshot.coverAlbum = albumEntries.sort((left, right) => right.addedAt - left.addedAt || left.id.localeCompare(right.id));
   }
   const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
   if (wsMap.size > 0) {

@@ -3674,3 +3674,43 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
   html.is-ime-open .main-scroll { scroll-padding-bottom: calc(var(--kb-inset, 0px) + 28px); }
   html.is-ime-open .editor-page { padding-bottom: calc(var(--kb-inset, 0px) + 80px); }
 }
+
+/* ===== Cover Album (Workspace) ===== */
+.cover-album-search { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; }
+.cover-album-search input { flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 12px; }
+.cover-album-add { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px; border: 0; border-radius: 5px; background: rgb(35 131 226 / 16%); color: #529cca; font-size: 11px; font-weight: 500; white-space: nowrap; }
+.cover-album-add:hover { background: rgb(35 131 226 / 24%); }
+.cover-album-empty { margin: 4px 0 8px; color: var(--faint); font-size: 11px; }
+.cover-album-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.cover-album-item { position: relative; }
+.cover-album-item > button:first-child { width: 100%; height: 58px; overflow: hidden; padding: 0; border: 0; border-radius: 5px; background: var(--hover); }
+.cover-album-item img { width: 100%; height: 100%; object-fit: cover; }
+.cover-album-remove { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; font-size: 11px; opacity: 0; }
+.cover-album-item:hover .cover-album-remove, .cover-album-remove:focus-visible { opacity: 1; }
+.workspace-album-panel { display: flex; flex-direction: column; gap: 14px; }
+.album-panel-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.album-panel-spacer { flex: 1; }
+.album-panel-search { display: flex; align-items: center; gap: 5px; height: 29px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); }
+.album-panel-search input { width: 110px; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; }
+.album-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.album-panel-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.album-panel-thumb { height: 92px; overflow: hidden; background: var(--hover); }
+.album-panel-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.album-panel-meta { display: flex; flex-direction: column; gap: 3px; padding: 7px 8px; }
+.album-panel-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.album-panel-name-row strong { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.album-panel-name-row input { flex: 1; min-width: 0; height: 24px; padding: 0 5px; border: 1px solid var(--blue); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 12px; }
+.album-panel-meta small { color: var(--faint); font-size: 10px; }
+.album-source-pill { flex: 0 0 auto; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 9px; line-height: 16px; }
+.album-source-pill.is-upload { background: rgb(77 171 92 / 18%); color: #62bd70; }
+.album-source-pill.is-link { background: rgb(51 126 169 / 18%); color: #5aa7cf; }
+.album-panel-card > .icon-button { position: absolute; top: 5px; right: 5px; background: rgb(0 0 0 / 45%); color: #fff; }
+.album-add-menu { z-index: var(--z-menu); display: flex; flex-direction: column; gap: 4px; width: 250px; padding: 6px; border: 1px solid var(--menu-border); border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.album-add-menu > button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; }
+.album-add-menu > button:hover { background: var(--hover); }
+.album-link-form { display: flex; gap: 4px; }
+.album-link-form input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
+.album-link-form button { height: 26px; padding: 0 8px; border: 0; border-radius: 4px; background: var(--hover); color: var(--text); font-size: 11px; }
+.album-entry-menu { z-index: var(--z-menu); display: flex; flex-direction: column; width: 160px; padding: 4px; border: 1px solid var(--menu-border); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.album-entry-menu button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; }
+.album-entry-menu button:hover { background: var(--hover); }

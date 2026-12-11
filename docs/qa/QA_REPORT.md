@@ -355,3 +355,18 @@
 
 #### Verification
 `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **197/197** (0 skipped) across portrait 390x844, IME 390x380, landscape 844x390, Light/Dark and Arabic RTL; `security:audit` and `npm audit --audit-level=high` (0 high/critical) pass; Android debug APK builds with Gradle/JBR.
+
+---
+
+## Workspace Cover Album (v0.11.0)
+
+### Attempt 1 - Commit pending - **VERDICT: `PASS`**
+
+#### Delivered
+- `CoverAlbumEntry` in shared types, `coverAlbum` in AppSettings/WorkspaceSnapshot, `normalizeCoverAlbumList` (asset:<64-hex> or http(s) only, deduplicated, capped), deterministic `snapshotFromDoc` ordering (addedAt desc, id asc), CRDT apply/snapshot + meta flag, local-api `workspaceCoverAlbum` persistence and P2P snapshot merge - mirroring custom emojis exactly.
+- `CoverAlbumProvider` / `useCoverAlbum()` with add (dedupe by cover), rename and remove.
+- Cover picker: `Album` tab replacing `Unsplash`, auto-save on Upload and Link, filter input (no touch auto-focus), saved-cover grid with remove buttons, `+ Add cover`, and the curated bundled covers below.
+- `Settings -> Workspace -> Album` panel with offline/P2P note, cover count, search, upload/paste/link, rename, sort and delete.
+
+#### Verification
+`npm run typecheck` clean; `npm test` **197/197** (33 files, including the coverAlbum CRDT merge assertion); full Playwright E2E **198/198** (0 skipped, including the new cover-album flow: upload -> album, link -> album, reuse on another page, rename, delete); `security:audit` and `npm audit --audit-level=high` (0 high/critical) pass; Android debug APK builds.
