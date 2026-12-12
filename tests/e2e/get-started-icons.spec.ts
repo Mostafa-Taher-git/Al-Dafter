@@ -49,3 +49,65 @@ test('get-started shows seven circular icons with tooltips and windows overflow 
     removeTestDir(dataDir);
   }
 });
+
+test('mobile blank page: one placeholder without "/", get-started on-screen and mobile-created overflow', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-m-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+
+    const placeholderState = async (): Promise<{ after: string; before: string }> => page.evaluate(() => {
+      const content = document.querySelector('.bn-block-content')!;
+      return { after: getComputedStyle(content, '::after').content, before: getComputedStyle(content, '::before').content };
+    });
+    const insideViewport = async (): Promise<boolean> => {
+      const rect = await page.locator('.get-started').boundingBox();
+      const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+      return Boolean(rect) && rect!.x >= 0 && rect!.x + rect!.width <= viewport.width && rect!.y >= 0 && rect!.y + rect!.height <= viewport.height;
+    };
+
+    // Fresh blank page created at 390.
+    await page.getByRole('button', { name: 'New page' }).first().click();
+    await expect(page.locator('.get-started')).toBeVisible();
+    let state = await placeholderState();
+    expect(state.after).toContain('Enter text…');
+    expect(state.after).not.toContain('/');
+    expect(state.before === 'none' || state.before === 'normal' || state.before === '""').toBe(true);
+    expect(await insideViewport()).toBe(true);
+
+    // Reloaded blank page keeps the bar inside the viewport.
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await expect(page.locator('.get-started')).toBeVisible();
+    expect(await insideViewport()).toBe(true);
+    state = await placeholderState();
+    expect(state.after).not.toContain('/');
+
+    // Mobile-created page resized to 320: overflow popover, all items reachable.
+    await page.setViewportSize({ width: 320, height: 720 });
+    const bar = page.locator('.get-started');
+    const overflow = bar.getByRole('button', { name: 'More get started options', exact: true });
+    await expect(overflow).toBeVisible();
+    await overflow.click();
+    await expect(page.getByRole('menu', { name: 'More get started options' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Desktop-created editor resized down to 390 must re-render the mobile placeholder.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(250);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    state = await placeholderState();
+    expect(state.after).toContain('Enter text…');
+    expect(state.after).not.toContain('/');
+    expect(await insideViewport()).toBe(true);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

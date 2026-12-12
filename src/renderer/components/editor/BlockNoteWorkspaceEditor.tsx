@@ -497,7 +497,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }
       : { mime: file.type || 'application/octet-stream' }),
     resolveFileUrl: async (url: string) => url.startsWith('asset:') ? api.assets.resolve(url.slice('asset:'.length)) : url,
-  }, [pageId]);
+  }, [mobileViewport, pageId]);
 
   useBlockNotePersistence({
     editor, pageId, blocks,

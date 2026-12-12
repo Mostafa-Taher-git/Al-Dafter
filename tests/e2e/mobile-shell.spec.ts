@@ -31,17 +31,15 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
     await page.waitForTimeout(300);
     const errors = collectErrors(page);
 
-    // Blur initial editor focus so the floating bottom bar is shown in browsing mode
-    // (when the editor is focused, the above-keyboard editor toolbar takes the bottom edge).
-    if (await page.locator('[data-testid="mobile-editor-toolbar"]:visible').count() > 0) {
-      await page.getByRole('button', { name: 'Hide keyboard', exact: true }).click();
-    }
-    // Bottom bar on the page view (no AI wording anywhere).
-    await expect(page.locator('[data-testid="mobile-bottom-bar"]')).toBeVisible();
-    const bottomBar = page.locator('[data-testid="mobile-bottom-bar"]');
-    for (const label of ['Search workspace', 'Quick switcher', 'New page']) {
-      await expect(bottomBar.getByRole('button', { name: label, exact: true })).toBeVisible();
-    }
+    // The floating mobile bottom action bar was removed entirely.
+    await expect(page.locator('[data-testid="mobile-bottom-bar"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Quick switcher', exact: true })).toHaveCount(0);
+    // The BlockNote side menu (+ / drag handle) is desktop-only; the mobile
+    // editor toolbar's Insert block and Block actions remain.
+    await page.locator('.bn-inline-content').first().click();
+    await expect(page.locator('.bn-side-menu')).toBeHidden();
+    await expect(page.locator('[data-testid="mobile-editor-toolbar"]').getByRole('button', { name: 'Insert block', exact: true })).toBeVisible();
+    await expect(page.locator('[data-testid="mobile-editor-toolbar"]').getByRole('button', { name: 'Block actions', exact: true })).toBeVisible();
     expect(await page.getByText(/Ask AI|Notetaker|Upgrade plan|Switch workspace|Members/i).count()).toBe(0);
 
     await openHome(page);
@@ -151,9 +149,9 @@ test('mobile search docks its input at the bottom and filters results', async ()
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
-    // Blur the editor so the above-keyboard toolbar gives way to the floating bar.
+    // The bottom bar is gone: open Search with the keyboard shortcut.
     await page.locator('.editor-title').click();
-    await page.getByRole('button', { name: 'Search workspace', exact: true }).click();
+    await page.keyboard.press('Control+k');
     const search = page.getByRole('dialog', { name: 'Search workspace' });
     await expect(search).toBeVisible();
     await expect(page.locator('.search-mobile-header')).toBeVisible();
@@ -267,7 +265,10 @@ test('mobile slash stays literal while @ still opens its menu', async () => {
     await page.waitForTimeout(300);
     const block = page.locator('.bn-inline-content').first();
     await block.click();
-    const placeholder = await block.evaluate((element) => element.getAttribute('data-placeholder') ?? getComputedStyle(element, '::before').content);
+    const placeholder = await block.evaluate((element) => {
+      const content = element.closest('.bn-block-content') ?? element;
+      return getComputedStyle(content, '::after').content;
+    });
     expect(placeholder).not.toContain('/');
     expect(placeholder).toContain('Enter text');
     await page.keyboard.type('/');

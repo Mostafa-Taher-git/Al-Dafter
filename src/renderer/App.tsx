@@ -10,7 +10,6 @@ import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topb
 import { NewTabDialog } from './components/NewTabDialog';
 import { LibraryView } from './components/LibraryView';
 import { MobileTopPills } from './components/mobile/MobileTopPills.js';
-import { MobileBottomBar } from './components/mobile/MobileBottomBar.js';
 import { computeImeMetrics } from './viewport';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
@@ -2058,14 +2057,6 @@ export default function App(): React.ReactElement {
           {peek?.mode === 'side' && peekPanel}
         </div>
       </div>
-
-      {isMobileViewport && !imeOpen && !settingsOpen && !searchOpen && !newTabOpen && !shareOpen && !peek && !customizeLayoutFor && (
-        <MobileBottomBar
-          onSearch={() => setSearchOpen(true)}
-          onQuickSwitcher={() => setNewTabOpen(true)}
-          onNewPage={() => void createPage('', null)}
-        />
-      )}
 
       {peek?.mode === 'center' && createPortal(
         <>

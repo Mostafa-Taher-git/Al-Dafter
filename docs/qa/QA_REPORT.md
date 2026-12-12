@@ -384,3 +384,16 @@
 
 #### Verification
 `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **200/200** (0 skipped), including updated letter-i, blocknote-whiteboard, ui-upgrade and mobile-shell specs plus new get-started-icons and mobile-slash assertions; `npm run security:audit` and `npm audit --audit-level=high` (0 high/critical) pass. Proof screenshots: %TEMP%\al-dafter-pass-m-proof\ (7 circles at 1280, overflow at 320, mobile hub logo toggle, mobile slash literal).
+
+
+### Attempt 2 - QA fixes (continued) - **VERDICT: `PASS`**
+
+#### Fixed from the Lead QA
+- Duplicate mobile placeholder: deleted the custom mobile `::before`; the native `.bn-block-content::after` is the single source. `useCreateBlockNote` now depends on `mobileViewport` so a desktop->390 resize re-renders "Enter text…" (never "/").
+- Get-started below the fold / overlap: the bar is fixed on mobile (`left/right 8px`, `bottom 60px + safe-area`, `transform: none`), fully inside the viewport in fresh, reloaded and resized states.
+- Removed the floating mobile bottom action bar (component, render, CSS, scroll reservation); Search/New page remain in the sidebar.
+- Hid BlockNote's `.bn-side-menu` at `<=760px` while keeping the mobile Insert block / Block actions toolbar.
+- New E2E: placeholder appears once without "/" (fresh + desktop->390 resize), get-started rect inside 390, 320 overflow from a mobile-created page, no bottom bar / quick switcher, no side menu, no 6-dot handle.
+
+#### Verification
+`npm run typecheck` clean; `npm test` **197/197**; full Playwright E2E **201/201** (0 skipped); `security:audit` and `npm audit --audit-level=high` (0 high/critical) pass.

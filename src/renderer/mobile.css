@@ -2,7 +2,6 @@
    (plus a few desktop-hidden defaults) so Desktop stays pixel-identical. */
 
 .mobile-top-pills,
-.mobile-bottom-bar,
 .mobile-editor-toolbar,
 .mobile-page-lead,
 .mobile-tab-count,
@@ -61,13 +60,6 @@
   .mobile-inbox-open:hover { background: var(--hover); }
   .mobile-inbox-text { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-inbox-item > button:last-child { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
-
-  /* ---------- Floating bottom bar ---------- */
-  .mobile-bottom-bar { position: fixed; z-index: 60; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); left: 12px; display: flex; align-items: center; justify-content: center; gap: 12px; pointer-events: none; }
-  .mobile-bottom-bar > * { pointer-events: auto; }
-  .mobile-bottom-circle { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--menu-bg); color: var(--text); box-shadow: var(--menu-shadow); }
-  .mobile-bottom-pill { flex: 0 1 220px; height: 38px; border: 1px solid var(--line); border-radius: 999px; background: var(--menu-bg); color: var(--muted); font-size: 13px; box-shadow: var(--menu-shadow); }
-  .main-scroll { padding-bottom: 76px; }
 
   /* ---------- Signature HomeView mobile polish ---------- */
   .home-view { padding: 20px 16px 104px; }
@@ -151,8 +143,6 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
 /* The editor toolbar owns the bottom edge while the editor is focused or IME is open.
    Avoid :has() in this selector list because Chrome 83 WebView drops the whole rule. */
 @media (max-width: 760px) {
-  html.is-ime-open .mobile-bottom-bar,
-  html.is-mobile-editor-focused .mobile-bottom-bar { display: none !important; }
   .mobile-editor-toolbar.is-idle { display: none; }
 }
 
@@ -160,11 +150,11 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
 .mobile-sidebar-logo { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; }
 .mobile-sidebar-logo img { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; }
 .mobile-sidebar-logo:active { background: var(--hover); }
-/* Pass M: mobile empty-paragraph placeholder never advertises "/" commands. */
+
+/* Pass M QA: the blank-page get-started bar is always fully on-screen on mobile,
+   and the BlockNote side menu (+ / drag handle) is a desktop-only affordance.
+   No :has() here - Chrome 83 WebView drops unsupported selectors. */
 @media (max-width: 760px) {
-  .bn-block-content[data-content-type='paragraph'][data-is-empty-and-focused='true'] .bn-inline-content:has(> br.ProseMirror-trailingBreak:only-child)::before {
-    content: 'Enter text…';
-    color: var(--faint);
-    pointer-events: none;
-  }
+  .is-blank .get-started { position: fixed; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); left: 8px; z-index: 45; width: auto; max-width: none; margin: 0 auto; transform: none; }
+  .blocknote-workspace .bn-side-menu { display: none !important; }
 }

@@ -316,6 +316,7 @@ rules below.
 - **Get-started bar.** The blank-page bar is now seven circular icon buttons with Notion tooltips - Database, Meeting notes, Project plan, Weekly review, Import, Whiteboard, Form - with no Templates dropdown, Add comment or Customize layout. A `ResizeObserver` measures the real container width (RTL-safe `clientWidth`) and only the items that do not fit move into a circular `More get started options` popover; the row never clips or wraps.
 - **Mobile chrome.** The hub pill bar and the 48px page header share one `MobileSidebarToggle` (AL-Dafter logo only, `Open sidebar`); the workspace avatar menu and both PanelLeft buttons are gone. Settings/Trash/Help live in the sidebar footer.
 - **Mobile slash.** The `/` suggestion controller is not mounted at `<= 760px`, so `/` types literally and the mobile empty-paragraph placeholder reads `Enter text…`; `@` mentions and `[[` page links keep working. Desktop is unchanged.
+- **QA follow-up.** The floating mobile bottom action bar is removed entirely (Search and New page stay in the sidebar); BlockNote's `.bn-side-menu` is hidden at `<= 760px` while the mobile toolbar's Insert block / Block actions remain; the native placeholder is reactive across the 760px breakpoint (the editor depends on the mobile flag) and the duplicate custom `::before` was deleted; the blank-page get-started bar is fixed-positioned fully on-screen (no `transform` leftover) and the desktop editor body is untouched.
 
 ### Storage and updates
 
