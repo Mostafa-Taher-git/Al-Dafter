@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Download, Image, MessageSquare, Smile, Upload } from 'lucide-react';
+import { CalendarCheck2, CalendarDays, ChevronDown, ClipboardList, Database as DatabaseIcon, Download, Image, ListChecks, MessageSquare, PenTool, Smile, Upload } from 'lucide-react';
 import { api } from '../api';
 import type { BlockKind, NewBlockInput, PageRecord } from '../../shared/types.js';
 import { defaultPageLayout, normalizePageLayout } from '../../shared/types.js';
@@ -15,9 +15,79 @@ import {
   TEMPLATES, databaseDescription, plainText,
 } from './page-chrome.js';
 import type { EditorProps } from './page-chrome.js';
-import { NotionDialog, NotionPopover } from './RadixUI';
+import { NotionDialog, NotionPopover, NotionTooltip } from './RadixUI';
 import { FindInPageBar } from './FindInPage.js';
 import { BlockNoteWorkspaceEditor } from './editor/BlockNoteWorkspaceEditor.js';
+
+
+interface GetStartedItem { id: string; label: string; icon: React.ReactNode; onSelect: () => void }
+
+/**
+ * Notion-style circular get-started actions. The row measures its real
+ * container width (ResizeObserver, RTL-safe clientWidth) and moves only the
+ * items that do not fit into a circular overflow popover.
+ */
+function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactElement {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [visibleCount, setVisibleCount] = useState(items.length);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = (): void => {
+      const available = container.clientWidth;
+      if (available <= 0) return;
+      const circle = container.querySelector<HTMLElement>('.get-started-circle');
+      const size = circle?.getBoundingClientRect().width || 34;
+      const gap = Number.parseFloat(getComputedStyle(container).columnGap || '') || 8;
+      const fits = (count: number): boolean => {
+        const width = count === items.length
+          ? count * size + Math.max(0, count - 1) * gap
+          : count * size + count * gap + size;
+        return width <= available;
+      };
+      let count = items.length;
+      while (count > 0 && !fits(count)) count -= 1;
+      setVisibleCount(count);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [items.length]);
+
+  const visible = items.slice(0, visibleCount);
+  const overflow = items.slice(visibleCount);
+  return (
+    <div className="get-started-icons" ref={containerRef}>
+      {visible.map((item) => (
+        <NotionTooltip key={item.id} label={item.label} side="top">
+          <button type="button" className="get-started-circle" aria-label={item.label} onClick={item.onSelect}>{item.icon}</button>
+        </NotionTooltip>
+      ))}
+      {overflow.length > 0 && (
+        <NotionPopover
+          open={overflowOpen}
+          onOpenChange={setOverflowOpen}
+          className="get-started-overflow-menu"
+          role="menu"
+          ariaLabel="More get started options"
+          side="top"
+          align="center"
+          trigger={<button type="button" className="get-started-circle" aria-label="More get started options" aria-expanded={overflowOpen}>•••</button>}
+        >
+          {overflow.map((item) => (
+            <button type="button" role="menuitem" key={item.id} onClick={() => { setOverflowOpen(false); item.onSelect(); }}>
+              <span className="get-started-overflow-icon" aria-hidden="true">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </NotionPopover>
+      )}
+    </div>
+  );
+}
 
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
@@ -40,8 +110,6 @@ export function Editor({
   const { coverAlbum, addCoverToAlbum, removeAlbumCover } = useCoverAlbum();
   const [coverLink, setCoverLink] = useState('');
   const [repositioning, setRepositioning] = useState(false);
-  const [templateMenu, setTemplateMenu] = useState(false);
-  const [getStartedMenu, setGetStartedMenu] = useState(false);
   const [coverPosition, setCoverPosition] = useState(detail.page.coverPosition ?? 'center 50%');
   const coverAssetUrl = useAssetUrl(detail.page.cover);
   const [fullscreenBlock, setFullscreenBlock] = useState<{ url: string; kind: string } | null>(null);
@@ -550,55 +618,23 @@ export function Editor({
                   {isBlank && (
                     <div className="get-started">
                       <span className="get-started-label">Get started with</span>
-                      <div className="get-started-options">
-                        {/* Offline-only get-started bar: no Ask AI, no transcription, no cloud sharing. */}
-                        <button type="button" onClick={() => void onCreateDatabase()}><span>▦</span>Database</button>
-                        <div className="template-wrap">
-                          <NotionPopover
-                            open={templateMenu}
-                            onOpenChange={setTemplateMenu}
-                            className="template-menu"
-                            role="menu"
-                            ariaLabel="Templates"
-                            side="top"
-                            align="start"
-                            trigger={<button type="button" aria-expanded={templateMenu}><span>▧</span>Templates<ChevronDown size={12} /></button>}
-                          >
-                            {TEMPLATES.map((template) => (
-                              <button type="button" key={template.name} onClick={() => { setTemplateMenu(false); void onInsertBlocks(template.blocks); }}>
-                                <strong>{template.name}</strong><span>{template.description}</span>
-                              </button>
-                            ))}
-                          </NotionPopover>
-                        </div>
-                        <button type="button" aria-label="Import content" onClick={() => onImport?.()}><Upload size={14} />Import</button>
-                        <div className="template-wrap">
-                          <NotionPopover
-                            open={getStartedMenu}
-                            onOpenChange={setGetStartedMenu}
-                            className="template-menu"
-                            role="menu"
-                            ariaLabel="More get started options"
-                            side="top"
-                            align="start"
-                            trigger={<button type="button" aria-label="More get started options" aria-expanded={getStartedMenu}>•••</button>}
-                          >
-                            <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]); }}><strong>Whiteboard</strong><span>Transparent, resizable canvas</span></button>
-                            <button type="button" onClick={() => { setGetStartedMenu(false); void onInsertBlocks([
-                              { kind: 'heading2', content: '<p>Form</p>' },
-                              { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
-                              { kind: 'checklist', content: '<p>Question 1</p>' },
-                              { kind: 'checklist', content: '<p>Question 2</p>' },
-                            ]); }}><strong>Form</strong><span>Questions and checklists</span></button>
-                            <button type="button" onClick={() => { setGetStartedMenu(false); focusComments(); }}><strong>Add comment</strong><span>Start a local discussion</span></button>
-                            <button type="button" onClick={(event) => {
-                              setGetStartedMenu(false);
-                              const rect = event.currentTarget.getBoundingClientRect();
-                              onCustomizeLayout?.({ left: rect.left, top: rect.top });
-                            }}><strong>Customize layout</strong><span>Header, properties and modules</span></button>
-                          </NotionPopover>
-                        </div>
-                      </div>
+                      {/* Offline-only: 7 circular icon buttons; overflow is measured, never hidden. */}
+                      <GetStartedBar
+                        items={[
+                          { id: 'database', label: 'Database', icon: <DatabaseIcon size={17} />, onSelect: () => void onCreateDatabase() },
+                          { id: 'meeting', label: 'Meeting notes', icon: <CalendarDays size={17} />, onSelect: () => void onInsertBlocks(TEMPLATES.find((template) => template.name === 'Meeting notes')?.blocks ?? []) },
+                          { id: 'project', label: 'Project plan', icon: <ListChecks size={17} />, onSelect: () => void onInsertBlocks(TEMPLATES.find((template) => template.name === 'Project plan')?.blocks ?? []) },
+                          { id: 'weekly', label: 'Weekly review', icon: <CalendarCheck2 size={17} />, onSelect: () => void onInsertBlocks(TEMPLATES.find((template) => template.name === 'Weekly review')?.blocks ?? []) },
+                          { id: 'import', label: 'Import', icon: <Upload size={17} />, onSelect: () => onImport?.() },
+                          { id: 'whiteboard', label: 'Whiteboard', icon: <PenTool size={17} />, onSelect: () => void onInsertBlocks([{ kind: 'whiteboard', data: { elements: [] } }]) },
+                          { id: 'form', label: 'Form', icon: <ClipboardList size={17} />, onSelect: () => void onInsertBlocks([
+                            { kind: 'heading2', content: '<p>Form</p>' },
+                            { kind: 'paragraph', content: '<p>Add a short description for your form.</p>' },
+                            { kind: 'checklist', content: '<p>Question 1</p>' },
+                            { kind: 'checklist', content: '<p>Question 2</p>' },
+                          ]) },
+                        ]}
+                      />
                     </div>
                   )}
                   <span className="editor-save-indicator">{saving ? 'Saving…' : 'Saved locally'}</span>

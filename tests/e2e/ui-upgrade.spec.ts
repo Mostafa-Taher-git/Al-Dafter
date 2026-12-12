@@ -118,9 +118,12 @@ test('Add inside page opens Center Peek with offline get-started bar', async () 
     await expect(peek.getByRole('button', { name: 'Add to Favorites' })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'More peek page actions' })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'Side peek' })).toBeVisible();
-    await expect(peek.locator('.get-started')).toContainText('Database');
-    await expect(peek.locator('.get-started')).toContainText('Templates');
-    await expect(peek.locator('.get-started')).toContainText('Import');
+    for (const label of ['Database', 'Meeting notes', 'Project plan', 'Weekly review', 'Import', 'Whiteboard', 'Form']) {
+      await expect(peek.locator('.get-started').getByRole('button', { name: label, exact: true })).toBeVisible();
+    }
+    await expect(peek.locator('.get-started').getByText('Templates')).toHaveCount(0);
+    await expect(peek.locator('.get-started').getByText('Add comment')).toHaveCount(0);
+    await expect(peek.locator('.get-started').getByText('Customize layout')).toHaveCount(0);
     await expect(peek.getByText('Ask AI', { exact: true })).toHaveCount(0);
     await expect(peek.getByText('Start transcribing', { exact: true })).toHaveCount(0);
     await expect(peek.getByRole('button', { name: 'Close peek' })).toBeVisible();

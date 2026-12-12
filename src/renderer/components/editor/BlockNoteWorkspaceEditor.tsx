@@ -20,6 +20,7 @@ import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
 import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
+import { useMobileViewport } from '../../viewport';
 import {
   Bookmark, ChevronRight, Columns2, Columns3, Columns4, FileCode2, FilePlus, Globe, Heading4, Link, ListTree,
   MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2, Workflow,
@@ -479,6 +480,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop,
   } = props;
   const theme = useColorScheme();
+  const mobileViewport = useMobileViewport();
   const initialContent = useMemo(() => {
     const converted = blocksToBlockNote(blocks);
     // BlockNote requires a non-empty initial document; an empty page starts
@@ -490,6 +492,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     initialContent,
     trailingBlock: true,
     domAttributes: { blockContent: { dir: 'auto' } },
+    ...(mobileViewport ? { placeholders: { default: 'Enter text…' } } : {}),
     uploadFile: async (file: File) => uploadAsset(file, file.type.startsWith('image/')
       ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }
       : { mime: file.type || 'application/octet-stream' }),
@@ -1004,11 +1007,13 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           filePanel
           comments={false}
         >
-          <SuggestionMenuController
-            triggerCharacter="/"
-            getItems={async (query) => filterSuggestionItems(slashItems(query), query)}
-            suggestionMenuComponent={NotionSlashMenu as never}
-          />
+          {!mobileViewport && (
+            <SuggestionMenuController
+              triggerCharacter="/"
+              getItems={async (query) => filterSuggestionItems(slashItems(query), query)}
+              suggestionMenuComponent={NotionSlashMenu as never}
+            />
+          )}
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
         </BlockNoteView>

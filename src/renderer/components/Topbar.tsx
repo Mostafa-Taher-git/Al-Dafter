@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
+import { MobileSidebarToggle } from './mobile/MobileSidebarToggle.js';
 import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
 import { NotionPopover } from './RadixUI';
@@ -420,7 +421,7 @@ function TopbarBase({
       <div className="topbar-row topbar-page-row">
         <span className="mobile-page-lead">
           <button type="button" className="mobile-page-back" aria-label="Go back" onClick={() => { if (canGoBack) onBack(); else onHome(); }}><ChevronLeft size={19} /></button>
-          <button type="button" className="mobile-sidebar-trigger" aria-label="Open sidebar" onClick={onToggleSidebar}><PanelLeftOpen size={17} /></button>
+          <MobileSidebarToggle onToggle={onToggleSidebar} />
         </span>
         <div className="breadcrumbs">
           {isPage ? (

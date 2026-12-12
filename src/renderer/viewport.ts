@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 /**
  * Soft-keyboard (IME) viewport tracking.
  *
@@ -88,4 +90,16 @@ export function shouldAutoFocusInput(): boolean {
   if (typeof window === 'undefined') return false;
   if (window.innerWidth <= 760) return false;
   return !window.matchMedia || window.matchMedia('(pointer: fine)').matches;
+}
+
+/** Reactive `<= 760px` flag shared by the mobile-only surfaces. */
+export function useMobileViewport(): boolean {
+  const [mobile, setMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth <= 760);
+  useEffect(() => {
+    const update = (): void => setMobile(window.innerWidth <= 760);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return mobile;
 }

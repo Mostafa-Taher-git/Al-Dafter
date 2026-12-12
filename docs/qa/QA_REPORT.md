@@ -370,3 +370,17 @@
 
 #### Verification
 `npm run typecheck` clean; `npm test` **197/197** (33 files, including the coverAlbum CRDT merge assertion); full Playwright E2E **198/198** (0 skipped, including the new cover-album flow: upload -> album, link -> album, reuse on another page, rename, delete); `security:audit` and `npm audit --audit-level=high` (0 high/critical) pass; Android debug APK builds.
+
+---
+
+## Pass M - Circular get-started icons, mobile chrome cleanup and mobile slash (v0.11.0)
+
+### Attempt 1 - Commit pending - **VERDICT: `PASS`**
+
+#### Delivered
+- Get-started bar: exactly 7 circular icon buttons (Database, Meeting notes, Project plan, Weekly review, Import, Whiteboard, Form) with Notion tooltips; Templates dropdown, Add comment and Customize layout removed. A ResizeObserver measures the container (clientWidth, RTL-safe) and moves only the non-fitting items into a circular "More get started options" popover (never clipped/hidden).
+- Mobile chrome: one shared logo-only "Open sidebar" toggle in the hub pill bar and the 48px page header; workspace avatar menu and both PanelLeft buttons removed.
+- Mobile slash: the "/" suggestion controller is not mounted at <=760px, "/" types literally, the mobile placeholder is "Enter text…" (mobile-only CSS on the focused empty paragraph), and @ / [[ menus still work.
+
+#### Verification
+`npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **200/200** (0 skipped), including updated letter-i, blocknote-whiteboard, ui-upgrade and mobile-shell specs plus new get-started-icons and mobile-slash assertions; `npm run security:audit` and `npm audit --audit-level=high` (0 high/critical) pass. Proof screenshots: %TEMP%\al-dafter-pass-m-proof\ (7 circles at 1280, overflow at 320, mobile hub logo toggle, mobile slash literal).

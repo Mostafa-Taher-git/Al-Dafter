@@ -73,8 +73,7 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     // BlockNote document mirrors them.
     await firstBlock.fill('');
     await expect(page.locator('.get-started')).toBeVisible();
-    await page.getByRole('button', { name: 'More get started options' }).click();
-    await page.locator('.template-menu').getByRole('button').filter({ hasText: 'Whiteboard' }).click();
+    await page.locator('.get-started').getByRole('button', { name: 'Whiteboard', exact: true }).click();
     await expect(page.locator('.whiteboard')).toBeVisible();
 
     // Pages for @ mention and [[ page link.

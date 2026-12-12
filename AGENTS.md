@@ -311,6 +311,12 @@ rules below.
 - **Workspace Cover Album.** The cover picker's fourth tab is `Album` (replacing `Unsplash`): uploads and linked covers are auto-saved to `AppSettings.coverAlbum`, searchable, reusable in one click, removable, with the curated bundled covers underneath. `Settings → Workspace → Album` manages the entries (upload, paste, link, rename, sort, delete) through `WorkspaceAlbumPanel.tsx`. The album syncs over the same CRDT path as custom emojis (`normalizeCoverAlbumList`, root-level Yjs entity map, local-api meta, P2P snapshot), accepts only `asset:<64-hex>` or `http(s)` references, and deduplicates by cover value.
 - **Verification:** `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **198/198** (`--workers=1`, 0 skipped) including the new `mobile-shell.spec.ts` and the cover-album flow; `security:audit` and `npm audit --audit-level=high` pass; the Android debug APK builds.
 
+### Polish Pass M (v0.11.0 chrome polish)
+
+- **Get-started bar.** The blank-page bar is now seven circular icon buttons with Notion tooltips - Database, Meeting notes, Project plan, Weekly review, Import, Whiteboard, Form - with no Templates dropdown, Add comment or Customize layout. A `ResizeObserver` measures the real container width (RTL-safe `clientWidth`) and only the items that do not fit move into a circular `More get started options` popover; the row never clips or wraps.
+- **Mobile chrome.** The hub pill bar and the 48px page header share one `MobileSidebarToggle` (AL-Dafter logo only, `Open sidebar`); the workspace avatar menu and both PanelLeft buttons are gone. Settings/Trash/Help live in the sidebar footer.
+- **Mobile slash.** The `/` suggestion controller is not mounted at `<= 760px`, so `/` types literally and the mobile empty-paragraph placeholder reads `Enter text…`; `@` mentions and `[[` page links keep working. Desktop is unchanged.
+
 ### Storage and updates
 
 - Electron calls `app.setPath('userData', getDataDir())` before opening the vault. The SQLite file is `userData/al-dafter-notion.sqlite`.

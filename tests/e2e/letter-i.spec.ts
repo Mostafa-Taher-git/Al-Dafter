@@ -204,12 +204,11 @@ test('get-started shortcuts insert a template and create an embedded database', 
     app = launched.app;
     const page = launched.page;
 
-    // Templates → Meeting notes drops a heading2 block and hides get-started.
+    // Meeting notes drops a heading2 block directly (no Templates dropdown) and hides get-started.
     await page.getByRole('button', { name: 'New page' }).first().click();
     const started = page.locator('.get-started');
     await expect(started).toBeVisible();
-    await started.getByRole('button', { name: 'Templates' }).click();
-    await page.locator('.template-menu button').filter({ hasText: 'Meeting notes' }).click();
+    await started.getByRole('button', { name: 'Meeting notes', exact: true }).click();
     await expect(page.locator('h2.bn-inline-content').filter({ hasText: 'Meeting notes' })).toBeVisible();
     await expect(started).toHaveCount(0);
 

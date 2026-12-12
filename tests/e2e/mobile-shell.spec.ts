@@ -51,15 +51,13 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
     }
     await expect(page.locator('.workspace-column[data-mobile-hub="true"] .topbar-tab-row')).toBeHidden();
 
-    // Workspace avatar menu: local-only entries.
-    await page.getByRole('button', { name: 'Workspace menu', exact: true }).click();
-    const workspaceMenu = page.getByRole('menu', { name: 'Workspace menu' });
-    await expect(workspaceMenu).toBeVisible();
-    for (const label of ['Settings', 'Trash', 'Help & shortcuts']) {
-      await expect(workspaceMenu.getByRole('menuitem', { name: new RegExp(label) })).toBeVisible();
-    }
-    expect(await workspaceMenu.getByText(/Switch workspace|Upgrade plan|Members|Ask AI/i).count()).toBe(0);
+    // Mobile chrome is the logo-only sidebar toggle: no workspace avatar menu, no PanelLeft buttons.
+    await expect(page.getByRole('button', { name: 'Workspace menu', exact: true })).toHaveCount(0);
+    await expect(page.locator('.mobile-workspace-avatar')).toHaveCount(0);
+    await pills.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+    await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(page.locator('.sidebar.is-mobile-open')).toHaveCount(0);
 
     // Signature AL-Dafter HomeView stays preserved on mobile (greeting, icon, quick actions, widgets).
     const home = page.locator('.home-view');
@@ -257,3 +255,31 @@ test('mobile landscape, light theme and Arabic RTL stay overflow-free', async ()
   }
 });
 
+
+test('mobile slash stays literal while @ still opens its menu', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const block = page.locator('.bn-inline-content').first();
+    await block.click();
+    const placeholder = await block.evaluate((element) => element.getAttribute('data-placeholder') ?? getComputedStyle(element, '::before').content);
+    expect(placeholder).not.toContain('/');
+    expect(placeholder).toContain('Enter text');
+    await page.keyboard.type('/');
+    await expect(page.locator('.notion-slash-menu')).toHaveCount(0);
+    await expect(block).toContainText('/');
+    await block.fill('');
+    await page.keyboard.type('@');
+    await expect(page.locator('.bn-suggestion-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.bn-suggestion-menu')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

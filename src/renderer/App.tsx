@@ -2042,13 +2042,10 @@ export default function App(): React.ReactElement {
         {isMobileViewport && isHubView && (
           <MobileTopPills
             active={view && view.kind !== 'page' && view.kind !== 'database' ? view.kind : null}
-            workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} p2pStatus={p2pStatus}
             inboxItems={settings.inboxItems ?? []}
             onInboxItemsChange={(updater) => updateSettings((current) => ({ inboxItems: updater(current.inboxItems ?? []) }))}
             onToggleSidebar={toggleSidebar}
             onOpenView={(id) => openSpecial(id as SpecialView)}
-            onOpenSettings={() => openSettings('general')} onOpenSync={() => openSettings('sync')}
-            onOpenTrash={() => openSpecial('trash')} onOpenHelp={() => openSettings('general')}
           />
         )}
         <Topbar row="tabs" {...topbarProps} />
