@@ -158,3 +158,10 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
   .is-blank .get-started { position: fixed; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); left: 8px; z-index: 45; width: auto; max-width: none; margin: 0 auto; transform: none; }
   .blocknote-workspace .bn-side-menu { display: none !important; }
 }
+
+/* Pass M QA2: mobile-only placeholder via CSS (no :has(), no editor remount).
+   Desktop keeps BlockNote's "Enter text or type '/' for commands". */
+@media (max-width: 760px) {
+  .blocknote-workspace .bn-block-content[data-content-type='paragraph'][data-is-empty-and-focused='true']::after,
+  .blocknote-workspace .bn-block-content[data-content-type='paragraph'][data-is-only-empty-block='true']::after { content: 'Enter text…' !important; }
+}

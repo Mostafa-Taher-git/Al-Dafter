@@ -375,7 +375,7 @@
 
 ## Pass M - Circular get-started icons, mobile chrome cleanup and mobile slash (v0.11.0)
 
-### Attempt 1 - Commit pending - **VERDICT: `PASS`**
+### Attempt 1 - Commit 281d477 - **VERDICT: `FAIL`** (Lead QA: duplicated mobile placeholder and off-screen get-started)
 
 #### Delivered
 - Get-started bar: exactly 7 circular icon buttons (Database, Meeting notes, Project plan, Weekly review, Import, Whiteboard, Form) with Notion tooltips; Templates dropdown, Add comment and Customize layout removed. A ResizeObserver measures the container (clientWidth, RTL-safe) and moves only the non-fitting items into a circular "More get started options" popover (never clipped/hidden).
@@ -386,7 +386,7 @@
 `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **200/200** (0 skipped), including updated letter-i, blocknote-whiteboard, ui-upgrade and mobile-shell specs plus new get-started-icons and mobile-slash assertions; `npm run security:audit` and `npm audit --audit-level=high` (0 high/critical) pass. Proof screenshots: %TEMP%\al-dafter-pass-m-proof\ (7 circles at 1280, overflow at 320, mobile hub logo toggle, mobile slash literal).
 
 
-### Attempt 2 - QA fixes (continued) - **VERDICT: `PASS`**
+### Attempt 2 - Commit 3c5cabf - **VERDICT: `PENDING` Lead re-QA**
 
 #### Fixed from the Lead QA
 - Duplicate mobile placeholder: deleted the custom mobile `::before`; the native `.bn-block-content::after` is the single source. `useCreateBlockNote` now depends on `mobileViewport` so a desktop->390 resize re-renders "Enter text…" (never "/").
@@ -397,3 +397,8 @@
 
 #### Verification
 `npm run typecheck` clean; `npm test` **197/197**; full Playwright E2E **201/201** (0 skipped); `security:audit` and `npm audit --audit-level=high` (0 high/critical) pass.
+
+#### Attempt 2 correction (Lead QA attempt 2)
+
+- Attempt 1 (`281d477`) is **FAIL**: the mobile placeholder rendered twice and the get-started bar could sit off-screen/overlap the bottom bar.
+- Attempt 2 (`3c5cabf`) is **PENDING** re-QA. Lead QA found a blocker: adding the mobile breakpoint to `useCreateBlockNote` deps recreated the editor on resize and the persistence bridge saved the empty editor over the page (silent data loss). Fixed in the next commit by reverting the deps to `[pageId]` and doing the mobile placeholder with a `:has()`-free CSS `::after` override, plus a new resize data-integrity E2E (desktop->390, reload at 390, back to 1280, 390->1280).

@@ -284,3 +284,60 @@ test('mobile slash stays literal while @ still opens its menu', async () => {
     removeTestDir(dataDir);
   }
 });
+
+test('resizing across the 760px breakpoint never loses page content', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const pageId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'Resize preservation' })).page.id);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    const openTarget = async (): Promise<void> => {
+      const mobileWidth = await page.evaluate(() => window.innerWidth <= 760);
+      if (mobileWidth && await page.locator('.sidebar.is-mobile-open').count() === 0) {
+        await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+        await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
+      }
+      await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).first().click();
+      await expect(page.locator('.editor-title')).toHaveValue('Resize preservation');
+    };
+    await openTarget();
+    const vaultText = (): Promise<string> => page.evaluate(async (id) => (await window.alDafter.pages.get(id)).blocks.map((block) => block.content).join(' '), pageId);
+
+    // Desktop -> mobile.
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('Resize preservation test');
+    await expect.poll(vaultText).toContain('Resize preservation test');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(700);
+    await expect(page.locator('.bn-inline-content').filter({ hasText: 'Resize preservation test' })).toHaveCount(1);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openTarget();
+    await expect(page.locator('.bn-inline-content').filter({ hasText: 'Resize preservation test' })).toHaveCount(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(700);
+    await expect(page.locator('.bn-inline-content').filter({ hasText: 'Resize preservation test' })).toHaveCount(1);
+
+    // Mobile -> desktop.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(500);
+    const lastBlock = page.locator('.bn-inline-content').last();
+    await lastBlock.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Mobile typed text');
+    await expect.poll(vaultText).toContain('Mobile typed text');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(700);
+    await expect(page.locator('.bn-inline-content').filter({ hasText: 'Mobile typed text' })).toHaveCount(1);
+    expect(await vaultText()).toContain('Resize preservation test');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

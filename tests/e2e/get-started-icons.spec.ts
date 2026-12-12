@@ -70,8 +70,10 @@ test('mobile blank page: one placeholder without "/", get-started on-screen and 
       return Boolean(rect) && rect!.x >= 0 && rect!.x + rect!.width <= viewport.width && rect!.y >= 0 && rect!.y + rect!.height <= viewport.height;
     };
 
-    // Fresh blank page created at 390.
-    await page.getByRole('button', { name: 'New page' }).first().click();
+    // Fresh blank page created at 390 through the real sidebar drawer.
+    await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+    await page.locator('.sidebar-header-button[aria-label="New page"]').click();
+    await expect(page.locator('.sidebar.is-mobile-open')).toHaveCount(0);
     await expect(page.locator('.get-started')).toBeVisible();
     let state = await placeholderState();
     expect(state.after).toContain('Enter text…');
