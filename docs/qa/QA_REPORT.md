@@ -402,3 +402,29 @@
 
 - Attempt 1 (`281d477`) is **FAIL**: the mobile placeholder rendered twice and the get-started bar could sit off-screen/overlap the bottom bar.
 - Attempt 2 (`3c5cabf`) had a blocker: adding the mobile breakpoint to `useCreateBlockNote` deps recreated the editor on resize and the persistence bridge saved the empty editor over the page (silent data loss). It was fixed in `ad39c53` by reverting the deps to `[pageId]` and doing the mobile placeholder with a `:has()`-free CSS `::after` override, plus a resize data-integrity E2E (desktop->390, reload at 390, back to 1280, 390->1280). The Lead live-verified `ad39c53` as PASS; `3c5cabf` is superseded.
+
+---
+
+## Pass N - Lead verification (conditional PASS) + Defect 1/2 fixes
+
+### Lead verification of d8798c7 - **CONDITIONAL `PASS`**
+Independently re-measured by the Lead: qa-pass-n2 EL steps all pass (menu x415 beside grip, flyout x663 beside parent, footer stacked, host/standalone database deletes clean, peek parent menu 320px tall outside the header, zero app errors); block-handle-menu + peek-parity 10/10; `npm test` 199/199; mobile-Chromium IDB/UI probes; Pixel 5 Android smoke (get-started Database is embedded-only, no standalone ghost, trash + delete forever, sidebar clean).
+
+### Defect 1 (Lead-found, reproduced) - FIXED
+- **Bug:** Trash was empty after a cold restart even with trashed pages. The mount load only called `api.pages.list(false)` and `refreshPages(false)` cleared `trashedPages` to `[]`.
+- **Fix (src/renderer/App.tsx):** the mount load also fetches `list(true)`; `refreshPages(false)` now preserves the existing trash list; opening the Trash view always refreshes with trash.
+- **Regression spec:** `tests/e2e/trash-restart.spec.ts` trashes a page, closes the app, relaunches, opens Trash from Quick actions, asserts the row, deletes it forever and asserts the page and sidebar row are gone.
+
+### Defect 2 (Lead-found, reproduced) - FIXED
+- **Bug:** the sidebar standalone-database `•••` menu opened off-screen at 390px (menu right 507 on a 390 viewport).
+- **Fix (src/renderer/components/Sidebar.tsx + styles.css):** the opening side is computed from the anchor rect and viewport width (flips left when the right side cannot fit), the anchor is clamped so the 240px menu stays inside, and the portaled menu no longer overrides Radix placement with `position: fixed`.
+- **Spec:** mobile-shell asserts `menu` left >= 0 and right <= viewport width at 390 and 1280.
+
+### Pixel 5
+Live smoke was run by the Lead (see verification above). The Builder did not drive the device in this pass.
+
+### Outstanding queue
+FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in / 2 columns; FU3 per-type menus (List format via forked list specs, embed/file families, multi-block selection); platform-by-runtime architecture (decouple shell from viewport width).
+
+### Gates
+`typecheck` clean; `npm test` **199/199** (33 files); full Playwright E2E **208/208** (0 skipped); `security:audit` pass; `npm audit --audit-level=high` 0 high/critical.

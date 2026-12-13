@@ -157,7 +157,8 @@ export interface NotionPopoverProps {
   portalContainer?: HTMLElement | null;
   /** Render as a true viewport-anchored bottom sheet on narrow mobile viewports (<= 760px). */
   mobileSheet?: boolean;
-  /** Keep the requested side/alignment instead of shifting to stay in view. */
+  /** Keep the requested side/alignment instead of shifting to stay in view.
+   *  Used by anchored block-grip flyouts, whose top must stay aligned to the parent item. */
   avoidCollisions?: boolean;
 }
 

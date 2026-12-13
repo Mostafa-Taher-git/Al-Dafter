@@ -3826,3 +3826,6 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .notion-callout-icon-grid button { height: 28px; border: 0; border-radius: 4px; background: transparent; font-size: 15px; }
 .notion-callout-icon-grid button:hover { background: var(--hover); }
 .notion-callout-color-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; padding: 2px 4px 6px; }
+
+/* Portaled standalone-database menu: Radix's popper wrapper owns placement. */
+.standalone-database-menu { position: relative; z-index: auto; }

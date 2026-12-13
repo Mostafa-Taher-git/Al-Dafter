@@ -502,7 +502,7 @@ function SidebarBase({
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxFilter, setInboxFilter] = useState<'unread-read' | 'unread' | 'archived' | 'all'>('unread-read');
   const [movePageId, setMovePageId] = useState<string | null>(null);
-  const [databaseMenu, setDatabaseMenu] = useState<{ id: string; left: number; top: number } | null>(null);
+  const [databaseMenu, setDatabaseMenu] = useState<{ id: string; left: number; top: number; side: 'left' | 'right' } | null>(null);
   const [databaseMenuConfirm, setDatabaseMenuConfirm] = useState<string | null>(null);
 
   useEffect(() => {
@@ -949,7 +949,10 @@ function SidebarBase({
                   onClick={(event) => {
                     event.stopPropagation();
                     const rect = event.currentTarget.getBoundingClientRect();
-                    setDatabaseMenu({ id: database.id, left: rect.right - 4, top: rect.bottom + 4 });
+                    // Flip toward the roomy side so the menu is never clipped at the viewport edge.
+                    const side: 'left' | 'right' = rect.right + 244 > window.innerWidth - 8 ? 'left' : 'right';
+                    const left = side === 'left' ? Math.max(248, rect.left + 4) : rect.right - 4;
+                    setDatabaseMenu({ id: database.id, left, top: rect.bottom + 4, side });
                     setDatabaseMenuConfirm(null);
                   }}
                 >
@@ -1022,10 +1025,11 @@ function SidebarBase({
           className="sidebar-page-menu standalone-database-menu"
           role="menu"
           ariaLabel={`${database.name || 'Database'} actions`}
-          side="right"
+          side={databaseMenu.side}
           align="start"
           sideOffset={4}
         >
+          <span data-menu-side={databaseMenu.side} hidden />
           <button
             type="button"
             role="menuitem"

@@ -1,6 +1,13 @@
 import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console.error: ${message.text()}`); });
+  return errors;
+}
+
 async function openHandleMenu(page: Page, blockIndex = 0): Promise<void> {
   await page.locator('.bn-inline-content').nth(blockIndex).hover();
   const handle = page.locator('.bn-side-menu button').filter({ has: page.locator('[data-test="dragHandle"]') }).first();
@@ -16,6 +23,7 @@ test('block handle menu opens with the full Notion action set and runs every act
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    const errors = collectErrors(page);
     await page.waitForSelector('.app-shell');
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('Handle menu block');
@@ -86,6 +94,7 @@ test('block handle menu opens with the full Notion action set and runs every act
     await openHandleMenu(page);
     await menu.getByText('Copy link to block', { exact: true }).click();
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/#block=[0-9a-f-]{36}/);
+    expect(errors).toEqual([]);
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -99,6 +108,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    const errors = collectErrors(page);
     await page.waitForSelector('.app-shell');
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('Anchoring and flyout probe block');
@@ -178,6 +188,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
         );
       }, { timeout: 5000 }).toBeLessThanOrEqual(1);
     }
+    expect(errors).toEqual([]);
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -191,6 +202,7 @@ test('target block highlights while open and callout Edit icon persists', async 
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    const errors = collectErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForSelector('.app-shell');
     await page.locator('.bn-inline-content').first().click();
@@ -240,6 +252,7 @@ test('target block highlights while open and callout Edit icon persists', async 
       const detail = await window.alDafter.pages.get(pages.find((item) => !item.hiddenInTree)!.id);
       return detail.blocks.find((block) => block.kind === 'callout')?.data.icon;
     })).toBe('🔥');
+    expect(errors).toEqual([]);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

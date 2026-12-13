@@ -231,11 +231,12 @@ export default function App(): React.ReactElement {
   }, []);
 
   const refreshPages = useCallback(async (includeTrash = true): Promise<void> => {
-    const [active, trash] = await Promise.all([
-      api.pages.list(false),
-      includeTrash ? api.pages.list(true) : Promise.resolve([]),
-    ]);
+    const active = await api.pages.list(false);
     setPages(active);
+    // Lightweight refreshes must never clear the Trash list: it is only
+    // repopulated by a full refresh (or the Trash view opening).
+    if (!includeTrash) return;
+    const trash = await api.pages.list(true);
     setTrashedPages(trash.filter((page) => page.trashedAt !== null));
   }, []);
 
@@ -591,6 +592,8 @@ export default function App(): React.ReactElement {
   }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory]);
 
   const openSpecial = useCallback((kind: SpecialView): void => {
+    // Belt and braces: the Trash view always re-reads trashed pages on open.
+    if (kind === 'trash') void refreshPages(true);
     setPeek(null);
     setPeekDetail(null);
     peekRequestRef.current += 1;
@@ -604,7 +607,7 @@ export default function App(): React.ReactElement {
     changeEditorDirty(false);
     setView({ kind });
     closeMobileSidebar();
-  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory]);
+  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, refreshPages]);
 
   const goHistory = useCallback(async (direction: -1 | 1): Promise<void> => {
     const current = navigationHistoryRef.current;
@@ -716,8 +719,8 @@ export default function App(): React.ReactElement {
     let cancelled = false;
     void (async () => {
       try {
-        const [nextStatus, nextPages, nextDatabases, nextSettings] = await Promise.all([
-          api.status(), api.pages.list(false), api.databases.list(),
+        const [nextStatus, nextPages, nextTrashed, nextDatabases, nextSettings] = await Promise.all([
+          api.status(), api.pages.list(false), api.pages.list(true), api.databases.list(),
           api.settings.get<AppSettings>('app-settings', DEFAULT_SETTINGS),
         ]);
         if (cancelled) return;
@@ -730,6 +733,7 @@ export default function App(): React.ReactElement {
         setStatus(nextStatus);
         changeVersionRef.current = nextStatus.changeVersion;
         setPages(nextPages);
+        setTrashedPages(nextTrashed.filter((page) => page.trashedAt !== null));
         setDatabases(nextDatabases);
         settingsRef.current = mergedSettings;
         setSettings(mergedSettings);

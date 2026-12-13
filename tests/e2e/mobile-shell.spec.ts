@@ -341,3 +341,38 @@ test('resizing across the 760px breakpoint never loses page content', async () =
     removeTestDir(dataDir);
   }
 });
+
+test('standalone database menu stays inside the viewport at 390 and 1280', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const vault = Vault.open(dataDir);
+    try { vault.createDatabase({ name: 'Standalone edge DB', pageId: null }); } finally { vault.close(); }
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(250);
+      if (width <= 760 && await page.locator('.sidebar.is-mobile-open').count() === 0) {
+        await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+        await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
+      }
+      const row = page.locator('.standalone-database-row').filter({ hasText: 'Standalone edge DB' }).first();
+      await row.hover();
+      await row.getByRole('button', { name: 'Standalone edge DB actions', exact: true }).click();
+      const menu = page.getByRole('menu', { name: 'Standalone edge DB actions' });
+      await expect(menu).toBeVisible();
+      await page.waitForTimeout(150);
+      const box = await menu.boundingBox();
+      expect(box, `${width} menu box`).toBeTruthy();
+      expect(box!.x, `${width} left`).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, `${width} right`).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    }
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

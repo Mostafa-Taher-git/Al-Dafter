@@ -1,4 +1,6 @@
-# CURRENT_TASK.md — Pass N: owner-reported database + desktop bugs, Notion-exact block menus and database selection bar
+# CURRENT_TASK.md — Pass N: Defect 1/2 fixes done; next queued: FU1-D/E, FU2, FU3, platform architecture
+
+> **Status (latest):** Defect 1 (Trash empty after cold restart) and Defect 2 (standalone database menu off-screen at 390px) are fixed and regression-tested. The Lead verified `d8798c7` as a conditional PASS (Pixel 5 smoke included).
 
 > **Work on `main` with LOCAL commits only. NO push, NO tag, NO version bump, NO release.**
 > Read `AGENTS.md` first. Do not regress any locked rule (4 core views, 40vh cover, offline footer, Radix overlays, BlockNote editor, transparent whiteboard, no AI/auth/cloud).
