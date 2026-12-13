@@ -620,6 +620,13 @@ function NotionBlockHandleMenu({
     }
     close();
   };
+  /** Page-in anchors just outside the Turn flyout, top-aligned with its item. */
+  const openPageIn = (event: React.MouseEvent<HTMLButtonElement>): void => {
+    const itemRect = event.currentTarget.getBoundingClientRect();
+    const parentRect = event.currentTarget.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect();
+    const left = Math.max(itemRect.right, parentRect?.right ?? itemRect.right);
+    setPageIn({ rect: new DOMRect(left, itemRect.top, 0, itemRect.height) });
+  };
   const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout', event: React.MouseEvent<HTMLButtonElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
     setFlyout((current) => current?.id === id ? current : { id, rect });
@@ -715,6 +722,7 @@ function NotionBlockHandleMenu({
         side={menuSide}
         align="start"
         onFocusOutside={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => { if (flyout || pageIn) event.preventDefault(); }}
       >
         <div className="notion-block-menu-search">
           <Search size={13} aria-hidden="true" />
@@ -767,6 +775,7 @@ function NotionBlockHandleMenu({
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => { if (pageIn) event.preventDefault(); }}
       >
         {BLOCK_TURN_INTO.filter((entry) => matches(entry.label)).map((entry) => (
           <button type="button" role="menuitem" key={entry.label} className="notion-block-menu-item" aria-current={block && isCurrentBlockType(block, entry.block) ? 'true' : undefined} onClick={() => turnInto(entry)}>
@@ -775,7 +784,7 @@ function NotionBlockHandleMenu({
         ))}
         {matches('Page') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => convertToPage(null)}><span className="notion-turn-check" aria-hidden="true" />Page</button>}
         {matches('Page in') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={Boolean(pageIn)} onMouseEnter={(event) => setPageIn({ rect: event.currentTarget.getBoundingClientRect() })} onClick={(event) => setPageIn({ rect: event.currentTarget.getBoundingClientRect() })}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={Boolean(pageIn)} onMouseEnter={openPageIn} onClick={openPageIn}>
             Page in <ChevronRight size={12} className="notion-block-menu-chevron" />
           </button>
         )}

@@ -152,6 +152,7 @@ export interface NotionPopoverProps {
   onEscapeKeyDown?: (event: globalThis.KeyboardEvent) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   onFocusOutside?: (event: Event) => void;
+  onPointerDownOutside?: (event: Event) => void;
   contentRef?: RefObject<HTMLDivElement | null>;
   /** Override the portal target; defaults to the nearest modal dialog when there is one. */
   portalContainer?: HTMLElement | null;
@@ -188,7 +189,7 @@ function useIsMobileViewport(enabled: boolean): boolean {
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true,
 }: NotionPopoverProps): ReactElement {
   const virtualRef = anchor ? { current: anchor } : undefined;
   const modalHost = useContext(ModalLayerContext);
@@ -249,6 +250,7 @@ export function NotionPopover({
           onEscapeKeyDown={onEscapeKeyDown}
           onKeyDown={onKeyDown}
           onFocusOutside={onFocusOutside}
+          onPointerDownOutside={onPointerDownOutside}
         >
           {children}
         </Popover.Content>

@@ -441,3 +441,8 @@ FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in
 - **Page in:** fixed after Lead QA reproduced a real failure. Root cause: a single flyout state replaced the Turn flyout, so the picker inside it could never render. Now the Page-in picker is a true second-level portaled flyout (separate state) anchored to the Page in item while the Turn flyout stays open. E2E-verified: grip -> Turn into -> Page in -> picker searchable -> target listed -> click -> API parentId matches + host block becomes an inline page block.
 - Turn into list now carries a checkmark on the current block type (isCurrentBlockType).
 - Gates after the Page-in fix: typecheck clean; 199/199 unit; full E2E 211/211 (0 skipped); security:audit pass; npm audit --audit-level=high 0 high/critical.
+
+### FU2 Page-in positioning fix - **PASS**
+- Anchored the Page-in flyout to the Turn flyout's right edge (top aligned with the Page in item) so it sits within 12px of the parent rather than overlapping it.
+- Added `onPointerDownOutside` to the shared NotionPopover and guarded it while a nested flyout is open, so the main and Turn menus stay mounted during picker interaction.
+- E2E asserts all three layers visible simultaneously, picker top within 10px of the item, and horizontal gap 0-12px from the Turn flyout. Full E2E 211/211.

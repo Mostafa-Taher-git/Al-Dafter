@@ -346,9 +346,25 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     await menu.getByRole('menuitem', { name: /Turn into/ }).click();
     const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
     await expect(turnFlyout).toBeVisible();
-    await turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true }).click();
+    const pageInItem = turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true });
+    await pageInItem.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+    const itemRect = (await pageInItem.boundingBox())!;
+    const turnRect = (await turnFlyout.evaluate((element) => element.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect().toJSON())) as DOMRect;
+    await pageInItem.click();
     const pageInFlyout = page.locator('.notion-pagein-flyout');
     await expect(pageInFlyout).toBeVisible();
+    await page.waitForTimeout(250);
+    const pickerRect = (await pageInFlyout.evaluate((element) => element.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect().toJSON())) as DOMRect;
+    // All three layers stay visible simultaneously.
+    await expect(page.getByRole('menu', { name: 'Block actions' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Turn into' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Page in' })).toBeVisible();
+    // Picker sits just outside the Turn flyout, top aligned with its item.
+    expect(Math.abs(pickerRect.y - itemRect.y), 'picker top aligned').toBeLessThanOrEqual(10);
+    const gap = pickerRect.x - turnRect.right;
+    expect(gap, 'picker gap from Turn flyout').toBeGreaterThanOrEqual(0);
+    expect(gap, 'picker gap from Turn flyout').toBeLessThanOrEqual(12);
     await pageInFlyout.getByLabel('Search parent pages').fill('FU2 parent target');
     await pageInFlyout.getByRole('menuitem', { name: /FU2 parent target/ }).click();
     await expect.poll(() => page.evaluate(async (parent) => {
