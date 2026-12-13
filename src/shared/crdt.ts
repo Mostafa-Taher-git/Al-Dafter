@@ -195,9 +195,16 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
       if (!record(column) || typeof column.id !== 'string' || typeof column.name !== 'string' || typeof column.type !== 'string') return [];
       return [{ ...column, id: column.id, name: column.name, type: column.type } as unknown as DatabaseColumn];
     }) : [];
+    // A database bound to a page that no longer exists is an orphan left by an
+    // older browser/mobile page-delete path. Drop it instead of nulling its
+    // pageId, which used to surface it in the sidebar as an undeletable
+    // "Untitled database". Genuinely standalone databases (CSV/Notion imports)
+    // carry pageId null and are preserved.
+    const pageId = typeof item.pageId === 'string' && item.pageId ? item.pageId : null;
+    if (pageId && !pageIds.has(pageId)) return [];
     return [{
       id: item.id, name: text(item.name), description: text(item.description), icon: text(item.icon),
-      pageId: typeof item.pageId === 'string' && pageIds.has(item.pageId) ? item.pageId : null,
+      pageId,
       viewType: item.viewType === 'board' || item.viewType === 'gallery' || item.viewType === 'list' || item.viewType === 'calendar' || item.viewType === 'timeline' || item.viewType === 'feed' ? item.viewType : 'table',
       viewConfig: record(item.viewConfig) ? item.viewConfig : {}, position: number(item.position), columns,
       createdAt: number(item.createdAt), updatedAt: number(item.updatedAt),

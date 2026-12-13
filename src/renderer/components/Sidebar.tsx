@@ -64,6 +64,7 @@ interface Props {
   onOpenLibrary: () => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
+  onDeleteDatabase: (id: string) => Promise<void>;
   onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
   onOpenTrash: () => void;
   onExport: () => void;
@@ -474,7 +475,7 @@ function SidebarFooter({
 function SidebarBase({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
-  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onOpenSettings,
+  onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onDeleteDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
   onMovePageToSection, onEditorPageDrop,
   onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
@@ -501,6 +502,8 @@ function SidebarBase({
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxFilter, setInboxFilter] = useState<'unread-read' | 'unread' | 'archived' | 'all'>('unread-read');
   const [movePageId, setMovePageId] = useState<string | null>(null);
+  const [databaseMenu, setDatabaseMenu] = useState<{ id: string; left: number; top: number } | null>(null);
+  const [databaseMenuConfirm, setDatabaseMenuConfirm] = useState<string | null>(null);
 
   useEffect(() => {
     if (!inboxOpen) return;
@@ -928,15 +931,31 @@ function SidebarBase({
         {standaloneDatabases.length > 0 && (
           <div className="standalone-databases">
             {standaloneDatabases.map((database) => (
-              <button
-                type="button" key={database.id}
-                className={`page-tree-row database-row ${currentDatabaseId === database.id ? 'is-active' : ''}`}
-                onClick={() => onOpenDatabase(database.id)}
-              >
-                <span className="tree-chevron"><span /></span>
-                <PageIcon name={database.icon} size={16} />
-                <span dir="auto">{database.name}</span>
-              </button>
+              <div key={database.id} className="standalone-database-row">
+                <button
+                  type="button"
+                  className={`page-tree-row database-row ${currentDatabaseId === database.id ? 'is-active' : ''}`}
+                  onClick={() => onOpenDatabase(database.id)}
+                >
+                  <span className="tree-chevron"><span /></span>
+                  <PageIcon name={database.icon} size={16} />
+                  <span dir="auto">{database.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="standalone-database-more"
+                  aria-label={`${database.name || 'Database'} actions`}
+                  aria-expanded={databaseMenu?.id === database.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setDatabaseMenu({ id: database.id, left: rect.right - 4, top: rect.bottom + 4 });
+                    setDatabaseMenuConfirm(null);
+                  }}
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -985,6 +1004,45 @@ function SidebarBase({
         onTrash={() => onTrashPage(menuPage.id)}
       />
     )}
+    {databaseMenu && (() => {
+      const database = standaloneDatabases.find((item) => item.id === databaseMenu.id);
+      if (!database) return null;
+      const anchor = {
+        getBoundingClientRect: () => ({
+          x: databaseMenu.left, y: databaseMenu.top, top: databaseMenu.top, left: databaseMenu.left,
+          right: databaseMenu.left, bottom: databaseMenu.top, width: 0, height: 0, toJSON: () => ({}),
+        }) as DOMRect,
+      };
+      const confirming = databaseMenuConfirm === database.id;
+      return (
+        <NotionPopover
+          open
+          onOpenChange={(open) => { if (!open) { setDatabaseMenu(null); setDatabaseMenuConfirm(null); } }}
+          anchor={anchor}
+          className="sidebar-page-menu standalone-database-menu"
+          role="menu"
+          ariaLabel={`${database.name || 'Database'} actions`}
+          side="right"
+          align="start"
+          sideOffset={4}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="danger-menu-item"
+            onClick={() => {
+              if (!confirming) { setDatabaseMenuConfirm(database.id); return; }
+              setDatabaseMenu(null);
+              setDatabaseMenuConfirm(null);
+              void onDeleteDatabase(database.id);
+            }}
+          >
+            <Trash2 size={15} />{confirming ? 'Confirm delete' : 'Delete database'}
+          </button>
+          {confirming ? <div className="sidebar-popover-note">Deletes this database and every row in it. This cannot be undone.</div> : null}
+        </NotionPopover>
+      );
+    })()}
     {movingPage && (
       <MovePageDialog
         page={movingPage}

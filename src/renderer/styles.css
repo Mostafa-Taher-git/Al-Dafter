@@ -171,8 +171,10 @@ img { max-width: 100%; }
 .peek-parent-wrap > button > span:first-child { flex: 0 0 auto; }
 .peek-parent-wrap > button > strong { overflow: hidden; max-width: 150px; color: var(--text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .peek-parent-icon { font-size: 14px; }
-.peek-parent-menu, .peek-more-menu { position: absolute; z-index: 150; top: 32px; left: 0; width: min(280px, calc(100vw - 32px)); max-height: 320px; overflow-y: auto; padding: 6px; border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
-.peek-more-menu { left: auto; right: 0; width: 200px; }
+/* Peek menus portal to <body> so `.peek-header { overflow: hidden }` cannot
+   clip them to the 44px bar. */
+.peek-parent-menu, .peek-more-menu { z-index: 210; width: min(280px, calc(100vw - 32px)); max-height: 320px; overflow-y: auto; padding: 6px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.peek-more-menu { width: 200px; }
 .peek-parent-menu button, .peek-more-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
 .peek-parent-menu button:hover, .peek-more-menu button:hover { background: var(--hover); }
 .peek-mode-switch { display: flex; flex: 0 0 auto; gap: 2px; }
@@ -363,6 +365,30 @@ img { max-width: 100%; }
 .database-row { padding-left: 25px; border: 0; background: transparent; text-align: left; }
 .database-row > span:last-child { overflow: hidden; margin-left: 7px; font-size: 14px; line-height: 21px; text-overflow: ellipsis; white-space: nowrap; }
 .standalone-databases { margin-top: 5px; }
+/* Standalone databases (imports, or a leftover unbound database) get a row
+   action menu so they can be deleted from the workspace. */
+.standalone-database-row { position: relative; display: flex; align-items: center; }
+.standalone-database-row .database-row { flex: 1 1 auto; min-width: 0; padding-right: 26px; }
+.standalone-database-more {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity .1s ease-in-out, background .1s ease-in-out;
+}
+.standalone-database-row:hover .standalone-database-more,
+.standalone-database-more:focus-visible,
+.standalone-database-more[aria-expanded='true'] { opacity: 1; }
+.standalone-database-more:hover, .standalone-database-more[aria-expanded='true'] { background: var(--hover); color: var(--text); }
+@media (hover: none), (max-width: 760px) { .standalone-database-more { opacity: 1; } }
 .sidebar-footer { position: relative; z-index: 60; display: flex; flex: 0 0 44px; align-items: center; gap: 2px; width: 100%; max-width: 100%; height: 44px; padding: 0 8px; border-top: 1px solid var(--sidebar-footer-line); background: var(--sidebar); box-sizing: border-box; overflow: hidden; }
 .workspace-button { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--sidebar-footer-text); text-align: left; }
 .workspace-button:hover, .workspace-button[aria-expanded='true'] { background: var(--hover); }
@@ -2595,24 +2621,54 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
   color: var(--text);
 }
 .blocknote-workspace .bn-side-menu svg { width: 16px; height: 16px; }
+/* 3x3 square dot handle: same drag behavior, Notion's grip silhouette.
+   BlockNote puts data-test="dragHandle" on the inline SVG inside the button,
+   so the mask must live on the button (::before on an SVG never renders). */
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) > svg { display: none; }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle'])::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><circle cx='2' cy='2' r='1.25'/><circle cx='6' cy='2' r='1.25'/><circle cx='10' cy='2' r='1.25'/><circle cx='2' cy='6' r='1.25'/><circle cx='6' cy='6' r='1.25'/><circle cx='10' cy='6' r='1.25'/><circle cx='2' cy='10' r='1.25'/><circle cx='6' cy='10' r='1.25'/><circle cx='10' cy='10' r='1.25'/></svg>") center / 14px 14px no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><circle cx='2' cy='2' r='1.25'/><circle cx='6' cy='2' r='1.25'/><circle cx='10' cy='2' r='1.25'/><circle cx='2' cy='6' r='1.25'/><circle cx='6' cy='6' r='1.25'/><circle cx='10' cy='6' r='1.25'/><circle cx='2' cy='10' r='1.25'/><circle cx='6' cy='10' r='1.25'/><circle cx='10' cy='10' r='1.25'/></svg>") center / 14px 14px no-repeat;
+}
 /* Block actions, formatting and link toolbars share the Notion popover. */
 .bn-drag-handle-menu,
 .bn-formatting-toolbar,
 .bn-link-toolbar { z-index: var(--z-menu); padding: 4px; }
+.bn-drag-handle-menu,
+.bn-drag-handle-submenu { width: 224px; }
 .bn-drag-handle-menu .bn-menu-item,
+.bn-drag-handle-submenu .bn-menu-item,
 .bn-drag-handle-menu button,
-.bn-ak-menu-item {
+.bn-drag-handle-submenu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
   border-radius: 5px;
+  background: transparent;
   color: var(--text);
   font-size: 13px;
+  text-align: left;
 }
 .bn-drag-handle-menu .bn-menu-item:hover,
+.bn-drag-handle-submenu .bn-menu-item:hover,
 .bn-drag-handle-menu button:hover,
-.bn-ak-menu-item:hover,
-.bn-ak-menu-item[data-active-item] {
+.bn-drag-handle-submenu button:hover {
   background: var(--hover);
   color: var(--text);
 }
+.bn-drag-handle-menu .bn-menu-item.is-danger,
+.bn-drag-handle-submenu .bn-menu-item.is-danger { color: var(--danger); }
+.bn-drag-handle-menu .bn-menu-divider,
+.bn-drag-handle-submenu .bn-menu-divider { margin: 4px 0; border-top: 1px solid var(--line); }
+.bn-ak-menu-item { border-radius: 5px; color: var(--text); font-size: 13px; }
+.bn-ak-menu-item:hover, .bn-ak-menu-item[data-active-item] { background: var(--hover); color: var(--text); }
 .bn-ak-toolbar {
   display: flex;
   align-items: center;

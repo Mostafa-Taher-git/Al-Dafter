@@ -279,6 +279,23 @@ function descendants(draft: LocalState, pageId: string): string[] {
   return Array.from(ids);
 }
 
+/**
+ * Remove pages (with their blocks/comments and any nested pages) that belong
+ * to database rows. Rows created on desktop/synced peers own a hidden page;
+ * deleting the database or row must not leave those pages orphaned behind.
+ */
+function removeRowPagesInside(draft: LocalState, rowPageIds: Array<string | null>): void {
+  const ids = new Set<string>();
+  for (const pageId of rowPageIds) {
+    if (!pageId) continue;
+    for (const id of descendants(draft, pageId)) ids.add(id);
+  }
+  if (ids.size === 0) return;
+  draft.snapshot.pages = draft.snapshot.pages.filter((page) => !ids.has(page.id));
+  draft.snapshot.blocks = draft.snapshot.blocks.filter((block) => !ids.has(block.pageId));
+  draft.snapshot.comments = draft.snapshot.comments.filter((comment) => !ids.has(comment.pageId));
+}
+
 function nextPosition(items: Array<{ position: number }>): number {
   return items.reduce((max, item) => Math.max(max, item.position), -1) + 1;
 }
@@ -436,17 +453,32 @@ export const localApi: ALDafterApi = {
     }),
     delete: async (pageId) => mutate((draft) => {
       const ids = new Set(descendants(draft, pageId));
+      // Databases and database rows owned by a deleted page go with it. Nulling
+      // database.pageId here used to leave an orphaned standalone database in
+      // the sidebar that could not be removed.
+      const removedDatabaseIds = new Set(
+        draft.snapshot.databases.filter((database) => database.pageId && ids.has(database.pageId)).map((database) => database.id),
+      );
       draft.snapshot.pages = draft.snapshot.pages.filter((page) => !ids.has(page.id));
       draft.snapshot.blocks = draft.snapshot.blocks.filter((block) => !ids.has(block.pageId));
       draft.snapshot.comments = draft.snapshot.comments.filter((comment) => !ids.has(comment.pageId));
-      for (const database of draft.snapshot.databases) if (database.pageId && ids.has(database.pageId)) database.pageId = null;
-      for (const row of draft.snapshot.databaseRows) if (row.pageId && ids.has(row.pageId)) row.pageId = null;
+      draft.snapshot.databases = draft.snapshot.databases.filter((database) => !removedDatabaseIds.has(database.id));
+      draft.snapshot.databaseRows = draft.snapshot.databaseRows.filter(
+        (row) => !removedDatabaseIds.has(row.databaseId) && !(row.pageId && ids.has(row.pageId)),
+      );
     }),
     emptyTrash: async () => mutate((draft) => {
       const ids = new Set(draft.snapshot.pages.filter((page) => page.trashedAt !== null).map((page) => page.id));
+      const removedDatabaseIds = new Set(
+        draft.snapshot.databases.filter((database) => database.pageId && ids.has(database.pageId)).map((database) => database.id),
+      );
       draft.snapshot.pages = draft.snapshot.pages.filter((page) => !ids.has(page.id));
       draft.snapshot.blocks = draft.snapshot.blocks.filter((block) => !ids.has(block.pageId));
       draft.snapshot.comments = draft.snapshot.comments.filter((comment) => !ids.has(comment.pageId));
+      draft.snapshot.databases = draft.snapshot.databases.filter((database) => !removedDatabaseIds.has(database.id));
+      draft.snapshot.databaseRows = draft.snapshot.databaseRows.filter(
+        (row) => !removedDatabaseIds.has(row.databaseId) && !(row.pageId && ids.has(row.pageId)),
+      );
       return ids.size;
     }),
   },
@@ -564,6 +596,14 @@ export const localApi: ALDafterApi = {
       database.updatedAt = now();
       return clone(database);
     }),
+    delete: async (databaseId) => mutate((draft) => {
+      const exists = draft.snapshot.databases.some((item) => item.id === databaseId);
+      if (!exists) throw new Error('Database not found.');
+      const rowPages = draft.snapshot.databaseRows.filter((row) => row.databaseId === databaseId).map((row) => row.pageId);
+      removeRowPagesInside(draft, rowPages);
+      draft.snapshot.databases = draft.snapshot.databases.filter((item) => item.id !== databaseId);
+      draft.snapshot.databaseRows = draft.snapshot.databaseRows.filter((row) => row.databaseId !== databaseId);
+    }),
   },
   databaseRows: {
     add: async (databaseId, cells = {}, appearance) => mutate((draft) => {
@@ -583,7 +623,11 @@ export const localApi: ALDafterApi = {
       row.updatedAt = now();
       return clone(row);
     }),
-    delete: async (rowId) => mutate((draft) => { draft.snapshot.databaseRows = draft.snapshot.databaseRows.filter((row) => row.id !== rowId); }),
+    delete: async (rowId) => mutate((draft) => {
+      const row = draft.snapshot.databaseRows.find((item) => item.id === rowId);
+      if (row) removeRowPagesInside(draft, [row.pageId]);
+      draft.snapshot.databaseRows = draft.snapshot.databaseRows.filter((item) => item.id !== rowId);
+    }),
   },
   comments: {
     list: async (pageId) => { await initializeLocalApi(); return clone(state.snapshot.comments.filter((comment) => comment.pageId === pageId)); },

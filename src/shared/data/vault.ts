@@ -804,6 +804,28 @@ export class Vault {
     });
   }
 
+  deleteDatabase(id: string): void {
+    this.transaction(() => {
+      const database = this.db.prepare('SELECT * FROM databases WHERE id = ?').get(id);
+      if (!database) throw new VaultError('not_found', `Database ${id} was not found.`);
+      // Every row owns a hidden page. Remove those pages (and anything nested
+      // under them) before deleting the database itself so no hidden rows are
+      // left behind in the vault.
+      const rowPages = [...new Set(this.db.prepare(
+        'SELECT page_id FROM database_rows WHERE database_id = ? AND page_id IS NOT NULL',
+      ).all(id).map((row) => String(asRow<{ page_id: string }>(row).page_id)))];
+      const now = Date.now();
+      for (const pageId of rowPages) {
+        const exists = this.db.prepare('SELECT id FROM pages WHERE id = ?').get(pageId);
+        if (!exists) continue;
+        this.db.prepare('UPDATE pages SET trashed_at = ?, updated_at = ? WHERE id = ?').run(now, now, pageId);
+        this.deletePageInside(pageId);
+      }
+      this.db.prepare('DELETE FROM database_rows WHERE database_id = ?').run(id);
+      this.db.prepare('DELETE FROM databases WHERE id = ?').run(id);
+    });
+  }
+
   private createDatabaseRowInside(
     databaseId: string,
     cells: Record<string, CellValue> = {},

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BlockNoteView } from '@blocknote/ariakit';
 import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
+import { SideMenuExtension } from '@blocknote/core/extensions';
 import {
-  getDefaultReactSlashMenuItems,
+  BlockColorsItem,
+  DragHandleMenu,
+  SideMenu,
+  SideMenuController,
   SuggestionMenuController,
+  getDefaultReactSlashMenuItems,
+  useComponentsContext,
   useCreateBlockNote,
 } from '@blocknote/react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
@@ -14,6 +20,7 @@ import { alDafterSchema } from './schema.js';
 import type { AlDafterEditor } from './schema.js';
 import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } from './blocknote-persistence.js';
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
+import { BLOCK_TURN_INTO } from './block-transforms.js';
 import { EditorUIContext } from './editor-context.js';
 import { NotionDialog } from '../RadixUI';
 import { PageIcon } from '../PageIcon';
@@ -41,6 +48,7 @@ export interface BlockNoteWorkspaceEditorProps {
   onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => Promise<string | null>;
   onMoveBlock: (id: string, afterId: string | null, options?: { beforeId?: string | null; data?: Record<string, unknown>; expectedRevision?: number }) => Promise<void>;
   onDeleteBlock: (id: string) => Promise<void>;
+  onDuplicateBlock?: (id: string) => Promise<void>;
   onRecordEdit: (id: string, before: BlockRecord, after: BlockRecord) => void;
   onOpenPage: (id: string) => void;
   onCreatePage: () => Promise<PageRecord | null>;
@@ -473,10 +481,70 @@ function useBlockNotePersistence(options: {
   }, []);
 }
 
+/**
+ * Desktop block handle menu. BlockNote's default drag-handle menu only offers
+ * delete and colors; this mirrors Notion's action menu for the hovered block.
+ */
+function NotionBlockHandleMenu({
+  editor, onDuplicate, onDelete, onComment, onError,
+}: {
+  editor: AlDafterEditor;
+  onDuplicate?: (id: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onComment: () => void;
+  onError: (message: string) => void;
+}): React.ReactElement | null {
+  const components = useComponentsContext();
+  const block = editor.getExtension(SideMenuExtension)?.store.state?.block;
+  if (!components || !block) return null;
+  const Menu = components.Generic.Menu;
+  const blockId = block.id;
+  const report = (error: unknown): void => onError(error instanceof Error ? error.message : String(error));
+  const run = (action: () => void | Promise<void>): void => {
+    try {
+      const result = action();
+      if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(report);
+    } catch (error) {
+      report(error);
+    }
+  };
+  const turnInto = (entry: { label: string; block: Record<string, unknown> }): void => {
+    try {
+      editor.updateBlock(blockId, entry.block as never);
+    } catch {
+      onError(`This block cannot be turned into ${entry.label}.`);
+    }
+  };
+  return (
+    <DragHandleMenu>
+      {onDuplicate ? <Menu.Item className="bn-menu-item" onClick={() => run(() => onDuplicate(blockId))}>Duplicate</Menu.Item> : null}
+      <Menu.Item className="bn-menu-item" onClick={() => {
+        void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${blockId}`).catch(() => onError('Could not copy the block link.'));
+      }}>Copy link to block</Menu.Item>
+      <Menu.Divider />
+      <Menu.Item className="bn-menu-item" onClick={() => { try { editor.moveBlocksUp(blockId); } catch { onError('This block is already first.'); } }}>Move up</Menu.Item>
+      <Menu.Item className="bn-menu-item" onClick={() => { try { editor.moveBlocksDown(blockId); } catch { onError('This block is already last.'); } }}>Move down</Menu.Item>
+      <Menu.Divider />
+      <Menu.Root sub position="right" portalElement={document.body}>
+        <Menu.Trigger sub><Menu.Item className="bn-menu-item" subTrigger>Turn into</Menu.Item></Menu.Trigger>
+        <Menu.Dropdown sub className="bn-menu-dropdown bn-drag-handle-submenu">
+          {BLOCK_TURN_INTO.map((entry) => (
+            <Menu.Item className="bn-menu-item" key={entry.label} onClick={() => turnInto(entry)}>{entry.label}</Menu.Item>
+          ))}
+        </Menu.Dropdown>
+      </Menu.Root>
+      <BlockColorsItem>Color</BlockColorsItem>
+      <Menu.Divider />
+      <Menu.Item className="bn-menu-item" onClick={onComment}>Comment</Menu.Item>
+      <Menu.Item className="bn-menu-item is-danger" onClick={() => run(() => onDelete(blockId))}>Delete</Menu.Item>
+    </DragHandleMenu>
+  );
+}
+
 export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): React.ReactElement {
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
-    onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onOpenPage,
+    onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
     onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop,
   } = props;
   const theme = useColorScheme();
@@ -502,6 +570,15 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     editor, pageId, blocks,
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+
+  // The default BlockNote side menu only ships a delete/colors drag menu. We
+  // mount the controller ourselves with a Notion action menu instead.
+  const dragHandleMenu = useMemo(() => function DragHandleMenuWithActions() {
+    return <NotionBlockHandleMenu editor={editor} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onError={onError} />;
+  }, [editor, onDuplicateBlock, onDeleteBlock, onComment, onError]);
+  const sideMenu = useMemo(() => function WorkspaceSideMenu() {
+    return <SideMenu dragHandleMenu={dragHandleMenu} />;
+  }, [dragHandleMenu]);
 
   // --- Notion "Paste as" menu for standalone URLs -------------------------
   const [pasteMenu, setPasteMenu] = useState<{ url: string; blockId: string; top: number; left: number } | null>(null);
@@ -1001,11 +1078,12 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           emojiPicker
           formattingToolbar
           linkToolbar
-          sideMenu
+          sideMenu={false}
           tableHandles
           filePanel
           comments={false}
         >
+          <SideMenuController sideMenu={sideMenu} />
           {!mobileViewport && (
             <SuggestionMenuController
               triggerCharacter="/"

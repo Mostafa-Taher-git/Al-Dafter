@@ -71,6 +71,8 @@ export interface ALDafterApi {
     setView(id: string, viewType: import('./types.js').DatabaseViewType, viewConfig?: Record<string, unknown>): Promise<DatabaseRecord>;
     update(id: string, patch: import('./types.js').DatabasePatch): Promise<DatabaseRecord>;
     updateColumns(id: string, columns: DatabaseColumn[], expectedUpdatedAt?: number): Promise<DatabaseRecord>;
+    /** Delete a database and its rows. Hidden row pages are removed with it. */
+    delete(id: string): Promise<void>;
   };
   databaseRows: {
     add(databaseId: string, cells?: Record<string, CellValue>, appearance?: { cover?: string | null; icon?: string | null }): Promise<DatabaseRowRecord>;

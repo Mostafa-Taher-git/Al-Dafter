@@ -352,6 +352,28 @@ describe('Vault', () => {
     expect(reopened.integrityCheck()).toBe('ok');
   });
 
+  it('deletes a standalone database together with its rows and row pages', () => {
+    const vault = openVault();
+    const page = vault.createPage({ title: 'Host page', icon: '📄' });
+    const database = vault.createDatabase({
+      name: 'Standalone QA', pageId: null,
+      columns: [{ id: 'title', name: 'Name', type: 'text' }],
+    });
+    const first = vault.addDatabaseRow(database.id, { title: 'First' });
+    const second = vault.addDatabaseRow(database.id, { title: 'Second' });
+    expect(first.pageId).toBeTruthy();
+    expect(second.pageId).toBeTruthy();
+
+    vault.deleteDatabase(database.id);
+
+    expect(() => vault.getDatabase(database.id)).toThrow(/not found/);
+    expect(() => vault.getDatabaseRow(first.id)).toThrow(/not found/);
+    expect(() => vault.getPage(first.pageId!)).toThrow(/not found/);
+    expect(() => vault.getPage(second.pageId!)).toThrow(/not found/);
+    expect(vault.getPage(page.page.id).page.title).toBe('Host page');
+    expect(vault.integrityCheck()).toBe('ok');
+  });
+
   it('synchronizes custom-schema row titles from linked pages', () => {
     const vault = openVault();
     const page = vault.createPage({ title: 'Custom database', icon: '📊' });

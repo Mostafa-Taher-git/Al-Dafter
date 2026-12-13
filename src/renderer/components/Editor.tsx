@@ -578,6 +578,7 @@ export function Editor({
               onInsert={onInsert}
               onMoveBlock={onMoveBlock}
               onDeleteBlock={onDeleteBlock}
+              onDuplicateBlock={onDuplicateBlock}
               onRecordEdit={onRecordEdit}
               onOpenPage={onOpenPage}
               onCreatePage={onCreateChildPage}

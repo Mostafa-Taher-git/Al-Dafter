@@ -342,6 +342,7 @@ function registerIpc(): void {
   ipcMain.handle('databases:set-view', (_event, payload: { id: string; viewType: Parameters<Vault['setDatabaseView']>[1]; viewConfig?: Record<string, unknown> }) => requireVault().setDatabaseView(payload.id, payload.viewType, payload.viewConfig));
   ipcMain.handle('databases:update', (_event, payload: { id: string; patch: Parameters<Vault['updateDatabase']>[1] }) => requireVault().updateDatabase(payload.id, payload.patch));
   ipcMain.handle('databases:update-columns', (_event, payload: { id: string; columns: Parameters<Vault['updateDatabaseColumns']>[1]; expectedUpdatedAt?: number }) => requireVault().updateDatabaseColumns(payload.id, payload.columns, payload.expectedUpdatedAt));
+  ipcMain.handle('databases:delete', (_event, id: string) => requireVault().deleteDatabase(id));
   ipcMain.handle('databaseRows:add', (_event, payload: { databaseId: string; cells?: Record<string, string | number | boolean | null>; appearance?: { cover?: string | null; icon?: string | null } }) => requireVault().addDatabaseRow(payload.databaseId, payload.cells, payload.appearance));
   ipcMain.handle('databaseRows:update', (_event, payload: { id: string; cells: Record<string, string | number | boolean | null>; expectedRevision?: number; appearance?: { cover?: string | null; icon?: string | null } }) => {
     if (process.env.AL_DAFTER_TEST_FAIL_ROW_UPDATE_ONCE === '1' && !testRowUpdateFailed && payload.cells.status === 'Ideas') {

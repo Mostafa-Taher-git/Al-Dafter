@@ -236,5 +236,21 @@ describe('P2P offline conflict convergence', () => {
     expect(doc.getMap('assetChunks').size).toBe(0);
     expect(snapshotFromDoc(doc).assets).toEqual([]);
   });
+
+  it('drops databases orphaned by a missing host page but keeps standalone imports', () => {
+    const orphan = edited((snapshot) => {
+      snapshot.databases = [
+        database('db-orphan', { name: 'Untitled database', pageId: 'page-deleted' }),
+        database('db-standalone', { name: 'Imported CSV', pageId: null }),
+      ];
+      snapshot.databaseRows = [
+        { ...row('row-orphan', { title: 'Ghost' }), databaseId: 'db-orphan' },
+        { ...row('row-standalone', { title: 'Real' }), databaseId: 'db-standalone' },
+      ];
+    });
+    const normalized = normalizeWorkspaceSnapshot(orphan);
+    expect(normalized.databases.map((item) => item.id)).toEqual(['db-standalone']);
+    expect(normalized.databaseRows.map((item) => item.id)).toEqual(['row-standalone']);
+  });
 });
 

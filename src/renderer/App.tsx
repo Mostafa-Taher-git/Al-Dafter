@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Copy, LayoutTemplate, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
+import { NotionPopover } from './components/RadixUI';
 import type {
   AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
@@ -35,6 +36,27 @@ import '@blocknote/ariakit/style.css';
 import './styles.css';
 import './mobile.css';
 
+/**
+ * A block can be removed by another action (undo, duplicate cleanup, sync)
+ * between the editor collecting a change and the save landing. Treat that as
+ * "nothing left to save" instead of surfacing a VaultError toast.
+ */
+function isMissingBlockError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  // Desktop IPC: "Block <id> was not found." Browser/mobile: "Block not found."
+  return /block/i.test(message) && /not[_ ]found/i.test(message);
+}
+
+/** Virtual popover anchor for menus triggered from a button rect. */
+function rectAnchor(rect: { left: number; top: number; right: number; bottom: number }) {
+  return {
+    getBoundingClientRect: () => ({
+      x: rect.left, y: rect.top, top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom,
+      width: rect.right - rect.left, height: rect.bottom - rect.top, toJSON: () => ({}),
+    }) as DOMRect,
+  };
+}
+
 export default function App(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [pages, setPages] = useState<PageRecord[]>([]);
@@ -47,6 +69,7 @@ export default function App(): React.ReactElement {
   const [peekWidth, setPeekWidth] = useState(50);
   const [peekParentOpen, setPeekParentOpen] = useState(false);
   const [peekMoreOpen, setPeekMoreOpen] = useState(false);
+  const peekParentAnchorRef = useRef<DOMRect | null>(null);
   const peekMoreAnchorRef = useRef<DOMRect | null>(null);
   const [customizeLayoutFor, setCustomizeLayoutFor] = useState<{ pageId: string; anchor: { left: number; top: number } } | null>(null);
   const peekResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -251,7 +274,13 @@ export default function App(): React.ReactElement {
   }, [applyFreshDetail, isDetailTargetActive]);
 
   const restoreBlockSnapshot = useCallback(async (id: string, snapshot: Pick<BlockRecord, 'kind' | 'content' | 'checked' | 'data'>): Promise<void> => {
-    const latest = await api.blocks.get(id);
+    let latest: BlockRecord;
+    try {
+      latest = await api.blocks.get(id);
+    } catch (error) {
+      if (isMissingBlockError(error)) return;
+      throw error;
+    }
     await api.blocks.update(id, {
       kind: snapshot.kind,
       content: snapshot.content,
@@ -643,6 +672,31 @@ export default function App(): React.ReactElement {
       openSpecial('home');
     }
   }, [openSpecial, openWorkspaceTab, tabs, view]);
+
+  /** Permanently remove a standalone database (import or leftover) and its rows. */
+  const deleteDatabase = useCallback(async (id: string): Promise<void> => {
+    try {
+      await api.databases.delete(id);
+      await refreshDatabases();
+      // Purge stale navigation entries so Back/Forward cannot reopen a deleted
+      // database and surface a not-found error. Open tabs are filtered by the
+      // databases effect above once the list refreshes.
+      const key = `database:${id}`;
+      const history = navigationHistoryRef.current;
+      if (history.entries.includes(key)) {
+        const entries = history.entries.filter((entry) => entry !== key);
+        const currentKey = history.entries[history.index];
+        const index = currentKey && currentKey !== key ? entries.indexOf(currentKey) : entries.length - 1;
+        const next = { entries, index: Math.max(-1, index) };
+        navigationHistoryRef.current = next;
+        setNavigationHistory(next);
+      }
+      if (view?.kind === 'database' && view.id === id) openSpecial('home');
+      showNotice('Database deleted.');
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  }, [openSpecial, refreshDatabases, showError, showNotice, view]);
 
   useEffect(() => {
     setTabs((current) => {
@@ -1337,6 +1391,15 @@ export default function App(): React.ReactElement {
   const createPageDatabase = async (target: PageDetail, viewType: DatabaseViewType = 'table'): Promise<void> => {
     const pageId = target.page.id;
     try {
+      // A page owns at most one database. Reuse the existing one instead of
+      // stacking duplicate "Untitled database" records on repeated clicks.
+      const existing = (await api.databases.list()).find((database) => database.pageId === pageId);
+      if (existing) {
+        // Stay on the page: the embedded database re-renders from the refreshed
+        // list, exactly like the create path below. Never stack a second record.
+        await refreshDatabases();
+        return;
+      }
       await api.databases.create({
         name: !target.page.title || target.page.title === 'Untitled' ? 'Untitled database' : target.page.title,
         description: '',
@@ -1369,7 +1432,13 @@ export default function App(): React.ReactElement {
     const pageId = target.page.id;
     beginSave();
     try {
-      const before = await api.blocks.get(id);
+      let before: BlockRecord;
+      try {
+        before = await api.blocks.get(id);
+      } catch (error) {
+        if (isMissingBlockError(error)) return 0;
+        throw error;
+      }
       // Clearing the last characters of a new page produced a stale revision
       // (the editor re-renders into its blank state mid-save). An empty paragraph
       // has no concurrent content to protect, so save against the fresh revision.
@@ -1395,6 +1464,8 @@ export default function App(): React.ReactElement {
       }
       return updated.revision;
     } catch (error) {
+      // The block disappeared mid-save (removed elsewhere). Nothing to write.
+      if (isMissingBlockError(error)) return 0;
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(/changed in another window|conflict/i.test(message) ? `CONFLICT: ${message}` : message);
     } finally {
@@ -1408,7 +1479,13 @@ export default function App(): React.ReactElement {
       document.dispatchEvent(new Event('al-dafter:flush-blocks'));
       let moveOptions = options;
       if (options?.data) {
-        const latest = await api.blocks.get(id);
+        let latest: BlockRecord;
+        try {
+          latest = await api.blocks.get(id);
+        } catch (error) {
+          if (isMissingBlockError(error)) { await refreshActiveDetail(pageId); return; }
+          throw error;
+        }
         const data = { ...latest.data };
         for (const key of ['columnListId', 'columnId'] as const) {
           if (!(key in options.data)) continue;
@@ -1423,17 +1500,30 @@ export default function App(): React.ReactElement {
       applyFreshDetail(fresh);
       recordOperation({
         undo: async () => {
-          const latest = await api.blocks.get(id);
+          let latest: BlockRecord;
+          try {
+            latest = await api.blocks.get(id);
+          } catch (error) {
+            if (isMissingBlockError(error)) { await refreshActiveDetail(pageId); return; }
+            throw error;
+          }
           await api.blocks.move(id, afterId, { ...options, expectedRevision: latest.revision });
           await refreshActiveDetail(pageId);
         },
         redo: async () => {
-          const latest = await api.blocks.get(id);
+          let latest: BlockRecord;
+          try {
+            latest = await api.blocks.get(id);
+          } catch (error) {
+            if (isMissingBlockError(error)) { await refreshActiveDetail(pageId); return; }
+            throw error;
+          }
           await api.blocks.move(id, moveOptions?.beforeId ? null : afterId, { ...moveOptions, expectedRevision: latest.revision });
           await refreshActiveDetail(pageId);
         },
       });
     } catch (error) {
+      if (isMissingBlockError(error)) return;
       showError(error instanceof Error ? error.message : String(error));
     }
   };
@@ -1441,7 +1531,13 @@ export default function App(): React.ReactElement {
   const deleteBlock = async (target: PageDetail, id: string): Promise<void> => {
     const pageId = target.page.id;
     try {
-      const before = await api.blocks.get(id);
+      let before: BlockRecord;
+      try {
+        before = await api.blocks.get(id);
+      } catch (error) {
+        if (isMissingBlockError(error)) { await refreshActiveDetail(pageId); return; }
+        throw error;
+      }
       const index = target.blocks.findIndex((block) => block.id === id);
       const previousId = index > 0 ? target.blocks[index - 1]?.id ?? null : null;
       await api.blocks.delete(id);
@@ -1466,6 +1562,7 @@ export default function App(): React.ReactElement {
         },
       });
     } catch (error) {
+      if (isMissingBlockError(error)) return;
       showError(error instanceof Error ? error.message : String(error));
     }
   };
@@ -1896,21 +1993,36 @@ export default function App(): React.ReactElement {
         <button type="button" aria-label="Open in full page" className="peek-expand-label" onClick={() => void openPage(peek.pageId)}>Open in full page</button>
         <div className="peek-parent-wrap">
           <button type="button" aria-label="Add to parent page" aria-expanded={peekParentOpen}
-            onClick={() => { setPeekParentOpen((open) => !open); setPeekMoreOpen(false); }}>
+            onClick={(event) => {
+              const next = !peekParentOpen;
+              setPeekParentOpen(next);
+              setPeekMoreOpen(false);
+              if (next) peekParentAnchorRef.current = event.currentTarget.getBoundingClientRect();
+            }}>
             <span>Add to</span>
             <span className="peek-parent-icon" aria-hidden="true">{pages.find((item) => item.id === peekDetail?.page.parentId)?.icon || '▤'}</span>
             <strong>{pages.find((item) => item.id === peekDetail?.page.parentId)?.title || 'Workspace'}</strong>
             <ChevronDown size={13} />
           </button>
-          {peekParentOpen && (
-            <div className="peek-parent-menu" role="menu" aria-label="Move page to parent">
+          {peekParentOpen && peekParentAnchorRef.current && (
+            <NotionPopover
+              open
+              onOpenChange={(open) => { if (!open) setPeekParentOpen(false); }}
+              anchor={rectAnchor(peekParentAnchorRef.current)}
+              className="peek-parent-menu"
+              role="menu"
+              ariaLabel="Move page to parent"
+              side="bottom"
+              align="start"
+              sideOffset={4}
+            >
               <button type="button" role="menuitem" onClick={() => void movePeekPage(null)}>Workspace (no parent)</button>
               {pages.filter((item) => item.id !== peek.pageId && !item.hiddenInTree).slice(0, 60).map((item) => (
                 <button type="button" role="menuitem" key={item.id} onClick={() => void movePeekPage(item.id)}>
                   <span aria-hidden="true">{item.icon || '▤'}</span>{item.title || 'Untitled'}
                 </button>
               ))}
-            </div>
+            </NotionPopover>
           )}
         </div>
         <span className="peek-header-spacer" />
@@ -1922,16 +2034,26 @@ export default function App(): React.ReactElement {
             onClick={(event) => { setPeekMoreOpen((open) => !open); setPeekParentOpen(false); peekMoreAnchorRef.current = event.currentTarget.getBoundingClientRect(); }}>
             <MoreHorizontal size={16} />
           </button>
-          {peekMoreOpen && (
-            <div className="peek-more-menu" role="menu" aria-label="More peek page actions">
-              <button type="button" role="menuitem" onClick={() => void copyPageLinkById(peek.pageId)}><Copy size={14} />Copy link</button>
+          {peekMoreOpen && peekMoreAnchorRef.current && (
+            <NotionPopover
+              open
+              onOpenChange={(open) => { if (!open) setPeekMoreOpen(false); }}
+              anchor={rectAnchor(peekMoreAnchorRef.current)}
+              className="peek-more-menu"
+              role="menu"
+              ariaLabel="More peek page actions"
+              side="bottom"
+              align="end"
+              sideOffset={4}
+            >
+              <button type="button" role="menuitem" onClick={() => { setPeekMoreOpen(false); void copyPageLinkById(peek.pageId); }}><Copy size={14} />Copy link</button>
               <button type="button" role="menuitem" onClick={() => {
                 setPeekMoreOpen(false);
                 const rect = peekMoreAnchorRef.current;
                 if (rect) setCustomizeLayoutFor({ pageId: peek.pageId, anchor: { left: Math.max(8, rect.right - 300), top: rect.bottom + 6 } });
               }}><LayoutTemplate size={14} />Customize layout</button>
               <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setPeekMoreOpen(false); void trashPage(peek.pageId); }}><Trash2 size={14} />Move to Trash</button>
-            </div>
+            </NotionPopover>
           )}
         </div>
         <span className="peek-mode-switch">
@@ -2024,6 +2146,7 @@ export default function App(): React.ReactElement {
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenLibrary={() => openSpecial('library')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
+        onDeleteDatabase={deleteDatabase}
         onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
         onAddGroup={addSidebarGroup}
         onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
