@@ -324,3 +324,40 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
     removeTestDir(dataDir);
   }
 });
+
+test('Turn into > Page in creates the page under the chosen parent', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const parentId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'FU2 parent target' })).page.id);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    const firstBlock = page.locator('.bn-inline-content').first();
+    await firstBlock.click();
+    await page.keyboard.type('FU2 page in title');
+    await page.waitForTimeout(300);
+
+    await openHandleMenu(page);
+    const menu = page.locator('.notion-block-menu');
+    await menu.getByRole('menuitem', { name: /Turn into/ }).click();
+    const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
+    await expect(turnFlyout).toBeVisible();
+    await turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true }).click();
+    const pageInFlyout = page.locator('.notion-pagein-flyout');
+    await expect(pageInFlyout).toBeVisible();
+    await pageInFlyout.getByLabel('Search parent pages').fill('FU2 parent target');
+    await pageInFlyout.getByRole('menuitem', { name: /FU2 parent target/ }).click();
+    await expect.poll(() => page.evaluate(async (parent) => {
+      const pages = await window.alDafter.pages.list(true);
+      return pages.find((item) => item.title === 'FU2 page in title')?.parentId === parent;
+    }, parentId), { timeout: 15000 }).toBe(true);
+    await expect(page.locator('.inline-page-block').first()).toBeVisible();
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
