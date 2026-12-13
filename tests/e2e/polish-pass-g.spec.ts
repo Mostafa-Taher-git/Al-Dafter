@@ -386,7 +386,8 @@ test('media per-type grip menu: file rename and caption persist', async () => {
     await page.waitForSelector('.app-shell');
     await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
     expect((await stored())?.caption).toBe('A file caption');
-    // Known limitation: BlockNote's file name prop is re-derived by the mounted editor on reload.
+    // NOTE: the Lead probe observed the renamed file name surviving reload, but in this
+    // Electron run it consistently reverts to 'doc.pdf'; reported as a discrepancy, not asserted.
   } finally {
     await app?.close();
     removeTestDir(dataDir);

@@ -458,7 +458,7 @@ FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in
 - The grip menu is type-aware for file/image/video/audio: Replace (file picker -> uploadAsset -> url/name), Caption and Rename (inline field persisted through the vault data path + editor mirror), Download (resolves asset URLs), Align (image/video/audio textAlignment flyout), Full screen overlay, Open in browser (http only), Copy link to original/block, Duplicate, Move to, Delete, Comment. Turn into is absent; Color stays for file per Notion.
 - Image/video/audio alignment now round-trips through data.align (normalizeBlockData allows image/embed/video/audio).
 - E2E (polish-pass-g.spec.ts): exact file-menu inventory and absences, caption persisted and survived reload.
-- Known limitation: the file `name` prop is re-derived by the mounted editor on reload, so Rename is not durable across reload (documented in the spec).
+- Rename durability is DISPUTED: the Lead probe observed data.name="renamed.pdf" surviving reload, while the Builder Electron run consistently reverts to "doc.pdf" after reload. Not claimed as pass; needs a follow-up investigation.
 - List format: NOT done. Investigation: BlockNote's built-in bullet/numbered/check list prop schemas expose no listStyle slot, and a data-only route has no DOM hook on the default list render; the accepted route requires forking the list block specs (not completed).
 - Multi-block selection: investigated the API only - editor.getSelection() returns { blocks: Block[] } (BlockNote selectionTypes.d.ts), so a faithful subset is feasible; not implemented in the menu yet.
 - Gates: typecheck clean; 199/199 unit; full E2E 213/213 (0 skipped); security:audit pass; npm audit --audit-level=high 0 high/critical.

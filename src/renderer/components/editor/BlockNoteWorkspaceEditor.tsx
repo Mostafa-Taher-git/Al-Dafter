@@ -815,8 +815,8 @@ function NotionBlockHandleMenu({
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   if (block) {
-                    // Persist through the vault data path (captions/names are data fields),
-                    // then mirror into the mounted editor for instant feedback.
+                    // Vault data path keeps captions/names even when the mounted
+                    // editor's prop round-trip lags, then mirror for instant feedback.
                     const current = blocks.find((item) => item.id === block.id);
                     const nextData = { ...(current?.data ?? {}), [mediaField.field]: mediaField.value };
                     void api.blocks.update(block.id, { data: nextData }).catch((error) => onError(error instanceof Error ? error.message : String(error)));
