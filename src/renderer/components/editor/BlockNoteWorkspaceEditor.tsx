@@ -700,6 +700,17 @@ function NotionBlockHandleMenu({
       editor.removeBlocks([source.id]);
     });
   };
+  // Notion order: Page / Page in after Heading 4; 2 columns after Toggle heading 4.
+  const turnSequence: Array<{ id: string; label: string; entry?: { label: string; block: Record<string, unknown> } }> = [];
+  for (const entry of BLOCK_TURN_INTO) {
+    turnSequence.push({ id: `entry:${entry.label}`, label: entry.label, entry });
+    if (entry.label === 'Heading 4') {
+      turnSequence.push({ id: 'page', label: 'Page' });
+      turnSequence.push({ id: 'pagein', label: 'Page in' });
+    }
+    if (entry.label === 'Toggle heading 4') turnSequence.push({ id: 'columns', label: '2 columns' });
+  }
+
   const pageInTargets = pages.filter((item) => !item.trashedAt && item.id !== ui.pageId
     && (!pageInQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(pageInQuery.trim().toLowerCase()))).slice(0, 60);
 
@@ -777,18 +788,27 @@ function NotionBlockHandleMenu({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => { if (pageIn) event.preventDefault(); }}
       >
-        {BLOCK_TURN_INTO.filter((entry) => matches(entry.label)).map((entry) => (
-          <button type="button" role="menuitem" key={entry.label} className="notion-block-menu-item" aria-current={block && isCurrentBlockType(block, entry.block) ? 'true' : undefined} onClick={() => turnInto(entry)}>
-            {block && isCurrentBlockType(block, entry.block) ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{entry.label}
-          </button>
-        ))}
-        {matches('Page') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => convertToPage(null)}><span className="notion-turn-check" aria-hidden="true" />Page</button>}
-        {matches('Page in') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={Boolean(pageIn)} onMouseEnter={openPageIn} onClick={openPageIn}>
-            Page in <ChevronRight size={12} className="notion-block-menu-chevron" />
-          </button>
-        )}
-        {matches('2 columns') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={convertToTwoColumns}>2 columns</button>}
+        {turnSequence.filter((item) => matches(item.label)).map((item) => {
+          if (item.id.startsWith('entry:') && item.entry) {
+            const entry = item.entry;
+            return (
+              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" aria-current={block && isCurrentBlockType(block, entry.block) ? 'true' : undefined} onClick={() => turnInto(entry)}>
+                {block && isCurrentBlockType(block, entry.block) ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{entry.label}
+              </button>
+            );
+          }
+          if (item.id === 'page') {
+            return <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => convertToPage(null)}><span className="notion-turn-check" aria-hidden="true" />Page</button>;
+          }
+          if (item.id === 'pagein') {
+            return (
+              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" aria-expanded={Boolean(pageIn)} onMouseEnter={openPageIn} onClick={openPageIn}>
+                Page in <ChevronRight size={12} className="notion-block-menu-chevron" />
+              </button>
+            );
+          }
+          return <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={convertToTwoColumns}>2 columns</button>;
+        })}
       </NotionPopover>
 
       <NotionPopover

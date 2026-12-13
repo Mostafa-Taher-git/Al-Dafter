@@ -283,6 +283,22 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
       await page.waitForTimeout(700);
     };
 
+    // Notion order inside the flyout: Page/Page in after Heading 4, 2 columns before Divider.
+    await openHandleMenu(page);
+    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Turn into/ }).click();
+    const orderFlyout = page.locator('.bn-drag-handle-submenu').first();
+    await expect(orderFlyout).toBeVisible();
+    const labels = await orderFlyout.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.textContent?.trim() ?? ''));
+    const indexOf = (label: string): number => labels.findIndex((text) => text === label);
+    expect(indexOf('Heading 4')).toBeLessThan(indexOf('Page'));
+    expect(indexOf('Page')).toBeLessThan(indexOf('Page in'));
+    expect(indexOf('Page in')).toBeLessThan(indexOf('Bulleted list'));
+    expect(indexOf('Toggle heading 4')).toBeLessThan(indexOf('2 columns'));
+    expect(indexOf('2 columns')).toBeLessThan(indexOf('Divider'));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+
     // Heading 4 persists across a reload.
     await turnInto('Heading 4');
     await expect(page.locator('h4.bn-inline-content')).toHaveCount(1);
@@ -377,3 +393,4 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     removeTestDir(dataDir);
   }
 });
+
