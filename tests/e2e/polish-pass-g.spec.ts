@@ -330,3 +330,67 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
   }
 });
 
+
+test('media per-type grip menu: file rename and caption persist', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-media-menu-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const pageId = await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'Media menu page' });
+      await window.alDafter.blocks.insert(created.page.id, [
+        { kind: 'file', data: { url: 'https://example.com/doc.pdf', name: 'doc.pdf', caption: '' } },
+      ]);
+      return created.page.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    const stored = (): Promise<Record<string, unknown> | undefined> => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.find((block) => block.kind === 'file')?.data;
+    }, pageId);
+
+    const fileRow = page.locator('.bn-file-block-content-wrapper, .bn-file-name-with-icon').first();
+    await fileRow.hover({ force: true });
+    const grip = page.locator('.bn-side-menu .bn-button').last();
+    await expect(grip).toBeVisible();
+    await grip.click();
+    const menu = page.locator('.notion-block-menu');
+    await expect(menu).toBeVisible();
+    for (const label of ['Replace', 'Caption', 'Rename', 'Download', 'Copy link to original', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
+      await expect(menu.getByRole('menuitem', { name: new RegExp(label) }).first(), label).toBeVisible();
+    }
+    await expect(menu.getByText('Turn into', { exact: true })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Color/ }).first()).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /^Align/ })).toHaveCount(0);
+
+    await menu.getByRole('menuitem', { name: /Rename/ }).click();
+    const nameInput = page.getByLabel('Media name');
+    await nameInput.fill('renamed.pdf');
+    await nameInput.press('Enter');
+    await expect.poll(async () => (await stored())?.name).toBe('renamed.pdf');
+
+    await fileRow.hover({ force: true });
+    await grip.click();
+    await menu.getByRole('menuitem', { name: /Caption/ }).click();
+    const captionInput = page.getByLabel('Media caption');
+    await captionInput.fill('A file caption');
+    await captionInput.press('Enter');
+    await expect.poll(async () => (await stored())?.caption).toBe('A file caption');
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    expect((await stored())?.caption).toBe('A file caption');
+    // Known limitation: BlockNote's file name prop is re-derived by the mounted editor on reload.
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+

@@ -386,9 +386,9 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
       const board = whiteboardProps(data);
       return { ...base, type: 'whiteboard', props: { data: JSON.stringify(board), width: board.width ?? 0, height: board.height ?? 0 } };
     }
-    case 'image': return { ...base, type: 'image', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), name: String(data.name ?? ''), ...(typeof data.width === 'number' ? { previewWidth: data.width } : {}) } };
-    case 'video': return { ...base, type: 'video', props: { url: String(data.url ?? ''), caption: String(data.caption ?? '') } };
-    case 'audio': return { ...base, type: 'audio', props: { url: String(data.url ?? ''), caption: String(data.caption ?? '') } };
+    case 'image': return { ...base, type: 'image', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), name: String(data.name ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left', ...(typeof data.width === 'number' ? { previewWidth: data.width } : {}) } };
+    case 'video': return { ...base, type: 'video', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left' } };
+    case 'audio': return { ...base, type: 'audio', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left' } };
     case 'file': return { ...base, type: 'file', props: { url: String(data.fileData || data.url || ''), caption: String(data.caption ?? ''), name: String(data.name ?? '') } };
     case 'table': {
       const tableContent = typeof data.tableJson === 'string' ? (() => { try { return JSON.parse(data.tableJson) as unknown; } catch { return null; } })() : null;
@@ -501,8 +501,18 @@ function recordData(block: AnyBlock, depth: number): Json {
       if (parsed.viewport) data.viewport = parsed.viewport;
       break;
     }
-    case 'image': data.url = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); if (typeof props.previewWidth === 'number') data.width = props.previewWidth; break;
-    case 'video': case 'audio': data.url = String(props.url ?? ''); data.caption = String(props.caption ?? ''); break;
+    case 'image':
+      data.url = String(props.url ?? '');
+      data.caption = String(props.caption ?? '');
+      data.name = String(props.name ?? '');
+      if (typeof props.previewWidth === 'number') data.width = props.previewWidth;
+      if (props.textAlignment && props.textAlignment !== 'left') data.align = String(props.textAlignment);
+      break;
+    case 'video': case 'audio':
+      data.url = String(props.url ?? '');
+      data.caption = String(props.caption ?? '');
+      if (props.textAlignment && props.textAlignment !== 'left') data.align = String(props.textAlignment);
+      break;
     case 'file': data.fileData = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); break;
     case 'table': data.rows = rowsFromTableContent(block.content); data.tableJson = JSON.stringify(block.content); break;
     case 'bookmark': data.url = String(props.url ?? ''); data.title = String(props.title ?? ''); data.description = String(props.description ?? ''); data.image = String(props.image ?? ''); break;

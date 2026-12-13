@@ -611,6 +611,19 @@ function NotionBlockHandleMenu({
   const characters = text.replace(/\u200B/g, '').length;
   const matches = (label: string): boolean => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
   const isEmbed = block?.type === 'embed';
+  const mediaType = block && ['file', 'image', 'video', 'audio'].includes(block.type) ? block.type : null;
+  const mediaProps = (block?.props ?? {}) as Record<string, unknown>;
+  const mediaUrl = String(mediaProps.url ?? '');
+  const [mediaField, setMediaField] = useState<{ field: 'caption' | 'name'; value: string } | null>(null);
+  const [mediaFullscreen, setMediaFullscreen] = useState<{ url: string; kind: 'image' | 'video' | 'audio' } | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const resolveMediaUrl = async (): Promise<string> => mediaUrl.startsWith('asset:') ? api.assets.resolve(mediaUrl.slice('asset:'.length)) : mediaUrl;
+  useEffect(() => {
+    if (!mediaFullscreen) return;
+    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setMediaFullscreen(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mediaFullscreen]);
   const embedUrlValue = isEmbed && block ? String((block.props as Record<string, unknown>).url ?? '') : '';
   const embedEvent = (name: string): void => { if (block) document.dispatchEvent(new CustomEvent(name, { detail: { blockId: block.id } })); };
   const close = (): void => { setOpen(false); setFlyout(null); setPageIn(null); };
@@ -744,7 +757,7 @@ function NotionBlockHandleMenu({
         </div>
         <div className="notion-block-menu-type">{block ? blockTypeLabel(block) : 'Block'}</div>
 
-        {!isEmbed && matches('Turn into') && (
+        {!isEmbed && !mediaType && matches('Turn into') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => openFlyout('turn', event)} onClick={(event) => openFlyout('turn', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">↻</span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
@@ -759,6 +772,18 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
+        {mediaType && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
+        {mediaType && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
+        {mediaType === 'file' && matches('Rename') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd></button>}
+        {mediaType === 'file' && matches('Download') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void (async () => { try { const href = await resolveMediaUrl(); const anchor = document.createElement('a'); anchor.href = href; anchor.download = String(mediaProps.name || 'download'); anchor.click(); } catch (error) { onError(error instanceof Error ? error.message : String(error)); } })(); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⤓</span><span>Download</span></button>}
+        {mediaType && mediaType !== 'file' && matches('Align') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {mediaType && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : mediaType === 'video' ? 'video' : 'audio' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span></button>}
+        {mediaType && /^https?:\/\//i.test(mediaUrl) && matches('Open in browser') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span></button>}
+        {mediaType && matches('Copy link to original') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void navigator.clipboard.writeText(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span></button>}
         {isEmbed && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-replace'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
         {isEmbed && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
         {isEmbed && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span><kbd>Space</kbd></button>}
@@ -779,6 +804,31 @@ function NotionBlockHandleMenu({
         {matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => blockId && run(() => onDelete(blockId))}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete</span><kbd>Del</kbd></button>}
         {matches('Comment') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true">💬</span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>}
 
+        {mediaField && (
+          <div className="notion-media-field">
+            <input
+              autoFocus
+              value={mediaField.value}
+              aria-label={mediaField.field === 'caption' ? 'Media caption' : 'Media name'}
+              onChange={(event) => setMediaField({ ...mediaField, value: event.target.value })}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  if (block) {
+                    // Persist through the vault data path (captions/names are data fields),
+                    // then mirror into the mounted editor for instant feedback.
+                    const current = blocks.find((item) => item.id === block.id);
+                    const nextData = { ...(current?.data ?? {}), [mediaField.field]: mediaField.value };
+                    void api.blocks.update(block.id, { data: nextData }).catch((error) => onError(error instanceof Error ? error.message : String(error)));
+                    try { editor.updateBlock(block.id, { props: { [mediaField.field]: mediaField.value } } as never); } catch { /* persisted through data */ }
+                  }
+                  setMediaField(null);
+                }
+                if (event.key === 'Escape') setMediaField(null);
+              }}
+            />
+          </div>
+        )}
         <div className="notion-block-menu-footer">
           <span className="notion-block-menu-footer-label">Last edited</span>
           <span className="notion-block-menu-footer-meta">{profileName}{stored ? ` · ${new Date(stored.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</span>
@@ -863,7 +913,10 @@ function NotionBlockHandleMenu({
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         {(['left', 'center', 'right'] as const).map((value) => (
-          <button type="button" role="menuitem" key={value} className="notion-block-menu-item" onClick={() => { if (block) editor.updateBlock(block.id, { props: { align: value } } as never); close(); }}>
+          <button type="button" role="menuitem" key={value} className="notion-block-menu-item" onClick={() => {
+            if (block) editor.updateBlock(block.id, { props: mediaType ? { textAlignment: value } : { align: value } } as never);
+            close();
+          }}>
             {value === 'left' ? 'Left' : value === 'center' ? 'Center' : 'Right'}
           </button>
         ))}
@@ -957,6 +1010,30 @@ function NotionBlockHandleMenu({
           {moveTargets.length === 0 && <span className="notion-block-menu-empty">No matching pages.</span>}
         </div>
       </NotionPopover>
+      <input
+        ref={replaceInputRef}
+        type="file"
+        className="visually-hidden"
+        aria-label="Replace media file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file || !block) return;
+          void uploadAsset(file, file.type.startsWith('image/') ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 } : { mime: file.type || 'application/octet-stream' })
+            .then((reference) => editor.updateBlock(block.id, { props: { url: reference, name: file.name } } as never))
+            .catch((error) => onError(error instanceof Error ? error.message : String(error)));
+        }}
+      />
+      {mediaFullscreen && (
+        <div className="embed-fullscreen-overlay" role="dialog" aria-label="Media full screen" onClick={() => setMediaFullscreen(null)}>
+          <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" onClick={() => setMediaFullscreen(null)}>✕</button>
+          {mediaFullscreen.kind === 'image'
+            ? <img className="media-fullscreen-content" src={mediaFullscreen.url} alt="" onClick={(event) => event.stopPropagation()} />
+            : mediaFullscreen.kind === 'video'
+              ? <video className="media-fullscreen-content" controls autoPlay src={mediaFullscreen.url} onClick={(event) => event.stopPropagation()} />
+              : <audio className="media-fullscreen-audio" controls autoPlay src={mediaFullscreen.url} onClick={(event) => event.stopPropagation()} />}
+        </div>
+      )}
     </>
   );
 }
