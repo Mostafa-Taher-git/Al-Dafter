@@ -561,17 +561,20 @@ export default function App(): React.ReactElement {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       if (document.querySelector('.board-card.is-dragging')) return;
-      if (event.defaultPrevented) {
-        const hasNestedOverlay = Boolean(document.querySelector(
-          '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .peek-parent-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search',
-        ));
-        if (hasNestedOverlay) return;
-      }
+      // Escape belongs to an open peek menu first (state is still true during
+      // this event even if Radix has already requested the close).
+      if (peekParentOpen || peekMoreOpen) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[data-radix-popper-content-wrapper]')) return;
+      const hasNestedOverlay = Boolean(document.querySelector(
+        '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .peek-parent-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search',
+      ));
+      if (hasNestedOverlay) return;
       closePeek();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closePeek, peek]);
+  }, [closePeek, peek, peekMoreOpen, peekParentOpen]);
 
   const openDatabase = useCallback((id: string): void => {
     setPeek(null);

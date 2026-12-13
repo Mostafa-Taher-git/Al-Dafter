@@ -386,7 +386,7 @@
 `npm run typecheck` clean; `npm test` **197/197** (33 files); full Playwright E2E **200/200** (0 skipped), including updated letter-i, blocknote-whiteboard, ui-upgrade and mobile-shell specs plus new get-started-icons and mobile-slash assertions; `npm run security:audit` and `npm audit --audit-level=high` (0 high/critical) pass. Proof screenshots: %TEMP%\al-dafter-pass-m-proof\ (7 circles at 1280, overflow at 320, mobile hub logo toggle, mobile slash literal).
 
 
-### Attempt 2 - Commit 3c5cabf - **VERDICT: `PENDING` Lead re-QA**
+### Attempt 2 - Commit 3c5cabf (superseded by ad39c53) - **VERDICT: `PASS`**
 
 #### Fixed from the Lead QA
 - Duplicate mobile placeholder: deleted the custom mobile `::before`; the native `.bn-block-content::after` is the single source. `useCreateBlockNote` now depends on `mobileViewport` so a desktop->390 resize re-renders "Enter text…" (never "/").
@@ -401,4 +401,4 @@
 #### Attempt 2 correction (Lead QA attempt 2)
 
 - Attempt 1 (`281d477`) is **FAIL**: the mobile placeholder rendered twice and the get-started bar could sit off-screen/overlap the bottom bar.
-- Attempt 2 (`3c5cabf`) is **PENDING** re-QA. Lead QA found a blocker: adding the mobile breakpoint to `useCreateBlockNote` deps recreated the editor on resize and the persistence bridge saved the empty editor over the page (silent data loss). Fixed in the next commit by reverting the deps to `[pageId]` and doing the mobile placeholder with a `:has()`-free CSS `::after` override, plus a new resize data-integrity E2E (desktop->390, reload at 390, back to 1280, 390->1280).
+- Attempt 2 (`3c5cabf`) had a blocker: adding the mobile breakpoint to `useCreateBlockNote` deps recreated the editor on resize and the persistence bridge saved the empty editor over the page (silent data loss). It was fixed in `ad39c53` by reverting the deps to `[pageId]` and doing the mobile placeholder with a `:has()`-free CSS `::after` override, plus a resize data-integrity E2E (desktop->390, reload at 390, back to 1280, 390->1280). The Lead live-verified `ad39c53` as PASS; `3c5cabf` is superseded.

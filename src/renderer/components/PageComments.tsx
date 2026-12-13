@@ -4,6 +4,7 @@ import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
 import { CommentReactions } from './Reactions';
+import { NotionPopover } from './RadixUI';
 
 // A→Z inline comments (help/comments-mentions-and-reminders#comments): a
 // comment made on selected text stores the anchor (block + quoted text) and the
@@ -81,6 +82,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [sending, setSending] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -266,16 +268,21 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
           <div className="page-comment-actions">
             {!nested && <button type="button" className="icon-button small" aria-label={comment.resolved ? 'Reopen comment' : 'Resolve comment'} title={comment.resolved ? 'Reopen' : 'Resolve'} onClick={() => void resolve(comment)}><Check size={14} /></button>}
             {!nested && <button type="button" className="icon-button small" aria-label="Reply to comment" title="Reply" onClick={() => setReplyTo(comment.id)}><Reply size={14} /></button>}
-            <div className="topbar-popover-wrap">
-              <button type="button" className="icon-button small" aria-label="Comment actions" onClick={() => setMenuId(menuId === comment.id ? null : comment.id)}><MoreHorizontal size={15} /></button>
-              {menuId === comment.id && (
-                <div className="topbar-popover comment-menu">
-                  <button type="button" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>
-                  {!nested && <button type="button" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}
-                  <button type="button" className="danger-menu-item" onClick={() => void remove(comment.id)}><Trash2 size={14} />Delete</button>
-                </div>
-              )}
-            </div>
+            <NotionPopover
+              open={menuId === comment.id}
+              onOpenChange={(open) => { setMenuId(open ? comment.id : null); if (!open) setMenuAnchor(null); }}
+              anchor={menuId === comment.id ? menuAnchor : null}
+              className="topbar-popover comment-menu"
+              role="menu"
+              ariaLabel="Comment actions"
+              side="bottom"
+              align="end"
+              trigger={<button type="button" className="icon-button small" aria-label="Comment actions" onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuId(menuId === comment.id ? null : comment.id); }}><MoreHorizontal size={15} /></button>}
+            >
+              <button type="button" role="menuitem" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>
+              {!nested && <button type="button" role="menuitem" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}
+              <button type="button" role="menuitem" className="danger-menu-item" onClick={() => void remove(comment.id)}><Trash2 size={14} />Delete</button>
+            </NotionPopover>
           </div>
         )}
       </div>

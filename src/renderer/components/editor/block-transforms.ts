@@ -1,6 +1,10 @@
 /**
  * Shared block transform options for the mobile action sheet and the desktop
  * drag-handle menu. BlockNote accepts these partial blocks in `updateBlock`.
+ *
+ * Order mirrors Notion's Turn into list. Page / Page in / 2 columns need
+ * dedicated flows (page creation, picker, replaceBlocks) and are handled by
+ * the desktop menu rather than this simple shared list.
  */
 export const BLOCK_COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 
@@ -9,14 +13,28 @@ export const BLOCK_TURN_INTO: Array<{ label: string; block: Record<string, unkno
   { label: 'Heading 1', block: { type: 'heading', props: { level: 1 } } },
   { label: 'Heading 2', block: { type: 'heading', props: { level: 2 } } },
   { label: 'Heading 3', block: { type: 'heading', props: { level: 3 } } },
+  { label: 'Heading 4', block: { type: 'heading', props: { level: 4 } } },
   { label: 'Bulleted list', block: { type: 'bulletListItem' } },
   { label: 'Numbered list', block: { type: 'numberedListItem' } },
   { label: 'To-do list', block: { type: 'checkListItem' } },
   { label: 'Toggle list', block: { type: 'toggle' } },
-  { label: 'Quote', block: { type: 'quote' } },
   { label: 'Code', block: { type: 'codeBlock' } },
+  { label: 'Quote', block: { type: 'quote' } },
   { label: 'Callout', block: { type: 'callout' } },
   { label: 'Block equation', block: { type: 'equation' } },
+  { label: 'Synced block', block: { type: 'syncedBlock' } },
   { label: 'Toggle heading 1', block: { type: 'toggle', props: { headingLevel: 1 } } },
   { label: 'Toggle heading 2', block: { type: 'toggle', props: { headingLevel: 2 } } },
+  { label: 'Toggle heading 3', block: { type: 'toggle', props: { headingLevel: 3 } } },
+  { label: 'Toggle heading 4', block: { type: 'toggle', props: { headingLevel: 4 } } },
+  { label: 'Divider', block: { type: 'divider' } },
 ];
+
+/** True when a Turn-into entry matches the block's current type (for the ✓). */
+export function isCurrentBlockType(block: { type: string; props: Record<string, unknown> }, entry: Record<string, unknown>): boolean {
+  if (entry.type !== block.type) return false;
+  const props = (entry.props ?? {}) as Record<string, unknown>;
+  if (block.type === 'heading') return Number(block.props.level ?? 1) === Number(props.level ?? 1);
+  if (block.type === 'toggle') return Number(block.props.headingLevel ?? 0) === Number(props.headingLevel ?? 0);
+  return true;
+}

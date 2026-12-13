@@ -1128,9 +1128,9 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .table-new-row button:hover { color: var(--text); }
 .table-empty-message { padding: 25px; color: var(--muted); text-align: center; font-size: 12px; }
 .data-table td:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.row-quick { position: absolute; top: 6px; display: none; align-items: center; justify-content: center; padding: 2px; border: 0; border-radius: 6px; background: var(--quick-bg); box-shadow: 0 0 0 1px var(--line); color: var(--muted); cursor: pointer; z-index: 5; }
-.data-table .title-cell:hover .row-quick-open, .data-table .row-quick-open:focus-visible { display: flex; }
-.data-table td:hover .row-quick-copy, .data-table .row-quick-copy:focus-visible { display: flex; }
+.row-quick { position: absolute; top: 6px; display: flex; align-items: center; justify-content: center; padding: 2px; border: 0; border-radius: 6px; background: var(--quick-bg); box-shadow: 0 0 0 1px var(--line); color: var(--muted); cursor: pointer; z-index: 5; opacity: 0; pointer-events: none; }
+.data-table .title-cell:hover .row-quick-open, .data-table .row-quick-open:focus-visible { opacity: 1; pointer-events: auto; }
+.data-table td:hover .row-quick-copy, .data-table .row-quick-copy:focus-visible { opacity: 1; pointer-events: auto; }
 .row-quick-open { right: 4px; width: 69.3px; height: 24px; }
 .row-quick-face { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: 100%; border-radius: 4px; background: var(--interactive); font-size: 14px; font-weight: 500; line-height: 1; text-transform: uppercase; letter-spacing: 0; }
 .row-quick-copy { left: 4px; width: 28px; height: 24px; }
@@ -2624,7 +2624,7 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 /* 3x3 square dot handle: same drag behavior, Notion's grip silhouette.
    BlockNote puts data-test="dragHandle" on the inline SVG inside the button,
    so the mask must live on the button (::before on an SVG never renders). */
-.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) > svg { display: none; }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) > svg { width: 14px; height: 14px; opacity: 0; }
 .blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle'])::before {
   content: '';
   width: 14px;
@@ -3787,3 +3787,42 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
   .get-started-icons { gap: 7px; }
   .get-started-circle { width: 38px; height: 38px; }
 }
+
+/* ===== Pass N: Notion block grip menu (portaled, flyout submenus) ===== */
+.notion-block-menu { z-index: var(--z-menu); width: 250px; max-height: min(540px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
+.notion-block-menu-search { display: flex; align-items: center; gap: 5px; height: 26px; margin: 2px; padding: 0 6px; border-radius: 5px; background: var(--hover); color: var(--muted); }
+.notion-block-menu-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; }
+.notion-block-menu-type { padding: 3px 8px 6px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.notion-block-menu-item { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; }
+.notion-block-menu-item:hover, .notion-block-menu-item[aria-expanded='true'] { background: var(--hover); }
+.notion-block-menu-item.is-danger { color: var(--danger); }
+.notion-block-menu-glyph { display: grid; flex: 0 0 18px; place-items: center; width: 18px; color: var(--muted); font-size: 11px; }
+.notion-block-menu-item > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notion-block-menu-item kbd { color: var(--faint); font-size: 9px; }
+.notion-block-menu-chevron { flex: 0 0 auto; color: var(--faint); }
+.notion-block-menu-footer { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; padding: 7px 8px 3px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10px; line-height: 1.45; }
+.notion-block-menu-footer-label { font-weight: 600; }
+.notion-block-menu-footer-meta { color: var(--muted); }
+.notion-block-flyout { z-index: calc(var(--z-menu) + 2); width: 238px; max-height: min(470px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
+.notion-color-submenu { width: 222px; }
+.notion-color-heading { padding: 6px 7px 3px; color: var(--faint); font-size: 9px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.notion-color-row { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: left; }
+.notion-color-row:hover { background: var(--hover); }
+.notion-color-swatch { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 3px; font-size: 9px; }
+.notion-color-shortcut { margin-left: auto; color: var(--faint); font-size: 9px; }
+.notion-move-search { width: calc(100% - 8px); height: 24px; margin: 2px 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
+.notion-move-list { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
+.notion-block-menu-empty { padding: 6px 8px; color: var(--faint); font-size: 11px; }
+/* The + and grip share one 24px box so their centers line up exactly. */
+.blocknote-workspace .bn-side-menu .bn-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 24px; padding: 0; }
+.blocknote-workspace .bn-side-menu .bn-button > svg { display: block; width: 16px; height: 16px; }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) { position: relative; }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) > svg { position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; opacity: 0; }
+
+/* Pass N addendum: highlighted target block + callout icon flyout. */
+.bn-block-outer.is-handle-target > .bn-block { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }
+:root[data-theme='light'] .bn-block-outer.is-handle-target > .bn-block { background: rgb(35 131 226 / 6%); }
+.notion-callout-icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 2px 4px 6px; }
+.notion-callout-icon-grid button { height: 28px; border: 0; border-radius: 4px; background: transparent; font-size: 15px; }
+.notion-callout-icon-grid button:hover { background: var(--hover); }
+.notion-callout-color-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; padding: 2px 4px 6px; }

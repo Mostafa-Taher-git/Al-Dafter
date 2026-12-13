@@ -1,0 +1,247 @@
+import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import type { ElectronApplication, Page } from './helpers.js';
+
+async function openHandleMenu(page: Page, blockIndex = 0): Promise<void> {
+  await page.locator('.bn-inline-content').nth(blockIndex).hover();
+  const handle = page.locator('.bn-side-menu button').filter({ has: page.locator('[data-test="dragHandle"]') }).first();
+  await expect(handle).toBeVisible();
+  await handle.click();
+  await expect(page.locator('.bn-drag-handle-menu')).toBeVisible();
+}
+
+test('block handle menu opens with the full Notion action set and runs every action', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.waitForSelector('.app-shell');
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('Handle menu block');
+    await page.waitForTimeout(400);
+
+    await openHandleMenu(page);
+    const menu = page.locator('.bn-drag-handle-menu');
+    for (const label of ['Turn into', 'Color', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
+      await expect(menu.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(menu.locator('.notion-block-menu-footer')).toContainText('Last edited');
+
+    // Search filters the visible actions (and submenu entries).
+    const search = menu.getByLabel('Search block actions');
+    await search.fill('Duplicate');
+    await expect(menu.getByText('Duplicate', { exact: true })).toBeVisible();
+    await expect(menu.getByText('Turn into', { exact: true })).toHaveCount(0);
+    await search.fill('');
+
+    // Text and background colors apply and survive a reload.
+    await menu.getByText('Color', { exact: true }).hover();
+    const colorMenu = page.locator('.notion-color-submenu');
+    await expect(colorMenu).toBeVisible();
+    await colorMenu.getByRole('menuitem', { name: 'Red text', exact: true }).click();
+    await openHandleMenu(page);
+    await menu.getByText('Color', { exact: true }).hover();
+    await colorMenu.getByRole('menuitem', { name: 'Blue background', exact: true }).click();
+    await expect.poll(() => page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const detail = await window.alDafter.pages.get(pages.find((item) => !item.hiddenInTree)!.id);
+      return detail.blocks[0]?.data;
+    })).toMatchObject({ textColor: 'red', backgroundColor: 'blue' });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await expect.poll(() => page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const detail = await window.alDafter.pages.get(pages.find((item) => !item.hiddenInTree)!.id);
+      return detail.blocks[0]?.data;
+    })).toMatchObject({ textColor: 'red', backgroundColor: 'blue' });
+
+    // Move Up on the first block is a silent no-op (no error toast).
+    await openHandleMenu(page);
+    await menu.getByText('Move to', { exact: true }).click();
+    const moveSubmenu = page.locator('.notion-move-submenu');
+    await expect(moveSubmenu).toBeVisible();
+    await moveSubmenu.getByText('Up', { exact: true }).click();
+    await expect(page.locator('.toast.error')).toHaveCount(0);
+
+    // Turn into -> Heading 1.
+    await openHandleMenu(page);
+    await menu.getByText('Turn into', { exact: true }).hover();
+    const submenu = page.locator('.bn-drag-handle-submenu');
+    await expect(submenu).toBeVisible();
+    await submenu.getByText('Heading 1', { exact: true }).click();
+    await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
+
+    // Duplicate then Delete.
+    const before = await page.locator('.bn-block-outer').count();
+    await openHandleMenu(page);
+    await menu.getByText('Duplicate', { exact: true }).click();
+    await expect.poll(() => page.locator('.bn-block-outer').count()).toBeGreaterThan(before);
+    const afterDuplicate = await page.locator('.bn-block-outer').count();
+    await openHandleMenu(page);
+    await menu.getByText('Delete', { exact: true }).click();
+    await expect.poll(() => page.locator('.bn-block-outer').count()).toBe(afterDuplicate - 1);
+
+    // Copy link writes #block=<id>.
+    await openHandleMenu(page);
+    await menu.getByText('Copy link to block', { exact: true }).click();
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/#block=[0-9a-f-]{36}/);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('grip menu anchors to the handle rect, flyouts sit beside items, footer stacks and the gutter aligns', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.waitForSelector('.app-shell');
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('Anchoring and flyout probe block');
+    await page.waitForTimeout(300);
+
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(250);
+      await page.locator('.bn-inline-content').first().hover();
+      const grip = page.locator('.bn-side-menu .bn-button').last();
+      const gripRect = (await grip.boundingBox())!;
+      await grip.click();
+      const menu = page.locator('.notion-block-menu');
+      await expect(menu).toBeVisible();
+      await page.waitForTimeout(180);
+      const menuRect = (await menu.boundingBox())!;
+      const sidebarRect = (await page.locator('.sidebar').boundingBox())!;
+      const sidebarSearch = await page.locator('.sidebar-search, .sidebar-header').first().boundingBox();
+      expect(menuRect.x, `menu right of grip at ${width}`).toBeGreaterThanOrEqual(gripRect.x + gripRect.width - 4);
+      expect(Math.abs(menuRect.y - gripRect.y), `menu aligned with grip at ${width}`).toBeLessThanOrEqual(10);
+      expect(menuRect.x, `menu outside sidebar at ${width}`).toBeGreaterThan(sidebarRect.x + sidebarRect.width);
+      if (sidebarSearch) expect(menuRect.x).toBeGreaterThan(sidebarSearch.x + sidebarSearch.width);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    }
+
+    // Flyouts open beside the parent item without resizing the parent menu.
+    await page.locator('.bn-inline-content').first().hover();
+    await page.locator('.bn-side-menu .bn-button').last().click();
+    const menu = page.locator('.notion-block-menu');
+    await expect(menu).toBeVisible();
+    const heightBefore = (await menu.boundingBox())!.height;
+    const turnItem = menu.getByRole('menuitem', { name: /Turn into/ });
+    const itemRect = (await turnItem.boundingBox())!;
+    await turnItem.hover();
+    const flyout = page.locator('.bn-drag-handle-submenu').first();
+    await expect(flyout).toBeVisible();
+    await page.waitForTimeout(150);
+    const flyoutRect = (await flyout.boundingBox())!;
+    expect(flyoutRect.x).toBeGreaterThanOrEqual(itemRect.x + itemRect.width - 4);
+    expect(Math.abs(flyoutRect.y - itemRect.y)).toBeLessThanOrEqual(6);
+    const heightAfter = (await menu.boundingBox())!.height;
+    expect(Math.abs(heightAfter - heightBefore)).toBeLessThanOrEqual(2);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // Footer is three stacked lines, not one crammed line.
+    await page.locator('.bn-inline-content').first().hover();
+    await page.locator('.bn-side-menu .bn-button').last().click();
+    const footerLines = await page.locator('.notion-block-menu-footer > span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().toJSON()));
+    expect(footerLines.length).toBeGreaterThanOrEqual(3);
+    for (let index = 1; index < footerLines.length; index += 1) {
+      expect(footerLines[index]!.y).toBeGreaterThan(footerLines[index - 1]!.y);
+    }
+    await page.keyboard.press('Escape');
+
+    // Gutter: + and grip share one 24px box, centers equal, for paragraph and heading.
+    for (const heading of [false, true]) {
+      if (heading) {
+        await page.locator('.bn-inline-content').first().click();
+        await page.keyboard.press('Control+a');
+        await page.locator('.bn-side-menu .bn-button').last().click();
+        await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Turn into/ }).hover();
+        await page.locator('.bn-drag-handle-submenu').getByRole('menuitem', { name: 'Heading 1', exact: true }).click();
+        await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+      }
+      await page.locator('.bn-inline-content').first().hover();
+      const buttons = page.locator('.bn-side-menu .bn-button');
+      await expect.poll(async () => {
+        const plus = await buttons.first().boundingBox();
+        const handle = await buttons.last().boundingBox();
+        if (!plus || !handle) return 99;
+        return Math.max(
+          Math.abs(plus.height - handle.height),
+          Math.abs((plus.y + plus.height / 2) - (handle.y + handle.height / 2)),
+        );
+      }, { timeout: 5000 }).toBeLessThanOrEqual(1);
+    }
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
+test('target block highlights while open and callout Edit icon persists', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForSelector('.app-shell');
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('Highlight probe');
+    await page.waitForTimeout(300);
+
+    await openHandleMenu(page);
+    const targetBlock = page.locator('.bn-block-outer').first().locator('.bn-block').first();
+    const background = await targetBlock.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(background).not.toBe('rgba(0, 0, 0, 0)');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => targetBlock.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+
+    // Collapsed sidebar: the menu still anchors to the grip and never overlaps the sidebar.
+    await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+    await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
+    await page.locator('.bn-inline-content').first().hover();
+    const gripCollapsed = (await page.locator('.bn-side-menu .bn-button').last().boundingBox())!;
+    await page.locator('.bn-side-menu .bn-button').last().click();
+    const menuCollapsed = (await page.locator('.notion-block-menu').boundingBox())!;
+    expect(menuCollapsed.x).toBeGreaterThanOrEqual(gripCollapsed.x + gripCollapsed.width - 4);
+    expect(Math.abs(menuCollapsed.y - gripCollapsed.y)).toBeLessThanOrEqual(10);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    await page.waitForTimeout(200);
+
+    // Callout Edit icon: pick a new emoji and a color, persisted in block props.
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/callout');
+    await page.locator('.notion-slash-item').filter({ hasText: 'Callout' }).first().click();
+    const callout = page.locator('.callout-block').first();
+    await expect(callout).toBeVisible();
+    await callout.locator('.callout-icon').hover();
+    await page.locator('.bn-side-menu .bn-button').last().click();
+    const menu = page.locator('.notion-block-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.notion-block-menu-type')).toHaveText('Callout');
+    await menu.getByRole('menuitem', { name: /Edit icon/ }).click();
+    const iconFlyout = page.locator('.notion-callout-flyout');
+    await expect(iconFlyout).toBeVisible();
+    await iconFlyout.getByRole('menuitem', { name: '🔥' }).click();
+    await expect(callout.locator('.callout-icon')).toHaveText('🔥');
+    await expect.poll(() => page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const detail = await window.alDafter.pages.get(pages.find((item) => !item.hiddenInTree)!.id);
+      return detail.blocks.find((block) => block.kind === 'callout')?.data.icon;
+    })).toBe('🔥');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

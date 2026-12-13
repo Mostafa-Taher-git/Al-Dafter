@@ -67,7 +67,7 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     await firstBlock.hover();
     const sideMenuButton = page.locator('.bn-side-menu button:visible').first();
     await expect(sideMenuButton).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(sideMenuButton).toHaveCSS('width', '22px');
+    await expect(sideMenuButton).toHaveCSS('width', '24px');
 
     // The get-started bar inserts real blocks into the blank page and the
     // BlockNote document mirrors them.

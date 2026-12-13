@@ -170,6 +170,8 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
     await expect(table.locator('.text-table-calc-value').first()).toHaveText('30');
 
     // Tab moves horizontally between cells.
+    // Automation can leave a popper open over the table; dismiss it before the Tab check.
+    await page.keyboard.press('Escape');
     await table.getByLabel('Name cell').first().click();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Status cell');

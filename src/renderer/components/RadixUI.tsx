@@ -157,6 +157,8 @@ export interface NotionPopoverProps {
   portalContainer?: HTMLElement | null;
   /** Render as a true viewport-anchored bottom sheet on narrow mobile viewports (<= 760px). */
   mobileSheet?: boolean;
+  /** Keep the requested side/alignment instead of shifting to stay in view. */
+  avoidCollisions?: boolean;
 }
 
 function useIsMobileViewport(enabled: boolean): boolean {
@@ -185,7 +187,7 @@ function useIsMobileViewport(enabled: boolean): boolean {
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef, portalContainer, mobileSheet = false,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true,
 }: NotionPopoverProps): ReactElement {
   const virtualRef = anchor ? { current: anchor } : undefined;
   const modalHost = useContext(ModalLayerContext);
@@ -239,7 +241,7 @@ export function NotionPopover({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={8}
-          avoidCollisions
+          avoidCollisions={avoidCollisions}
           style={contentStyle}
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}

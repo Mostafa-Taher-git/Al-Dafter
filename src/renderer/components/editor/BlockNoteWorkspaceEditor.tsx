@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BlockNoteView } from '@blocknote/ariakit';
+import { BlockNoteView, components } from '@blocknote/ariakit';
 import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
 import { SideMenuExtension } from '@blocknote/core/extensions';
 import {
-  BlockColorsItem,
-  DragHandleMenu,
   SideMenu,
   SideMenuController,
   SuggestionMenuController,
   getDefaultReactSlashMenuItems,
-  useComponentsContext,
   useCreateBlockNote,
 } from '@blocknote/react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
@@ -20,16 +17,16 @@ import { alDafterSchema } from './schema.js';
 import type { AlDafterEditor } from './schema.js';
 import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } from './blocknote-persistence.js';
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
-import { BLOCK_TURN_INTO } from './block-transforms.js';
+import { BLOCK_TURN_INTO, isCurrentBlockType } from './block-transforms.js';
 import { EditorUIContext } from './editor-context.js';
-import { NotionDialog } from '../RadixUI';
+import { NotionDialog, NotionPopover } from '../RadixUI';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
 import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
 import { useMobileViewport } from '../../viewport';
 import {
-  Bookmark, ChevronRight, Columns2, Columns3, Columns4, FileCode2, FilePlus, Globe, Heading4, Link, ListTree,
+  Bookmark, ChevronRight, Columns2, Columns3, Columns4, FileCode2, FilePlus, Globe, Heading4, Link, ListTree, Search,
   MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2, Workflow,
 } from 'lucide-react';
 import { NotionSlashMenu, type NotionSlashItem } from './SlashMenu';
@@ -485,59 +482,351 @@ function useBlockNotePersistence(options: {
  * Desktop block handle menu. BlockNote's default drag-handle menu only offers
  * delete and colors; this mirrors Notion's action menu for the hovered block.
  */
+function blockTypeLabel(block: { type: string; props: Record<string, unknown> }): string {
+  const labels: Record<string, string> = {
+    paragraph: 'Text', bulletListItem: 'Bulleted list', numberedListItem: 'Numbered list', checkListItem: 'To-do list',
+    quote: 'Quote', codeBlock: 'Code', table: 'Table', image: 'Image', video: 'Video', audio: 'Audio', file: 'File',
+    divider: 'Divider', callout: 'Callout', equation: 'Block equation', whiteboard: 'Whiteboard', bookmark: 'Bookmark',
+    embed: 'Embed', toc: 'Table of contents', inlinePage: 'Page', breadcrumb: 'Breadcrumb', syncedBlock: 'Synced block',
+    columnList: 'Columns', textTable: 'Text Table', htmlEmbed: 'HTML', mermaid: 'Mermaid', tabs: 'Tabs',
+  };
+  if (block.type === 'heading') return `Heading ${Number(block.props.level ?? 1)}`;
+  if (block.type === 'toggle') {
+    const level = Number(block.props.headingLevel ?? 0);
+    return level > 0 ? `Toggle heading ${level}` : 'Toggle';
+  }
+  return labels[block.type] ?? 'Block';
+}
+
+function inlinePlainText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return (content as Array<{ type?: string; text?: string; content?: unknown }>).map((item) => {
+    if (item?.type === 'link') return inlinePlainText(item.content);
+    if (item?.type === 'text') return item.text ?? '';
+    if (item?.type === 'mention' || item?.type === 'pageLink') return '';
+    return item?.text ?? '';
+  }).join('');
+}
+
+
+/**
+ * Notion-style desktop grip menu. BlockNote owns the gutter button; we own the
+ * menu so it can be searched, grouped and portaled (never clipped) while the
+ * generic BlockNote menu plumbing stays out of the way.
+ */
+function rectAnchor(rect: DOMRect): { getBoundingClientRect: () => DOMRect } {
+  return { getBoundingClientRect: () => rect };
+}
+
+const TEXT_COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
+const colorLabel = (color: string): string => color === 'default' ? 'Default' : `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
+
+/**
+ * Notion-style desktop grip menu. BlockNote owns the gutter button; we own the
+ * menu so it can be searched, grouped and portaled (never clipped) while the
+ * generic BlockNote menu plumbing stays out of the way.
+ */
 function NotionBlockHandleMenu({
-  editor, onDuplicate, onDelete, onComment, onError,
+  editor, blocks, pages, profileName, onDuplicate, onDelete, onComment, onError,
 }: {
   editor: AlDafterEditor;
+  blocks: BlockRecord[];
+  pages: PageRecord[];
+  profileName: string;
   onDuplicate?: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onComment: () => void;
   onError: (message: string) => void;
-}): React.ReactElement | null {
-  const components = useComponentsContext();
-  const block = editor.getExtension(SideMenuExtension)?.store.state?.block;
-  if (!components || !block) return null;
-  const Menu = components.Generic.Menu;
-  const blockId = block.id;
-  const report = (error: unknown): void => onError(error instanceof Error ? error.message : String(error));
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [blockId, setBlockId] = useState<string | null>(null);
+  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout'; rect: DOMRect } | null>(null);
+  const [menuSide, setMenuSide] = useState<'left' | 'right'>('right');
+  const [query, setQuery] = useState('');
+  const [moveQuery, setMoveQuery] = useState('');
+  const [lastColor, setLastColor] = useState<string>(() => {
+    try { return window.localStorage.getItem('al-dafter-last-block-color') ?? 'yellow'; } catch { return 'yellow'; }
+  });
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handler = (event: MouseEvent): void => {
+      const target = event.target instanceof Element ? event.target : null;
+      // The click may land on the svg itself or on its parent button.
+      const grip = target?.closest('[data-test="dragHandle"]') ?? target?.querySelector?.('[data-test="dragHandle"]') ?? null;
+      if (!grip) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const outer = grip.closest('.bn-block-outer[data-id], .bn-block[data-id]');
+      // The gutter is portaled outside the block DOM, so fall back to the store.
+      const id = outer?.getAttribute('data-id') ?? editor.getExtension(SideMenuExtension)?.store.state?.block?.id ?? null;
+      if (!id) return;
+      // Snapshot the HANDLE BUTTON rect: the live gutter element moves as soon
+      // as menus open, so a live anchor would re-measure the wrong position.
+      const button = grip.closest('button') ?? grip;
+      const buttonRect = button.getBoundingClientRect();
+      // Prefer opening left of the grip only when it cannot cover the sidebar.
+      const sidebarRect = document.querySelector('.sidebar')?.getBoundingClientRect();
+      const sidebarRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : 0;
+      setMenuSide(buttonRect.left - 250 - 12 > sidebarRight + 8 ? 'left' : 'right');
+      setAnchorRect(buttonRect);
+      setFlyout(null);
+      setBlockId(id);
+      setQuery('');
+      setOpen(true);
+    };
+    document.addEventListener('click', handler, true);
+    return () => document.removeEventListener('click', handler, true);
+  }, [editor]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 40);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  // Notion tints the target block while its grip menu is open. Injecting a
+  // scoped rule survives BlockNote re-rendering the block DOM.
+  useEffect(() => {
+    if (!open || !blockId) return;
+    const style = document.createElement('style');
+    style.setAttribute('data-handle-highlight', 'true');
+    style.textContent = `.bn-block-outer[data-id="${CSS.escape(blockId)}"] > .bn-block { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }\n:root[data-theme='light'] .bn-block-outer[data-id="${CSS.escape(blockId)}"] > .bn-block { background: rgb(35 131 226 / 6%); }`;
+    document.head.appendChild(style);
+    return () => style.remove();
+  }, [open, blockId]);
+
+
+
+  const block = blockId ? editor.getBlock(blockId) : null;
+  const stored = blockId ? blocks.find((item) => item.id === blockId) : undefined;
+  const text = block ? inlinePlainText(block.content) : '';
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const characters = text.replace(/\u200B/g, '').length;
+  const matches = (label: string): boolean => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
+  const close = (): void => { setOpen(false); setFlyout(null); };
   const run = (action: () => void | Promise<void>): void => {
     try {
       const result = action();
-      if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(report);
+      if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch((error) => onError(error instanceof Error ? error.message : String(error)));
     } catch (error) {
-      report(error);
+      onError(error instanceof Error ? error.message : String(error));
     }
+    close();
+  };
+  const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout', event: React.MouseEvent<HTMLButtonElement>): void => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setFlyout((current) => current?.id === id ? current : { id, rect });
   };
   const turnInto = (entry: { label: string; block: Record<string, unknown> }): void => {
-    try {
-      editor.updateBlock(blockId, entry.block as never);
-    } catch {
-      onError(`This block cannot be turned into ${entry.label}.`);
-    }
+    if (!blockId) return;
+    run(() => {
+      try { editor.updateBlock(blockId, entry.block as never); }
+      catch { onError(`This block cannot be turned into ${entry.label}.`); }
+    });
   };
+  const applyColor = (kind: 'text' | 'background', color: string): void => {
+    if (!blockId) return;
+    run(() => {
+      try { editor.updateBlock(blockId, { props: kind === 'text' ? { textColor: color } : { backgroundColor: color } } as never); }
+      catch { onError('This block does not support colors.'); }
+      try { window.localStorage.setItem('al-dafter-last-block-color', color); } catch { /* local only */ }
+      setLastColor(color);
+    });
+  };
+  const move = (direction: -1 | 1 | 'top' | 'bottom'): void => {
+    if (!blockId) return;
+    try {
+      if (direction === -1) editor.moveBlocksUp(blockId);
+      else if (direction === 1) editor.moveBlocksDown(blockId);
+      else {
+        const total = editor.document.length;
+        for (let index = 0; index < total; index += 1) {
+          if (direction === 'top') editor.moveBlocksUp(blockId); else editor.moveBlocksDown(blockId);
+        }
+      }
+    } catch { /* edges are silent no-ops */ }
+    close();
+  };
+  const moveToPage = (targetPageId: string): void => {
+    if (!blockId || !stored) return;
+    if (targetPageId === stored.pageId) { move('bottom'); return; }
+    run(async () => {
+      await api.blocks.insert(targetPageId, [{ kind: stored.kind, content: stored.content, checked: stored.checked, data: stored.data }]);
+      await api.blocks.delete(blockId);
+    });
+  };
+  const copyLink = (): void => {
+    if (!blockId) return;
+    run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${blockId}`));
+  };
+  const moveTargets = pages.filter((item) => !item.trashedAt && item.id !== stored?.pageId
+    && (!moveQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(moveQuery.trim().toLowerCase()))).slice(0, 50);
+
   return (
-    <DragHandleMenu>
-      {onDuplicate ? <Menu.Item className="bn-menu-item" onClick={() => run(() => onDuplicate(blockId))}>Duplicate</Menu.Item> : null}
-      <Menu.Item className="bn-menu-item" onClick={() => {
-        void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${blockId}`).catch(() => onError('Could not copy the block link.'));
-      }}>Copy link to block</Menu.Item>
-      <Menu.Divider />
-      <Menu.Item className="bn-menu-item" onClick={() => { try { editor.moveBlocksUp(blockId); } catch { onError('This block is already first.'); } }}>Move up</Menu.Item>
-      <Menu.Item className="bn-menu-item" onClick={() => { try { editor.moveBlocksDown(blockId); } catch { onError('This block is already last.'); } }}>Move down</Menu.Item>
-      <Menu.Divider />
-      <Menu.Root sub position="right" portalElement={document.body}>
-        <Menu.Trigger sub><Menu.Item className="bn-menu-item" subTrigger>Turn into</Menu.Item></Menu.Trigger>
-        <Menu.Dropdown sub className="bn-menu-dropdown bn-drag-handle-submenu">
-          {BLOCK_TURN_INTO.map((entry) => (
-            <Menu.Item className="bn-menu-item" key={entry.label} onClick={() => turnInto(entry)}>{entry.label}</Menu.Item>
+    <>
+      <NotionPopover
+        open={open}
+        onOpenChange={(next) => { setOpen(next); if (!next) setFlyout(null); }}
+        anchor={anchorRect ? rectAnchor(anchorRect) : null}
+        className="bn-drag-handle-menu notion-block-menu"
+        role="menu"
+        ariaLabel="Block actions"
+        side={menuSide}
+        align="start"
+        onFocusOutside={(event) => event.preventDefault()}
+      >
+        <div className="notion-block-menu-search">
+          <Search size={13} aria-hidden="true" />
+          <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search actions…" aria-label="Search block actions" />
+        </div>
+        <div className="notion-block-menu-type">{block ? blockTypeLabel(block) : 'Block'}</div>
+
+        {matches('Turn into') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => openFlyout('turn', event)} onClick={(event) => openFlyout('turn', event)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">↻</span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {matches('Color') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'color'} onMouseEnter={(event) => openFlyout('color', event)} onClick={(event) => openFlyout('color', event)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">A</span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {block?.type === 'callout' && matches('Edit icon') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'callout'} onMouseEnter={(event) => openFlyout('callout', event)} onClick={(event) => openFlyout('callout', event)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {matches('Copy link to block') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
+        {matches('Duplicate') && onDuplicate && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => blockId && run(() => onDuplicate(blockId))}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>}
+        {matches('Move to') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => openFlyout('move', event)} onClick={(event) => openFlyout('move', event)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">↪</span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => blockId && run(() => onDelete(blockId))}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete</span><kbd>Del</kbd></button>}
+        {matches('Comment') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true">💬</span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>}
+
+        <div className="notion-block-menu-footer">
+          <span className="notion-block-menu-footer-label">Last edited</span>
+          <span className="notion-block-menu-footer-meta">{profileName}{stored ? ` · ${new Date(stored.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</span>
+          {text.trim() && <span className="notion-block-menu-footer-count">{words} word{words === 1 ? '' : 's'}, {characters} character{characters === 1 ? '' : 's'}</span>}
+        </div>
+      </NotionPopover>
+
+      <NotionPopover
+        open={flyout?.id === 'turn'}
+        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        anchor={flyout?.id === 'turn' ? rectAnchor(flyout.rect) : null}
+        className="bn-drag-handle-submenu notion-block-flyout"
+        role="group"
+        ariaLabel="Turn into"
+        side="right"
+        align="start"
+        avoidCollisions={false}
+        contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        {BLOCK_TURN_INTO.filter((entry) => matches(entry.label)).map((entry) => (
+          <button type="button" role="menuitem" key={entry.label} className="notion-block-menu-item" aria-current={block && isCurrentBlockType(block, entry.block) ? 'true' : undefined} onClick={() => turnInto(entry)}>
+            {block && isCurrentBlockType(block, entry.block) ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{entry.label}
+          </button>
+        ))}
+      </NotionPopover>
+
+      <NotionPopover
+        open={flyout?.id === 'color'}
+        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        anchor={flyout?.id === 'color' ? rectAnchor(flyout.rect) : null}
+        className="bn-drag-handle-submenu notion-block-flyout notion-color-submenu"
+        role="group"
+        ariaLabel="Color"
+        side="right"
+        align="start"
+        avoidCollisions={false}
+        contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="notion-color-heading">Last used</div>
+        <button type="button" role="menuitem" className="notion-color-row" onClick={() => applyColor('background', lastColor)}>
+          <span className={`notion-color-swatch background-${lastColor}`} aria-hidden="true" />{colorLabel(lastColor)} background<span className="notion-color-shortcut">Ctrl+⇧+H</span>
+        </button>
+        <div className="notion-color-heading">Text color</div>
+        {TEXT_COLORS.map((color) => (
+          <button type="button" role="menuitem" key={`text-${color}`} className="notion-color-row" onClick={() => applyColor('text', color)}>
+            <span className={`notion-color-swatch text-${color}`} aria-hidden="true">A</span>{colorLabel(color)} text
+          </button>
+        ))}
+        <div className="notion-color-heading">Background color</div>
+        {TEXT_COLORS.map((color) => (
+          <button type="button" role="menuitem" key={`background-${color}`} className="notion-color-row" onClick={() => applyColor('background', color)}>
+            <span className={`notion-color-swatch background-${color}`} aria-hidden="true" />{colorLabel(color)} background
+          </button>
+        ))}
+      </NotionPopover>
+
+      <NotionPopover
+        open={flyout?.id === 'callout'}
+        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        anchor={flyout?.id === 'callout' ? rectAnchor(flyout.rect) : null}
+        className="bn-drag-handle-submenu notion-block-flyout notion-callout-flyout"
+        role="group"
+        ariaLabel="Edit icon"
+        side="right"
+        align="start"
+        avoidCollisions={false}
+        contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="notion-color-heading">Icon</div>
+        <div className="notion-callout-icon-grid">
+          {['💡', '📌', '⚠️', '✅', '🔥', '📝', '🎯', '❓', '💬', '🚀', '📚', '⏰'].map((emoji) => (
+            <button type="button" role="menuitem" key={emoji} onClick={() => { if (blockId) editor.updateBlock(blockId, { props: { icon: emoji } } as never); setFlyout(null); }}>{emoji}</button>
           ))}
-        </Menu.Dropdown>
-      </Menu.Root>
-      <BlockColorsItem>Color</BlockColorsItem>
-      <Menu.Divider />
-      <Menu.Item className="bn-menu-item" onClick={onComment}>Comment</Menu.Item>
-      <Menu.Item className="bn-menu-item is-danger" onClick={() => run(() => onDelete(blockId))}>Delete</Menu.Item>
-    </DragHandleMenu>
+        </div>
+        <div className="notion-color-heading">Color</div>
+        <div className="notion-callout-color-grid">
+          {TEXT_COLORS.map((color) => (
+            <button type="button" role="menuitem" key={color} title={color} aria-label={`${color} callout color`} className={`notion-color-swatch background-${color}`} onClick={() => { if (blockId) editor.updateBlock(blockId, { props: { color } } as never); setFlyout(null); }} />
+          ))}
+        </div>
+      </NotionPopover>
+
+      <NotionPopover
+        open={flyout?.id === 'move'}
+        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        anchor={flyout?.id === 'move' ? rectAnchor(flyout.rect) : null}
+        className="bn-drag-handle-submenu notion-block-flyout notion-move-submenu"
+        role="group"
+        ariaLabel="Move to"
+        side="right"
+        align="start"
+        avoidCollisions={false}
+        contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="notion-color-heading">Within this page</div>
+        {(['Top', 'Up', 'Down', 'Bottom'] as const).map((label) => (
+          <button type="button" role="menuitem" key={label} className="notion-block-menu-item" onClick={() => move(label === 'Top' ? 'top' : label === 'Up' ? -1 : label === 'Down' ? 1 : 'bottom')}>{label}</button>
+        ))}
+        <div className="notion-color-heading">Move to page</div>
+        <input className="notion-move-search" value={moveQuery} onChange={(event) => setMoveQuery(event.target.value)} placeholder="Search pages…" aria-label="Search pages to move to" />
+        <div className="notion-move-list">
+          {moveTargets.map((item) => (
+            <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => moveToPage(item.id)}>
+              <PageIcon name={item.icon} size={14} /><span dir="auto">{item.title || 'Untitled'}</span>
+            </button>
+          ))}
+          {moveTargets.length === 0 && <span className="notion-block-menu-empty">No matching pages.</span>}
+        </div>
+      </NotionPopover>
+    </>
   );
 }
 
@@ -571,14 +860,10 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
 
-  // The default BlockNote side menu only ships a delete/colors drag menu. We
-  // mount the controller ourselves with a Notion action menu instead.
-  const dragHandleMenu = useMemo(() => function DragHandleMenuWithActions() {
-    return <NotionBlockHandleMenu editor={editor} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onError={onError} />;
-  }, [editor, onDuplicateBlock, onDeleteBlock, onComment, onError]);
-  const sideMenu = useMemo(() => function WorkspaceSideMenu() {
-    return <SideMenu dragHandleMenu={dragHandleMenu} />;
-  }, [dragHandleMenu]);
+  // BlockNote owns the gutter buttons; its generic drag menu is left empty and
+  // NotionBlockHandleMenu renders the real (portaled, searchable) menu.
+  const dragHandleMenu = useMemo(() => function EmptyDragHandleMenu() { return null; }, []);
+  const sideMenu = useMemo(() => function WorkspaceSideMenu() { return <SideMenu dragHandleMenu={dragHandleMenu} />; }, [dragHandleMenu]);
 
   // --- Notion "Paste as" menu for standalone URLs -------------------------
   const [pasteMenu, setPasteMenu] = useState<{ url: string; blockId: string; top: number; left: number } | null>(null);
@@ -1074,16 +1359,17 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           editor={editor}
           theme={theme}
           editable={!locked}
+          sideMenu={false}
           slashMenu={false}
           emojiPicker
           formattingToolbar
           linkToolbar
-          sideMenu={false}
           tableHandles
           filePanel
           comments={false}
         >
           <SideMenuController sideMenu={sideMenu} />
+          <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onError={onError} />
           {!mobileViewport && (
             <SuggestionMenuController
               triggerCharacter="/"

@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openSettings, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openSettings, removeTestDir, seedSprint5Database } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // Batch 3 — modals & peeks. Evidence: docs/parity/specs/peeks-modals.md
@@ -219,3 +219,30 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
     }
   });
 }
+
+test('Escape closes the peek menus before the peek itself', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seedSprint5Database(page);
+    await page.locator('.database-row').filter({ hasText: 'Sprint 5 DB' }).click();
+    await page.locator('.data-table .title-cell').first().click({ position: { x: 10, y: 18 } });
+    const peek = page.getByRole('region', { name: 'Side Peek' });
+    await expect(peek).toBeVisible();
+    await peek.locator('.peek-parent-wrap > button').click();
+    await expect(page.locator('.peek-parent-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.peek-parent-menu')).toHaveCount(0);
+    await expect(peek).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(peek).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
