@@ -3829,3 +3829,28 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 
 /* Portaled standalone-database menu: Radix's popper wrapper owns placement. */
 .standalone-database-menu { position: relative; z-index: auto; }
+
+/* ===== FU1-D: floating database selection pill ===== */
+.database-selection-pill { position: fixed; z-index: 220; bottom: 18px; left: 50%; display: flex; align-items: center; gap: 4px; max-width: min(94vw, 900px); min-height: 38px; padding: 4px 7px; overflow-x: auto; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; scrollbar-width: none; transform: translateX(-50%); }
+.database-selection-pill::-webkit-scrollbar { display: none; }
+.bulk-edit-count { flex: 0 0 auto; padding: 0 5px; color: var(--text); font-size: 12px; font-weight: 600; }
+.bulk-pill-divider { flex: 0 0 1px; width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
+.bulk-property-chips { display: flex; align-items: center; flex: 0 1 auto; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.bulk-property-chips::-webkit-scrollbar { display: none; }
+.bulk-property-chip { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; height: 25px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.bulk-property-chip:hover, .bulk-property-chip.is-armed { background: var(--hover); color: var(--text); }
+.bulk-chip-icon { color: var(--faint); font-size: 10px; }
+.database-selection-pill .notion-select-trigger { height: 26px; font-size: 11px; }
+.database-selection-pill > input { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
+.bulk-edit-apply { flex: 0 0 auto; height: 26px; padding: 0 9px; border: 0; border-radius: 4px; background: var(--blue); color: #fff; font-size: 11px; }
+.bulk-edit-apply:disabled { opacity: .45; }
+.bulk-pill-icon { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; height: 26px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11px; }
+.bulk-pill-icon:hover, .bulk-pill-icon.is-confirming { background: var(--hover); color: var(--danger); }
+.bulk-pill-menu { z-index: var(--z-menu); display: flex; flex-direction: column; width: 190px; padding: 4px; border: 1px solid var(--menu-border); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.bulk-pill-menu button { height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; }
+.bulk-pill-menu button:hover { background: var(--hover); }
+/* ===== FU1-E: Text Table row multi-select ===== */
+.text-table-select-head, .text-table-select { width: 30px; text-align: center; }
+.text-table-select input { width: 13px; height: 13px; margin: 0; accent-color: var(--blue); opacity: 0; }
+.text-table tr:hover .text-table-select input, .text-table-select input:checked, .text-table-select input:focus-visible { opacity: 1; }
+.text-table-select-head input { opacity: 1; }

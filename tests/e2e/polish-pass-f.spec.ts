@@ -190,6 +190,24 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
     await expect(reopened.getByLabel('Score cell').first()).toHaveValue('10');
     await expect(reopened.getByLabel('Score cell').nth(1)).toHaveValue('20');
     await expect(reopened.locator('.text-table-calc-value').first()).toHaveText('30');
+
+    // Row multi-select pill: duplicate then delete, persisted, still zero pages.
+    const rowChecks = reopened.locator('tbody .text-table-select input');
+    await rowChecks.nth(0).check();
+    await rowChecks.nth(1).check();
+    const rowPill = page.locator('.text-table-selection-pill');
+    await expect(rowPill).toContainText('2 selected');
+    await rowPill.getByRole('button', { name: 'Duplicate selected rows' }).click();
+    await expect(reopened.locator('tbody tr')).toHaveCount(5);
+    await rowChecks.nth(0).check();
+    await rowChecks.nth(1).check();
+    await page.locator('.text-table-selection-pill').getByRole('button', { name: 'Delete selected rows' }).click();
+    await expect(reopened.locator('tbody tr')).toHaveCount(3);
+    await page.waitForTimeout(900);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageById(page, pageId);
+    await expect(page.locator('.text-table-block tbody tr')).toHaveCount(3);
     expect(await page.evaluate(async () => (await window.alDafter.pages.list(true)).length)).toBe(pagesBefore);
   } finally {
     await app?.close();

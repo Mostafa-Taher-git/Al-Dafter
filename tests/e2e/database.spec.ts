@@ -558,3 +558,51 @@ test('external trash closes a dirty page editor without resurrecting it', async 
     removeTestDir(dataDir);
   }
 });
+
+test('database selection pill bulk-applies, duplicates and deletes exactly the selected rows', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const databaseId = await seedSprint5Database(page);
+    await page.locator('.database-row').filter({ hasText: 'Sprint 5 DB' }).click();
+    const apiRows = (): Promise<Array<{ id: string; cells: Record<string, unknown> }>> => page.evaluate(async (id) => (await window.alDafter.databases.get(id)).rows.map((row) => ({ id: row.id, cells: row.cells })), databaseId);
+    const initial = await apiRows();
+    expect(initial.length).toBeGreaterThanOrEqual(2);
+
+    // Arm one property from a chip and apply it to the single selected row.
+    const firstRowId = initial[0]!.id;
+    const secondRowId = initial[1]!.id;
+    // Pick a value different from the untouched second row so selectivity is proven.
+    const secondStatus = String(initial[1]!.cells.status ?? '');
+    const targetStatus = secondStatus === 'Low' ? 'High' : 'Low';
+    const firstRow = page.locator('.data-table tbody tr').first();
+    await firstRow.hover();
+    await firstRow.locator('input[type="checkbox"]').check();
+    const pill = page.locator('.database-selection-pill');
+    await expect(pill).toContainText('1 selected');
+    await pill.getByRole('button', { name: 'Edit Status', exact: true }).click();
+    await selectOption(pill.getByLabel('Bulk edit value'), targetStatus);
+    await pill.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect.poll(async () => (await apiRows()).find((row) => row.id === firstRowId)?.cells.status).toBe(targetStatus);
+    expect((await apiRows()).find((row) => row.id === secondRowId)?.cells.status).toBe(secondStatus);
+
+    // Select all, duplicate, then delete selected.
+    await page.getByLabel('Select all rows', { exact: true }).check();
+    await expect(pill).toContainText(`${initial.length} selected`);
+    await pill.getByRole('button', { name: 'More bulk actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate selected rows', exact: true }).click();
+    await expect.poll(async () => (await apiRows()).length).toBe(initial.length * 2);
+    await page.getByLabel('Select all rows', { exact: true }).check();
+    await pill.getByRole('button', { name: 'Delete selected rows', exact: true }).click();
+    await pill.getByRole('button', { name: 'Confirm delete selected rows', exact: true }).click();
+    await expect.poll(async () => (await apiRows()).length).toBe(0);
+    await expect(page.locator('.database-selection-pill')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

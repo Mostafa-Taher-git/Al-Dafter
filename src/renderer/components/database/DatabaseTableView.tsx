@@ -11,13 +11,14 @@ import {
 } from '@tanstack/react-table';
 import type { CellContext, ColumnDef, ColumnOrderState, ColumnSizingState, HeaderContext, RowSelectionState, VisibilityState } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, Copy, MoreHorizontal, PanelRightOpen, Plus } from 'lucide-react';
+import { ChevronDown, Copy, MoreHorizontal, PanelRightOpen, Plus, Trash2 } from 'lucide-react';
 import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseRowRecord,
 } from '../../../shared/types.js';
 import { aggregateRows } from '../../../shared/database-query.js';
 import { DatabaseCell } from '../database-cells';
 import { PageIcon } from '../PageIcon';
+import { NotionPopover } from '../RadixUI';
 import { NotionSelect } from '../NotionSelect';
 import {
   CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, columnWidth, readOnlyCellValue,
@@ -63,6 +64,27 @@ export interface BulkEditState {
   onValueChange: (value: string) => void;
   onApply: () => void;
   onClear: () => void;
+  onDeleteSelected: () => void;
+  onDuplicateSelected: () => void;
+}
+
+/** Small type glyph shown on a bulk-edit property chip. */
+function bulkPropertyGlyph(type: string): string {
+  switch (type) {
+    case 'number': return '#';
+    case 'select': case 'status': return '⊙';
+    case 'multiSelect': return '☰';
+    case 'date': case 'createdTime': case 'lastEditedTime': return '📅';
+    case 'checkbox': return '☑';
+    case 'url': return '🔗';
+    case 'email': return '✉';
+    case 'person': case 'createdBy': case 'lastEditedBy': return '👤';
+    case 'filesMedia': return '▣';
+    case 'formula': return 'ƒ';
+    case 'relation': return '↔';
+    case 'rollup': return 'Σ';
+    default: return 'Aa';
+  }
 }
 
 export interface DatabaseTableViewProps {
@@ -173,6 +195,8 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     () => Object.fromEntries(Array.from(bulkSelected, (id) => [id, true])),
     [bulkSelected],
   );
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  const [bulkMoreOpen, setBulkMoreOpen] = useState(false);
   const columnVisibility = useMemo<VisibilityState>(
     () => Object.fromEntries(database.columns.map((column) => [column.id, !hiddenColumnIds.has(column.id)])),
     [database.columns, hiddenColumnIds],
@@ -404,6 +428,61 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
 
   return (
     <div ref={scrollRef} className={`table-scroll${isVirtualized ? ' is-virtualized' : ''}`}>
+      {bulkSelected.size > 0 && (
+        <div className="bulk-edit-bar database-selection-pill" role="toolbar" aria-label="Bulk edit selected rows">
+          <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
+          <span className="bulk-pill-divider" aria-hidden="true" />
+          <div className="bulk-property-chips" role="group" aria-label="Edit a property">
+            {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type)).map((column) => (
+              <button
+                type="button" key={column.id}
+                className={`bulk-property-chip${bulkEdit.propertyId === column.id ? ' is-armed' : ''}`}
+                aria-label={`Edit ${column.name}`}
+                aria-pressed={bulkEdit.propertyId === column.id}
+                onClick={() => bulkEdit.onPropertyChange(column.id)}
+              >
+                <span className="bulk-chip-icon" aria-hidden="true">{bulkPropertyGlyph(column.type)}</span>{column.name}
+              </button>
+            ))}
+          </div>
+          <span className="bulk-pill-divider" aria-hidden="true" />
+          {bulkEdit.column && (bulkEdit.column.type === 'select' || bulkEdit.column.type === 'status') ? (
+            <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
+              <option value="">Empty</option>
+              {(bulkEdit.column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+            </NotionSelect>
+          ) : bulkEdit.column?.type === 'checkbox' ? (
+            <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></NotionSelect>
+          ) : bulkEdit.column?.type === 'date' ? (
+            <input type="date" aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
+          ) : bulkEdit.column ? (
+            <input aria-label="Bulk edit value" placeholder="New value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
+          ) : null}
+          <button type="button" className="bulk-edit-apply" disabled={!bulkEdit.column} onClick={bulkEdit.onApply}>Apply</button>
+          <span className="bulk-pill-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className={`bulk-pill-icon${bulkDeleteConfirm ? ' is-confirming' : ''}`}
+            aria-label={bulkDeleteConfirm ? 'Confirm delete selected rows' : 'Delete selected rows'}
+            title={bulkDeleteConfirm ? 'Confirm delete' : 'Delete'}
+            onClick={() => { if (!bulkDeleteConfirm) { setBulkDeleteConfirm(true); return; } setBulkDeleteConfirm(false); bulkEdit.onDeleteSelected(); }}
+          >
+            <Trash2 size={14} />{bulkDeleteConfirm ? 'Confirm' : ''}
+          </button>
+          <NotionPopover
+            open={bulkMoreOpen}
+            onOpenChange={setBulkMoreOpen}
+            className="database-popover bulk-pill-menu"
+            role="menu"
+            ariaLabel="More bulk actions"
+            align="end"
+            trigger={<button type="button" className="bulk-pill-icon" aria-label="More bulk actions">⋯</button>}
+          >
+            <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onDuplicateSelected(); }}>Duplicate selected rows</button>
+            <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onClear(); }}>Clear selection</button>
+          </NotionPopover>
+        </div>
+      )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleColumnDragEnd}>
         <table className="data-table" style={{ width: tableWidth }}>
           <colgroup>
@@ -544,29 +623,6 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           </tfoot>
         </table>
       </DndContext>
-      {bulkSelected.size > 0 && (
-        <div className="bulk-edit-bar" role="toolbar" aria-label="Bulk edit selected rows">
-          <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
-          <NotionSelect aria-label="Bulk edit property" value={bulkEdit.propertyId} onChange={(event) => bulkEdit.onPropertyChange(event.target.value)}>
-            <option value="">Edit property…</option>
-            {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type)).map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-          </NotionSelect>
-          {bulkEdit.column && (bulkEdit.column.type === 'select' || bulkEdit.column.type === 'status') ? (
-            <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
-              <option value="">Empty</option>
-              {(bulkEdit.column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-            </NotionSelect>
-          ) : bulkEdit.column?.type === 'checkbox' ? (
-            <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></NotionSelect>
-          ) : bulkEdit.column?.type === 'date' ? (
-            <input type="date" aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
-          ) : bulkEdit.column ? (
-            <input aria-label="Bulk edit value" placeholder="New value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
-          ) : null}
-          <button type="button" className="bulk-edit-apply" disabled={!bulkEdit.column} onClick={bulkEdit.onApply}>Apply</button>
-          <button type="button" className="text-button" onClick={bulkEdit.onClear}>Clear</button>
-        </div>
-      )}
       {rows.length === 0 && <div className="table-empty-message">No rows match the current filters.</div>}
     </div>
   );

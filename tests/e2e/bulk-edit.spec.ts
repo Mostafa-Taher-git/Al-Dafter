@@ -38,7 +38,7 @@ test('selects rows with checkboxes and bulk-edits one property', async () => {
 
     // Edit the Status property across the selection (help: "edit any of your
     // database properties for your selected rows").
-    await selectOption(page.getByLabel('Bulk edit property'), 'status');
+    await page.getByRole('button', { name: 'Edit Status', exact: true }).click();
     await selectOption(page.getByLabel('Bulk edit value'), 'Done');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.locator('.bulk-edit-bar')).toHaveCount(0);
@@ -49,7 +49,7 @@ test('selects rows with checkboxes and bulk-edits one property', async () => {
     // Single-row selection: only that row changes.
     await page.getByRole('checkbox', { name: 'Select row Beta' }).check();
     await expect(page.locator('.bulk-edit-count')).toHaveText('1 selected');
-    await selectOption(page.getByLabel('Bulk edit property'), 'score');
+    await page.getByRole('button', { name: 'Edit Score', exact: true }).click();
     await page.getByLabel('Bulk edit value').fill('42');
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.locator('.bulk-edit-bar')).toHaveCount(0);
@@ -60,7 +60,8 @@ test('selects rows with checkboxes and bulk-edits one property', async () => {
 
     // Clearing the selection keeps values untouched.
     await page.getByRole('checkbox', { name: 'Select all rows' }).check();
-    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await page.getByRole('button', { name: 'More bulk actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Clear selection', exact: true }).click();
     await expect(page.locator('.bulk-edit-bar')).toHaveCount(0);
     rows = await page.evaluate(async (id) => (await window.alDafter.databases.get(id)).rows, databaseId);
     expect(rows.map((row) => row.cells.score)).toEqual([1, 42, 3]);

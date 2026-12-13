@@ -428,3 +428,8 @@ FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in
 
 ### Gates
 `typecheck` clean; `npm test` **199/199** (33 files); full Playwright E2E **208/208** (0 skipped); `security:audit` pass; `npm audit --audit-level=high` 0 high/critical.
+
+### FU1-D + FU1-E (database + Text Table selection pills) - **PASS**
+- **FU1-D:** the table bulk bar is now a floating pill: `N selected` | a typed property chip per editable column (arming that property keeps the existing value editor + Apply) | two-step delete | ⋯ (Duplicate selected rows, Clear selection). Selecting one row and applying via a chip changes only that row (API-asserted); select-all + duplicate doubles the rows; select-all + delete removes them. Legacy bulk specs were migrated to the chips (the `bulk-edit-bar` class is kept for compatibility).
+- **FU1-E:** the Text Table block gained hover row checkboxes, a select-all header, and the adapted pill (`N selected` | typed column chips | delete | duplicate | clear). Rows duplicate and delete from `blocks.data_json` only, survive reload, and create zero pages.
+- Gates: typecheck clean; 199/199 unit; full E2E **209/209** (0 skipped); security:audit pass; npm audit --audit-level=high 0 high/critical.

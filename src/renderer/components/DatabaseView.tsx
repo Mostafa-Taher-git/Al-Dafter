@@ -262,6 +262,34 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const column = database.columns.find((item) => item.id === columnId);
     setBulkValue(column?.type === 'checkbox' ? 'false' : '');
   };
+  const deleteBulkSelected = async (): Promise<void> => {
+    const ids = [...bulkSelected];
+    if (ids.length === 0) return;
+    try {
+      for (const id of ids) await api.databaseRows.delete(id);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    setBulkSelected(new Set());
+    setBulkPropertyId('');
+    setBulkValue('');
+    await load(true);
+  };
+  const duplicateBulkSelected = async (): Promise<void> => {
+    if (bulkSelected.size === 0) return;
+    try {
+      const latest = await api.databases.get(databaseId);
+      for (const row of latest.rows.filter((item) => bulkSelected.has(item.id))) {
+        await api.databaseRows.add(databaseId, row.cells, { icon: row.icon, cover: row.cover });
+      }
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    setBulkSelected(new Set());
+    await load(true);
+  };
   const applyBulkEdit = async (): Promise<void> => {
     if (!bulkColumn || bulkSelected.size === 0) return;
     const value: CellValue = bulkColumn.type === 'checkbox'
@@ -1846,6 +1874,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             onValueChange: setBulkValue,
             onApply: () => void applyBulkEdit(),
             onClear: () => { setBulkSelected(new Set()); setBulkPropertyId(''); setBulkValue(''); },
+            onDeleteSelected: () => void deleteBulkSelected(),
+            onDuplicateSelected: () => void duplicateBulkSelected(),
           }}
           titleColumn={titleColumn}
           showSubitemCount={showSubitemCount}

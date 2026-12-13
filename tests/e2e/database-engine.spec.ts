@@ -140,8 +140,7 @@ test('table engine virtualizes 120+ rows, keeps sticky headers, resize, bulk edi
       await checkbox.check();
     }
     await expect(page.locator('.bulk-edit-count')).toHaveText('3 selected');
-    await page.getByLabel('Bulk edit property').click();
-    await page.locator('.notion-select-option[data-value="status"]').click();
+    await page.getByRole('button', { name: 'Edit Status', exact: true }).click();
     await page.getByLabel('Bulk edit value').click();
     await page.locator('.notion-select-option[data-value="Done"]').click();
     await page.getByRole('button', { name: 'Apply', exact: true }).click();

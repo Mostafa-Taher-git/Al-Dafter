@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
-import { ArrowDown, ArrowUp, Eye, Filter, MoreHorizontal, Plus, Search, SortAsc, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Eye, Filter, MoreHorizontal, Plus, Search, SortAsc, Trash2, X } from 'lucide-react';
 import { NotionSelect } from '../NotionSelect';
 import { NotionPopover } from '../RadixUI';
 
@@ -195,6 +195,8 @@ export const textTableSpec = createReactBlockSpec(
       const [viewOpen, setViewOpen] = useState(false);
       const [columnMenu, setColumnMenu] = useState<string | null>(null);
       const [rowMenu, setRowMenu] = useState<string | null>(null);
+      const [selectedRows, setSelectedRows] = useState<Set<string>>(() => new Set());
+      const selectAllRef = useRef<HTMLInputElement>(null);
       const cellRefs = useRef(new Map<string, HTMLElement>());
       const resizeRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null);
 
@@ -276,6 +278,17 @@ export const textTableSpec = createReactBlockSpec(
         commit({ ...data, rows: rowsNext });
       };
       const deleteRow = (id: string): void => commit({ ...data, rows: data.rows.filter((row) => row.id !== id) });
+      const toggleRowSelected = (id: string): void => setSelectedRows((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+      const allRowsSelected = rows.length > 0 && rows.every((row) => selectedRows.has(row.id));
+      const someRowsSelected = selectedRows.size > 0 && !allRowsSelected;
+      useEffect(() => { if (selectAllRef.current) selectAllRef.current.indeterminate = someRowsSelected; }, [someRowsSelected]);
+      const toggleAllRows = (): void => setSelectedRows((current) => current.size >= rows.length ? new Set() : new Set(rows.map((row) => row.id)));
+      const deleteSelectedRows = (): void => { commit({ ...data, rows: data.rows.filter((row) => !selectedRows.has(row.id)) }); setSelectedRows(new Set()); };
+      const duplicateSelectedRows = (): void => {
+        const copies = data.rows.filter((row) => selectedRows.has(row.id)).map((row) => ({ id: nextId('row'), cells: { ...row.cells } }));
+        commit({ ...data, rows: [...data.rows, ...copies] });
+        setSelectedRows(new Set());
+      };
 
       const focusCell = (rowIndex: number, columnIndex: number): void => {
         const row = rows[rowIndex];
@@ -366,6 +379,9 @@ export const textTableSpec = createReactBlockSpec(
             <table className="text-table">
               <thead>
                 <tr>
+                  <th className="text-table-select-head">
+                    <input ref={selectAllRef} type="checkbox" aria-label="Select all rows" checked={allRowsSelected} onChange={toggleAllRows} />
+                  </th>
                   {visibleColumns.map((column) => (
                     <th key={column.id} style={{ width: column.width ?? 150 }}>
                       <div className="text-table-head">
@@ -401,6 +417,9 @@ export const textTableSpec = createReactBlockSpec(
                   const rowIndex = rows.indexOf(row);
                   return (
                     <tr key={row.id}>
+                      <td className="text-table-select">
+                        <input type="checkbox" aria-label={`Select row ${rowIndex + 1}`} checked={selectedRows.has(row.id)} onChange={() => toggleRowSelected(row.id)} />
+                      </td>
                       {visibleColumns.map((column, columnIndex) => (
                         <td key={column.id} style={{ width: column.width ?? 150 }}>
                           <CellInput
@@ -449,7 +468,7 @@ export const textTableSpec = createReactBlockSpec(
                         {data.aggregate?.[column.id] && <span className="text-table-calc-value">{aggregateValue(rows, column, data.aggregate[column.id]!)}</span>}
                       </td>
                     ))}
-                    <td /><td />
+                    <td /><td /><td />
                   </tr>
                 </tfoot>
               )}
@@ -458,6 +477,21 @@ export const textTableSpec = createReactBlockSpec(
           <button type="button" className="text-table-add-row" onClick={addRow}><Plus size={13} />New row</button>
           {allHidden && <p className="text-table-empty">Every column is hidden. Re-enable one from the Columns menu.</p>}
           {rows.length === 0 && !allHidden && <p className="text-table-empty">No rows match the current filter.</p>}
+          {selectedRows.size > 0 && (
+            <div className="database-selection-pill text-table-selection-pill" role="toolbar" aria-label="Bulk edit selected rows">
+              <strong className="bulk-edit-count">{selectedRows.size} selected</strong>
+              <span className="bulk-pill-divider" aria-hidden="true" />
+              {visibleColumns.map((column) => (
+                <span className="bulk-property-chip" key={column.id}>
+                  <span className="bulk-chip-icon" aria-hidden="true">{column.type === 'number' ? '#' : column.type === 'checkbox' ? '☑' : column.type === 'date' ? '📅' : column.type === 'select' ? '⊙' : column.type === 'multiSelect' ? '☰' : 'Aa'}</span>{column.name}
+                </span>
+              ))}
+              <span className="bulk-pill-divider" aria-hidden="true" />
+              <button type="button" className="bulk-pill-icon" aria-label="Delete selected rows" onClick={deleteSelectedRows}><Trash2 size={14} /></button>
+              <button type="button" className="bulk-pill-icon" aria-label="Duplicate selected rows" onClick={duplicateSelectedRows}><Copy size={14} /></button>
+              <button type="button" className="bulk-pill-icon" aria-label="Clear row selection" onClick={() => setSelectedRows(new Set())}>×</button>
+            </div>
+          )}
         </div>
       );
     },
