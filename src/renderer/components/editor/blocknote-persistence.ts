@@ -395,7 +395,7 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
       return { ...base, type: 'table', content: tableContent ?? tableContentFromRows(Array.isArray(data.rows) ? data.rows as unknown[][] : []) };
     }
     case 'bookmark': return { ...base, type: 'bookmark', props: { url: String(data.url ?? ''), title: String(data.title ?? ''), description: String(data.description ?? ''), image: String(data.image ?? '') } };
-    case 'embed': return { ...base, type: 'embed', props: { url: String(data.url ?? ''), ...(Number(data.width) > 0 ? { width: Number(data.width) } : {}) } };
+    case 'embed': return { ...base, type: 'embed', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), align: data.align === 'center' || data.align === 'right' ? data.align : 'left', ...(Number(data.width) > 0 ? { width: Number(data.width) } : {}) } };
     case 'toc': return { ...base, type: 'toc' };
     case 'syncedBlock': return { ...base, type: 'syncedBlock', props: { syncSourceId: String(data.syncSourceId ?? ''), syncOriginal: data.syncOriginal !== false, ...color }, content: inline };
     case 'breadcrumb': return { ...base, type: 'breadcrumb' };
@@ -506,7 +506,12 @@ function recordData(block: AnyBlock, depth: number): Json {
     case 'file': data.fileData = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); break;
     case 'table': data.rows = rowsFromTableContent(block.content); data.tableJson = JSON.stringify(block.content); break;
     case 'bookmark': data.url = String(props.url ?? ''); data.title = String(props.title ?? ''); data.description = String(props.description ?? ''); data.image = String(props.image ?? ''); break;
-    case 'embed': data.url = String(props.url ?? ''); if (Number(props.width) > 0) data.width = Number(props.width); break;
+    case 'embed':
+      data.url = String(props.url ?? '');
+      if (Number(props.width) > 0) data.width = Number(props.width);
+      if (props.caption) data.caption = String(props.caption);
+      if (props.align && props.align !== 'left') data.align = String(props.align);
+      break;
     // The source block stores no syncSourceId (its own id is the source), so
     // omit the empty value: a `syncSourceId: ''` key would make the source look
     // changed on every pass and fight the vault's sync-group propagation.

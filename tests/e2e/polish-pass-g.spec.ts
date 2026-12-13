@@ -256,3 +256,77 @@ test('pasted URL: Escape keeps the plain URL', async () => {
 });
 
 
+
+test('embed per-type grip menu: caption, align, full screen and link actions', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-embed-menu-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const pageId = await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'Embed menu page' });
+      await window.alDafter.blocks.insert(created.page.id, [{ kind: 'embed', data: { url: 'https://youtu.be/xL4y2KyrXj0' } }]);
+      return created.page.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    const openEmbedMenu = async (): Promise<void> => {
+      // Hover the block padding (the iframe would otherwise be the topmost element).
+      await page.locator('.bn-block-outer').first().hover({ position: { x: 4, y: 8 } });
+      const grip = page.locator('.bn-side-menu .bn-button').last();
+      await expect(grip).toBeVisible();
+      await grip.click();
+      await expect(page.locator('.notion-block-menu')).toBeVisible();
+    };
+    const storedEmbed = (): Promise<Record<string, unknown> | undefined> => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.find((block) => block.kind === 'embed')?.data;
+    }, pageId);
+
+    await openEmbedMenu();
+    const menu = page.locator('.notion-block-menu');
+    for (const label of ['Replace', 'Caption', 'Full screen', 'Align', 'Open in browser', 'Copy link to original', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
+      await expect(menu.getByRole('menuitem', { name: new RegExp(label) }).first(), label).toBeVisible();
+    }
+    await expect(menu.getByText('Turn into', { exact: true })).toHaveCount(0);
+    await expect(menu.getByText('Color', { exact: true })).toHaveCount(0);
+
+    // Align center persists.
+    await menu.getByRole('menuitem', { name: /Align/ }).click();
+    const alignFlyout = page.locator('.notion-align-flyout');
+    await expect(alignFlyout).toBeVisible();
+    await alignFlyout.getByRole('menuitem', { name: 'Center', exact: true }).click();
+    await expect.poll(async () => (await storedEmbed())?.align).toBe('center');
+
+    // Caption persists across reload.
+    await openEmbedMenu();
+    await menu.getByRole('menuitem', { name: /Caption/ }).click();
+    const caption = page.getByLabel('Embed caption');
+    await caption.fill('A saved caption');
+    await caption.press('Enter');
+    await page.waitForTimeout(700);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    await expect(page.getByLabel('Embed caption')).toHaveValue('A saved caption');
+
+    // Full screen overlay opens and closes with Escape.
+    await openEmbedMenu();
+    await menu.getByRole('menuitem', { name: /Full screen/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Embed full screen' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Embed full screen' })).toHaveCount(0);
+
+    // Copy link to original writes the embed URL.
+    await openEmbedMenu();
+    await menu.getByRole('menuitem', { name: /Copy link to original/ }).click();
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain('youtu.be/xL4y2KyrXj0');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

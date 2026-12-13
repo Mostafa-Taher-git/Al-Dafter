@@ -357,7 +357,7 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   if (typeof source.wrap === 'boolean') result.wrap = source.wrap;
   if (kind === 'callout' && typeof source.icon === 'string') result.icon = source.icon.slice(0, 20);
   if (kind === 'page' && typeof source.pageId === 'string' && source.pageId) result.pageId = source.pageId.slice(0, 200);
-  if (kind === 'image' && (source.align === 'left' || source.align === 'center' || source.align === 'right')) result.align = source.align;
+  if ((kind === 'image' || kind === 'embed') && (source.align === 'left' || source.align === 'center' || source.align === 'right')) result.align = source.align;
   if (kind === 'image' && typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(25, Math.min(100, source.width));
   if (kind === 'embed' && typeof source.width === 'number' && Number.isFinite(source.width)) result.width = Math.max(160, Math.min(4000, source.width));
   // A→Z image editing (help/images-files-and-media): alt text + mask survive normalize.

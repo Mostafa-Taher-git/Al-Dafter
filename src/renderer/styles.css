@@ -3854,3 +3854,11 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .text-table-select input { width: 13px; height: 13px; margin: 0; accent-color: var(--blue); opacity: 0; }
 .text-table tr:hover .text-table-select input, .text-table-select input:checked, .text-table-select input:focus-visible { opacity: 1; }
 .text-table-select-head input { opacity: 1; }
+
+/* ===== FU3: embed per-type family ===== */
+.embed-block.align-center { margin-inline: auto; }
+.embed-block.align-right { margin-inline-start: auto; }
+.embed-caption { width: 100%; height: 26px; padding: 2px 4px; border: 0; outline: 0; background: transparent; color: var(--muted); font-size: 12px; text-align: center; }
+.embed-fullscreen-overlay { position: fixed; z-index: 400; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgb(0 0 0 / 88%); }
+.embed-fullscreen-frame { width: min(1200px, 92vw); height: min(720px, 84vh); border: 0; border-radius: 10px; background: #000; }
+.embed-fullscreen-close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgb(255 255 255 / 12%); color: #fff; font-size: 15px; }

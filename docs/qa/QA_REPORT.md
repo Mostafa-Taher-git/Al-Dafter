@@ -446,3 +446,10 @@ FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in
 - Anchored the Page-in flyout to the Turn flyout's right edge (top aligned with the Page in item) so it sits within 12px of the parent rather than overlapping it.
 - Added `onPointerDownOutside` to the shared NotionPopover and guarded it while a nested flyout is open, so the main and Turn menus stay mounted during picker interaction.
 - E2E asserts all three layers visible simultaneously, picker top within 10px of the item, and horizontal gap 0-12px from the Turn flyout. Full E2E 211/211.
+
+### FU3 increment - embed per-type family - **PASS (scope partial)**
+- The grip menu is type-aware: for embed blocks it shows Replace, Caption (Ctrl+Alt+M), Full screen (Space), Align (Left/Center/Right flyout), Open in browser, Copy link to original, Copy link to block, Duplicate, Move to, Delete, Comment - and no Turn into / Color.
+- Embed gained persisted caption + align props (normalizeBlockData allows embed align), an inline caption input, alignment CSS and a full-screen lightbox (Escape closes). Replace re-opens the URL row.
+- E2E: every item present, Turn into/Color absent, align persists, caption survives reload, full screen opens/closes, Copy link to original writes the URL.
+- Remaining FU3 scope (not done): List format via forked list specs, file/image/video/audio per-type menus, multi-block selection investigation.
+- Gates: typecheck clean; 199/199 unit; full E2E 212/212 (0 skipped); security:audit pass; npm audit --audit-level=high 0 high/critical.

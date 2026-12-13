@@ -270,14 +270,39 @@ export const embedSpec = createReactBlockSpec(
     propSchema: {
       url: { default: '' },
       width: { default: 0 },
+      caption: { default: '' },
+      align: { default: 'left' },
     },
   },
   {
     render: ({ block, editor }) => {
       const url = String(block.props.url ?? '');
       const width = Number(block.props.width ?? 0);
+      const caption = String(block.props.caption ?? '');
+      const align = String(block.props.align ?? 'left');
       const [draft, setDraft] = useState(url);
       const [editingUrl, setEditingUrl] = useState(!url);
+      const [captionEditing, setCaptionEditing] = useState(false);
+      const [fullscreen, setFullscreen] = useState(false);
+      const captionRef = useRef<HTMLInputElement>(null);
+      useEffect(() => {
+        const handler = (event: Event): void => {
+          const detail = (event as CustomEvent<{ blockId?: string }>).detail;
+          if (detail?.blockId !== block.id) return;
+          if (event.type === 'al-dafter:embed-replace') setEditingUrl(true);
+          if (event.type === 'al-dafter:embed-caption') { setCaptionEditing(true); window.requestAnimationFrame(() => captionRef.current?.focus()); }
+          if (event.type === 'al-dafter:embed-fullscreen') setFullscreen(true);
+        };
+        const types = ['al-dafter:embed-replace', 'al-dafter:embed-caption', 'al-dafter:embed-fullscreen'];
+        for (const type of types) document.addEventListener(type, handler);
+        return () => { for (const type of types) document.removeEventListener(type, handler); };
+      }, [block.id]);
+      useEffect(() => {
+        if (!fullscreen) return;
+        const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setFullscreen(false); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+      }, [fullscreen]);
       const [liveWidth, setLiveWidth] = useState<number | null>(null);
       const liveWidthRef = useRef<number | null>(null);
       useEffect(() => { setDraft(url); }, [url]);
@@ -306,7 +331,7 @@ export const embedSpec = createReactBlockSpec(
         window.addEventListener('pointerup', finish, true);
       };
       return (
-        <div className={`embed-block${shownWidth ? ' has-width' : ''}`} style={shownWidth ? { width: `${shownWidth}px`, maxWidth: '100%' } : undefined}>
+        <div className={`embed-block align-${align}${shownWidth ? ' has-width' : ''}`} style={shownWidth ? { width: `${shownWidth}px`, maxWidth: '100%' } : undefined}>
           {(!valid || editingUrl) && (
             <div className="embed-block-input">
               <Globe2 size={17} />
@@ -326,6 +351,24 @@ export const embedSpec = createReactBlockSpec(
               <button type="button" className="secondary-button" onClick={() => void api.openExternal(draft)}><ExternalLink size={14} />Open</button>
             </div>
           ))}
+          {(caption || captionEditing) && (
+            <input
+              ref={captionRef}
+              className="embed-caption"
+              value={caption}
+              placeholder="Add a caption…"
+              aria-label="Embed caption"
+              onChange={(event) => updateProps(editor, block.id, { caption: event.target.value })}
+              onBlur={() => setCaptionEditing(false)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setCaptionEditing(false); } }}
+            />
+          )}
+          {fullscreen && (
+            <div className="embed-fullscreen-overlay" role="dialog" aria-label="Embed full screen">
+              <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" onClick={() => setFullscreen(false)}>✕</button>
+              {embedUrl ? <iframe className="embed-fullscreen-frame" src={embedUrl} title="Embed full screen" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /> : null}
+            </div>
+          )}
           {valid && (
             <>
               <span className="embed-resize-handle is-left" onPointerDown={(event) => startResize(event, 1)} aria-hidden="true" />
