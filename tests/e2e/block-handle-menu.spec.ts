@@ -258,3 +258,69 @@ test('target block highlights while open and callout Edit icon persists', async 
     removeTestDir(dataDir);
   }
 });
+
+test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForSelector('.app-shell');
+    const firstBlock = page.locator('.bn-inline-content').first();
+    await firstBlock.click();
+    await page.keyboard.type('FU2 block text');
+    await page.waitForTimeout(300);
+
+    const turnInto = async (label: string, index = 0): Promise<void> => {
+      await openHandleMenu(page, index);
+      const menu = page.locator('.notion-block-menu');
+      await menu.getByRole('menuitem', { name: /Turn into/ }).click();
+      const flyout = page.locator('.bn-drag-handle-submenu').first();
+      await expect(flyout).toBeVisible();
+      await flyout.getByRole('menuitem', { name: label, exact: true }).click();
+      await page.waitForTimeout(700);
+    };
+
+    // Heading 4 persists across a reload.
+    await turnInto('Heading 4');
+    await expect(page.locator('h4.bn-inline-content')).toHaveCount(1);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await expect(page.locator('h4.bn-inline-content').first()).toHaveText('FU2 block text');
+
+    // 2 columns keeps the content in column 1 and round-trips.
+    await page.locator('h4.bn-inline-content').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Two column source');
+    await page.waitForTimeout(300);
+    await turnInto('2 columns', await page.locator('.bn-inline-content').count() - 1);
+    const frame = page.locator('.column-list-frame').first();
+    await expect(frame).toBeVisible();
+    expect(await frame.evaluate((element) => getComputedStyle(element).display)).toBe('grid');
+    await expect(frame).toContainText('Two column source');
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await expect(page.locator('.column-list-frame').first()).toContainText('Two column source');
+    expect(await page.locator('.column-list-frame').first().evaluate((element) => getComputedStyle(element).display)).toBe('grid');
+
+    // Page creates a real child page + inline page block.
+    await page.locator('.bn-inline-content').last().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('FU2 page title');
+    await page.waitForTimeout(300);
+    await turnInto('Page', await page.locator('.bn-inline-content').count() - 1);
+    await expect(page.locator('.inline-page-block').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(true);
+      return pages.some((item) => item.title === 'FU2 page title');
+    })).toBe(true);
+
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

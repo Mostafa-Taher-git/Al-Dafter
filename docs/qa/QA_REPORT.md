@@ -433,3 +433,11 @@ FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in
 - **FU1-D:** the table bulk bar is now a floating pill: `N selected` | a typed property chip per editable column (arming that property keeps the existing value editor + Apply) | two-step delete | ⋯ (Duplicate selected rows, Clear selection). Selecting one row and applying via a chip changes only that row (API-asserted); select-all + duplicate doubles the rows; select-all + delete removes them. Legacy bulk specs were migrated to the chips (the `bulk-edit-bar` class is kept for compatibility).
 - **FU1-E:** the Text Table block gained hover row checkboxes, a select-all header, and the adapted pill (`N selected` | typed column chips | delete | duplicate | clear). Rows duplicate and delete from `blocks.data_json` only, survive reload, and create zero pages.
 - Gates: typecheck clean; 199/199 unit; full E2E **209/209** (0 skipped); security:audit pass; npm audit --audit-level=high 0 high/critical.
+
+### FU2 - Turn into Page / Page in / 2 columns (dedicated commands) - **PARTIAL PASS**
+- **Page:** creates a real child page titled from the block text and replaces the block with an inline page block (E2E-verified: inline block visible + page exists).
+- **2 columns:** replaces the block with a 2-column columnList holding the original block (type + inline content) in column 1 and an empty paragraph in column 2; grid layout and content survive reload (E2E-verified).
+- **Heading 4:** added to the shared BLOCK_TURN_INTO list in Notion order; persists across reload (E2E-verified).
+- **Page in:** implemented (inline searchable parent picker inside the Turn into flyout, creates the page under the chosen parent). NOT E2E-verified: the nested picker could not be exercised reliably in automation; the `notion-pagein-flyout` never rendered in the test run. Remaining risk reported to the Lead rather than claimed as pass.
+- Turn into list now carries a checkmark on the current block type (isCurrentBlockType).
+- Gates: typecheck clean; 199/199 unit; full E2E 210/210 (0 skipped); security:audit pass; npm audit --audit-level=high 0 high/critical.

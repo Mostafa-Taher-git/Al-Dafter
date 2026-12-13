@@ -18,7 +18,7 @@ import type { AlDafterEditor } from './schema.js';
 import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } from './blocknote-persistence.js';
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { BLOCK_TURN_INTO, isCurrentBlockType } from './block-transforms.js';
-import { EditorUIContext } from './editor-context.js';
+import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { NotionDialog, NotionPopover } from '../RadixUI';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
@@ -542,7 +542,9 @@ function NotionBlockHandleMenu({
   const [open, setOpen] = useState(false);
   const [blockId, setBlockId] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout'; rect: DOMRect } | null>(null);
+  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout' | 'pagein'; rect: DOMRect } | null>(null);
+  const [pageInQuery, setPageInQuery] = useState('');
+  const ui = useEditorUI();
   const [menuSide, setMenuSide] = useState<'left' | 'right'>('right');
   const [query, setQuery] = useState('');
   const [moveQuery, setMoveQuery] = useState('');
@@ -616,7 +618,7 @@ function NotionBlockHandleMenu({
     }
     close();
   };
-  const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout', event: React.MouseEvent<HTMLButtonElement>): void => {
+  const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout' | 'pagein', event: React.MouseEvent<HTMLButtonElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
     setFlyout((current) => current?.id === id ? current : { id, rect });
   };
@@ -658,6 +660,40 @@ function NotionBlockHandleMenu({
       await api.blocks.delete(blockId);
     });
   };
+  /** Turn into > Page / Page in: create a real page and swap the block for a page block. */
+  const convertToPage = (parentId: string | null): void => {
+    if (!block) return;
+    const source = block as unknown as { id: string; content?: unknown };
+    const title = inlinePlainText(source.content).trim().slice(0, 500) || 'Untitled';
+    run(async () => {
+      const created = await api.pages.create({ title, parentId: parentId ?? ui.pageId });
+      try {
+        editor.updateBlock(source.id, { type: 'inlinePage', props: { pageId: created.page.id } } as never);
+      } catch {
+        editor.insertBlocks([{ type: 'inlinePage', props: { pageId: created.page.id } }] as never, source.id, 'after');
+        editor.removeBlocks([source.id]);
+      }
+    });
+  };
+  /** Turn into > 2 columns: keep the block (type + content) in column 1, empty column 2. */
+  const convertToTwoColumns = (): void => {
+    if (!block) return;
+    const source = block as unknown as { id: string; type: string; props: Record<string, unknown>; content?: unknown };
+    const first: Record<string, unknown> = { type: source.type, props: { ...source.props } };
+    if (Array.isArray(source.content)) first.content = source.content;
+    else if (typeof source.content === 'string') first.content = source.content;
+    run(() => {
+      editor.insertBlocks([{
+        type: 'columnList',
+        props: { columns: '2' },
+        children: [first, { type: 'paragraph' }],
+      }] as never, source.id, 'before');
+      editor.removeBlocks([source.id]);
+    });
+  };
+  const pageInTargets = pages.filter((item) => !item.trashedAt && item.id !== ui.pageId
+    && (!pageInQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(pageInQuery.trim().toLowerCase()))).slice(0, 60);
+
   const copyLink = (): void => {
     if (!blockId) return;
     run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${blockId}`));
@@ -717,9 +753,9 @@ function NotionBlockHandleMenu({
       </NotionPopover>
 
       <NotionPopover
-        open={flyout?.id === 'turn'}
-        onOpenChange={(next) => { if (!next) setFlyout(null); }}
-        anchor={flyout?.id === 'turn' ? rectAnchor(flyout.rect) : null}
+        open={flyout?.id === 'turn' || flyout?.id === 'pagein'}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'turn' ? null : current); }}
+        anchor={flyout?.id === 'turn' || flyout?.id === 'pagein' ? rectAnchor(flyout.rect) : null}
         className="bn-drag-handle-submenu notion-block-flyout"
         role="group"
         ariaLabel="Turn into"
@@ -735,7 +771,29 @@ function NotionBlockHandleMenu({
             {block && isCurrentBlockType(block, entry.block) ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{entry.label}
           </button>
         ))}
+        {matches('Page') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => convertToPage(null)}><span className="notion-turn-check" aria-hidden="true" />Page</button>}
+        {matches('Page in') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'pagein'} onMouseEnter={(event) => openFlyout('pagein', event)} onClick={(event) => openFlyout('pagein', event)}>
+            Page in <ChevronRight size={12} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {flyout?.id === 'pagein' && (
+          <div className="notion-pagein-flyout" role="group" aria-label="Page in">
+            <input className="notion-move-search" value={pageInQuery} onChange={(event) => setPageInQuery(event.target.value)} placeholder="Search pages…" aria-label="Search parent pages" />
+            <div className="notion-move-list">
+              {pageInTargets.map((item) => (
+                <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => convertToPage(item.id)}>
+                  <PageIcon name={item.icon} size={14} /><span dir="auto">{item.title || 'Untitled'}</span>
+                </button>
+              ))}
+              {pageInTargets.length === 0 && <span className="notion-block-menu-empty">No matching pages.</span>}
+            </div>
+          </div>
+        )}
+        {matches('2 columns') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={convertToTwoColumns}>2 columns</button>}
       </NotionPopover>
+
+
 
       <NotionPopover
         open={flyout?.id === 'color'}
