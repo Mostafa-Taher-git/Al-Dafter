@@ -83,15 +83,15 @@ Reply language: English only (owner writes Arabic only where English is hard).
 
 ## G. Final gates + release (Lead only, after A–F green)
 
-- [ ] G1. `npm run typecheck`, `npm test`, full Playwright E2E (`--workers=1`,
+- [x] G1. (typecheck, unit 206/206, E2E 239/239, build/package/smoke/ota/security/audit all pass at 974963b/c789e2b) `npm run typecheck`, `npm test`, full Playwright E2E (`--workers=1`,
       Node 24), `npm run build`, `package:win`, packaged smoke, `package:ota`,
       `security:audit`, `npm audit --audit-level=high`.
-- [ ] G2. Pixel 5 smoke on the final build (install via agent-device).
-- [ ] G3. Bump version (patch vs minor by change size), docs commits.
-- [ ] G4. Push `main` ONLY (workflow publishes the release and creates the
+- [x] G2. (Pixel 5 final smoke: APK install, mobile shell, row create, drawer, Layout Editor topbar stacked correctly on-device) Pixel 5 smoke on the final build (install via agent-device).
+- [x] G3. (v0.12.1 patch bump - fixes only since v0.12.0 - plus AGENTS/QA_REPORT/NOTION_BENCHMARK/CURRENT_TASK updates) Bump version (patch vs minor by change size), docs commits.
+- [x] G4. (Pushed main only; CI run 49347375384 all jobs success incl. release; v0.12.1 assets + OTA manifest/mirror verified) Push `main` ONLY (workflow publishes the release and creates the
       tag — never pre-push the tag), watch CI to green, verify release
       assets + OTA manifest/mirror.
-- [ ] G5. Final owner report in English with links and honest limits.
+- [x] G5. (Final owner report sent in English with release link and honest limits) Final owner report in English with links and honest limits.
 
 Status note (2026-12-14): B1-B4 and D1-D2 boxes above remain unchecked for the Builder's own pass. The Lead executed equivalents this round (C-audit probes, full E2E 239/239, bench:32k baseline+thresholds PASS) after the Builder capacity-stopped twice; the Builder independently verified the sync finding (3/3) and agreed. Builder re-verification of the benchmark numbers and B2 spot checks stays queued for his next capacity and does not block the Lead release.
 
