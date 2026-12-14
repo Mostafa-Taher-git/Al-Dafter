@@ -101,7 +101,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.11.0 (2026-12-11). The sidebar has no Recents section; the four
+Current release: v0.12.0 (2026-12-14). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -201,8 +201,11 @@ rules below.
 - `normalizeViewConfig` in `vault-helpers.ts` **preserves** the requested `groupBy`; the renderer
   validates it against real columns instead of overwriting it with `status`.
 - **Database titles are inline-editable** (h1 full page, h2 embedded) and persist through
-  `databases.update` (vault → IPC → preload → shared API → local API). The `•••` menu offers
-  View database / Edit title / Edit icon / Edit layout / Hide title, and Hide title is actually honored.
+  `databases.update` (vault → IPC → preload → shared API → local API). The `•••` menu is the
+  full Notion database menu (search, `Database · <ActiveView>` header, Turn into page, Edit icon,
+  Favorites, Lock, Rename, Merge with CSV, View database / Open as page / new tab / side peek,
+  Copy link, Duplicate and Move to flyouts, Edit title, confirmed Move to Trash, Last edited
+  footer, trailing Edit layout / Hide title), and Hide title is actually honored.
 - View tabs have a real view menu (click the active tab or right-click any tab): inline Rename,
   Display as (all view types), Lock/Unlock, Duplicate, Copy link to view, Open as full page and
   Delete, with at least one view always kept.
@@ -317,6 +320,45 @@ rules below.
 - **Mobile chrome.** The hub pill bar and the 48px page header share one `MobileSidebarToggle` (AL-Dafter logo only, `Open sidebar`); the workspace avatar menu and both PanelLeft buttons are gone. Settings/Trash/Help live in the sidebar footer.
 - **Mobile slash.** The `/` suggestion controller is not mounted at `<= 760px`, so `/` types literally and the mobile empty-paragraph placeholder reads `Enter text…`; `@` mentions and `[[` page links keep working. Desktop is unchanged.
 - **QA follow-up.** The floating mobile bottom action bar is removed entirely (Search and New page stay in the sidebar); BlockNote's `.bn-side-menu` is hidden at `<= 760px` while the mobile toolbar's Insert block / Block actions remain; the native placeholder is reactive across the 760px breakpoint (the editor depends on the mobile flag) and the duplicate custom `::before` was deleted; the blank-page get-started bar is fixed-positioned fully on-screen (no `transform` leftover) and the desktop editor body is untouched.
+
+### Polish Pass N (v0.12.0, owner bug round)
+
+- **Per-type grip families + active-block marker.** The grip menu matches the owner-transcribed
+  Notion families per block kind (bulleted List format, heading standard-only, web/video embed
+  split Full screen vs Align, file family, page-block actions on the linked page). A 3px light
+  accent bar marks the block being edited beside the caret and clears on blur.
+- **Multi-block reorder + list renumber.** Move to Top/Bottom/Up/Down persist (the save loop
+  treats order changes as pending work and top moves anchor with `beforeId`); splitting a
+  reformatted list item no longer breaks numbering (`listFormat` is re-attached from the stored
+  record and inherited by split siblings, numbered labels follow live `data-index`).
+- **Embed any web page.** Any pasted/committed http(s) link iframes directly (providers keep
+  their embed URLs; direct files keep `<video>`). Electron strips `X-Frame-Options` and CSP
+  `frame-ancestors` on sub-frame responses only, so framing-denying sites (GitHub, BBC) embed
+  too; the app CSP allows http(s) frames/images/media for pasted links. Mention/Bookmark/URL
+  resolve through the same SSRF-guarded preview, which now decodes HTML entities in meta
+  values and parses HTML on error statuses. In the browser/PWA build sites may still refuse
+  framing (their headers cannot be rewritten there).
+- **Database title menu (FU1-C)** and the **selection pill** floating above the table top edge
+  (bottom tracks the scroller top on scroll/resize) are landed; see the Database titles bullet.
+  Move to Trash deletes the database after a confirm dialog (there is no database trash).
+- **Block grip tooltip.** The drag handle shows "Drag to move, click to open menu" on
+  hover/focus via a styled `::after` on the content side (logical insets, RTL-safe).
+- **Platform-by-runtime.** Behaviour keys off `detectRuntimePlatform()` in `viewport.ts`
+  (`data-platform`/`data-mobile` on `<html>`, applied in `main.tsx` before first paint):
+  Capacitor native = mobile, Electron bridge = desktop, coarse-pointer web = mobile, with a
+  `al-dafter:platform-override` localStorage seam for tests (`AL_DAFTER_PLATFORM` in
+  `tests/e2e/helpers.ts`). No JS gate reads viewport width for platform anymore; `mobile.css`
+  and the sidebar-drawer rules are scoped by `html[data-mobile='true']`, while genuinely
+  responsive layout stays width-based. Desktop at 420/600px keeps the inline sidebar, slash
+  menu and desktop placeholder; Android keeps the mobile shell at any orientation.
+- **Verification (v0.12.0):** typecheck clean; `npm test` **203/203** (33 files); full
+  Playwright E2E **236/236** (`--workers=1`, 0 skipped), including `block-embed-web`,
+  `block-multimove`, `block-grip-tooltip`, `database-title-menu`,
+  `database-selection-pill` and `platform-runtime`; `package:win`, packaged smoke,
+  `package:ota` (206 assets), `security:audit` pass; `npm audit --audit-level=high` 0
+  high/critical (10 moderate dev-chain advisories remain). Pixel 5 (Android 11 emulator)
+  re-smoke: APK builds/installs, mobile shell renders, database row creation and the sidebar
+  drawer work, and no orphan standalone database appears.
 
 ### Storage and updates
 
