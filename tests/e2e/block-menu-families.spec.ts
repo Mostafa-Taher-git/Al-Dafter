@@ -4,7 +4,11 @@ import type { ElectronApplication, Page } from './helpers.js';
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console.error: ${message.text()}`); });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    if (message.text().includes('Permissions policy violation: compute-pressure')) return;
+    errors.push(`console.error: ${message.text()}`);
+  });
   return errors;
 }
 

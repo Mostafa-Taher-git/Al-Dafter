@@ -16,7 +16,13 @@ export async function selectOption(trigger: Locator, value: string): Promise<voi
 export function collectPageErrors(page: Page): { errors: string[] } {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console.error: ${message.text()}`); });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    // Chromium emits this permissions-policy notice on Windows CI when a
+    // document lacks compute-pressure permission; the app never uses the API.
+    if (message.text().includes('Permissions policy violation: compute-pressure')) return;
+    errors.push(`console.error: ${message.text()}`);
+  });
   return { errors };
 }
 
