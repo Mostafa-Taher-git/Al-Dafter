@@ -26,6 +26,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "bench:16k": "node scripts/benchmark-16k.mjs",
+    "bench:32k": "node scripts/benchmark-32k.mjs",
     "security:audit": "node scripts/security-audit.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "verify": "npm run typecheck && npm test && npm run build",

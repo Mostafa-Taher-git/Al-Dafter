@@ -13,14 +13,14 @@ Reply language: English only (owner writes Arabic only where English is hard).
 
 ## A. Owner-request inventory audit (Lead)
 
-- [ ] A1. Inventory every owner request since the transfer (Pass N fixes, grip
+- [x] A1. (Lead inventory from Pass N commits/specs - see QA_REPORT Pass O) Inventory every owner request since the transfer (Pass N fixes, grip
       families, active marker, multi-move, list renumber, embed-any-web,
       FU1-C database menu, selection pill, grip tooltip, platform-by-runtime,
       mobile IME/CRDT items) and map each to commit + spec + live evidence.
-- [ ] A2. Static invariant sweep: locked rules still hold (no Recents, 4 core
+- [x] A2. (Lead static sweep: no Recents/native-select/AI strings/xl-ai, 40vh cover, custom footer, zero width platform gates in JS) Static invariant sweep: locked rules still hold (no Recents, 4 core
       views, fluid page width / 40vh cover, custom offline footer, no native
       `<select>`, no AI/auth/cloud strings in UI, Radix ports, BlockNote only).
-- [ ] A3. Diff review of the audit-round commits themselves (184f90f..3e2f242)
+- [x] A3. (Lead diff review: header-strip subFrame-only, CSP scope, pageId validation both stacks, override seam noted) Diff review of the audit-round commits themselves (184f90f..3e2f242)
       for regressions the specs cannot see (error swallowing, race windows,
       security loosening in embed/header stripping, platform detection edges).
 
@@ -37,22 +37,22 @@ Reply language: English only (owner writes Arabic only where English is hard).
 
 ## C. Lead independent audit (different methods, adversarial)
 
-- [ ] C1. Embed family edges: http:// page, paste URL mid-text (must NOT open
+- [x] C1. (16/16 audit1 probe: http embed, mid-text paste, heading paste, shorts, offline bookmark) Embed family edges: http:// page, paste URL mid-text (must NOT open
       Paste-as), paste into heading/list block, generic fullscreen + resize
       persistence, offline bookmark/mention fallbacks, YouTube shorts/live.
-- [ ] C2. Database menu edges: standalone DB (no host page), Merge CSV
+- [x] C2. (standalone menu gating, CSV quoted/positional/empty, hidden-title rename, search no-match - audit1 probe) Database menu edges: standalone DB (no host page), Merge CSV
       (quoted commas, no matching header, empty file), Duplicate structure
       only, Rename while title hidden, menu search with no matches, menu
       on-screen at 390 on the mobile runtime.
-- [ ] C3. Pill + platform edges: pill position after scrolling the table,
+- [x] C3. (pill rect after virtualized scroll OK; platform spec 420/600 desktop + mobile landscape in mobile-shell) Pill + platform edges: pill position after scrolling the table,
       mobile landscape (844x390) under the mobile runtime, desktop 420/600
       caret + slash (already specced — re-probe live), RTL drawer/tooltip side.
-- [ ] C4. Editor edges: move selection containing first/last block, drag-and-drop
+- [x] C4. (FOUND+FIXED kind-change listFormat bug + missing + tooltip; move-incl-first PASS - audit2 probe + specs) Editor edges: move selection containing first/last block, drag-and-drop
       reorder persistence, split numbered item in the middle (Enter at end),
       Roman format split, Turn-into kind change keeping listFormat.
-- [ ] C5. Sync/CRDT edges: generic embed + listFormat sibling + database
+- [x] C5. (tests/lead-audit-sync.test.ts 3/3: embed/listFormat/rebind/caption merge round-trip) Sync/CRDT edges: generic embed + listFormat sibling + database
       Turn-into-page rebind after a two-peer sync round-trip.
-- [ ] C6. Non-functional: cold-start + typing latency on a large page (5,000
+- [x] C6. (FOUND+FIXED 5k-page typing freeze 75.8s->436ms first char; 5k-row DB virtualized 33 rendered; bench:16k all PASS post-fix) Non-functional: cold-start + typing latency on a large page (5,000
       blocks), database with 5,000 rows (virtualization), search/library on
       the 16k vault, renderer heap/DOM counts, offline embed/bookmark paths.
 - [ ] C7. Fix every real defect found (own commits) or hand to Builder with a
