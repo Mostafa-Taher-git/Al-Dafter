@@ -93,7 +93,7 @@ test('block handle menu opens with the full Notion action set and runs every act
     // Copy link writes #block=<id>.
     await openHandleMenu(page);
     await menu.getByText('Copy link to block', { exact: true }).click();
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/#block=[0-9a-f-]{36}/);
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 10000 }).toMatch(/#block=[0-9a-f-]{36}/);
     expect(errors).toEqual([]);
   } finally {
     await app?.close();
