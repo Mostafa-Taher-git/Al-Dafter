@@ -11,7 +11,7 @@ test('IME-shrunk viewport keeps Search, New Tab and the IconPicker usable', asyn
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-ime-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);

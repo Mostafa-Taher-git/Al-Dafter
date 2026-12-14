@@ -4,6 +4,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { createContext, useContext, useEffect, useState } from 'react';
+import { isMobilePlatform } from '../viewport';
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react';
 
 /**
@@ -156,7 +157,7 @@ export interface NotionPopoverProps {
   contentRef?: RefObject<HTMLDivElement | null>;
   /** Override the portal target; defaults to the nearest modal dialog when there is one. */
   portalContainer?: HTMLElement | null;
-  /** Render as a true viewport-anchored bottom sheet on narrow mobile viewports (<= 760px). */
+  /** Render as a true viewport-anchored bottom sheet on the mobile runtime. */
   mobileSheet?: boolean;
   /** Keep the requested side/alignment instead of shifting to stay in view.
    *  Used by anchored block-grip flyouts, whose top must stay aligned to the parent item. */
@@ -164,27 +165,10 @@ export interface NotionPopoverProps {
 }
 
 function useIsMobileViewport(enabled: boolean): boolean {
-  const [matches, setMatches] = useState<boolean>(() => (
-    enabled && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(max-width: 760px)').matches
-      : false
-  ));
-  useEffect(() => {
-    if (!enabled || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      setMatches(false);
-      return;
-    }
-    const query = window.matchMedia('(max-width: 760px)');
-    setMatches(query.matches);
-    const onChange = (event: MediaQueryListEvent): void => setMatches(event.matches);
-    if (typeof query.addEventListener === 'function') {
-      query.addEventListener('change', onChange);
-      return () => query.removeEventListener('change', onChange);
-    }
-    query.addListener(onChange);
-    return () => query.removeListener(onChange);
-  }, [enabled]);
-  return enabled && matches;
+  // Bottom sheets follow the runtime platform, not the window width: a narrow
+  // desktop window keeps anchored popovers.
+  const [mobile] = useState<boolean>(() => enabled && isMobilePlatform());
+  return enabled && mobile;
 }
 
 export function NotionPopover({

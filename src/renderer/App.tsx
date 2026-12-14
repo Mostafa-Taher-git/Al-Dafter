@@ -11,7 +11,7 @@ import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topb
 import { NewTabDialog } from './components/NewTabDialog';
 import { LibraryView } from './components/LibraryView';
 import { MobileTopPills } from './components/mobile/MobileTopPills.js';
-import { computeImeMetrics } from './viewport';
+import { computeImeMetrics, isMobilePlatform, useMobilePlatform } from './viewport';
 import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
 import { DatabaseView } from './components/DatabaseView';
@@ -87,7 +87,6 @@ export default function App(): React.ReactElement {
   }, [settings.language]);
   useEffect(() => {
     const update = (): void => {
-      setIsMobileViewport(window.innerWidth <= 760);
       const viewport = window.visualViewport;
       setImeOpen(viewport ? computeImeMetrics(window.innerHeight, viewport.height, viewport.offsetTop).keyboardOpen : false);
     };
@@ -106,7 +105,7 @@ export default function App(): React.ReactElement {
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(() => window.innerWidth <= 760);
+  const isMobileViewport = useMobilePlatform();
   const [imeOpen, setImeOpen] = useState(false);
   const [sidebarPeekOpen, setSidebarPeekOpen] = useState(false);
   const sidebarPeekOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -425,7 +424,7 @@ export default function App(): React.ReactElement {
     const handleResize = (): void => {
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
-        if (window.innerWidth > 760) setMobileSidebarOpen(false);
+        if (!isMobilePlatform()) setMobileSidebarOpen(false);
         const scroller = document.querySelector<HTMLElement>('.main-scroll');
         if (scroller) scroller.scrollLeft = 0;
       });
@@ -917,7 +916,7 @@ export default function App(): React.ReactElement {
   }, []);
 
   const openSidebarPeek = useCallback((): void => {
-    if (!sidebarCollapsed || window.innerWidth <= 760 || mobileSidebarOpen) return;
+    if (!sidebarCollapsed || isMobilePlatform() || mobileSidebarOpen) return;
     if (sidebarPeekCloseTimerRef.current) clearTimeout(sidebarPeekCloseTimerRef.current);
     sidebarPeekCloseTimerRef.current = null;
     if (sidebarPeekOpenTimerRef.current) return;
@@ -944,7 +943,7 @@ export default function App(): React.ReactElement {
   const toggleSidebar = useCallback((): void => {
     clearSidebarPeekTimers();
     setSidebarPeekOpen(false);
-    if (window.innerWidth <= 760) {
+    if (isMobilePlatform()) {
       setMobileSidebarOpen((open) => !open);
       return;
     }

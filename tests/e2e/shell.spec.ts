@@ -281,15 +281,22 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     await expect(helpButton).toHaveCSS('color', 'rgb(173, 169, 163)');
     expect(await page.locator('.workspace-button-title').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
-    await expect(page.locator('.sidebar')).toBeVisible();
-    await quickButton.click();
-    const mobileMenuBox = await quickMenu.boundingBox();
+    // Mobile footer segment on the mobile runtime (same vault/settings).
+    await app.close();
+    const launchedMobile = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
+    app = launchedMobile.app;
+    const mobilePage = launchedMobile.page;
+    await mobilePage.setViewportSize({ width: 390, height: 844 });
+    await mobilePage.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+    await expect(mobilePage.locator('.sidebar')).toBeVisible();
+    const mobileQuickButton = mobilePage.getByRole('button', { name: 'Quick actions', exact: true });
+    await mobileQuickButton.click();
+    const mobileQuickMenu = mobilePage.getByRole('menu', { name: 'Quick actions' });
+    const mobileMenuBox = await mobileQuickMenu.boundingBox();
     expect(mobileMenuBox?.x).toBeGreaterThanOrEqual(0);
     expect((mobileMenuBox?.x ?? 0) + (mobileMenuBox?.width ?? 0)).toBeLessThanOrEqual(390);
-    await expect(quickButton).toHaveCSS('width', '44px');
-    await expect(footer).toHaveCSS('height', '44px');
+    await expect(mobileQuickButton).toHaveCSS('width', '44px');
+    await expect(mobilePage.locator('.sidebar-footer')).toHaveCSS('height', '44px');
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -514,12 +521,14 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    // Desktop runtime at every width: the sidebar stays inline (270px) and
+    // the editor remains visible beside it, even at 480px.
     for (const width of [500, 760, 761, 1067, 1440, 480]) {
       await page.setViewportSize({ width, height: 720 });
       await expect.poll(() => page.evaluate(() => {
         const main = document.querySelector('.main-pane')!.getBoundingClientRect();
-        return main.width >= innerWidth - (innerWidth > 760 ? 300 : 1)
-          && main.left >= 0
+        return main.width >= innerWidth - 301
+          && main.left >= 269
           && main.right <= innerWidth + 1
           && document.body.scrollWidth <= innerWidth;
       })).toBe(true);
@@ -527,8 +536,8 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     }
 
     await page.setViewportSize({ width: 500, height: 720 });
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
-    await expect(page.locator('.sidebar-backdrop')).toBeVisible();
+    await expect(page.locator('.sidebar')).toHaveCSS('position', 'relative');
+    await expect(page.locator('.sidebar-backdrop')).toHaveCount(0);
     await page.setViewportSize({ width: 1067, height: 720 });
     await expect(page.locator('.sidebar-backdrop')).toHaveCount(0);
     await expect(page.locator('.sidebar')).toHaveCSS('position', 'relative');
@@ -538,17 +547,21 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     })).toBe(true);
     await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toBeHidden();
-    await page.setViewportSize({ width: 500, height: 720 });
-    await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
-    await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
-    await expect(page.locator('.sidebar.is-mobile-open')).not.toHaveAttribute('inert', '');
-    await expect(page.locator('.sidebar-backdrop')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.sidebar-backdrop')).toHaveCount(0);
-    await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).click();
-    await page.screenshot({ path: 'test-results/resize-regression.png', fullPage: true });
+
+    // Mobile runtime: the sidebar is a drawer with backdrop and inert state.
+    await app.close();
+    const launchedMobile = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
+    app = launchedMobile.app;
+    const mobilePage = launchedMobile.page;
+    await mobilePage.setViewportSize({ width: 500, height: 720 });
+    await expect(mobilePage.locator('.sidebar')).toHaveAttribute('inert', '');
+    await mobilePage.getByRole('button', { name: 'Open sidebar', exact: true }).click();
+    await expect(mobilePage.locator('.sidebar.is-mobile-open')).toBeVisible();
+    await expect(mobilePage.locator('.sidebar.is-mobile-open')).not.toHaveAttribute('inert', '');
+    await expect(mobilePage.locator('.sidebar-backdrop')).toBeVisible();
+    await mobilePage.keyboard.press('Escape');
+    await expect(mobilePage.locator('.sidebar-backdrop')).toHaveCount(0);
+    await expect(mobilePage.locator('.sidebar')).toHaveAttribute('inert', '');
   } finally {
     await app?.close();
     removeTestDir(dataDir);

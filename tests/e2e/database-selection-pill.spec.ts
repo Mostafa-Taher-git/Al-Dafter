@@ -79,7 +79,7 @@ test('database selection pill floats above the table at mobile width', async () 
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pill-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);

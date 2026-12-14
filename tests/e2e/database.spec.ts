@@ -375,13 +375,13 @@ test('edits database property types and resizes columns with theme-aware styles'
     await page.locator('.database-row').filter({ hasText: 'Sprint 5 DB' }).click();
     await expect(page.locator('.data-table')).toBeVisible();
     expect(await page.locator('.data-table th').first().evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
-    await page.setViewportSize({ width: 390, height: 390 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Add property', exact: true }).click();
     const lightEditor = page.getByRole('dialog', { name: 'Property settings' });
     await expect.poll(async () => {
       const box = await lightEditor.boundingBox();
       if (!box) return false;
-      return box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 390;
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844;
     }).toBe(true);
     expect(await lightEditor.locator('label').first().evaluate((element) => getComputedStyle(element).color)).toBe('rgb(111, 108, 103)');
     await lightEditor.getByRole('button', { name: 'Close property settings', exact: true }).click();
@@ -491,7 +491,10 @@ test('opens database rows in editable Side Peek, Center Peek, and Full Page', as
     await page.locator('.data-table .title-cell').first().click({ position: { x: 10, y: 18 } });
     const mobilePeek = page.getByRole('region', { name: 'Side Peek' });
     await expect(mobilePeek).toBeVisible();
-    expect((await mobilePeek.boundingBox())?.width).toBe(390);
+    // At desktop-narrow the peek fills the available workspace body width.
+    const peekWidth = (await mobilePeek.boundingBox())?.width ?? 0;
+    const bodyWidth = (await page.locator('.workspace-body').boundingBox())?.width ?? 0;
+    expect(peekWidth).toBeCloseTo(bodyWidth, 0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await mobilePeek.locator('.editor-title').fill('Alpha Mobile');
     await page.keyboard.press('Escape');

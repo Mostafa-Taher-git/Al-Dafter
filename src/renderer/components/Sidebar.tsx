@@ -16,6 +16,7 @@ import { NotionSelect } from './NotionSelect';
 import { NotionPopover, NotionTooltip } from './RadixUI';
 import { endPageDrag, getActivePageDrag, hasPageDrag, readPageDrag, startPageDrag, type PageDragPayload } from '../page-drag';
 import { isDescendantOf } from '../workspace-helpers';
+import { useMobilePlatform } from '../viewport';
 
 type PageDropZone = 'before' | 'after' | 'inside';
 interface SidebarDropTarget { pageId?: string; groupId?: string; zone: PageDropZone | 'section' }
@@ -495,7 +496,7 @@ function SidebarBase({
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [shownAll, setShownAll] = useState<Set<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
+  const isMobile = useMobilePlatform();
   const [width, setWidth] = useState(() => Math.max(270, Math.min(600, sidebarWidth)));
   const [resizing, setResizing] = useState(false);
   const [pageMenu, setPageMenu] = useState<{ pageId: string; left: number; top: number } | null>(null);
@@ -532,12 +533,6 @@ function SidebarBase({
   const groupedPageIds = new Set(sidebarGroups.flatMap((group) => group.pageIds));
   const otherPages = topLevelPages.filter((page) => !groupedPageIds.has(page.id));
   const sidebarHidden = isMobile && !mobileOpen;
-
-  useEffect(() => {
-    const update = (): void => setIsMobile(window.innerWidth <= 760);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
 
   const commitWidth = (next: number): void => {
     const token = ++widthSaveSequenceRef.current;

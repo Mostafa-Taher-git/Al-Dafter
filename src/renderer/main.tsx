@@ -10,8 +10,10 @@ import 'katex/dist/katex.min.css';
 import App from './App';
 import { NotionTooltipProvider } from './components/RadixUI';
 import { prepareRuntimeApi } from './api';
-import { installVisualViewportTracking } from './viewport';
+import { applyRuntimePlatform, installVisualViewportTracking } from './viewport';
 import { registerPwa } from './pwa';
+
+applyRuntimePlatform();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('AL-Dafter root element is missing.');

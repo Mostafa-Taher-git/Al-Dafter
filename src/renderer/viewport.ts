@@ -1,4 +1,67 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+
+/**
+ * Runtime platform: behaviour (mobile chrome, editor toolbar, slash-menu
+ * suppression, sidebar drawer, IME sheets) keys off this, never viewport
+ * width. A narrow desktop window stays desktop; a phone stays mobile at any
+ * orientation. Detection order: explicit test override, Capacitor native,
+ * Electron preload bridge, then coarse-primary-pointer web (phones/tablets).
+ */
+export type RuntimePlatform = 'android' | 'ios' | 'desktop' | 'web' | 'mobile';
+
+export interface RuntimePlatformInfo {
+  platform: RuntimePlatform;
+  isMobile: boolean;
+}
+
+const PLATFORM_OVERRIDE_KEY = 'al-dafter:platform-override';
+let cachedPlatform: RuntimePlatformInfo | null = null;
+
+export function detectRuntimePlatform(): RuntimePlatformInfo {
+  if (cachedPlatform) return cachedPlatform;
+  let info: RuntimePlatformInfo = { platform: 'web', isMobile: false };
+  try {
+    const override = typeof window !== 'undefined' ? window.localStorage.getItem(PLATFORM_OVERRIDE_KEY) : null;
+    if (override === 'mobile' || override === 'android' || override === 'ios') {
+      info = { platform: override, isMobile: true };
+    } else if (override === 'desktop') {
+      info = { platform: 'desktop', isMobile: false };
+    } else if (override === 'web') {
+      info = { platform: 'web', isMobile: false };
+    } else if (Capacitor.isNativePlatform()) {
+      info = { platform: Capacitor.getPlatform() === 'ios' ? 'ios' : 'android', isMobile: true };
+    } else if (typeof window !== 'undefined' && (window as unknown as { alDafter?: unknown }).alDafter) {
+      info = { platform: 'desktop', isMobile: false };
+    } else if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+      info = { platform: 'mobile', isMobile: true };
+    }
+  } catch {
+    info = { platform: 'web', isMobile: false };
+  }
+  cachedPlatform = info;
+  return info;
+}
+
+export function isMobilePlatform(): boolean {
+  return detectRuntimePlatform().isMobile;
+}
+
+/** Stamp `data-platform` / `data-mobile` on <html> before first paint. */
+export function applyRuntimePlatform(root: HTMLElement = document.documentElement): RuntimePlatformInfo {
+  const info = detectRuntimePlatform();
+  root.dataset.platform = info.platform;
+  root.dataset.mobile = info.isMobile ? 'true' : 'false';
+  root.classList.toggle('is-mobile-platform', info.isMobile);
+  return info;
+}
+
+/** Reactive mobile-platform flag. The platform cannot change at runtime. */
+export function useMobilePlatform(): boolean {
+  const [mobile] = useState<boolean>(() => (typeof window === 'undefined' ? false : detectRuntimePlatform().isMobile));
+  useEffect(() => { applyRuntimePlatform(); }, []);
+  return mobile;
+}
 
 /**
  * Soft-keyboard (IME) viewport tracking.
@@ -88,18 +151,11 @@ export function installVisualViewportTracking(): () => void {
  */
 export function shouldAutoFocusInput(): boolean {
   if (typeof window === 'undefined') return false;
-  if (window.innerWidth <= 760) return false;
+  if (isMobilePlatform()) return false;
   return !window.matchMedia || window.matchMedia('(pointer: fine)').matches;
 }
 
-/** Reactive `<= 760px` flag shared by the mobile-only surfaces. */
+/** Legacy alias: mobile behaviour now comes from the runtime platform. */
 export function useMobileViewport(): boolean {
-  const [mobile, setMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth <= 760);
-  useEffect(() => {
-    const update = (): void => setMobile(window.innerWidth <= 760);
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-  return mobile;
+  return useMobilePlatform();
 }

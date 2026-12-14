@@ -47,6 +47,14 @@ export async function launch(
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForSelector('.app-shell');
+  // Platform-by-runtime: Electron is desktop unless a spec asks for the
+  // mobile runtime via extraEnv AL_DAFTER_PLATFORM (seeded before reload).
+  const platformOverride = extraEnv.AL_DAFTER_PLATFORM;
+  if (platformOverride) {
+    await page.evaluate((value) => localStorage.setItem('al-dafter:platform-override', value), platformOverride);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+  }
   return { app, page };
 }
 

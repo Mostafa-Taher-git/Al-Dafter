@@ -11,6 +11,7 @@ import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
 import { NotionPopover } from './RadixUI';
 import { editedLabel } from '../edited-label.js';
+import { useMobilePlatform } from '../viewport';
 import { pageAncestors, resolveSectionName } from '../workspace-helpers.js';
 import logo from '../assets/al-dafter-logo.png';
 
@@ -310,18 +311,12 @@ function TopbarBase({
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearancePosition, setAppearancePosition] = useState<React.CSSProperties>({});
   const [copied, setCopied] = useState(false);
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
+  const isMobile = useMobilePlatform();
   const menuRef = useRef<HTMLDivElement>(null);
   const actionSearchRef = useRef<HTMLInputElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const isPage = viewKind === 'page' && page !== null;
   const showSidebarToggle = sidebarCollapsed || (isMobile && !mobileSidebarOpen);
-
-  useEffect(() => {
-    const update = (): void => setIsMobile(window.innerWidth <= 760);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
 
   useEffect(() => {
     setMoreOpen(false);

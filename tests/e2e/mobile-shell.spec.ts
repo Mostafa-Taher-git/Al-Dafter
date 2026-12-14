@@ -24,7 +24,7 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
@@ -82,7 +82,7 @@ test('mobile page header is one 48px row and the editor toolbar edits blocks wit
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
@@ -144,7 +144,7 @@ test('mobile search docks its input at the bottom and filters results', async ()
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
@@ -199,7 +199,7 @@ test('mobile board moves a card between groups from the card menu', async () => 
       vault.addDatabaseRow(databaseId, { title: 'Card A', status: 'Todo' });
       vault.addDatabaseRow(databaseId, { title: 'Card B', status: 'Done' });
     } finally { vault.close(); }
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
@@ -226,7 +226,7 @@ test('mobile landscape, light theme and Arabic RTL stay overflow-free', async ()
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 844, height: 390 });
@@ -258,7 +258,7 @@ test('mobile slash stays literal while @ still opens its menu', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
@@ -289,6 +289,7 @@ test('resizing across the 760px breakpoint never loses page content', async () =
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-shell-'));
   let app: ElectronApplication | undefined;
   try {
+    // Desktop runtime resized narrow: platform stays desktop, content survives.
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
@@ -297,11 +298,6 @@ test('resizing across the 760px breakpoint never loses page content', async () =
     await page.reload();
     await page.waitForSelector('.app-shell');
     const openTarget = async (): Promise<void> => {
-      const mobileWidth = await page.evaluate(() => window.innerWidth <= 760);
-      if (mobileWidth && await page.locator('.sidebar.is-mobile-open').count() === 0) {
-        await page.locator('[aria-label="Open sidebar"]:visible').first().click();
-        await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
-      }
       await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).first().click();
       await expect(page.locator('.editor-title')).toHaveValue('Resize preservation');
     };
@@ -328,7 +324,7 @@ test('resizing across the 760px breakpoint never loses page content', async () =
     await page.waitForTimeout(500);
     const lastBlock = page.locator('.bn-inline-content').last();
     await lastBlock.click();
-    await page.keyboard.press('End');
+    await page.keyboard.press('Control+End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('Mobile typed text');
     await expect.poll(vaultText).toContain('Mobile typed text');
@@ -354,11 +350,8 @@ test('standalone database menu stays inside the viewport at 390 and 1280', async
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForTimeout(250);
-      if (width <= 760 && await page.locator('.sidebar.is-mobile-open').count() === 0) {
-        await page.locator('[aria-label="Open sidebar"]:visible').first().click();
-        await expect(page.locator('.sidebar.is-mobile-open')).toBeVisible();
-      }
       const row = page.locator('.standalone-database-row').filter({ hasText: 'Standalone edge DB' }).first();
+      await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
       await row.hover();
       await row.getByRole('button', { name: 'Standalone edge DB actions', exact: true }).click();
       const menu = page.getByRole('menu', { name: 'Standalone edge DB actions' });

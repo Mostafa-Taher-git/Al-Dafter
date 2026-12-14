@@ -24,6 +24,7 @@ import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { NotionSelect } from './NotionSelect';
 import { NotionDialog } from './RadixUI';
+import { useMobilePlatform } from '../viewport';
 
 interface Props {
   settings: AppSettings;
@@ -326,7 +327,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [query, setQuery] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 760);
+  const isMobile = useMobilePlatform();
   const [profileName, setProfileName] = useState(settings.profileName);
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName);
   const [workspaceIcon, setWorkspaceIcon] = useState(settings.workspaceIcon);
@@ -350,12 +351,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const profileDirtyRef = useRef(false);
   const workspaceNameDirtyRef = useRef(false);
   const workspaceIconDirtyRef = useRef(false);
-
-  useEffect(() => {
-    const update = (): void => setIsMobile(window.innerWidth <= 760);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
 
   useEffect(() => {
     if (!profileDirtyRef.current) setProfileName(settings.profileName);

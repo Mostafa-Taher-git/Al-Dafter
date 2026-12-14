@@ -14,16 +14,23 @@ test('opens every Settings section and keeps mobile navigation accessible', asyn
       await page.getByRole('button', { name: section, exact: true }).click();
       await expect(page.locator('.settings-content-header h2')).toHaveText(section);
     }
-    await page.setViewportSize({ width: 390, height: 844 });
-    const navigation = page.getByRole('complementary', { name: 'Settings navigation' });
+    // Mobile navigation segment runs on the mobile runtime (same vault).
+    await app.close();
+    const launchedMobile = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
+    app = launchedMobile.app;
+    const mobilePage = launchedMobile.page;
+    await mobilePage.setViewportSize({ width: 390, height: 844 });
+    await mobilePage.locator('[aria-label="Open sidebar"]:visible').first().click();
+    await openSettings(mobilePage);
+    const navigation = mobilePage.getByRole('complementary', { name: 'Settings navigation' });
     await expect(navigation).toHaveAttribute('inert', '');
-    await page.getByRole('button', { name: 'Open settings navigation' }).click();
+    await mobilePage.getByRole('button', { name: 'Open settings navigation' }).click();
     await expect(navigation).not.toHaveAttribute('inert', '');
-    await page.getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.locator('.settings-content-header h2')).toBeFocused();
-    await page.getByRole('button', { name: 'Open settings navigation' }).click();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.settings-modal')).toBeVisible();
+    await mobilePage.getByRole('button', { name: 'General', exact: true }).click();
+    await expect(mobilePage.locator('.settings-content-header h2')).toBeFocused();
+    await mobilePage.getByRole('button', { name: 'Open settings navigation' }).click();
+    await mobilePage.keyboard.press('Escape');
+    await expect(mobilePage.locator('.settings-modal')).toBeVisible();
     await expect(navigation).toHaveAttribute('inert', '');
   } finally {
     await app?.close();

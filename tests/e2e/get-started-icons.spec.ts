@@ -54,7 +54,7 @@ test('mobile blank page: one placeholder without "/", get-started on-screen and 
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-pass-m-'));
   let app: ElectronApplication | undefined;
   try {
-    const launched = await launch(dataDir);
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
