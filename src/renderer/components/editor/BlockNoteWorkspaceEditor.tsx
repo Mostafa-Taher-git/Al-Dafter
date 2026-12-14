@@ -20,6 +20,7 @@ import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { BLOCK_TURN_INTO, isCurrentBlockType, toListLetters, toListRoman } from './block-transforms.js';
 import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { NotionDialog, NotionPopover } from '../RadixUI';
+import { IconPicker } from '../IconPicker';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
 import { PageOutlineRail } from './PageOutlineRail';
@@ -53,6 +54,11 @@ export interface BlockNoteWorkspaceEditorProps {
   onComment: () => void;
   profileName?: string;
   onError: (message: string) => void;
+  /** Refresh the workspace page list after the grip menu mutates a linked page. */
+  onRefreshPages?: () => Promise<void> | void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
+  /** Duplicate a linked page without navigating; returns the new page id. */
+  onDuplicatePage?: (id: string) => Promise<string | null>;
   /** Sidebar page dropped between editor blocks. */
   onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
 }
@@ -528,17 +534,22 @@ const colorLabel = (color: string): string => color === 'default' ? 'Default' : 
  * generic BlockNote menu plumbing stays out of the way.
  */
 function NotionBlockHandleMenu({
-  editor, blocks, pages, profileName, onDuplicate, onDelete, onComment, onListFormat, onError,
+  editor, blocks, pages, profileName, onDuplicate, onDelete, onComment, onListFormat, onError, onRefreshPages, onOpenPeek, onDuplicatePage,
 }: {
   editor: AlDafterEditor;
   blocks: BlockRecord[];
   pages: PageRecord[];
   profileName: string;
   onDuplicate?: (id: string) => Promise<void>;
+  /** Duplicate the page linked by a page block; returns the new page id. */
+  onDuplicatePage?: (id: string) => Promise<string | null>;
   onDelete: (id: string) => Promise<void>;
   onComment: () => void;
   onListFormat: (id: string, format: string) => void;
   onError: (message: string) => void;
+  /** Refresh the workspace page list after acting on a linked page. */
+  onRefreshPages?: () => Promise<void> | void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [blockId, setBlockId] = useState<string | null>(null);
@@ -621,6 +632,10 @@ function NotionBlockHandleMenu({
   const matches = (label: string): boolean => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
   const isEmbed = block?.type === 'embed';
   const mediaType = block && ['file', 'image', 'video', 'audio'].includes(block.type) ? block.type : null;
+  // Notion's Page-block menu acts on the LINKED page, never on the block row.
+  const pageTarget = block?.type === 'inlinePage'
+    ? pages.find((item) => item.id === String((block.props as Record<string, unknown>).pageId ?? ''))
+    : undefined;
   const listKind = block?.type === 'bulletListItem' ? 'bulleted' : block?.type === 'numberedListItem' ? 'numbered' : block?.type === 'checkListItem' ? 'checklist' : null;
   const storedListFormat = String(blocks.find((item) => item.id === block?.id)?.data.listFormat ?? 'default');
   // Notion's bulleted set is owner-transcribed (Default/Disc/Circle/Square);
@@ -638,6 +653,8 @@ function NotionBlockHandleMenu({
   const mediaProps = (block?.props ?? {}) as Record<string, unknown>;
   const mediaUrl = String(mediaProps.url ?? '');
   const [mediaField, setMediaField] = useState<{ field: 'caption' | 'name'; value: string } | null>(null);
+  const [pageRename, setPageRename] = useState<{ value: string; rect: DOMRect } | null>(null);
+  const [iconAnchorEl, setIconAnchorEl] = useState<HTMLElement | null>(null);
   const [mediaFullscreen, setMediaFullscreen] = useState<{ url: string; kind: 'image' | 'video' | 'audio' } | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const resolveMediaUrl = async (): Promise<string> => mediaUrl.startsWith('asset:') ? api.assets.resolve(mediaUrl.slice('asset:'.length)) : mediaUrl;
@@ -648,6 +665,8 @@ function NotionBlockHandleMenu({
     return () => document.removeEventListener('keydown', onKey);
   }, [mediaFullscreen]);
   const embedUrlValue = isEmbed && block ? String((block.props as Record<string, unknown>).url ?? '') : '';
+  // Owner's Notion reference: video embeds expose Align, web embeds Full screen.
+  const isVideoEmbed = isEmbed && Boolean(embedUrlValue) && (Boolean(parseYouTubeId(embedUrlValue)) || /vimeo\.com|loom\.com/i.test(embedUrlValue));
   const embedEvent = (name: string): void => { if (block) document.dispatchEvent(new CustomEvent(name, { detail: { blockId: block.id } })); };
   const close = (): void => { setOpen(false); setFlyout(null); setPageIn(null); };
   const run = (action: () => void | Promise<void>): void => {
@@ -715,6 +734,14 @@ function NotionBlockHandleMenu({
   };
   const moveToPage = (targetPageId: string): void => {
     if (targetIds.length === 0) return;
+    if (pageTarget) {
+      // Page block: "Move to" reparents the LINKED page, never the block row.
+      run(async () => {
+        await api.pages.move(pageTarget.id, targetPageId);
+        await onRefreshPages?.();
+      });
+      return;
+    }
     if (targetIds.length > 1) {
       run(async () => {
         for (const id of targetIds) {
@@ -781,7 +808,22 @@ function NotionBlockHandleMenu({
     if (!blockId) return;
     run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${blockId}`));
   };
-  const moveTargets = pages.filter((item) => !item.trashedAt && item.id !== stored?.pageId
+  // Moving a page block must never reparent the page into its own subtree.
+  const pageTargetBlocked = (() => {
+    const blocked = new Set<string>();
+    if (!pageTarget) return blocked;
+    blocked.add(pageTarget.id);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const item of pages) {
+        if (item.parentId && blocked.has(item.parentId) && !blocked.has(item.id)) { blocked.add(item.id); changed = true; }
+      }
+    }
+    return blocked;
+  })();
+  const moveTargets = pages.filter((item) => !item.trashedAt && !pageTargetBlocked.has(item.id)
+    && (pageTarget || item.id !== stored?.pageId)
     && (!moveQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(moveQuery.trim().toLowerCase()))).slice(0, 50);
 
   return (
@@ -796,7 +838,7 @@ function NotionBlockHandleMenu({
         side={menuSide}
         align="start"
         onFocusOutside={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => { if (flyout || pageIn) event.preventDefault(); }}
+        onPointerDownOutside={(event) => { if (flyout || pageIn || iconAnchorEl) event.preventDefault(); }}
       >
         <div className="notion-block-menu-search">
           <Search size={13} aria-hidden="true" />
@@ -814,27 +856,58 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true">A</span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
+        {pageTarget && matches('Edit icon') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => setIconAnchorEl(event.currentTarget)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span>
+          </button>
+        )}
+        {pageTarget && matches('Favorites') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
+            await api.pages.update(pageTarget.id, { favorite: !pageTarget.favorite });
+            await onRefreshPages?.();
+          })}><span className="notion-block-menu-glyph" aria-hidden="true">⭐</span><span>{pageTarget.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>
+        )}
+        {pageTarget && matches('Rename') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => setPageRename({ value: pageTarget.title || 'Untitled', rect: event.currentTarget.getBoundingClientRect() })}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd>
+          </button>
+        )}
+        {pageTarget && matches('Open in new tab') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); ui.onOpenPage(pageTarget.id); }}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in new tab</span>
+          </button>
+        )}
+        {pageTarget && matches('Open in side peek') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onOpenPeek?.(pageTarget.id, 'side'); }}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">◫</span><span>Open in side peek</span>
+          </button>
+        )}
+        {pageTarget && matches('Copy link') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#page=${pageTarget.id}`))}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link</span>
+          </button>
+        )}
         {block?.type === 'callout' && matches('Edit icon') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'callout'} onMouseEnter={(event) => openFlyout('callout', event)} onClick={(event) => openFlyout('callout', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
         {mediaType && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
-        {mediaType && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
-        {mediaType === 'file' && matches('Rename') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd></button>}
         {mediaType === 'file' && matches('Download') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void (async () => { try { const href = await resolveMediaUrl(); const anchor = document.createElement('a'); anchor.href = href; anchor.download = String(mediaProps.name || 'download'); anchor.click(); } catch (error) { onError(error instanceof Error ? error.message : String(error)); } })(); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⤓</span><span>Download</span></button>}
+        {mediaType && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
         {mediaType && mediaType !== 'file' && matches('Align') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {mediaType && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : mediaType === 'video' ? 'video' : 'audio' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span></button>}
+        {mediaType && mediaType !== 'file' && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : mediaType === 'video' ? 'video' : 'audio' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span></button>}
         {mediaType && /^https?:\/\//i.test(mediaUrl) && matches('Open in browser') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span></button>}
-        {mediaType && matches('Copy link to original') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void navigator.clipboard.writeText(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span></button>}
+        {mediaType === 'file' && matches('Rename') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd></button>}
+        {mediaType && mediaType !== 'file' && matches('Copy link to original') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void navigator.clipboard.writeText(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span></button>}
         {isEmbed && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-replace'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
         {isEmbed && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
-        {isEmbed && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span><kbd>Space</kbd></button>}
-        {isEmbed && matches('Align') && (
+        {isEmbed && !isVideoEmbed && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span><kbd>Space</kbd></button>}
+        {isEmbed && isVideoEmbed && matches('Align') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
@@ -846,8 +919,16 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>List format</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {matches('Copy link to block') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
-        {matches('Duplicate') && onDuplicate && (
+        {!pageTarget && matches('Copy link to block') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
+        {pageTarget && matches('Duplicate') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
+            if (!blockId) return;
+            const createdPageId = await onDuplicatePage?.(pageTarget.id);
+            if (!createdPageId) return;
+            editor.insertBlocks([{ type: 'inlinePage', props: { pageId: createdPageId } }] as never, blockId, 'after');
+          })}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+        )}
+        {!pageTarget && matches('Duplicate') && onDuplicate && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
             for (const id of targetIds) await onDuplicate(id);
           })}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate{isMulti ? ' all' : ''}</span><kbd>Ctrl+D</kbd></button>
@@ -857,10 +938,18 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true">↪</span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
+        {!pageTarget && matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
           if (isMulti) editor.removeBlocks(targetIds);
           else if (blockId) await onDelete(blockId);
         })}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete{isMulti ? ' all' : ''}</span><kbd>Del</kbd></button>}
+        {pageTarget && matches('Move to Trash') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
+          if (!blockId) return;
+          await api.pages.trash(pageTarget.id);
+          // Remove through the editor so the mounted document drops the block
+          // immediately; the persistence bridge deletes the row on the next flush.
+          editor.removeBlocks([blockId]);
+          await onRefreshPages?.();
+        })}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Move to Trash</span></button>}
         {matches('Comment') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true">💬</span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>}
 
         {mediaField && (
@@ -912,9 +1001,43 @@ function NotionBlockHandleMenu({
         <div className="notion-block-menu-footer">
           <span className="notion-block-menu-footer-label">Last edited</span>
           <span className="notion-block-menu-footer-meta">{profileName}{stored ? ` · ${new Date(stored.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</span>
-          {text.trim() && <span className="notion-block-menu-footer-count">{words} word{words === 1 ? '' : 's'}, {characters} character{characters === 1 ? '' : 's'}</span>}
+          {text.trim() && !pageTarget && <span className="notion-block-menu-footer-count">{words} word{words === 1 ? '' : 's'}, {characters} character{characters === 1 ? '' : 's'}</span>}
         </div>
       </NotionPopover>
+      {pageTarget && (
+        <NotionPopover
+          open={Boolean(pageRename)}
+          onOpenChange={(next) => { if (!next) setPageRename(null); }}
+          anchor={pageRename ? rectAnchor(pageRename.rect) : null}
+          className="notion-page-rename-popover"
+          role="dialog"
+          ariaLabel="Rename page"
+          side="bottom"
+          align="start"
+          onFocusOutside={(event) => event.preventDefault()}
+        >
+          <div className="notion-media-field is-popover">
+            <input
+              autoFocus
+              value={pageRename?.value ?? ''}
+              aria-label="Page name"
+              onChange={(event) => setPageRename((current) => current ? { ...current, value: event.target.value } : current)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  const value = (pageRename?.value ?? '').trim();
+                  if (!value) { setPageRename(null); return; }
+                  run(async () => {
+                    await api.pages.update(pageTarget.id, { title: value });
+                    await onRefreshPages?.();
+                  });
+                }
+                if (event.key === 'Escape') setPageRename(null);
+              }}
+            />
+          </div>
+        </NotionPopover>
+      )}
 
       <NotionPopover
         open={flyout?.id === 'turn'}
@@ -1110,6 +1233,24 @@ function NotionBlockHandleMenu({
           {moveTargets.length === 0 && <span className="notion-block-menu-empty">No matching pages.</span>}
         </div>
       </NotionPopover>
+      {pageTarget && iconAnchorEl && (
+        <IconPicker
+          value={pageTarget.icon || ''}
+          anchor={iconAnchorEl}
+          onSelect={(icon) => { void (async () => {
+            try { await api.pages.update(pageTarget.id, { icon }); await onRefreshPages?.(); }
+            catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+            finally { setIconAnchorEl(null); close(); }
+          })(); }}
+          onRemove={() => { void (async () => {
+            try { await api.pages.update(pageTarget.id, { icon: '' }); await onRefreshPages?.(); }
+            catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+            finally { setIconAnchorEl(null); close(); }
+          })(); }}
+          onClose={() => setIconAnchorEl(null)}
+          onError={onError}
+        />
+      )}
       <input
         ref={replaceInputRef}
         type="file"
@@ -1142,7 +1283,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
     onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
-    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop,
+    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage,
   } = props;
   const theme = useColorScheme();
   const mobileViewport = useMobileViewport();
@@ -1504,6 +1645,45 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     return () => document.removeEventListener('selectionchange', update);
   }, []);
 
+  // Owner-directed active-block marker: a light accent bar sits BESIDE the
+  // block that owns the caret (Notion desktop behaviour), so the block being
+  // edited is always identifiable in place - never on a rail, dock or sidebar.
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
+  useEffect(() => {
+    const update = (): void => {
+      const active = document.activeElement;
+      const workspace = workspaceRef.current;
+      if (!workspace || !active || !workspace.contains(active) || !active.closest('.bn-editor')) {
+        setActiveBlockId(null);
+        return;
+      }
+      try { setActiveBlockId(editor.getTextCursorPosition().block.id); }
+      catch { setActiveBlockId(null); }
+    };
+    const unsubscribe = editor.onSelectionChange(update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', update);
+    update();
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', update);
+    };
+  }, [editor]);
+  useEffect(() => {
+    document.getElementById('al-active-block-style')?.remove();
+    if (!activeBlockId) return;
+    const selector = `.bn-block-outer[data-id="${CSS.escape(activeBlockId)}"] > .bn-block`;
+    const style = document.createElement('style');
+    style.id = 'al-active-block-style';
+    style.textContent = [
+      `${selector}{position:relative;}`,
+      `${selector}::before{content:'';position:absolute;inset-block:2px;inset-inline-start:-12px;width:3px;border-radius:2px;background:color-mix(in srgb, var(--blue) 38%, transparent);pointer-events:none;}`,
+    ].join('\n');
+    document.head.appendChild(style);
+    return () => style.remove();
+  }, [activeBlockId]);
+
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -1745,7 +1925,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           comments={false}
         >
           <SideMenuController sideMenu={sideMenu} />
-          <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} />
+          <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
           {!mobileViewport && (
             <SuggestionMenuController
               triggerCharacter="/"

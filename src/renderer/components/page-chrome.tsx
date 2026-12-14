@@ -108,6 +108,10 @@ export interface EditorProps {
   onCommentCountChange: (count: number) => void;
   onOpenPage: (id: string) => void;
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
+  /** Refresh the page list after the editor mutates a linked page. */
+  onRefreshPages?: () => Promise<void> | void;
+  /** Duplicate a page without navigating to it (page-block menu). */
+  onDuplicatePage?: (id: string) => Promise<string | null>;
   onError: (message: string) => void;
   onDatabaseChanged: () => Promise<void>;
   onCustomizeLayout?: (anchor: { left: number; top: number }) => void;

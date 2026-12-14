@@ -1668,7 +1668,8 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const duplicatePage = async (pageId: string): Promise<void> => {
+  const duplicatePage = async (pageId: string, options?: { navigate?: boolean }): Promise<string | null> => {
+    const navigate = options?.navigate !== false;
     let source = await api.pages.get(pageId);
     let createdId: string | null = null;
     beginSave();
@@ -1719,21 +1720,25 @@ export default function App(): React.ReactElement {
         });
       }
       const fresh = await api.pages.get(createdId);
-      addTab('page', createdId);
-      recordHistory('page', createdId);
-      pageRequestRef.current += 1;
-      activePageIdRef.current = createdId;
-      setDetail(fresh);
-      setView({ kind: 'page', id: createdId });
-      setEditorEpoch((value) => value + 1);
-      setFocusTitleId(createdId);
-      changeEditorDirty(false);
-      closeMobileSidebar();
+      if (navigate) {
+        addTab('page', createdId);
+        recordHistory('page', createdId);
+        pageRequestRef.current += 1;
+        activePageIdRef.current = createdId;
+        setDetail(fresh);
+        setView({ kind: 'page', id: createdId });
+        setEditorEpoch((value) => value + 1);
+        setFocusTitleId(createdId);
+        changeEditorDirty(false);
+        closeMobileSidebar();
+      }
       await Promise.all([refreshPages(false), refreshDatabases()]);
       showNotice('Page duplicated.');
+      return createdId;
     } catch (error) {
       if (createdId) await api.pages.trash(createdId).catch(() => undefined);
       showError(error instanceof Error ? error.message : String(error));
+      return null;
     } finally {
       endSave();
     }
@@ -1922,6 +1927,8 @@ export default function App(): React.ReactElement {
           onRecordEdit={recordBlockEdit}
           commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
           onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
+          onRefreshPages={async () => { await refreshPages(false); }}
+          onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
           onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor })}
           onImport={() => openSettings('import')}
@@ -2080,6 +2087,8 @@ export default function App(): React.ReactElement {
             onRecordEdit={recordBlockEdit}
             commentsRequest={null} onCommentCountChange={setCommentCount}
             onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
+            onRefreshPages={async () => { await refreshPages(false); }}
+            onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
             onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: peekDetail.page.id, anchor })}
             onImport={() => openSettings('import')}
@@ -2158,7 +2167,7 @@ export default function App(): React.ReactElement {
         onAddGroup={addSidebarGroup}
         onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
-        onDuplicatePage={duplicatePage} onMovePage={movePage} onRenamePage={renamePage}
+        onDuplicatePage={async (id) => { await duplicatePage(id); }} onMovePage={movePage} onRenamePage={renamePage}
         onMovePageToSection={(id, groupId) => movePagesToSection([id], groupId)}
         onEditorPageDrop={relocateEditorPage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
