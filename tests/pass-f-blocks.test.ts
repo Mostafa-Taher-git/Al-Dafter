@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseMermaid } from '../src/renderer/components/editor/extra-blocks.js';
 import { parseTextTableData } from '../src/renderer/components/editor/TextTableBlock.js';
+import { toListLetters, toListRoman } from '../src/renderer/components/editor/block-transforms.js';
 
 describe('Mermaid lite parser', () => {
   it('parses a top-down flowchart with node labels', () => {
@@ -56,3 +57,16 @@ describe('Text Table data', () => {
     expect(table.columns[0]?.type).toBe('text');
   });
 });
+
+describe('numbered list labels', () => {
+  it('renders lowercase letters and roman numerals with rollover', () => {
+    expect(toListLetters(1)).toBe('a');
+    expect(toListLetters(26)).toBe('z');
+    expect(toListLetters(27)).toBe('aa');
+    expect(toListRoman(1)).toBe('i');
+    expect(toListRoman(4)).toBe('iv');
+    expect(toListRoman(9)).toBe('ix');
+    expect(toListRoman(14)).toBe('xiv');
+  });
+});
+

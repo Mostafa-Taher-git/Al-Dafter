@@ -17,7 +17,7 @@ import { alDafterSchema } from './schema.js';
 import type { AlDafterEditor } from './schema.js';
 import { blocksToBlockNote, blockNoteToBlockRecordEntries, recordSignature } from './blocknote-persistence.js';
 import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
-import { BLOCK_TURN_INTO, isCurrentBlockType } from './block-transforms.js';
+import { BLOCK_TURN_INTO, isCurrentBlockType, toListLetters, toListRoman } from './block-transforms.js';
 import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { NotionDialog, NotionPopover } from '../RadixUI';
 import { PageIcon } from '../PageIcon';
@@ -528,7 +528,7 @@ const colorLabel = (color: string): string => color === 'default' ? 'Default' : 
  * generic BlockNote menu plumbing stays out of the way.
  */
 function NotionBlockHandleMenu({
-  editor, blocks, pages, profileName, onDuplicate, onDelete, onComment, onError,
+  editor, blocks, pages, profileName, onDuplicate, onDelete, onComment, onListFormat, onError,
 }: {
   editor: AlDafterEditor;
   blocks: BlockRecord[];
@@ -537,6 +537,7 @@ function NotionBlockHandleMenu({
   onDuplicate?: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onComment: () => void;
+  onListFormat: (id: string, format: string) => void;
   onError: (message: string) => void;
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
@@ -596,24 +597,6 @@ function NotionBlockHandleMenu({
     return () => window.clearTimeout(timer);
   }, [open]);
 
-  // Notion list markers: inject scoped rules for persisted listFormat values.
-  useEffect(() => {
-    const glyphs: Record<string, string> = { disc: '•', circle: '◦', square: '▪' };
-    const rules: string[] = [];
-    for (const item of blocks) {
-      if (item.kind !== 'bulleted') continue;
-      const glyph = glyphs[String(item.data.listFormat ?? '')];
-      if (!glyph) continue;
-      rules.push(`.bn-block-outer[data-id="${CSS.escape(item.id)}"] .bn-block-content[data-content-type="bulletListItem"]{--bn-bullet-marker:"${glyph}";}`);
-    }
-    if (rules.length === 0) return;
-    const element = document.createElement('style');
-    element.id = 'al-list-format-styles';
-    element.textContent = rules.join(' ');
-    document.head.appendChild(element);
-    return () => element.remove();
-  }, [blocks]);
-
   // Notion tints the target block while its grip menu is open. Injecting a
   // scoped rule survives BlockNote re-rendering the block DOM.
   useEffect(() => {
@@ -644,15 +627,13 @@ function NotionBlockHandleMenu({
   // numbered and to-do sets still need a Notion desktop transcription.
   const listFormatOptions = listKind === 'bulleted'
     ? [{ value: 'default', label: 'Default' }, { value: 'disc', label: 'Disc' }, { value: 'circle', label: 'Circle' }, { value: 'square', label: 'Square' }]
-    : [];
+    : listKind === 'numbered'
+      ? [{ value: 'numbers', label: 'Numbers' }, { value: 'letters', label: 'Letters' }, { value: 'roman', label: 'Roman' }]
+      : [];
   const applyListFormat = (value: string): void => {
     if (!block) return;
-    run(async () => {
-      const fresh = await api.blocks.get(block.id);
-      const data = { ...fresh.data };
-      if (value === 'default') delete data.listFormat; else data.listFormat = value;
-      await api.blocks.update(block.id, { data });
-    });
+    onListFormat(block.id, value);
+    close();
   };
   const mediaProps = (block?.props ?? {}) as Record<string, unknown>;
   const mediaUrl = String(mediaProps.url ?? '');
@@ -708,20 +689,42 @@ function NotionBlockHandleMenu({
     });
   };
   const move = (direction: -1 | 1 | 'top' | 'bottom'): void => {
-    if (!blockId) return;
+    if (targetIds.length === 0) return;
     try {
-      if (direction === -1) editor.moveBlocksUp(blockId);
-      else if (direction === 1) editor.moveBlocksDown(blockId);
+      if (targetIds.length > 1) {
+        // Keep the selection's internal order: reverse for upward runs.
+        if (direction === 'top') {
+          for (const id of [...targetIds].reverse()) for (let index = 0; index < editor.document.length; index += 1) editor.moveBlocksUp(id);
+        } else if (direction === 'bottom') {
+          for (const id of targetIds) for (let index = 0; index < editor.document.length; index += 1) editor.moveBlocksDown(id);
+        } else if (direction === -1) {
+          for (const id of targetIds) editor.moveBlocksUp(id);
+        } else {
+          for (const id of [...targetIds].reverse()) editor.moveBlocksDown(id);
+        }
+      } else if (direction === -1) editor.moveBlocksUp(targetIds[0]!);
+      else if (direction === 1) editor.moveBlocksDown(targetIds[0]!);
       else {
         const total = editor.document.length;
         for (let index = 0; index < total; index += 1) {
-          if (direction === 'top') editor.moveBlocksUp(blockId); else editor.moveBlocksDown(blockId);
+          if (direction === 'top') editor.moveBlocksUp(targetIds[0]!); else editor.moveBlocksDown(targetIds[0]!);
         }
       }
     } catch { /* edges are silent no-ops */ }
     close();
   };
   const moveToPage = (targetPageId: string): void => {
+    if (targetIds.length === 0) return;
+    if (targetIds.length > 1) {
+      run(async () => {
+        for (const id of targetIds) {
+          const record = blocks.find((item) => item.id === id);
+          if (record) await api.blocks.insert(targetPageId, [{ kind: record.kind, content: record.content, checked: record.checked, data: record.data }]);
+        }
+        for (const id of targetIds) await api.blocks.delete(id);
+      });
+      return;
+    }
     if (!blockId || !stored) return;
     if (targetPageId === stored.pageId) { move('bottom'); return; }
     run(async () => {
@@ -1164,6 +1167,74 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     editor, pageId, blocks,
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+
+  // Notion list markers: scoped rules for persisted + optimistic listFormat.
+  const blocksPropRef = useRef(blocks);
+  blocksPropRef.current = blocks;
+  const listOverridesRef = useRef(new Map<string, string>());
+  const renderListMarkers = useCallback((items: BlockRecord[]) => {
+    document.getElementById('al-list-format-styles')?.remove();
+    const overrides = listOverridesRef.current;
+    const bulletGlyphs: Record<string, string> = { disc: '•', circle: '◦', square: '▪' };
+    const rules: string[] = [];
+    const numbered = new Map<string, string>();
+    for (const item of items) {
+      if (item.kind === 'bulleted') {
+        const stored = String(item.data.listFormat ?? '');
+        if (stored && overrides.get(item.id) === bulletGlyphs[stored]) overrides.delete(item.id);
+        const glyph = overrides.get(item.id) ?? bulletGlyphs[stored];
+        if (glyph) rules.push(`.bn-block-outer[data-id="${CSS.escape(item.id)}"] .bn-block-content[data-content-type="bulletListItem"]{--bn-bullet-marker:"${glyph}";}`);
+      } else if (item.kind === 'numbered') {
+        const stored = String(item.data.listFormat ?? '');
+        if (stored && overrides.get(item.id) === stored) overrides.delete(item.id);
+        const format = overrides.get(item.id) ?? stored;
+        if (format && format !== 'numbers') numbered.set(item.id, format);
+      }
+    }
+    // Numbered labels need BlockNote's live data-index for correct renumbering.
+    for (const [id, format] of numbered) {
+      const content = document.querySelector<HTMLElement>(`.bn-block-outer[data-id="${CSS.escape(id)}"] .bn-block-content[data-content-type="numberedListItem"]`);
+      const index = Number(content?.getAttribute('data-index') ?? '0');
+      if (!index) continue;
+      const label = format === 'letters' ? toListLetters(index) : toListRoman(index);
+      rules.push(`.bn-block-outer[data-id="${CSS.escape(id)}"] .bn-block-content[data-content-type="numberedListItem"]:before{content:"${label}." !important;}`);
+    }
+    if (rules.length === 0) return;
+    const element = document.createElement('style');
+    element.id = 'al-list-format-styles';
+    element.textContent = rules.join(' ');
+    document.head.appendChild(element);
+  }, []);
+  useEffect(() => {
+    renderListMarkers(blocks);
+    // The editor DOM mounts a tick after this effect: re-apply once it exists.
+    const timer = window.setTimeout(() => renderListMarkers(blocks), 300);
+    return () => { window.clearTimeout(timer); document.getElementById('al-list-format-styles')?.remove(); };
+  }, [blocks, renderListMarkers]);
+  useEffect(() => {
+    let timer = 0;
+    const unsubscribe = editor.onChange(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => renderListMarkers(blocksPropRef.current), 120);
+    });
+    return () => { unsubscribe(); window.clearTimeout(timer); };
+  }, [editor, renderListMarkers]);
+  const applyListFormatOptimistic = useCallback((id: string, format: string): void => {
+    const glyph = ({ disc: '•', circle: '◦', square: '▪' } as Record<string, string>)[format];
+    listOverridesRef.current.set(id, glyph ?? format);
+    renderListMarkers(blocksPropRef.current);
+    void (async () => {
+      try {
+        const fresh = await api.blocks.get(id);
+        const data = { ...fresh.data };
+        if (format === 'default' || format === 'numbers') delete data.listFormat; else data.listFormat = format;
+        await api.blocks.update(id, { data });
+      } catch (error) {
+        onError(error instanceof Error ? error.message : String(error));
+      }
+    })();
+  }, [onError, renderListMarkers]);
+
 
   // BlockNote owns the gutter buttons; its generic drag menu is left empty and
   // NotionBlockHandleMenu renders the real (portaled, searchable) menu.
@@ -1674,7 +1745,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           comments={false}
         >
           <SideMenuController sideMenu={sideMenu} />
-          <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onError={onError} />
+          <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} />
           {!mobileViewport && (
             <SuggestionMenuController
               triggerCharacter="/"

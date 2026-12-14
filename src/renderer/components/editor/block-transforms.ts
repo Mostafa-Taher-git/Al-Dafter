@@ -38,3 +38,29 @@ export function isCurrentBlockType(block: { type: string; props: Record<string, 
   if (block.type === 'toggle') return Number(block.props.headingLevel ?? 0) === Number(props.headingLevel ?? 0);
   return true;
 }
+
+/** Numbered-list label helpers (Notion: numbers at top level, letters, roman). */
+export function toListLetters(value: number): string {
+  let remaining = Math.max(1, Math.floor(value));
+  let output = '';
+  while (remaining > 0) {
+    const remainder = (remaining - 1) % 26;
+    output = String.fromCharCode(97 + remainder) + output;
+    remaining = Math.floor((remaining - 1) / 26);
+  }
+  return output || 'a';
+}
+
+export function toListRoman(value: number): string {
+  const remaining = Math.max(1, Math.floor(value));
+  const pairs: Array<[number, string]> = [
+    [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'],
+    [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i'],
+  ];
+  let left = remaining;
+  let output = '';
+  for (const [amount, glyph] of pairs) {
+    while (left >= amount) { output += glyph; left -= amount; }
+  }
+  return output;
+}

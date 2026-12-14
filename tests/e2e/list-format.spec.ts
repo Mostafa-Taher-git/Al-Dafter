@@ -45,6 +45,8 @@ test('list format: per-block bullet markers, menu action, reload persistence and
     const flyout = page.locator('.notion-listformat-flyout');
     await expect(flyout).toBeVisible();
     await flyout.getByRole('menuitem', { name: 'Square', exact: true }).click();
+    // Instant restyle: the scoped rule is injected optimistically, before any reload.
+    await expect.poll(() => marker(page, 0), { timeout: 8000 }).toContain('▪');
 
     // Persisted in the vault, then rendered from the injected rule after reload.
     const stored = (): Promise<string | undefined> => page.evaluate(async (id) => {
