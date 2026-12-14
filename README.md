@@ -4,15 +4,16 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 
 ![AL-Dafter logo](assets/al-dafter-logo.png)
 
-## Highlights (`v0.11.0`)
+## Highlights (`v0.13.0`)
 
 - **BlockNote Editor & Notion `/` Slash Menu:** Seamless click-to-type editing with canonical Notion block names, floating visual hover preview cards, authentic heading scale, sticky Page Outline Rail, block text/background colors, Toggle headings 1–4, real CSS Grid 2–5 columns, Callouts with emoji/color pickers, offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, synced blocks, `Table of contents`, `Breadcrumb`, and a transparent freely resizable **Whiteboard**.
-- **Excel-like `Text Table` Block:** Typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
+- **Excel-like `Text Table` Block:** Renameable inline table block (`•••` table menu, Hide/Show title, SQLite + Yjs CRDT sync) with typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, 1:1 aligned single-line `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), interactive typed bulk-edit pill, portaled column/row menus, and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
+- **Simple BlockNote Tables & Embedded Database Gutter:** Dark/light themed simple BlockNote tables, desktop-only Notion `+` and `⋮⋮` left-margin gutter beside embedded databases (`+` adds/focuses a block below; `⋮⋮` opens the full database actions menu), and strictly separated runtime mobile touch polish for all table and database views.
 - **URL `"Paste as"` Menu:** Pasting any `http(s)://` URL opens a floating Notion popover to choose **`Mention`** (inline chip with hover preview card), **`Embed video` / `Embed`** (resizable player with YouTube/Vimeo support), **`Bookmark`** (horizontal metadata card), or plain **`URL`**, backed by an SSRF-guarded, offline-graceful metadata fetcher.
 - **Databases (TanStack Table + Virtual + dnd-kit):** Virtualized Table, tinted Board (10 Notion colors, strict property grouping, drag-and-drop), Gallery (cover/content preview canvas), List, Feed, Calendar, and Timeline views; inline editable titles, view-tab menus, nested filters, multi-sort, property visibility, and aggregations.
 - **Frameless Two-Tier Shell & Notion Modals:** Integrated window tabs with native titlebar overlay, Side Peek aligned cleanly below Row 1, dedicated icons for the four protected core views (`Home`, `Graph`, `Library`, `Meetings`), Sidebar ↔ Editor drag-and-drop, split `New Tab` (`Ctrl+T`) switcher, 1:1 split-preview `Search` (`Ctrl+K`) with compact toggle, and a live-reactive full-page **`Customize layout`** editor.
 - **Extension-Based Offline Import:** Direct local import for **`.md` / `.txt`**, **`.html`**, **`.csv` / `.tsv`**, **`.docx`** (offline XML/media parser), and **`.zip`** (chunked Notion workspace exports with nested folders, media, and CSV databases).
-- **16,000-Page Scalability:** Verified with a permanent 16,000-page / 32,000-block benchmark (`npm run bench:16k`), bounded sidebar/graph rendering, virtualized Library & tables, and indexed SQLite WAL storage.
+- **32,000-Page Scalability:** Verified with permanent 16,000-page (`npm run bench:16k`) and 32,000-page / 96,000-block (`npm run bench:32k`) benchmarks, bounded sidebar/graph rendering, virtualized Library & tables, and indexed SQLite WAL storage.
 - **Serverless Encrypted P2P Sync:** Direct Yjs + WebRTC sync with AES-256-GCM encryption (PBKDF2-SHA256) and QR/text pairing, including chunked local assets and Home dashboard settings.
 - **Local MCP Server for External Agents:** 24 stdio MCP tools (`@modelcontextprotocol/server`, modern + legacy protocol support) so any external AI agent can read, search, and edit your local workspace without adding AI inside AL-Dafter.
 
@@ -55,6 +56,7 @@ npm run build
 npm run build:mobile
 npm run test:e2e -- --workers=1
 npm run bench:16k
+npm run bench:32k
 npm run security:audit
 npm audit --audit-level=high
 npm run package:win -- --publish never
@@ -66,7 +68,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 
 ## MCP agent access (ready for any agent)
 
-AL-Dafter ships a local **stdio MCP server** (`v0.11.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
+AL-Dafter ships a local **stdio MCP server** (`v0.13.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
 
 Build and run directly:
 
@@ -107,7 +109,7 @@ Works with **Claude Desktop**, **Claude Code**, **Cursor**, **Windsurf**, **Code
 
 ## Documentation
 
-- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.11.0`.
+- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.13.0`.
 - [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md) — complete setup and 24-tool reference for connecting AI agents via MCP.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and file map.
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — practical development, theming, and release recipes.

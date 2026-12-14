@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-11 (v0.10.2, Pass L mobile-first)
+Last updated: 2026-12-14 (v0.13.0, Pass P tables & databases)
 
 ## Scope and method
 
@@ -54,6 +54,16 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Polish Pass P verification record (2026-12-14, v0.13.0)
+
+Tables, Text Tables & Databases polish across Desktop and Mobile (commits `9b58e0e` + `1a6dbf9`):
+
+- **`Text Table` parity:** editable persisted `name` + `hideTitle` (SQLite + Yjs CRDT round-trip tested), portaled `•••` `Text table menu`, 1:1 aligned single-line `<tfoot>` `Calculate` footer (`Sum ⌄ 7.5`), `<colgroup>` + explicit table width eliminating dead trailing space past `+`, vertically centered checkboxes, suppression of BlockNote's `ProseMirror-selectednode` blue outer ring, portaled column/row menus, and typed interactive bulk-edit controls (`NotionSelect` for Checkbox/Select).
+- **Embedded database `+` and `⋮⋮` gutter (desktop-only):** floats in the left page margin (`inset-inline-start: -52px`, keeping the embedded database title flush with `.database-toolbar`); `+` inserts/focuses a paragraph below in the host editor and `⋮⋮` opens the full database actions menu; hidden on mobile runtime (`html[data-mobile='true']`).
+- **Simple BlockNote tables & database views:** dark/light themed `[data-content-type='table']` gridlines (`--line-strong` / `--panel`, never raw `#ddd`), overflow/alignment polish across all 7 database views (`Table`, `Board`, `Gallery`, `List`, `Feed`, `Calendar`, `Timeline`), and mobile-runtime-only (`html[data-mobile='true']`) touch scrolling, 36px tap targets, single-column gallery, and sticky first columns with zero narrow-desktop leakage.
+- **Benchmarks (`9b58e0e`):** `bench:16k` PASS (startup `4,012ms`, sidebar `471` DOM nodes, page switch `730ms`, typing `1,891ms`, Library `508ms`, Search `662ms`, New Tab `555ms`, Graph `1,045ms`, heap `87MB`, SQLite `listPages 128ms` / `search 24ms`); `bench:32k` PASS (32,000 pages / 96,000 blocks: startup `6,158ms`, sidebar `474` DOM nodes, page switch `2,035ms`, typing `3,725ms`, Library `632ms`, Search `808ms`, New Tab `1,849ms`, Graph `2,037ms`, heap `131MB`, SQLite `listPages 308.5ms` / `search 42.8ms` / `backlinks 762ms` / `graphLinks 447.9ms`, integrity `ok`).
+- **Verification:** `npm run typecheck` clean; `npm test` **210/210** (34 files); full Playwright E2E **245/245** (`--workers=1`, 0 skipped, including `tests/e2e/tables-databases-polish.spec.ts` 6/6); live Desktop (Dark/Light) and Pixel 5 (Android 11) Table + Board visual verification; `package:win`, packaged smoke, `package:ota`, `security:audit`, and `npm audit --audit-level=high` pass.
 
 ## Polish Pass O verification record (2026-12-14, v0.12.1)
 

@@ -550,3 +550,26 @@ queued for his next capacity (noted honestly; nothing below depends on it).
   `sync_source_id` column would remove it — schema change deferred); database
   Move to Trash remains a confirmed hard delete; browser/PWA generic embeds can
   still be refused by anti-framing sites.
+
+## Pass P — Tables, Text Tables & Databases Polish (v0.13.0)
+
+### Attempt 1 — Commits `9b58e0e` (worker) + `1a6dbf9` (Lead refinements) — **VERDICT: `PASS`**
+
+- **`Text Table` fixes (owner screenshot + full audit):**
+  - Editable persisted `name` (default `'Text Table'`, inline click-to-edit, Enter/blur commit, Escape cancel, `dir="auto"`) and `hideTitle` in `TextTableData` (SQLite + Yjs CRDT round-trip tested in `tests/pass-f-blocks.test.ts` and `tests/lead-audit-sync.test.ts`).
+  - Added portaled `•••` `Text table menu` (Rename, Show/Hide title, Add row/column, Clear filters & sort, Reset column widths, Delete table).
+  - Fixed `<tfoot>` column offset (`Cal` clipped in checkbox column) with a leading `text-table-select` cell, two trailing cells, single-line `.text-table-calc-cell` flex layout (`Sum ⌄ 7.5`), `<colgroup>` + explicit table width (eliminating dead space past `+`), seamless toolbar seam, and vertically centered checkboxes.
+  - Suppressed BlockNote's `ProseMirror-selectednode > ::after` 4px blue ring on `textTable` blocks.
+  - Converted column & row menus to portaled `NotionPopover`s (never clipped by `.text-table-scroll`; click-outside/Escape dismissal) and upgraded bulk-selection chips into typed editors (`NotionSelect` for Checkbox/Select, input for others, plus `Apply`).
+- **Embedded database `+` and `⋮⋮` gutter (owner question #1):**
+  - Added desktop-only `.database-embedded-gutter` floating in the left page margin (`inset-inline-start: -52px`, matching `.bn-side-menu` while keeping the database `h2` flush with `.database-toolbar`). `+` inserts and focuses a paragraph below in the host editor (accounting for the database-host first-two-blocks filter); `⋮⋮` opens the shared Database title menu anchored to the grip while `•••` continues working identically. Hidden on `html[data-mobile='true']`.
+- **Simple BlockNote Tables & Database Views (Desktop + Mobile):**
+  - Themed BlockNote `[data-content-type='table']` blocks (`--line-strong`, `--panel`, `--text`, subtle blue selection tint) — eliminating hardcoded `#ddd` light-mode borders in dark mode.
+  - Added overflow guards & checkbox alignment across Table, Board, Gallery, List, Feed, Calendar, and Timeline views, plus mobile-runtime-only (`html[data-mobile='true']`, no width gate) touch scrolling, 36px tap targets, single-column gallery, and sticky first columns. Narrow desktop (`420px`) remains strictly Desktop.
+- **Live Visual Verification:**
+  - Desktop (Dark & Light): inspected `desktop-tables-dark.png`, `desktop-tables-light.png`, and `desktop-embedded-db-gutter.png` — verified renameable `Q4 Sprint Budget` title, aligned single-line `Sum ⌄ 7.5` footer, zero blue outer selection ring, dark/light themed simple BlockNote table, and flush `+ ⋮⋮ Release Roadmap` embedded database gutter.
+  - Android Pixel 5 (`emulator-5554`): built & installed APK, verified live Table and Board views — desktop gutter suppressed, 36px touch toolbar unclipped, snap-scrolling Board columns smooth.
+- **Benchmarks (`9b58e0e`):**
+  - `npm run bench:16k` PASS: startup `4,012ms`, sidebar DOM `471`, page switch `730ms`, typing `1,891ms`, Library `508ms`, Search `662ms`, New Tab `555ms`, Graph `1,045ms` (400 nodes), heap `87MB`, SQLite `listPages 128ms` / `search 24ms` / `backlinks 243ms` / `graphLinks 64ms`.
+  - `npm run bench:32k` PASS: startup `6,158ms`, sidebar DOM `474`, page switch `2,035ms`, typing `3,725ms`, Library `632ms`, Search `808ms`, New Tab `1,849ms`, Graph `2,037ms` (400 nodes), heap `131MB`, SQLite `listPages 308.5ms` / `search 42.8ms` / `backlinks 762ms` / `graphLinks 447.9ms`, integrity `ok`.
+- **Gates (v0.13.0):** `npm run typecheck` clean; `npm test` **210/210** (34 files); full Playwright E2E **245/245** (`--workers=1`, 0 skipped, Node 24); `npm run build`, `package:win`, packaged smoke, `package:ota`, `security:audit`, and `npm audit --audit-level=high` pass.

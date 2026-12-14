@@ -101,7 +101,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.12.1 (2026-12-14). The sidebar has no Recents section; the four
+Current release: v0.13.0 (2026-12-14). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -375,6 +375,36 @@ rules below.
   Pixel 5 (Android 11 emulator) re-smoke: APK builds/installs, mobile shell renders,
   database row creation and the sidebar drawer work, Layout Editor topbar stacks correctly
   on-device, and no orphan standalone database appears.
+
+### Polish Pass P (v0.13.0 — Tables, Text Tables & Databases, Desktop + Mobile)
+
+- **`Text Table` rename, menu, aligned footer & zero blue ring.** `TextTableData` persists
+  `name` (default `'Text Table'`, inline click-to-edit with Enter/blur commit, Escape cancel,
+  `dir="auto"`) and `hideTitle` inside `data.table` JSON (SQLite + Yjs CRDT verified). Toolbar
+  includes a portaled `•••` `Text table menu` (Rename, Show/Hide title, Add row/column, Clear
+  filters & sort, Reset column widths, Delete table). `<tfoot>` includes a leading
+  `text-table-select` cell and two trailing cells (`add-column`, `row-actions`) with a single-line
+  `.text-table-calc-cell` flex layout so `Calculate` aligns 1:1 with every column header; `<colgroup>`
+  + explicit `tableWidth` eliminates dead space past `+`; checkboxes are vertically centered;
+  BlockNote's `ProseMirror-selectednode > ::after` blue inset ring is suppressed on `textTable`
+  blocks; column/row menus are portaled `NotionPopover`s; bulk-selection property chips open
+  typed editors (`NotionSelect` for Checkbox/Select, input for others) + `Apply`.
+- **Embedded database `+` and `⋮⋮` gutter (desktop-only).** `.database-embedded-gutter` floats
+  in the left page margin (`inset-inline-start: -52px`, matching `.bn-side-menu` while keeping
+  the database `h2` flush with the toolbar) and reveals on `.database-view.is-embedded:hover` /
+  `:focus-within`. `+` inserts/focuses a paragraph below in the host editor (accounting for the
+  database-host first-two-blocks filter); `⋮⋮` opens the shared Database title menu anchored to
+  the grip while `•••` continues to work identically. Hidden on `html[data-mobile='true']`.
+- **Simple BlockNote tables & mobile-runtime database polish.** `.blocknote-workspace [data-content-type='table']`
+  is themed via `--line-strong`, `--panel`, `--text`, and subtle blue selection tint (never raw
+  `#ddd` in dark mode). Mobile-runtime-only (`html[data-mobile='true']` in `mobile.css`, no width
+  gate) adds touch scrolling, 36px toolbar tap targets, single-column gallery, and sticky first
+  columns without touching narrow desktop windows.
+- **Verification (v0.13.0):** `npm run typecheck` clean; `npm test` **210/210** (34 files); full
+  Playwright E2E **245/245** (`--workers=1`, 0 skipped, including 6 new tests in
+  `tests/e2e/tables-databases-polish.spec.ts`); `bench:16k` and `bench:32k` all PASS; live Desktop
+  (Dark + Light) and Pixel 5 (Android 11) Table + Board verification; `package:win`, packaged
+  smoke, `package:ota`, `security:audit`, and `npm audit --audit-level=high` pass.
 
 ### Storage and updates
 

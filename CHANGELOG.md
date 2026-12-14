@@ -1,5 +1,44 @@
 # AL-Dafter Changelog
 
+## [0.13.0] - 2026-12-14
+
+### Tables, Text Tables & Databases Polish (Desktop & Mobile — Pass P)
+- **`Text Table` Rename, Menu, Footer Alignment & Polish:**
+  - Persisted editable `name` (default `"Text Table"`) and `hideTitle` in `TextTableData` (SQLite + Yjs CRDT round-trip verified). Click the title to rename inline (`Enter`/blur commits, `Escape` cancels, `dir="auto"`).
+  - Added a toolbar `•••` **`Text table menu`** (`NotionPopover`) with Rename, Show/Hide title, Add row, Add column, Clear filters & sort, Reset column widths, and Delete table.
+  - Fixed shifted `<tfoot>` `Calculate` cells (`Cal` was clipped inside the checkbox column) with a matching leading select cell, exact `<colgroup>` + explicit table width (eliminating dead trailing space past `+`), single-line `Sum ⌄ 7.5` flex layout, seamless toolbar-to-table seam, and vertically centered checkboxes.
+  - Suppressed BlockNote's `ProseMirror-selectednode > ::after` blue outer ring around `.text-table-block`.
+  - Migrated column and row menus to portaled `NotionPopover`s so they never clip inside `.text-table-scroll` and dismiss cleanly on Escape/click-outside.
+  - Upgraded Text Table bulk-selection chips into interactive typed bulk-edit controls (`NotionSelect` for Checkbox & Select columns, date/text input for others, plus Apply).
+- **Embedded Database `+` and `⋮⋮` Left-Margin Gutter (Desktop):**
+  - Added a desktop-only Notion `+` and 3×3-dot `⋮⋮` hover gutter floating in the left page margin beside embedded databases (matching BlockNote's `.bn-side-menu` geometry while keeping the database title flush with the table).
+  - `+` inserts and focuses a new paragraph block below in the host editor; `⋮⋮` opens the full Database actions menu anchored to the grip (keeping `•••` working identically). Cleanly hidden on the mobile runtime (`html[data-mobile='true']`).
+- **Simple BlockNote Tables & Database Views (Desktop + Mobile):**
+  - Themed BlockNote `[data-content-type='table']` blocks for Dark and Light themes (`--line-strong`, `--panel` headers, `--text`, subtle blue selection tint, touch scrolling) — eliminating hardcoded `#ddd` light-mode gridlines on dark theme.
+  - Audited all 7 database views (`Table`, `Board`, `Gallery`, `List`, `Feed`, `Calendar`, `Timeline`) for overflow guards and checkbox vertical alignment; added mobile-runtime-only (`html[data-mobile='true']`) touch scrolling, 36px tap targets, single-column gallery, and sticky first columns without affecting narrow desktop windows.
+- **Verification:** `npm run typecheck` clean; `npm test` **210/210** (34 files); full Playwright E2E **245/245** (`--workers=1`, 0 skipped, including 6 new tests in `tests/e2e/tables-databases-polish.spec.ts`); `bench:16k` and `bench:32k` all PASS; live Desktop (Dark/Light) and Pixel 5 (Android 11) visual verification; `package:win`, packaged smoke, `package:ota`, `security:audit`, and `npm audit --audit-level=high` green.
+
+## [0.12.2] - 2026-12-14
+
+### Editor Cleanup
+- Removed the blue active-block marker bar beside the caret block across desktop and mobile per owner preference, with a permanent regression guard in `tests/e2e/block-menu-families.spec.ts`.
+
+## [0.12.1] - 2026-12-14
+
+### Scalability, Audit Fixes & 32,000-Page Benchmark (Pass O)
+- **Large-Page Typing Fix:** Fixed quadratic first-keystroke freeze on 5,000-block pages (`~75s → 436ms`, steady `~80ms/char`) via per-block conversion fingerprint caching, mount baseline round-trip adoption (preserving `listFormat`), incremental per-block reconciliation, and SQL `LIKE` prefiltering for synced-copy scans.
+- **List Format Family Scoping:** Fixed Turn-into bulleted→numbered inheriting stale list formats by scoping `listFormat` by family and resetting on kind change.
+- **Mobile Layout Editor Topbar:** Stacked Cancel/Apply actions cleanly above the centered title/Preview below `760px` with zero overlap.
+- **32,000-Page / 96,000-Block Benchmark:** Added permanent `npm run bench:32k` benchmark and expanded CRDT sync round-trip coverage (`tests/lead-audit-sync.test.ts`).
+
+## [0.12.0] - 2026-12-12
+
+### Universal Web Embed, Database Title Menu, Multi-Block Move & Runtime Platform Separation (Pass N)
+- **Universal Web Embed:** Any pasted `http(s)://` URL iframes directly (Electron strips `X-Frame-Options` / `frame-ancestors` on sub-frame responses only); hardened SSRF-guarded Mention/Bookmark/URL previews with HTML entity decoding.
+- **Full Database Title Menu & Floating Selection Pill:** Added searchable Notion `•••` Database title menu (Turn into page, Edit icon, Favorites, Lock, Rename, Merge CSV, Duplicate/Move flyouts, Edit layout, Hide/Show title, confirmed Delete) and floating row selection pill tracked above the table scroller.
+- **Per-Type Block Grip Families & Multi-Block Reorder:** Aligned block grip menus per block kind, added RTL-safe grip/plus hover tooltips, and fixed multi-block Move to Top/Bottom/Up/Down persistence and list renumbering.
+- **Platform-by-Runtime Separation:** Keyed mobile vs desktop chrome off `detectRuntimePlatform()` (`data-mobile="true"|"false"`) rather than viewport width alone — narrow desktop windows stay Desktop; Android/mobile stays Mobile at any orientation.
+
 ## [0.11.0] - 2026-12-11
 
 ### Mobile-First Experience (Android / <= 760px) & Workspace Cover Album
