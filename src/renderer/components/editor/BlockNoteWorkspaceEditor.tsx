@@ -189,25 +189,52 @@ function useBlockNotePersistence(options: {
     const order: string[] = [];
     let previousRecord: string | null = null;
     let previousBn: string | null = null;
-    for (const entry of entries) {
+    // Splitting a list item produces a sibling that carries no listFormat of its
+    // own. Notion keeps the run style, so a new list block adopts the format of an
+    // adjacent list block of the same kind (durable, not just visual).
+    const withInheritedFormat = (index: number, input: NewBlockInput): NewBlockInput => {
+      if (input.kind !== 'numbered' && input.kind !== 'bulleted') return input;
+      if (input.data?.listFormat) return input;
+      const formatOf = (neighbor: BlockNoteRecordEntry | undefined): string => {
+        if (!neighbor || neighbor.input.kind !== input.kind) return '';
+        // listFormat lives in the vault record, not in BlockNote's schema, so a
+        // known neighbour's live input never carries it. Resolve its record id
+        // and inherit the stored format instead.
+        const recordId = idMapRef.current.get(neighbor.id) ?? (baselineRef.current.has(neighbor.id) ? neighbor.id : '');
+        if (!recordId) return '';
+        return String(baselineRef.current.get(recordId)?.input.data?.listFormat ?? '');
+      };
+      const format = formatOf(entries[index - 1]) || formatOf(entries[index + 1]);
+      if (!format) return input;
+      return { ...input, data: { ...(input.data ?? {}), listFormat: format } };
+    };
+    for (const [index, entry] of entries.entries()) {
       let recordId = idMapRef.current.get(entry.id);
       if (!recordId && baselineRef.current.has(entry.id)) recordId = entry.id;
       if (!recordId) {
-        inserts.push({ bnId: entry.id, afterBnId: previousBn, input: entry.input });
+        inserts.push({ bnId: entry.id, afterBnId: previousBn, input: withInheritedFormat(index, entry.input) });
         previousBn = entry.id;
         continue;
       }
       order.push(recordId);
       const baseline = baselineRef.current.get(recordId);
       const inFlight = inFlightRef.current.get(recordId);
-      const changed = !baseline || recordSignature(baseline.input) !== recordSignature(entry.input);
+      // listFormat has no BlockNote equivalent, so a live input never carries it.
+      // Without re-attaching the stored format, saving text would erase it from
+      // the baseline and the next split sibling would lose the run style.
+      const storedFormat = String(baseline?.input.data?.listFormat ?? '');
+      const input: NewBlockInput = storedFormat && !entry.input.data?.listFormat
+        && (entry.input.kind === 'numbered' || entry.input.kind === 'bulleted')
+        ? { ...entry.input, data: { ...(entry.input.data ?? {}), listFormat: storedFormat } }
+        : entry.input;
+      const changed = !baseline || recordSignature(baseline.input) !== recordSignature(input);
       // A save may be in flight with older content while the editor already
       // holds a newer draft that happens to equal the last baseline (e.g. an
       // emptied block). Flush the newer draft too so the in-flight save can
       // never resurrect stale text on dismissal.
-      const supersedesInFlight = Boolean(inFlight) && recordSignature(inFlight!) !== recordSignature(entry.input);
+      const supersedesInFlight = Boolean(inFlight) && recordSignature(inFlight!) !== recordSignature(input);
       if (changed || supersedesInFlight) {
-        updates.set(recordId, { input: entry.input, expectedRevision: baseline?.revision ?? 0 });
+        updates.set(recordId, { input, expectedRevision: baseline?.revision ?? 0 });
       }
       previousRecord = recordId;
       previousBn = entry.id;
@@ -1330,29 +1357,68 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const renderListMarkers = useCallback((items: BlockRecord[]) => {
     document.getElementById('al-list-format-styles')?.remove();
     const overrides = listOverridesRef.current;
+    const storedFormats = new Map<string, string>();
+    for (const item of items) {
+      if (item.kind === 'numbered' || item.kind === 'bulleted') storedFormats.set(item.id, String(item.data.listFormat ?? ''));
+    }
     const bulletGlyphs: Record<string, string> = { disc: '•', circle: '◦', square: '▪' };
     const rules: string[] = [];
-    const numbered = new Map<string, string>();
-    for (const item of items) {
-      if (item.kind === 'bulleted') {
-        const stored = String(item.data.listFormat ?? '');
-        if (stored && overrides.get(item.id) === bulletGlyphs[stored]) overrides.delete(item.id);
-        const glyph = overrides.get(item.id) ?? bulletGlyphs[stored];
-        if (glyph) rules.push(`.bn-block-outer[data-id="${CSS.escape(item.id)}"] .bn-block-content[data-content-type="bulletListItem"]{--bn-bullet-marker:"${glyph}";}`);
-      } else if (item.kind === 'numbered') {
-        const stored = String(item.data.listFormat ?? '');
-        if (stored && overrides.get(item.id) === stored) overrides.delete(item.id);
-        const format = overrides.get(item.id) ?? stored;
-        if (format && format !== 'numbers') numbered.set(item.id, format);
+    // Walk the live document: a split sibling or a freshly typed item still
+    // carries a temporary BlockNote id, so markers follow DOM order. A split
+    // item can land before OR after the block it came from, so a run of
+    // consecutive same-type list blocks fills its missing style from the nearest
+    // explicit one on either side.
+    interface ListEntry { id: string; type: 'numberedListItem' | 'bulletListItem'; content: HTMLElement | null; chosen: string; known: boolean }
+    const runs: ListEntry[][] = [];
+    let current: ListEntry[] = [];
+    let currentType = '';
+    for (const outer of Array.from(document.querySelectorAll<HTMLElement>('.bn-block-outer[data-id]'))) {
+      const content = outer.querySelector<HTMLElement>(':scope > .bn-block > .bn-block-content[data-content-type]');
+      const type = content?.getAttribute('data-content-type') ?? '';
+      if (type !== 'numberedListItem' && type !== 'bulletListItem') {
+        if (current.length) runs.push(current);
+        current = [];
+        currentType = '';
+        continue;
       }
+      if (type !== currentType) {
+        if (current.length) runs.push(current);
+        current = [];
+        currentType = type;
+      }
+      const id = outer.getAttribute('data-id') ?? '';
+      if (!id) continue;
+      const stored = storedFormats.get(id) ?? '';
+      if (overrides.get(id) === stored) overrides.delete(id);
+      current.push({ id, type: type as ListEntry['type'], content, chosen: overrides.get(id) ?? stored, known: storedFormats.has(id) });
     }
-    // Numbered labels need BlockNote's live data-index for correct renumbering.
-    for (const [id, format] of numbered) {
-      const content = document.querySelector<HTMLElement>(`.bn-block-outer[data-id="${CSS.escape(id)}"] .bn-block-content[data-content-type="numberedListItem"]`);
-      const index = Number(content?.getAttribute('data-index') ?? '0');
-      if (!index) continue;
-      const label = format === 'letters' ? toListLetters(index) : toListRoman(index);
-      rules.push(`.bn-block-outer[data-id="${CSS.escape(id)}"] .bn-block-content[data-content-type="numberedListItem"]:before{content:"${label}." !important;}`);
+    if (current.length) runs.push(current);
+    for (const run of runs) {
+      // Only blocks with no stored record yet (a split sibling or a freshly
+      // typed item) inherit; a persisted block without a format is an explicit
+      // default and must keep rendering as one.
+      const forward: string[] = [];
+      let previous = '';
+      for (const entry of run) {
+        forward.push(entry.chosen || previous);
+        if (entry.chosen) previous = entry.chosen;
+      }
+      const nextChosen = run.find((entry) => entry.chosen)?.chosen ?? '';
+      run.forEach((entry, index) => {
+        if (entry.known && !entry.chosen) return;
+        const format = entry.chosen || forward[index] || nextChosen;
+        if (!format) return;
+        if (entry.type === 'bulletListItem') {
+          const glyph = bulletGlyphs[format];
+          if (glyph) rules.push(`.bn-block-outer[data-id="${CSS.escape(entry.id)}"] .bn-block-content[data-content-type="bulletListItem"]{--bn-bullet-marker:"${glyph}";}`);
+          return;
+        }
+        if (format === 'numbers') return;
+        const numberedIndex = Number(entry.content?.getAttribute('data-index') ?? '0');
+        if (!numberedIndex) return;
+        const label = format === 'letters' ? toListLetters(numberedIndex) : toListRoman(numberedIndex);
+        rules.push(`.bn-block-outer[data-id="${CSS.escape(entry.id)}"] .bn-block-content[data-content-type="numberedListItem"]:before{content:"${label}." !important;}`);
+      });
     }
     if (rules.length === 0) return;
     const element = document.createElement('style');
@@ -1375,15 +1441,14 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     return () => { unsubscribe(); window.clearTimeout(timer); };
   }, [editor, renderListMarkers]);
   const applyListFormatOptimistic = useCallback((id: string, format: string): void => {
-    const glyph = ({ disc: '•', circle: '◦', square: '▪' } as Record<string, string>)[format];
-    listOverridesRef.current.set(id, glyph ?? format);
+    listOverridesRef.current.set(id, format);
     renderListMarkers(blocksPropRef.current);
     void (async () => {
       try {
         const fresh = await api.blocks.get(id);
-        const data = { ...fresh.data };
-        if (format === 'default' || format === 'numbers') delete data.listFormat; else data.listFormat = format;
-        await api.blocks.update(id, { data });
+        // Persist the chosen format verbatim (including Numbers/Default) so an
+        // explicit choice is distinguishable from an inherited split sibling.
+        await api.blocks.update(id, { data: { ...fresh.data, listFormat: format } });
       } catch (error) {
         onError(error instanceof Error ? error.message : String(error));
       }
