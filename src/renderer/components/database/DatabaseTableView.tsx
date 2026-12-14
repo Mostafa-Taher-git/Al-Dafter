@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   DndContext, PointerSensor, closestCenter, useSensor, useSensors,
@@ -197,6 +197,27 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   );
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [bulkMoreOpen, setBulkMoreOpen] = useState(false);
+  // The selection pill floats immediately above the table (never under the
+  // pinned header): its bottom tracks the scroller's top edge on scroll/resize.
+  const [pillBottom, setPillBottom] = useState(18);
+  const pillVisible = bulkSelected.size > 0;
+  useEffect(() => {
+    if (!pillVisible) return;
+    const update = (): void => {
+      const scroller = scrollRef.current;
+      if (!scroller) return;
+      const top = scroller.getBoundingClientRect().top;
+      const next = Math.round(window.innerHeight - top + 6);
+      setPillBottom(Math.min(Math.max(next, 12), Math.max(12, window.innerHeight - 120)));
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [pillVisible]);
   const columnVisibility = useMemo<VisibilityState>(
     () => Object.fromEntries(database.columns.map((column) => [column.id, !hiddenColumnIds.has(column.id)])),
     [database.columns, hiddenColumnIds],
@@ -429,7 +450,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   return (
     <div ref={scrollRef} className={`table-scroll${isVirtualized ? ' is-virtualized' : ''}`}>
       {bulkSelected.size > 0 && (
-        <div className="bulk-edit-bar database-selection-pill" role="toolbar" aria-label="Bulk edit selected rows">
+        <div className="bulk-edit-bar database-selection-pill" role="toolbar" aria-label="Bulk edit selected rows" style={{ bottom: pillBottom }}>
           <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
           <span className="bulk-pill-divider" aria-hidden="true" />
           <div className="bulk-property-chips" role="group" aria-label="Edit a property">
