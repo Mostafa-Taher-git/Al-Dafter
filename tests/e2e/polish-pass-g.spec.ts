@@ -317,10 +317,10 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
 
     // Video embeds offer Align instead of Full screen (asserted above).
 
-    // Copy link to original writes the embed URL.
+    // Copy link to original writes the embed URL (clipboard write is async).
     await openEmbedMenu();
     await menu.getByRole('menuitem', { name: /Copy link to original/ }).click();
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain('youtu.be/xL4y2KyrXj0');
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()), { timeout: 10000 }).toContain('youtu.be/xL4y2KyrXj0');
   } finally {
     await app?.close();
     removeTestDir(dataDir);
