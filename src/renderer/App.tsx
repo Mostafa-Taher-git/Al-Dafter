@@ -1926,7 +1926,7 @@ export default function App(): React.ReactElement {
           {...bindEditorHandlers(detail)}
           onRecordEdit={recordBlockEdit}
           commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
-          onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
+          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
           onRefreshPages={async () => { await refreshPages(false); }}
           onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
@@ -1937,7 +1937,7 @@ export default function App(): React.ReactElement {
     }
     if (view?.kind === 'page') return <div className="view-loading">Opening page…</div>;
     if (view?.kind === 'database' && currentDatabase) {
-      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={refreshDatabases} onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)}
+      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} profileName={settings.profileName}
         onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />;
     }
     if (view?.kind === 'graph') {
@@ -2086,7 +2086,7 @@ export default function App(): React.ReactElement {
             {...bindEditorHandlers(peekDetail)}
             onRecordEdit={recordBlockEdit}
             commentsRequest={null} onCommentCountChange={setCommentCount}
-            onOpenPage={(id) => void openPage(id)} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
+            onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
             onRefreshPages={async () => { await refreshPages(false); }}
             onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}

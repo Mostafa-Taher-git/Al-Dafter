@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp, ArrowLeft, Check, ChevronDown, ChevronRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
-  Download, LayoutTemplate, Lock, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Trash2, X,
+  Download, LayoutTemplate, Lock, LockOpen, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Star, Trash2, Upload, X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -9,12 +9,12 @@ import {
 } from '../../shared/database-query.js';
 import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup,
-  DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
+  DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType, PageRecord,
 } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
 import { useCustomEmoji } from '../custom-emoji-context';
-import { NotionPopover } from './RadixUI';
+import { NotionAlertDialog, NotionPopover } from './RadixUI';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, PropertyEditor } from './database-filters';
@@ -41,12 +41,14 @@ interface Props {
   onError: (message: string) => void;
   onChanged: () => Promise<void>;
   onOpenPage?: (id: string) => void;
+  onOpenDatabase?: (id: string) => void;
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
+  profileName?: string;
   onCustomizeLayout?: () => void;
   layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }>; propertyIcons?: boolean; templates?: boolean };
 }
 
-export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenPeek, onCustomizeLayout, layoutConfig }: Props): React.ReactElement {
+export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, profileName, onCustomizeLayout, layoutConfig }: Props): React.ReactElement {
   const { customEmojis } = useCustomEmoji();
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,7 +76,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+  const [titleMenuQuery, setTitleMenuQuery] = useState('');
+  const [duplicateMenuOpen, setDuplicateMenuOpen] = useState(false);
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
+  const [trashConfirmOpen, setTrashConfirmOpen] = useState(false);
+  const [hostPageState, setHostPageState] = useState<{ favorite: boolean; locked: boolean } | null>(null);
+  const [moveTargets, setMoveTargets] = useState<PageRecord[]>([]);
   const titleMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const titleMenuSearchRef = useRef<HTMLInputElement>(null);
+  const duplicateMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const moveMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const csvMergeInputRef = useRef<HTMLInputElement>(null);
   const newCaretRef = useRef<HTMLButtonElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const colorButtonRef = useRef<HTMLButtonElement>(null);
@@ -1098,6 +1110,148 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       onError(error instanceof Error ? error.message : String(error));
     }
   };
+
+  // --- Database title menu actions -------------------------------------------
+  const closeTitleMenu = (): void => { setTitleMenuOpen(false); setDuplicateMenuOpen(false); setMoveMenuOpen(false); };
+  const handleTitleMenuOpen = (next: boolean): void => {
+    setTitleMenuOpen(next);
+    if (!next) { setDuplicateMenuOpen(false); setMoveMenuOpen(false); return; }
+    setTitleMenuQuery('');
+    setDuplicateMenuOpen(false);
+    setMoveMenuOpen(false);
+    window.requestAnimationFrame(() => titleMenuSearchRef.current?.focus());
+    if (detail?.database.pageId) {
+      void api.pages.get(detail.database.pageId)
+        .then((hostDetail) => setHostPageState({ favorite: hostDetail.page.favorite, locked: hostDetail.page.locked }))
+        .catch(() => setHostPageState(null));
+    } else {
+      setHostPageState(null);
+    }
+  };
+  const runTitleMenuAction = (action: () => Promise<void>): void => {
+    closeTitleMenu();
+    void action().catch((error) => onError(error instanceof Error ? error.message : String(error)));
+  };
+  const refreshHostPageState = async (): Promise<void> => {
+    if (!detail?.database.pageId) return;
+    const hostDetail = await api.pages.get(detail.database.pageId);
+    setHostPageState({ favorite: hostDetail.page.favorite, locked: hostDetail.page.locked });
+  };
+  const toggleHostFavorite = (): void => runTitleMenuAction(async () => {
+    if (!detail?.database.pageId) return;
+    await api.pages.update(detail.database.pageId, { favorite: !hostPageState?.favorite });
+    await refreshHostPageState();
+    await onChanged();
+  });
+  const toggleHostLock = (): void => runTitleMenuAction(async () => {
+    if (!detail?.database.pageId) return;
+    await api.pages.update(detail.database.pageId, { locked: !hostPageState?.locked });
+    await refreshHostPageState();
+    await onChanged();
+  });
+  const turnDatabaseIntoPage = (): void => runTitleMenuAction(async () => {
+    if (!detail) return;
+    const created = await api.pages.create({ title: detail.database.name || 'Untitled database', parentId: null });
+    const page = created.page ?? created;
+    await api.databases.update(detail.database.id, { pageId: page.id });
+    await onChanged();
+    onOpenPage?.(page.id);
+  });
+  const duplicateDatabase = (withRows: boolean): void => runTitleMenuAction(async () => {
+    if (!detail) return;
+    await api.databases.create({
+      name: `${detail.database.name || 'Untitled database'} (copy)`,
+      description: detail.database.description,
+      icon: detail.database.icon,
+      columns: detail.database.columns,
+      viewType: detail.database.viewType,
+      viewConfig: detail.database.viewConfig,
+      rows: withRows ? detail.rows.map((row) => row.cells) : [],
+    });
+    await onChanged();
+  });
+  const openMoveMenu = (): void => {
+    setMoveMenuOpen((open) => !open);
+    setDuplicateMenuOpen(false);
+    if (!detail?.database.pageId) return;
+    void api.pages.list(false)
+      .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId && page.parentId === null).slice(0, 50)))
+      .catch(() => setMoveTargets([]));
+  };
+  const moveHostPageTo = (parentId: string | null): void => runTitleMenuAction(async () => {
+    if (!detail?.database.pageId) return;
+    await api.pages.move(detail.database.pageId, parentId, null);
+    await onChanged();
+  });
+  const trashDatabase = (): void => runTitleMenuAction(async () => {
+    if (!detail) return;
+    await api.databases.delete(detail.database.id);
+    await onChanged();
+  });
+  const copyDatabaseLink = (): void => {
+    closeTitleMenu();
+    const target = detail?.database.pageId ? `#page=${detail.database.pageId}` : `#database=${databaseId}`;
+    void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}${target}`).catch(() => undefined);
+  };
+  const startTitleRename = (): void => {
+    closeTitleMenu();
+    if (config.hideTitle) updateConfig({ hideTitle: false });
+    beginTitleEdit();
+  };
+  const parseCsvRows = (text: string): string[][] => {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let field = '';
+    let quoted = false;
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index]!;
+      if (quoted) {
+        if (char === '"') {
+          if (text[index + 1] === '"') { field += '"'; index += 1; } else quoted = false;
+        } else field += char;
+      } else if (char === '"') quoted = true;
+      else if (char === ',') { row.push(field); field = ''; }
+      else if (char === '\n' || char === '\r') {
+        if (char === '\r' && text[index + 1] === '\n') index += 1;
+        row.push(field); field = '';
+        rows.push(row); row = [];
+      } else field += char;
+    }
+    if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }
+    return rows.filter((item) => item.some((cell) => cell.trim() !== ''));
+  };
+  const mergeCsvFile = async (file: File): Promise<void> => {
+    if (!detail) return;
+    try {
+      const parsed = parseCsvRows(await file.text());
+      if (parsed.length === 0) { onError('That CSV file has no rows to merge.'); return; }
+      const columns = detail.database.columns;
+      const header = parsed[0]!.map((cell) => cell.trim().toLowerCase());
+      const headerMatches = header.filter((cell) => columns.some((column) => column.name.trim().toLowerCase() === cell)).length;
+      const columnByHeader = header.map((cell, index) => {
+        if (headerMatches === 0) return columns[index] ?? null;
+        return columns.find((column) => column.name.trim().toLowerCase() === cell) ?? null;
+      });
+      const dataRows = headerMatches > 0 ? parsed.slice(1) : parsed;
+      for (const values of dataRows) {
+        const cells: Record<string, CellValue> = {};
+        values.forEach((value, index) => {
+          const column = columnByHeader[index];
+          if (!column) return;
+          const text = value.trim();
+          if (column.type === 'number') { const num = Number(text.replace(/[^0-9.\-]/g, '')); if (text && Number.isFinite(num)) cells[column.id] = num; }
+          else if (column.type === 'checkbox') cells[column.id] = /^(true|yes|1|x|✓)$/i.test(text);
+          else if (column.type === 'multiSelect') { if (text) cells[column.id] = text.split(/\s*[;|]\s*/).filter(Boolean)[0] ?? text; }
+          else if (text) cells[column.id] = text;
+        });
+        await api.databaseRows.add(detail.database.id, cells);
+      }
+      await load(true);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
   const titleField = (embeddedView: boolean): React.ReactElement | null => {
     if (config.hideTitle) return null;
     if (titleEditing) {
@@ -1116,22 +1270,104 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       ? <h2 dir="auto" className="database-section-title" title="Click to edit title" onClick={beginTitleEdit}>{database.name}</h2>
       : <h1 dir="auto" title="Click to edit title" onClick={beginTitleEdit}>{database.name}</h1>;
   };
+  const activeViewForMenu = views.find((view) => view.id === activeViewId);
+  const viewTypeLabels: Record<string, string> = { table: 'Table', board: 'Board', gallery: 'Gallery', list: 'List', calendar: 'Calendar', timeline: 'Timeline', feed: 'Feed' };
+  const activeViewLabel = activeViewForMenu?.name || viewTypeLabels[activeViewForMenu?.type ?? database.viewType] || 'Table';
+  const titleMenuQueryLower = titleMenuQuery.trim().toLowerCase();
+  const titleMenuMatches = (label: string): boolean => !titleMenuQueryLower || label.toLowerCase().includes(titleMenuQueryLower);
   const titleMenu = (
     <div className="database-title-menu-wrap">
       <NotionPopover
         open={titleMenuOpen}
-        onOpenChange={setTitleMenuOpen}
+        onOpenChange={handleTitleMenuOpen}
         className="database-popover database-title-menu"
         role="menu"
         ariaLabel="Database title menu"
         trigger={<button ref={titleMenuButtonRef} type="button" className="database-title-menu-button" aria-label="Database title menu" aria-expanded={titleMenuOpen}><MoreHorizontal size={16} /></button>}
+        onPointerDownOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
+        onFocusOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
       >
-        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>
-        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); beginTitleEdit(); }}><FileText size={14} />Edit title</button>
-        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>
-        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><LayoutTemplate size={14} />Edit layout</button>
-        <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>
+        <div className="database-title-menu-search">
+          <Search size={13} aria-hidden="true" />
+          <input ref={titleMenuSearchRef} value={titleMenuQuery} onChange={(event) => setTitleMenuQuery(event.target.value)} placeholder="Search actions…" aria-label="Search database actions" />
+        </div>
+        <div className="database-title-menu-type">Database · {activeViewLabel}</div>
+        {titleMenuMatches('Turn into page') && <button type="button" role="menuitem" onClick={turnDatabaseIntoPage}><FileText size={14} />Turn into page</button>}
+        {titleMenuMatches('Edit icon') && <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>}
+        {database.pageId && titleMenuMatches('Favorites') && <button type="button" role="menuitem" onClick={toggleHostFavorite}><Star size={14} />{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>}
+        {database.pageId && titleMenuMatches(hostPageState?.locked ? 'Unlock' : 'Lock') && <button type="button" role="menuitem" onClick={toggleHostLock}>{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}{hostPageState?.locked ? 'Unlock' : 'Lock'}</button>}
+        {titleMenuMatches('Rename') && <button type="button" role="menuitem" onClick={startTitleRename}><Pencil size={14} />Rename</button>}
+        {titleMenuMatches('Merge with CSV') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><Upload size={14} />Merge with CSV</button>}
+        {titleMenuMatches('View database') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>}
+        {database.pageId && titleMenuMatches('Open as page') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><FileText size={14} />Open as page</button>}
+        {onOpenDatabase && titleMenuMatches('Open in new tab') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><Plus size={14} />Open in new tab</button>}
+        {database.pageId && onOpenPeek && titleMenuMatches('Open in side peek') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><PanelRightOpen size={14} />Open in side peek</button>}
+        {titleMenuMatches('Copy link') && <button type="button" role="menuitem" onClick={copyDatabaseLink}><Link2 size={14} />Copy link</button>}
+        {titleMenuMatches('Duplicate') && (
+          <button ref={duplicateMenuButtonRef} type="button" role="menuitem" aria-expanded={duplicateMenuOpen} onClick={() => { setDuplicateMenuOpen((open) => !open); setMoveMenuOpen(false); }}><Copy size={14} />Duplicate<ChevronRight size={13} /></button>
+        )}
+        {database.pageId && titleMenuMatches('Move to') && (
+          <button ref={moveMenuButtonRef} type="button" role="menuitem" aria-expanded={moveMenuOpen} onClick={openMoveMenu}><CornerDownRight size={14} />Move to<ChevronRight size={13} /></button>
+        )}
+        {titleMenuMatches('Edit title') && <button type="button" role="menuitem" onClick={startTitleRename}><FileText size={14} />Edit title</button>}
+        {titleMenuMatches('Move to Trash') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><Trash2 size={14} />Move to Trash</button>}
+        <div className="database-title-menu-footer">
+          <span>Last edited</span>
+          <span>{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+        </div>
+        {titleMenuMatches('Edit layout') && <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); onCustomizeLayout?.(); }}><LayoutTemplate size={14} />Edit layout</button>}
+        {titleMenuMatches(config.hideTitle ? 'Show title' : 'Hide title') && <button type="button" role="menuitem" onClick={() => { setTitleMenuOpen(false); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>}
       </NotionPopover>
+      <NotionPopover
+        open={duplicateMenuOpen}
+        onOpenChange={(next) => setDuplicateMenuOpen(next)}
+        className="database-popover database-title-flyout"
+        role="menu"
+        ariaLabel="Duplicate database"
+        anchor={duplicateMenuButtonRef.current ?? undefined}
+        side="right"
+        align="start"
+      >
+        <button type="button" role="menuitem" onClick={() => duplicateDatabase(true)}><Copy size={14} />Duplicate with rows</button>
+        <button type="button" role="menuitem" onClick={() => duplicateDatabase(false)}><Copy size={14} />Duplicate structure only</button>
+      </NotionPopover>
+      <NotionPopover
+        open={moveMenuOpen}
+        onOpenChange={(next) => setMoveMenuOpen(next)}
+        className="database-popover database-title-flyout"
+        role="menu"
+        ariaLabel="Move database page to"
+        anchor={moveMenuButtonRef.current ?? undefined}
+        side="right"
+        align="start"
+      >
+        <button type="button" role="menuitem" onClick={() => moveHostPageTo(null)}><CornerDownRight size={14} />Top level</button>
+        {moveTargets.map((page) => (
+          <button key={page.id} type="button" role="menuitem" onClick={() => moveHostPageTo(page.id)}><FileText size={14} />{page.title || 'Untitled'}</button>
+        ))}
+      </NotionPopover>
+      <input
+        ref={csvMergeInputRef}
+        type="file"
+        accept=".csv,text/csv"
+        aria-label="Merge CSV file"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void mergeCsvFile(file);
+        }}
+      />
+      <NotionAlertDialog
+        open={trashConfirmOpen}
+        onOpenChange={setTrashConfirmOpen}
+        title={`Move ${database.name || 'Untitled database'} to Trash?`}
+        confirmLabel="Move to Trash"
+        confirmClassName="confirm-dialog-confirm is-danger"
+        onConfirm={() => { setTrashConfirmOpen(false); trashDatabase(); }}
+      >
+        <p className="confirm-dialog-text">The database and its rows will be permanently deleted.</p>
+      </NotionAlertDialog>
       <NotionPopover
         open={iconMenuOpen}
         onOpenChange={setIconMenuOpen}

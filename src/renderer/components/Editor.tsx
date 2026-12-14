@@ -92,7 +92,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
-  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onOpenPeek, onError, onDatabaseChanged,
+  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
@@ -594,7 +594,7 @@ export function Editor({
           </div>
         ) : null;
         const propertiesSection = database ? (
-          <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenPeek={onOpenPeek}
+          <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenDatabase={onOpenDatabase} onOpenPeek={onOpenPeek} profileName={profileName}
             layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties, propertyIcons: databaseLayout.propertyIcons, templates: databaseLayout.databaseTemplates }}
             onCustomizeLayout={() => onCustomizeLayout?.({ left: window.innerWidth / 2 - 160, top: 120 })} />
         ) : null;

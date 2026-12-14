@@ -577,6 +577,10 @@ export const localApi: ALDafterApi = {
       if (patch.name !== undefined) database.name = patch.name.trim() || 'Untitled database';
       if (patch.description !== undefined) database.description = patch.description;
       if (patch.icon !== undefined) database.icon = patch.icon;
+      if (patch.pageId !== undefined) {
+        if (patch.pageId !== null && !draft.snapshot.pages.some((page) => page.id === patch.pageId && !page.trashedAt)) throw new Error('The target page was not found.');
+        database.pageId = patch.pageId;
+      }
       database.updatedAt = now();
       return clone(database);
     }),

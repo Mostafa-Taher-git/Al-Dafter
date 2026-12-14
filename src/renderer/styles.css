@@ -2415,7 +2415,13 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .database-title-menu-button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); opacity: 0; transition: opacity .12s ease; }
 .database-header:hover .database-title-menu-button, .database-title-menu-button:focus-visible, .database-title-menu-button[aria-expanded='true'] { opacity: 1; }
 .database-title-menu-button:hover { background: var(--hover); color: var(--text); }
-.database-title-menu { position: absolute; z-index: 20; top: 28px; right: 0; width: 180px; }
+.database-title-menu { position: absolute; z-index: 20; top: 28px; right: 0; width: 252px; max-height: var(--radix-popover-content-available-height, min(88dvh, 660px)); overflow-y: auto; }
+.database-title-menu-search { display: flex; align-items: center; gap: 7px; height: 30px; margin: 0 2px 4px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.database-title-menu-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }
+.database-title-menu-type { padding: 4px 8px 5px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.database-title-menu-footer { display: flex; flex-direction: column; gap: 1px; margin: 6px 2px 2px; padding: 7px 8px 3px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.45; }
+.database-title-flyout { width: 216px; max-height: var(--radix-popover-content-available-height, min(72dvh, 480px)); overflow-y: auto; }
+.database-title-flyout button > svg:last-child:not(:first-child) { margin-left: 0; }
 .database-icon-popover { position: absolute; z-index: 21; top: 28px; right: 0; width: 232px; }
 .database-icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 2px 0 6px; }
 .database-icon-grid button { display: grid; place-items: center; height: 32px; padding: 0; border: 0; border-radius: 5px; background: transparent; }

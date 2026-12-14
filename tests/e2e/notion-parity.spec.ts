@@ -69,7 +69,9 @@ test('database title edits inline and persists across reload', async () => {
     await page.getByRole('dialog', { name: 'Choose database icon' }).getByRole('button', { name: 'Use icon 🎓', exact: true }).click();
     await expect.poll(() => page.evaluate(async (id) => (await window.alDafter.databases.get(id)).database.icon, databaseId)).toBe('🎓');
     await page.locator('.database-title-menu-button').click();
-    await page.getByRole('menuitem', { name: 'Hide title', exact: true }).click();
+    const hideTitleItem = page.getByRole('menuitem', { name: 'Hide title', exact: true });
+    await hideTitleItem.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
+    await hideTitleItem.click();
     await expect(page.locator('.database-embedded-title h2')).toHaveCount(0);
   } finally {
     await app?.close();

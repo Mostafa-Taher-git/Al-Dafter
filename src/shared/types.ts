@@ -298,6 +298,8 @@ export interface DatabasePatch {
   name?: string;
   description?: string;
   icon?: string;
+  /** Rebind to a host page (or detach with null) - "Turn into page". */
+  pageId?: string | null;
   expectedUpdatedAt?: number;
 }
 

@@ -107,6 +107,7 @@ export interface EditorProps {
   commentsRequest: { pageId: string; token: number } | null;
   onCommentCountChange: (count: number) => void;
   onOpenPage: (id: string) => void;
+  onOpenDatabase?: (id: string) => void;
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
   /** Refresh the page list after the editor mutates a linked page. */
   onRefreshPages?: () => Promise<void> | void;
