@@ -333,9 +333,16 @@ function useBlockNotePersistence(options: {
       return { ...input, data: { ...input.data, columnListId: mapped } };
     };
     try {
+      // A pure reorder carries no content change, so the loop must treat an order
+      // mismatch against the baseline as pending work; otherwise the pass that
+      // persists position moves is never reached and the reorder is lost.
+      const orderDiffers = (order: string[]): boolean => {
+        const base = [...baselineRef.current.keys()];
+        return order.length > 0 && order.length === base.length && order.some((id, index) => base[index] !== id);
+      };
       for (let pass = 0; pass < 20; pass += 1) {
-        const { updates, inserts, deletes } = collect();
-        if (updates.size === 0 && inserts.length === 0 && deletes.length === 0) break;
+        const { updates, inserts, deletes, order } = collect();
+        if (updates.size === 0 && inserts.length === 0 && deletes.length === 0 && !orderDiffers(order)) break;
         for (const id of deletes) {
           deletedRef.current.add(id);
           baselineRef.current.delete(id);
@@ -382,18 +389,25 @@ function useBlockNotePersistence(options: {
             if (inFlightRef.current.get(id) === input) inFlightRef.current.delete(id);
           }
         }
-        // Persist drag-and-drop reordering one move per pass, then adopt the
-        // requested order so the loop cannot bounce the same block forever.
-        const { order } = collect();
+        // Persist drag-and-drop and menu reordering one move per pass, then adopt
+        // the exact order the vault now stores so the loop cannot bounce the same
+        // block forever or stop before the remaining moves land.
+        const { order: liveOrder } = collect();
         const baselineOrder = [...baselineRef.current.keys()];
-        if (order.length > 0 && order.length === baselineOrder.length && order.some((id, index) => baselineOrder[index] !== id)) {
-          const id = order.find((recordId, index) => baselineOrder[index] !== recordId);
+        if (orderDiffers(liveOrder)) {
+          const id = liveOrder.find((recordId, index) => baselineOrder[index] !== recordId);
           if (id) {
-            const index = order.indexOf(id);
-            const afterId = index === 0 ? null : order[index - 1] ?? null;
-            await latestRef.current.onMoveBlock(id, afterId);
+            const index = liveOrder.indexOf(id);
+            // afterId === null appends, so moving a block to the first slot must
+            // anchor before the vault's current first block instead.
+            const afterId = index === 0 ? null : liveOrder[index - 1] ?? null;
+            const beforeId = index === 0 ? baselineOrder.find((recordId) => recordId !== id) ?? null : null;
+            await latestRef.current.onMoveBlock(id, afterId, beforeId ? { beforeId } : undefined);
+            const persisted = baselineOrder.filter((recordId) => recordId !== id);
+            const anchorIndex = beforeId ? 0 : persisted.indexOf(afterId as string) + 1;
+            persisted.splice(anchorIndex < 0 ? 0 : anchorIndex, 0, id);
             const reordered = new Map<string, BaselineEntry>();
-            for (const recordId of order) {
+            for (const recordId of persisted) {
               const entry = baselineRef.current.get(recordId);
               if (entry) reordered.set(recordId, entry);
             }
