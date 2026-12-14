@@ -323,10 +323,11 @@ rules below.
 
 ### Polish Pass N (v0.12.0, owner bug round)
 
-- **Per-type grip families + active-block marker.** The grip menu matches the owner-transcribed
+- **Per-type grip families.** The grip menu matches the owner-transcribed
   Notion families per block kind (bulleted List format, heading standard-only, web/video embed
-  split Full screen vs Align, file family, page-block actions on the linked page). A 3px light
-  accent bar marks the block being edited beside the caret and clears on blur.
+  split Full screen vs Align, file family, page-block actions on the linked page). (The
+  caret-block accent bar shipped here was removed in v0.12.2 by owner ruling — do not re-add
+  a beside-the-block marker line on desktop or mobile.)
 - **Multi-block reorder + list renumber.** Move to Top/Bottom/Up/Down persist (the save loop
   treats order changes as pending work and top moves anchor with `beforeId`); splitting a
   reformatted list item no longer breaks numbering (`listFormat` is re-attached from the stored

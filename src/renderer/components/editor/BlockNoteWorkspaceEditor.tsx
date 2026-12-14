@@ -1783,44 +1783,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     return () => document.removeEventListener('selectionchange', update);
   }, []);
 
-  // Owner-directed active-block marker: a light accent bar sits BESIDE the
-  // block that owns the caret (Notion desktop behaviour), so the block being
-  // edited is always identifiable in place - never on a rail, dock or sidebar.
-  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
-  useEffect(() => {
-    const update = (): void => {
-      const active = document.activeElement;
-      const workspace = workspaceRef.current;
-      if (!workspace || !active || !workspace.contains(active) || !active.closest('.bn-editor')) {
-        setActiveBlockId(null);
-        return;
-      }
-      try { setActiveBlockId(editor.getTextCursorPosition().block.id); }
-      catch { setActiveBlockId(null); }
-    };
-    const unsubscribe = editor.onSelectionChange(update);
-    document.addEventListener('focusin', update);
-    document.addEventListener('focusout', update);
-    update();
-    return () => {
-      if (typeof unsubscribe === 'function') unsubscribe();
-      document.removeEventListener('focusin', update);
-      document.removeEventListener('focusout', update);
-    };
-  }, [editor]);
-  useEffect(() => {
-    document.getElementById('al-active-block-style')?.remove();
-    if (!activeBlockId) return;
-    const selector = `.bn-block-outer[data-id="${CSS.escape(activeBlockId)}"] > .bn-block`;
-    const style = document.createElement('style');
-    style.id = 'al-active-block-style';
-    style.textContent = [
-      `${selector}{position:relative;}`,
-      `${selector}::before{content:'';position:absolute;inset-block:2px;inset-inline-start:-12px;width:3px;border-radius:2px;background:color-mix(in srgb, var(--blue) 38%, transparent);pointer-events:none;}`,
-    ].join('\n');
-    document.head.appendChild(style);
-    return () => style.remove();
-  }, [activeBlockId]);
+  // No active-block marker bar: the owner removed it (2026-12-14) on desktop
+  // and mobile alike. Do not re-add a caret-block accent line.
 
   useEffect(() => {
     const viewport = window.visualViewport;

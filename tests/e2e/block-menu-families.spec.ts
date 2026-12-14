@@ -197,7 +197,7 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
   }
 });
 
-test('active block marker sits beside the caret block and clears on blur', async () => {
+test('no active-block marker bar is rendered beside the caret block (owner removed it)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-activebar-'));
   let app: ElectronApplication | undefined;
   try {
@@ -230,8 +230,10 @@ test('active block marker sits beside the caret block and clears on blur', async
       return { width: cs.width, position: cs.position, left: cs.left };
     }, id);
 
-    await expect.poll(() => barOf(ids.second)).toMatchObject({ width: '3px', position: 'absolute', left: '-12px' });
-    // Only the caret block carries the marker.
+    // The blue caret-block bar was removed by owner ruling (desktop + mobile):
+    // no marker style element and no 3px absolute ::before on any block.
+    await expect.poll(() => page.evaluate(() => Boolean(document.getElementById('al-active-block-style')))).toBe(false);
+    expect((await barOf(ids.second))?.width ?? '3px').not.toBe('3px');
     expect((await barOf(ids.first))?.width ?? '3px').not.toBe('3px');
 
     await page.locator('.editor-title').click();
