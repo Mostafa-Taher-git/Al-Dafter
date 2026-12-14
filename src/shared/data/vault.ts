@@ -493,7 +493,14 @@ export class Vault {
       delete rootData.indent;
       const normalizedRootData = normalizeBlockData(kind, rootData);
       const now = Date.now();
-      const rows = this.db.prepare('SELECT * FROM blocks').all().map((row) => asRow<BlockRow>(row));
+      // Prefilter in SQL: only the root, the requested block, and synced copies
+      // (data_json carries syncSourceId) can be affected. Scanning every block
+      // in the vault per keystroke save is quadratic on large workspaces.
+      const escapedRootId = rootId.replace(/[%_\\]/g, (match) => `\\${match}`);
+      const rows = this.db.prepare(
+        "SELECT id, page_id, data_json FROM blocks WHERE id = ? OR id = ? OR data_json LIKE ? ESCAPE '\\' OR data_json LIKE ? ESCAPE '\\'",
+      ).all(id, rootId, `%"syncSourceId":"${escapedRootId}"%`, `%"syncSourceId": "${escapedRootId}"%`)
+        .map((row) => asRow<Pick<BlockRow, 'id' | 'page_id' | 'data_json'>>(row));
       const affected = rows.filter((row) => row.id === rootId || jsonObject(row.data_json).syncSourceId === rootId || row.id === id);
       const touchedPages = new Set<string>();
       for (const row of affected) {
@@ -563,7 +570,11 @@ export class Vault {
       if (!block) throw new VaultError('not_found', `Block ${id} was not found.`);
       this.assertPageEditable(block.page_id);
       const now = Date.now();
-      const references = this.db.prepare('SELECT * FROM blocks').all().map((row) => asRow<BlockRow>(row))
+      const escapedId = id.replace(/[%_\\]/g, (match) => `\\${match}`);
+      const references = this.db.prepare(
+        "SELECT id, page_id, kind, data_json FROM blocks WHERE data_json LIKE ? ESCAPE '\\' OR data_json LIKE ? ESCAPE '\\'",
+      ).all(`%"syncSourceId":"${escapedId}"%`, `%"syncSourceId": "${escapedId}"%`)
+        .map((row) => asRow<Pick<BlockRow, 'id' | 'page_id' | 'kind' | 'data_json'>>(row))
         .filter((row) => row.id !== id && jsonObject(row.data_json).syncSourceId === id);
       for (const reference of references) {
         const data = jsonObject(reference.data_json);

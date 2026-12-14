@@ -559,12 +559,54 @@ function plainContentText(content: unknown): string {
  * Child blocks become `data.indent`; column-list children keep their parent
  * and a column id so the stored workspace model stays flat.
  */
+interface CachedRecordInput {
+  fingerprint: string;
+  depth: number;
+  kind: NewBlockInput['kind'];
+  content: string;
+  checked: boolean;
+  data: Record<string, unknown>;
+}
+
+// Converting every block (HTML serialization + sanitization) on each keystroke
+// makes typing on multi-thousand-block pages take seconds per character.
+// Unchanged blocks convert to the identical record, so cache by block id +
+// a cheap content fingerprint and only re-convert what actually changed.
+const recordInputCache = new Map<string, CachedRecordInput>();
+
+function blockFingerprint(block: AnyBlock): string {
+  try {
+    return `${block.type}|${block.children?.length ?? 0}|${JSON.stringify(block.content ?? null)}|${JSON.stringify(block.props ?? null)}`;
+  } catch {
+    return '';
+  }
+}
+
 export function blockNoteToBlockRecordEntries(bnBlocks: AnyBlock[], pageId: string): BlockNoteRecordEntry[] {
+  if (recordInputCache.size > 120000) recordInputCache.clear();
   const entries: BlockNoteRecordEntry[] = [];
   const walk = (blocks: AnyBlock[], depth: number, columnParent?: { id: string; columns: string[] }): void => {
     for (const block of blocks) {
-      const kind = blockTypeToKind(block);
-      const data = recordData(block, depth);
+      const fingerprint = blockFingerprint(block);
+      const cached = fingerprint ? recordInputCache.get(block.id) : undefined;
+      let kind: NewBlockInput['kind'];
+      let content: string;
+      let checked: boolean;
+      let data: Record<string, unknown>;
+      if (cached && cached.fingerprint === fingerprint && cached.depth === depth) {
+        kind = cached.kind;
+        content = cached.content;
+        checked = cached.checked;
+        data = { ...cached.data };
+      } else {
+        kind = blockTypeToKind(block);
+        data = recordData(block, depth);
+        content = recordContent(block);
+        checked = block.type === 'checkListItem' ? Boolean(block.props.checked) : false;
+        if (fingerprint) {
+          recordInputCache.set(block.id, { fingerprint, depth, kind, content, checked, data: { ...data } });
+        }
+      }
       if (columnParent) {
         data.columnListId = columnParent.id;
         const columnIndex = entries.filter((entry) => entry.input.data?.columnListId === columnParent.id).length % Math.max(1, columnParent.columns.length);
@@ -572,8 +614,8 @@ export function blockNoteToBlockRecordEntries(bnBlocks: AnyBlock[], pageId: stri
       }
       const input: NewBlockInput = {
         kind,
-        content: recordContent(block),
-        checked: block.type === 'checkListItem' ? Boolean(block.props.checked) : false,
+        content,
+        checked,
         data,
       };
       entries.push({ id: block.id, input });

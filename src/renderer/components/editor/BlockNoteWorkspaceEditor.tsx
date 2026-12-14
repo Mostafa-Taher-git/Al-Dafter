@@ -130,6 +130,23 @@ function useBlockNotePersistence(options: {
         revision: block.revision,
       });
     }
+    // Adopt the editor's round-trip form as the baseline: stored HTML that
+    // differs only by normalization (e.g. plain text vs <p>-wrapped) must not
+    // read as "every block changed" on the first keystroke, which would flush
+    // a full-document update (and a full reconcile) through the save loop.
+    try {
+      const dbById = new Map(blocksRef.current.map((block) => [block.id, block]));
+      for (const entry of blockNoteToBlockRecordEntries(editor.document as never, pageId)) {
+        const db = dbById.get(entry.id);
+        if (!db) continue;
+        baseline.set(db.id, {
+          input: { kind: entry.input.kind, content: entry.input.content ?? '', checked: entry.input.checked, data: entry.input.data },
+          revision: db.revision,
+        });
+      }
+    } catch {
+      // Keep the DB-record baseline when the document is not ready yet.
+    }
     baselineRef.current = baseline;
     idMapRef.current = new Map();
     deletedRef.current = new Set();
@@ -273,10 +290,11 @@ function useBlockNotePersistence(options: {
       });
     }
     let changed = incoming.size !== baseline.size;
+    const changedIds: string[] = [];
     if (!changed) {
       for (const [id, entry] of incoming) {
         const base = baseline.get(id);
-        if (!base || recordSignature(base.input) !== recordSignature(entry.input)) { changed = true; break; }
+        if (!base || recordSignature(base.input) !== recordSignature(entry.input)) { changed = true; changedIds.push(id); }
       }
     }
     if (!changed) return;
@@ -286,9 +304,28 @@ function useBlockNotePersistence(options: {
     // A brand-new blank page is seeded by the insert effect above; never
     // replace its single placeholder paragraph from here.
     if (!documentText && baseline.size === 0) return;
+    // Same blocks in the same order: patch only the blocks that actually
+    // changed. A full-document replaceBlocks on a multi-thousand-block page
+    // freezes the editor for tens of seconds (quadratic rebuild), and a
+    // normalization-only signature delta on one block (e.g. stored plain text
+    // gaining <p> wrappers after our own save echo) must never trigger it.
+    const baselineIds = [...baseline.keys()];
+    const incomingIds = [...incoming.keys()];
+    const structural = baselineIds.length !== incomingIds.length
+      || baselineIds.some((id, index) => incomingIds[index] !== id);
     reconcilingRef.current = true;
     try {
-      editor.replaceBlocks(editor.document, blocksToBlockNote(blocksRef.current) as never);
+      if (!structural && changedIds.length > 0) {
+        const byId = new Map(blocksRef.current.map((block) => [block.id, block]));
+        for (const id of changedIds) {
+          const record = byId.get(id);
+          if (!record) continue;
+          const replacement = blocksToBlockNote([record]) as Array<Record<string, unknown>>;
+          if (replacement[0]) editor.updateBlock(id, replacement[0] as never);
+        }
+      } else {
+        editor.replaceBlocks(editor.document, blocksToBlockNote(blocksRef.current) as never);
+      }
     } finally {
       reconcilingRef.current = false;
     }
