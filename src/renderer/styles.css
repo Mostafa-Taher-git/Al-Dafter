@@ -891,7 +891,7 @@ img { max-width: 100%; }
 .database-search { display: flex; align-items: center; gap: 5px; width: 160px; height: 27px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--muted); }
 .database-search input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 11px; }
 .database-search button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: var(--muted); }
-.new-button-group { position: relative; display: inline-flex; margin-left: 4px; }
+.new-button-group { position: relative; display: inline-flex; align-items: stretch; margin-left: 4px; }
 .new-button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 1px solid var(--blue); border-right: 0; border-radius: 6px 0 0 6px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 500; }
 .new-button:hover, .new-button-caret:hover { background: var(--blue-hover); }
 .new-button-caret { display: inline-grid; place-items: center; width: 24px; height: 30px; padding: 0; border: 1px solid var(--blue); border-left: 1px solid rgb(255 255 255 / 22%); border-radius: 0 6px 6px 0; background: var(--blue); color: #fff; }
@@ -1929,6 +1929,8 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
 .view-tab { max-width: 135px; }
 .view-tab span { overflow: hidden; text-overflow: ellipsis; }
 .new-button { min-height: 44px; height: auto; margin-left: 1px; padding: 0 10px; }
+  .new-button-group { align-items: stretch; }
+  .new-button-caret { min-height: 44px; height: auto; align-self: stretch; }
 .database-actions .icon-button { width: 44px; height: 44px; }
 .board-column { flex-basis: 250px; min-width: 250px; }
 .gallery-cover { height: 190px; }

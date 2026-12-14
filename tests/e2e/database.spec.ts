@@ -606,3 +606,31 @@ test('database selection pill bulk-applies, duplicates and deletes exactly the s
     removeTestDir(dataDir);
   }
 });
+
+test('split New button keeps the caret aligned at 1280, 420 and 390', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await seedSprint5Database(page);
+    await page.locator('.database-row').filter({ hasText: 'Sprint 5 DB' }).click();
+    await expect(page.locator('.new-button-group')).toBeVisible();
+    for (const width of [1280, 420, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(250);
+      const rects = await page.locator('.new-button-group').first().evaluate((group) => {
+        const newButton = group.querySelector('.new-button')!.getBoundingClientRect();
+        const caret = group.querySelector('.new-button-caret')!.getBoundingClientRect();
+        return { newButton: newButton.toJSON(), caret: caret.toJSON() };
+      });
+      expect(Math.abs(rects.caret.top - rects.newButton.top), `caret top at ${width}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(rects.caret.bottom - rects.newButton.bottom), `caret bottom at ${width}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(rects.caret.left - (rects.newButton.right - 1)), `caret beside New at ${width}`).toBeLessThanOrEqual(2);
+    }
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
