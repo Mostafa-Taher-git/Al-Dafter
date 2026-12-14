@@ -307,8 +307,24 @@ export const embedSpec = createReactBlockSpec(
       const liveWidthRef = useRef<number | null>(null);
       useEffect(() => { setDraft(url); }, [url]);
       const valid = /^https?:\/\//i.test(draft);
-      const embedUrl = valid ? mediaEmbedUrl(draft) : null;
+      const providerUrl = valid ? mediaEmbedUrl(draft) : null;
       const isDirectVideo = valid && /\.(mp4|webm|ogg|mov)(\?|$)/i.test(draft);
+      // Any web page can be embedded, not just provider URLs: a generic link
+      // iframes directly once committed (Enter/blur, or a short pause while
+      // typing) so half-typed URLs never load. Direct files keep <video>.
+      const [genericSrc, setGenericSrc] = useState<string>(() => {
+        const initial = String(block.props.url ?? '');
+        return /^https?:\/\//i.test(initial) && !mediaEmbedUrl(initial) && !/\.(mp4|webm|ogg|mov)(\?|$)/i.test(initial) ? initial : '';
+      });
+      useEffect(() => {
+        if (!valid || providerUrl || isDirectVideo) return;
+        const target = draft.trim();
+        if (target === genericSrc) return;
+        if (!editingUrl) { setGenericSrc(target); return; }
+        const timer = setTimeout(() => setGenericSrc(target), 700);
+        return () => clearTimeout(timer);
+      }, [draft, editingUrl, valid, providerUrl, isDirectVideo, genericSrc]);
+      const embedUrl = providerUrl ?? (genericSrc || null);
       const shownWidth = liveWidth ?? width;
       const startResize = (event: React.PointerEvent<HTMLSpanElement>, direction: -1 | 1): void => {
         event.preventDefault();

@@ -288,11 +288,13 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
 
     await openEmbedMenu();
     const menu = page.locator('.notion-block-menu');
-    for (const label of ['Replace', 'Caption', 'Full screen', 'Align', 'Open in browser', 'Copy link to original', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
+    // Video embeds get Align, not Full screen (web embeds get the reverse).
+    for (const label of ['Replace', 'Caption', 'Align', 'Open in browser', 'Copy link to original', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
       await expect(menu.getByRole('menuitem', { name: new RegExp(label) }).first(), label).toBeVisible();
     }
     await expect(menu.getByText('Turn into', { exact: true })).toHaveCount(0);
     await expect(menu.getByText('Color', { exact: true })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Full screen/ })).toHaveCount(0);
 
     // Align center persists.
     await menu.getByRole('menuitem', { name: /Align/ }).click();
@@ -313,12 +315,7 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
     await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
     await expect(page.getByLabel('Embed caption')).toHaveValue('A saved caption');
 
-    // Full screen overlay opens and closes with Escape.
-    await openEmbedMenu();
-    await menu.getByRole('menuitem', { name: /Full screen/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Embed full screen' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog', { name: 'Embed full screen' })).toHaveCount(0);
+    // Video embeds offer Align instead of Full screen (asserted above).
 
     // Copy link to original writes the embed URL.
     await openEmbedMenu();
@@ -361,12 +358,14 @@ test('media per-type grip menu: file rename and caption persist', async () => {
     await grip.click();
     const menu = page.locator('.notion-block-menu');
     await expect(menu).toBeVisible();
-    for (const label of ['Replace', 'Caption', 'Rename', 'Download', 'Copy link to original', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
+    // Files carry no Copy-link-to-original item (embed blocks do).
+    for (const label of ['Replace', 'Caption', 'Rename', 'Download', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
       await expect(menu.getByRole('menuitem', { name: new RegExp(label) }).first(), label).toBeVisible();
     }
     await expect(menu.getByText('Turn into', { exact: true })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: /Color/ }).first()).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /^Align/ })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Copy link to original/ })).toHaveCount(0);
 
     await menu.getByRole('menuitem', { name: /Rename/ }).click();
     const nameInput = page.getByLabel('Media name');

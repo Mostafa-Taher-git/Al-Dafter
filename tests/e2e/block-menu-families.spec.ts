@@ -76,6 +76,11 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     app = launched.app;
     const page = launched.page;
     const errors = collectErrors(page);
+    // The web embed now really frames example.com; serve it locally (200) so
+    // the zero-console-error assertion stays deterministic.
+    await page.route(/^https:\/\/example\.com\//, (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body>Web embed stub</body></html>' }),
+    );
     await page.waitForSelector('.app-shell');
     const ids = await seedFamilies(page);
 

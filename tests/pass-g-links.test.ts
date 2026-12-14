@@ -3,6 +3,7 @@ import {
   cleanText, fallbackLinkPreview, isBlockedHostname, isPrivateAddress, parseYouTubeId, safeImageUrl, validatePreviewUrl,
 } from '../src/shared/link-preview.js';
 import { inlineFromHtml, inlineToHtml } from '../src/renderer/components/editor/blocknote-persistence.js';
+import { decodeHtmlEntities, extractMetadata } from '../src/main/link-preview.js';
 
 describe('link preview SSRF validation', () => {
   it('blocks loopback, private, link-local and unspecified addresses', () => {
@@ -66,6 +67,34 @@ describe('metadata sanitizing', () => {
     expect(safeImageUrl('javascript:alert(1)')).toBeNull();
     expect(safeImageUrl('data:image/png;base64,xxx')).toBeNull();
     expect(safeImageUrl('/relative.png', 'https://example.com/x')).toBe('https://example.com/relative.png');
+  });
+});
+
+describe('generic web metadata extraction', () => {
+  it('decodes entities in meta values so og:image query strings survive', () => {
+    expect(decodeHtmlEntities('https://x.test/a?b=1&amp;c=2')).toBe('https://x.test/a?b=1&c=2');
+    expect(decodeHtmlEntities('Tom &amp; Jerry &#8212; &#x2014;')).toBe('Tom & Jerry — —');
+  });
+
+  it('reads title, description, image and icon from a plain web page', () => {
+    const html = `<!doctype html><html><head><title>Fallback &amp; Title</title>
+      <meta property="og:title" content="Prayer Times in Cairo">
+      <meta property="og:description" content="Today&#39;s timings &amp; adhan">
+      <meta property="og:image" content="https://cdn.test/img.jpg?utm_source=en&amp;utm_campaign=index">
+      <meta property="og:site_name" content="AlAdhan">
+      <link rel="icon" href="/favicon.png"></head><body></body></html>`;
+    const metadata = extractMetadata(html, new URL('https://www.aladhan.com/prayer-times/Cairo'));
+    expect(metadata.title).toBe('Prayer Times in Cairo');
+    expect(metadata.description).toBe("Today's timings & adhan");
+    expect(metadata.image).toBe('https://cdn.test/img.jpg?utm_source=en&utm_campaign=index');
+    expect(metadata.site).toBe('AlAdhan');
+    expect(metadata.icon).toBe('https://www.aladhan.com/favicon.png');
+  });
+
+  it('falls back to the title tag and hostname for pages without og tags', () => {
+    const metadata = extractMetadata('<html><head><title>Example Domain</title></head></html>', new URL('https://example.com/'));
+    expect(metadata.title).toBe('Example Domain');
+    expect(metadata.site).toBe('example.com');
   });
 });
 

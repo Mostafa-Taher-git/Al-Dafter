@@ -72,13 +72,26 @@ async function guardedFetch(rawUrl: string): Promise<{ response: Response; final
 
 interface MetaTag { key: string; content: string }
 
+/** Decode the entities sites routinely leave in meta URLs/titles (&amp; in og:image query strings). */
+export function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#0?39;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
+}
+
 function metaTags(html: string): Map<string, string> {
   const output = new Map<string, string>();
   for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
     const tag = match[0];
     const attributes: MetaTag[] = [];
     for (const attribute of tag.matchAll(/([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
-      attributes.push({ key: attribute[1]!.toLowerCase(), content: attribute[3] ?? attribute[4] ?? attribute[5] ?? '' });
+      attributes.push({ key: attribute[1]!.toLowerCase(), content: decodeHtmlEntities(attribute[3] ?? attribute[4] ?? attribute[5] ?? '') });
     }
     const key = attributes.find((attribute) => attribute.key === 'property' || attribute.key === 'name')?.content.toLowerCase();
     const content = attributes.find((attribute) => attribute.key === 'content')?.content;
@@ -87,7 +100,7 @@ function metaTags(html: string): Map<string, string> {
   return output;
 }
 
-function extractMetadata(html: string, url: URL): Partial<LinkPreview> {
+export function extractMetadata(html: string, url: URL): Partial<LinkPreview> {
   const meta = metaTags(html);
   const titleTag = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '';
   const title = cleanText(meta.get('og:title') ?? meta.get('twitter:title') ?? titleTag, 300);
@@ -138,10 +151,15 @@ export async function fetchLinkPreview(raw: string): Promise<LinkPreview> {
       return { ...fallback, provider: 'youtube', site: 'YouTube', image: fallback.image ?? thumbnail, icon: '▶' };
     }
     const fetched = await guardedFetch(url.href);
-    if (!fetched || !fetched.response.ok) return fallback;
+    if (!fetched) return fallback;
+    // Parse HTML even on error statuses (404/403 pages still carry a real
+    // title/og tags); non-HTML payloads and empty bodies keep the fallback.
     const contentType = fetched.response.headers.get('content-type') ?? '';
-    if (!/text\/html|application\/xhtml/i.test(contentType)) return fallback;
+    if (contentType && !/text\/html|application\/xhtml|text\/plain/i.test(contentType)) return fallback;
     const html = await readLimited(fetched.response);
+    if (!html.trim()) return fallback;
+    if (!/text\/html|application\/xhtml/i.test(contentType) && !/^\s*(<!doctype|<html)/i.test(html.slice(0, 1024))) return fallback;
+    if (!fetched.response.ok && !/<title[\s>]/i.test(html) && !/<meta\b/i.test(html.slice(0, MAX_BYTES))) return fallback;
     const metadata = extractMetadata(html, fetched.finalUrl);
     return { ...fallback, ...metadata, provider: providerForUrl(fetched.finalUrl.href), url: fetched.finalUrl.href };
   } catch {

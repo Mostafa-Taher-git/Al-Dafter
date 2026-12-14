@@ -32,10 +32,9 @@ test('embeds Typeform survey links as an iframe', async () => {
     const input = page.getByRole('textbox', { name: 'Web embed URL' });
     await input.fill('https://form.typeform.com/to/AbC123xy');
     await expect(page.locator('iframe.embed-iframe[src="https://form.typeform.com/to/AbC123xy"]')).toBeVisible();
-    // Non-Typeform URLs keep the generic preview.
+    // Non-Typeform URLs embed the page itself in an iframe.
     await input.fill('https://example.org/survey');
-    await expect(page.locator('iframe.embed-iframe')).toHaveCount(0);
-    await expect(page.getByText('Web embed preview')).toBeVisible();
+    await expect(page.locator('iframe.embed-iframe[src="https://example.org/survey"]')).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);

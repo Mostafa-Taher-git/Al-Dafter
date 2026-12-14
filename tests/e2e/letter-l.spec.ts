@@ -104,10 +104,9 @@ test('renders Loom share links as inline loom.com/embed iframes', async () => {
     const input = page.getByRole('textbox', { name: 'Web embed URL' });
     await input.fill('https://www.loom.com/share/AbC123xyZ9');
     await expect(page.locator('iframe.embed-iframe[src="https://www.loom.com/embed/AbC123xyZ9"]')).toBeVisible();
-    // Non-Loom links keep the generic preview (no Loom iframe).
+    // Any other web link embeds directly as an iframe of that page.
     await input.fill('https://example.com/docs');
-    await expect(page.locator('iframe.embed-iframe')).toHaveCount(0);
-    await expect(page.getByText('Web embed preview')).toBeVisible();
+    await expect(page.locator('iframe.embed-iframe[src="https://example.com/docs"]')).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);

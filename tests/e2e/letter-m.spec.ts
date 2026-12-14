@@ -39,10 +39,9 @@ test('embeds Google Maps links as a maps.google.com iframe', async () => {
     // Place URLs work too.
     await input.fill('https://www.google.com/maps/place/Cairo+Governorate');
     await expect(page.locator('iframe.embed-iframe[src*="maps.google.com/maps?q=Cairo"]')).toBeVisible();
-    // Non-map URLs fall back to the generic preview.
+    // Non-map URLs embed the page itself in an iframe.
     await input.fill('https://example.com/docs');
-    await expect(page.locator('iframe.embed-iframe')).toHaveCount(0);
-    await expect(page.getByText('Web embed preview')).toBeVisible();
+    await expect(page.locator('iframe.embed-iframe[src="https://example.com/docs"]')).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -60,7 +59,7 @@ test('embeds Miro board links as a miro.com live-embed iframe', async () => {
     await input.fill('https://miro.com/app/board/uXjVItestBoard42/');
     await expect(page.locator('iframe.embed-iframe[src="https://miro.com/app/live-embed/uXjVItestBoard42"]')).toBeVisible();
     await input.fill('https://example.org/other');
-    await expect(page.locator('iframe.embed-iframe')).toHaveCount(0);
+    await expect(page.locator('iframe.embed-iframe[src="https://example.org/other"]')).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);

@@ -108,16 +108,39 @@ function createWindow(): void {
   });
   // A file:// page sends no Referer (or a file Origin), which makes YouTube
   // refuse the player with Error 152/153. Scope a neutral HTTPS app identity
-  // to the player hosts only; never spoof youtube.com itself.
+  // to the player hosts and to user-pasted web embeds; never spoof a host.
   session.defaultSession.webRequest.onBeforeSendHeaders(
-    { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*'] },
+    { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*', 'http://*/*', 'https://*/*'] },
     (details, callback) => {
+      const isPlayerHost = /youtube(-nocookie)?\.com/i.test(details.url) || details.url.includes('player.vimeo.com');
+      if (!isPlayerHost && details.resourceType !== 'subFrame') { callback({ requestHeaders: details.requestHeaders }); return; }
       const requestHeaders = details.requestHeaders;
       requestHeaders.Referer = details.url.includes('vimeo') ? 'https://vimeo.com/' : 'https://al-dafter.app/';
       for (const key of Object.keys(requestHeaders)) {
         if (key.toLowerCase() === 'origin' && /^(file:|null$)/i.test(requestHeaders[key] ?? '')) delete requestHeaders[key];
       }
       callback({ requestHeaders });
+    },
+  );
+  // Web embeds: the user pasted the URL into their own page, so drop the
+  // anti-framing headers (X-Frame-Options / CSP frame-ancestors) on sub-frame
+  // responses only. Every other CSP directive of the framed site still applies.
+  session.defaultSession.webRequest.onHeadersReceived(
+    { urls: ['http://*/*', 'https://*/*'] },
+    (details, callback) => {
+      if (details.resourceType !== 'subFrame' || !details.responseHeaders) { callback({ responseHeaders: details.responseHeaders }); return; }
+      const responseHeaders = { ...details.responseHeaders };
+      for (const key of Object.keys(responseHeaders)) {
+        const lower = key.toLowerCase();
+        if (lower === 'x-frame-options') { delete responseHeaders[key]; continue; }
+        if (lower === 'content-security-policy') {
+          responseHeaders[key] = (responseHeaders[key] ?? [])
+            .map((value) => value.split(';').map((directive) => directive.trim()).filter((directive) => directive !== '' && !/^frame-ancestors\b/i.test(directive)).join('; '))
+            .filter(Boolean);
+          if ((responseHeaders[key] ?? []).length === 0) delete responseHeaders[key];
+        }
+      }
+      callback({ responseHeaders });
     },
   );
   // Native fullscreen (F11 / OS command) hides the overlay controls, so the
