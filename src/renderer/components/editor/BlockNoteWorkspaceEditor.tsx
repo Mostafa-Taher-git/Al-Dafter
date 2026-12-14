@@ -139,8 +139,13 @@ function useBlockNotePersistence(options: {
       for (const entry of blockNoteToBlockRecordEntries(editor.document as never, pageId)) {
         const db = dbById.get(entry.id);
         if (!db) continue;
+        // listFormat has no BlockNote prop, so the round-trip entry never
+        // carries it; keep the stored format or every later save/split would
+        // treat the run as unformatted and the sibling would lose the style.
+        const data = { ...(entry.input.data ?? {}) };
+        if (typeof db.data.listFormat === 'string' && db.data.listFormat) data.listFormat = db.data.listFormat;
         baseline.set(db.id, {
-          input: { kind: entry.input.kind, content: entry.input.content ?? '', checked: entry.input.checked, data: entry.input.data },
+          input: { kind: entry.input.kind, content: entry.input.content ?? '', checked: entry.input.checked, data },
           revision: db.revision,
         });
       }
@@ -330,13 +335,22 @@ function useBlockNotePersistence(options: {
       reconcilingRef.current = false;
     }
     // Adopt the editor's exact round-trip so reconciliation never writes back
-    // normalization differences the user did not make.
+    // normalization differences the user did not make. listFormat has no
+    // BlockNote prop, so carry the stored format over from the baseline /
+    // incoming record instead of adopting its absence.
     const adopted = new Map<string, BaselineEntry>();
     for (const entry of blockNoteToBlockRecordEntries(editor.document as never, pageIdRef.current)) {
       // Revisions are monotonic: never adopt a stale fetched revision over the
       // fresher one a save already returned, or the next save would conflict.
       const revision = Math.max(incoming.get(entry.id)?.revision ?? 0, baseline.get(entry.id)?.revision ?? 0);
-      adopted.set(entry.id, { input: entry.input, revision });
+      const storedFormat = String(
+        baseline.get(entry.id)?.input.data?.listFormat
+        ?? incoming.get(entry.id)?.input.data?.listFormat
+        ?? '',
+      );
+      const data = { ...(entry.input.data ?? {}) };
+      if (storedFormat && !data.listFormat) data.listFormat = storedFormat;
+      adopted.set(entry.id, { input: { ...entry.input, data }, revision });
     }
     baselineRef.current = adopted;
     idMapRef.current = new Map();

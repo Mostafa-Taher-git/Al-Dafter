@@ -55,6 +55,56 @@ Remaining limitations after Phase 4:
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
 
+## Polish Pass O verification record (2026-12-14, v0.12.1)
+
+Post-v0.12.0 audit round: Builder-style functional/non-functional audit plus a
+deliberately different Lead audit (adversarial edge probes + stress shapes), a
+new 32,000-page / 96,000-block benchmark (`npm run bench:32k`), and fixes for
+everything both passes found.
+
+- **Kind-change list format (Lead-found, fixed):** Turn into bulleted→numbered
+  rendered Roman markers with a stale persisted format. Save-loop enrichment now
+  re-attaches only on same-kind saves (sends `default` on kind change, normalized
+  away), numbered rendering treats `default` as plain numbers, and
+  `normalizeBlockData` scopes formats by family (bullet glyphs vs number formats).
+- **Large-page typing freeze (Lead-found, fixed):** first keystroke on a
+  5,000-block page blocked ~75s (quadratic: baseline/round-trip signature mismatch
+  mass-dirtied every block → sync flush of all blocks → vault full-table scans per
+  update, plus full-document reconcile). Fixes: per-block conversion cache keyed by
+  content fingerprint, editor round-trip baseline adoption at mount, incremental
+  per-block reconcile (full replace only on structural change), and SQL LIKE
+  prefilter for synced-copy scans in `updateBlock`/`deleteBlock`. After: first
+  char 436ms at 5,000 blocks, steady ~80ms/char; first-char scaling 250→2,000
+  blocks is 55/62/105/183ms (was 568/1,645/5,657/23,014ms).
+- **Layout Editor narrow topbar (owner screenshot, fixed):** below 760px the
+  Cancel/Apply actions stack on their own row above the centered title/Preview
+  (previously the absolute actions cluster overlapped the title), and the desktop
+  panel-collapse toggle is hidden in the stacked layout. Rect-overlap specs at
+  390 (mobile runtime) and 420 (desktop).
+- **Embed-any-web + database menu + pill + platform** (v0.12.0) re-verified with
+  adversarial edges: http embeds, mid-text paste exclusion, heading-block paste,
+  offline bookmark fallback, standalone-DB menu gating, Merge CSV quoted/positional/
+  empty variants, hidden-title Rename, pill position after virtualized scroll,
+  two-peer sync round-trip for embed data/listFormat/database rebind
+  (`tests/lead-audit-sync.test.ts`).
+- **32,000-page benchmark (first run, post-fix baseline):** startup 6,199ms,
+  sidebar 474 DOM nodes / 28 rows (bounded), page switch 1,980ms, typing
+  3,581ms/30 chars, Library open 617ms, Search open 749ms, New Tab open 1,819ms,
+  Graph open 2,025ms (400 nodes), SQLite listPages 278ms / search 42ms /
+  backlinks 771ms / graphLinks 465ms, renderer heap 117MB — all thresholds PASS
+  (limits scaled from the 16k tool; sidebar cap unchanged). Independent Lead
+  stress at smaller scale agrees: 5,000-block page opens in ~3.7s with 5,000 DOM
+  blocks and 43MB heap; 5,000-row database opens virtualized (33 rendered rows).
+  Known perf debt: per-keystroke sync flush still scans candidate rows in SQL
+  (LIKE prefilter, ~96k-row substring scan at 32k corpus ≈ 100ms/char typing);
+  a generated `sync_source_id` column would remove it (schema change, deferred).
+- **Verification:** typecheck clean; `npm test` **206/206** (34 files); full
+  Playwright E2E **239/239** (`--workers=1`, 0 skipped); `bench:16k` and
+  `bench:32k` all PASS; `package:win`, packaged smoke, `package:ota`,
+  `security:audit` pass; `npm audit --audit-level=high` 0 high/critical.
+  Pixel 5 (Android 11 emulator) re-smoke on the final build: mobile shell,
+  Layout Editor topbar, database interaction and drawer verified on-device.
+
 ## Polish Pass L verification record (2026-12-11, v0.11.0)
 
 Mobile-first experience (desktop unchanged):
