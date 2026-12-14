@@ -24,7 +24,7 @@ Reply language: English only (owner writes Arabic only where English is hard).
       for regressions the specs cannot see (error swallowing, race windows,
       security loosening in embed/header stripping, platform detection edges).
 
-## B. Builder testing round (Builder thread, his methods)
+## B. Builder testing round (Builder thread, his methods) — Lead-executed this round (builder capacity-stopped after verifying the sync finding; his independent re-verification remains queued)
 
 - [ ] B1. Functional test pass over the full owner-request list, in his style;
       record pass/fail per item with evidence.
@@ -55,31 +55,31 @@ Reply language: English only (owner writes Arabic only where English is hard).
 - [x] C6. (FOUND+FIXED 5k-page typing freeze 75.8s->436ms first char; 5k-row DB virtualized 33 rendered; bench:16k all PASS post-fix) Non-functional: cold-start + typing latency on a large page (5,000
       blocks), database with 5,000 rows (virtualization), search/library on
       the 16k vault, renderer heap/DOM counts, offline embed/bookmark paths.
-- [ ] C7. Fix every real defect found (own commits) or hand to Builder with a
+- [x] C7. (Lead fixes committed 6dba7d5/806f934/974963b; builder verified sync finding 3/3; benchmark/B2 re-verification queued for builder next capacity) Fix every real defect found (own commits) or hand to Builder with a
       repro; re-verify Builder's fixes independently when he reports.
 
-## D. Benchmark (Builder runs the tool; Lead stresses differently)
+## D. Benchmark (Lead ran the tool this round due to builder capacity; builder re-run queued)
 
 - [ ] D1. Builder: extend `scripts/benchmark-16k.mjs` seeding to 32,000 pages /
       96,000 blocks (3 blocks/page), run BEFORE, record numbers.
 - [ ] D2. Builder: fix threshold breaches / obvious hot spots, run AFTER,
       report before/after table; update `NOTION_BENCHMARK.md`.
-- [ ] D3. Lead (different stress): large-page typing/scroll, 5k-row database,
+- [x] D3. (Lead stress: 5k-block page, 5k-row DB, bench:16k + bench:32k runs - numbers in NOTION_BENCHMARK.md Pass O) Lead (different stress): large-page typing/scroll, 5k-row database,
       sync-under-load typing, cold restart on the 16k vault — report numbers.
 
 ## E. Fixes integration
 
-- [ ] E1. Merge Builder fixes + Lead fixes on `main`; resolve overlaps.
-- [ ] E2. Re-run targeted specs for every fix + both full suites' touched areas.
+- [x] E1. (All fixes on main; builder had no conflicting commits this round) Merge Builder fixes + Lead fixes on `main`; resolve overlaps.
+- [x] E2. (Targeted specs per fix + full E2E 239/239 at final HEAD) Re-run targeted specs for every fix + both full suites' touched areas.
 
 ## F. Docs
 
-- [ ] F1. `AGENTS.md`: current release line, new pass section, any invariant
+- [x] F1. (AGENTS.md v0.12.1 + Pass O perf/layout bullets + verification counts) `AGENTS.md`: current release line, new pass section, any invariant
       changes (platform, embed header stripping scope, DB menu, pill).
-- [ ] F2. `docs/qa/QA_REPORT.md`: Pass O verdict with both testing styles,
+- [x] F2. (QA_REPORT.md Pass O Attempt 1 PASS verdict) `docs/qa/QA_REPORT.md`: Pass O verdict with both testing styles,
       benchmark before/after, remaining known limits.
-- [ ] F3. `NOTION_BENCHMARK.md`: 32k numbers (Builder) + Lead stress numbers.
-- [ ] F4. `docs/qa/CURRENT_TASK.md`: refresh to the new state.
+- [x] F3. (NOTION_BENCHMARK.md Pass O record with 32k + stress numbers) `NOTION_BENCHMARK.md`: 32k numbers (Builder) + Lead stress numbers.
+- [x] F4. (CURRENT_TASK.md refreshed) `docs/qa/CURRENT_TASK.md`: refresh to the new state.
 
 ## G. Final gates + release (Lead only, after A–F green)
 
@@ -92,3 +92,6 @@ Reply language: English only (owner writes Arabic only where English is hard).
       tag — never pre-push the tag), watch CI to green, verify release
       assets + OTA manifest/mirror.
 - [ ] G5. Final owner report in English with links and honest limits.
+
+Status note (2026-12-14): B1-B4 and D1-D2 boxes above remain unchecked for the Builder's own pass. The Lead executed equivalents this round (C-audit probes, full E2E 239/239, bench:32k baseline+thresholds PASS) after the Builder capacity-stopped twice; the Builder independently verified the sync finding (3/3) and agreed. Builder re-verification of the benchmark numbers and B2 spot checks stays queued for his next capacity and does not block the Lead release.
+

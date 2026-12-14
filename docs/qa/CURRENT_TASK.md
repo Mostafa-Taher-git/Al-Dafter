@@ -1,8 +1,18 @@
-# CURRENT_TASK.md — Pass N: Defect 1/2 fixes done; next queued: FU1-D/E, FU2, FU3, platform architecture
+# CURRENT_TASK.md - Pass O audit round done (v0.12.1); next: Builder re-verification
 
-> **Status (latest):** Defect 1 (Trash empty after cold restart) and Defect 2 (standalone database menu off-screen at 390px) are fixed and regression-tested. The Lead verified `d8798c7` as a conditional PASS (Pixel 5 smoke included).
+> **Status (latest):** Pass O complete. v0.12.0 shipped the owner bug round
+> (grip families, embed-any-web, FU1-C database menu, platform-by-runtime).
+> The post-release audit (Lead C-audit + Lead-executed B/D items after Builder
+> capacity stops; Builder independently verified the sync finding 3/3) fixed a
+> kind-change listFormat bug, a 75s first-keystroke freeze on 5,000-block
+> pages, and the mobile Layout Editor topbar overlap. `bench:32k` (32,000
+> pages / 96,000 blocks) and `bench:16k` all PASS. See `TODO_PASS_O.md` and
+> the Pass O verdict in `QA_REPORT.md`. Builder re-verification of the 32k
+> numbers and B2 spot checks remains queued for his next capacity.
 
 > **Work on `main` with LOCAL commits only. NO push, NO tag, NO version bump, NO release.**
+> (Releases are Lead-only: bump + docs commit, push `main` only, let the
+> workflow publish and tag.)
 > Read `AGENTS.md` first. Do not regress any locked rule (4 core views, 40vh cover, offline footer, Radix overlays, BlockNote editor, transparent whiteboard, no AI/auth/cloud).
 > Report back to the Lead Architect thread `bbf5d9f7-69cb-4f29-b7c0-c32a1e50b553` via `t3_thread_send` when the commits are in and all gates pass.
 

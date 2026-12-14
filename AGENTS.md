@@ -101,7 +101,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.12.0 (2026-12-14). The sidebar has no Recents section; the four
+Current release: v0.12.1 (2026-12-14). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -351,14 +351,29 @@ rules below.
   and the sidebar-drawer rules are scoped by `html[data-mobile='true']`, while genuinely
   responsive layout stays width-based. Desktop at 420/600px keeps the inline sidebar, slash
   menu and desktop placeholder; Android keeps the mobile shell at any orientation.
-- **Verification (v0.12.0):** typecheck clean; `npm test` **203/203** (33 files); full
-  Playwright E2E **236/236** (`--workers=1`, 0 skipped), including `block-embed-web`,
+- **Large-page typing (Pass O audit fix).** `blockNoteToBlockRecordEntries` caches converted
+  records by block id + content fingerprint (full sanitize/serialize only for changed blocks);
+  the mount baseline adopts the editor round-trip form (preserving the stored `listFormat`,
+  which has no BlockNote prop) so normalization-only deltas never mass-dirty every block on the
+  first keystroke; reconcile patches only changed blocks in place and falls back to full
+  `replaceBlocks` only on structural change; vault synced-copy scans (`updateBlock`,
+  `deleteBlock`) prefilter by `syncSourceId` in SQL instead of loading every block. First
+  keystroke on a 5,000-block page went from ~75s to ~0.4s. `listFormat` is family-scoped in
+  `normalizeBlockData` (bullet glyphs vs number formats), so a Turn into kind change can never
+  resurrect the old kind's marker.
+- **Layout Editor narrow topbar.** Below 760px the actions row (Cancel left, Apply right)
+  stacks above the centered title/Preview row instead of overlapping it, and the desktop
+  panel-collapse toggle is hidden in the stacked layout.
+- **Verification (v0.12.0/v0.12.1):** typecheck clean; `npm test` **206/206** (34 files); full
+  Playwright E2E **239/239** (`--workers=1`, 0 skipped), including `block-embed-web`,
   `block-multimove`, `block-grip-tooltip`, `database-title-menu`,
-  `database-selection-pill` and `platform-runtime`; `package:win`, packaged smoke,
-  `package:ota` (206 assets), `security:audit` pass; `npm audit --audit-level=high` 0
-  high/critical (10 moderate dev-chain advisories remain). Pixel 5 (Android 11 emulator)
-  re-smoke: APK builds/installs, mobile shell renders, database row creation and the sidebar
-  drawer work, and no orphan standalone database appears.
+  `database-selection-pill`, `platform-runtime` and `layout-editor-mobile`;
+  `bench:16k` and the new `bench:32k` (32,000 pages / 96,000 blocks) all PASS;
+  `package:win`, packaged smoke, `package:ota` (206 assets), `security:audit` pass;
+  `npm audit --audit-level=high` 0 high/critical (10 moderate dev-chain advisories remain).
+  Pixel 5 (Android 11 emulator) re-smoke: APK builds/installs, mobile shell renders,
+  database row creation and the sidebar drawer work, Layout Editor topbar stacks correctly
+  on-device, and no orphan standalone database appears.
 
 ### Storage and updates
 

@@ -490,3 +490,63 @@ FU1-D database selection pill; FU1-E Text Table multi-select; FU2 Page / Page in
 - **Pixel 5 re-smoke** (Android 11 emulator, agent-device): debug APK builds and installs; the app boots into the mobile shell (48px page header, pinned first column), database row creation works, the sidebar drawer opens/closes, and no orphan standalone database appears in the drawer. Limitation: emulator leftover data from earlier smokes makes a from-scratch ghost count non-attributable; the ghost-lifecycle fix itself is covered by the Electron specs from Pass N defect 1.
 - **Known limits carried into v0.12.0:** Move to Trash hard-deletes a database after confirmation (no database trash/restore); generic web embeds in the browser/PWA build can be refused by anti-framing sites; one embedded database per page; concurrent rich-text formatting of the same block can still duplicate content; inline Page chip may read "Untitled" up to ~2s.
 - **Gates:** typecheck clean; `npm test` 203/203 (33 files); full Playwright E2E 236/236 (`--workers=1`, 0 skipped, Node 24); `npm run build`, `package:win --publish never`, packaged smoke (MCP 24 tools, GUI editor, updater, encrypted P2P room), `package:ota` (206 assets) all pass; `security:audit` pass; `npm audit --audit-level=high` 0 high/critical (10 moderate dev-chain advisories remain, unchanged).
+
+## Pass O - Post-v0.12.0 audit round (v0.12.1)
+
+### Attempt 1 - Commits 6dba7d5..974963b + bench/docs - **VERDICT: `PASS`**
+
+Two independent styles were run: the Builder verified the Lead's sync finding
+independently (3/3, agrees) but capacity-stopped before starting his B/D items;
+per the owner's standing rule the Lead executed B/D as well as his own C audit.
+Builder re-verification of the benchmark numbers and B2 spot checks remains
+queued for his next capacity (noted honestly; nothing below depends on it).
+
+- **Lead adversarial audit (C1-C6), all probes green after fixes:** embed edges
+  (http pages, mid-text paste exclusion, heading paste, shorts, offline bookmark
+  fallback); database menu edges (standalone gating, CSV quoted/positional/empty,
+  hidden-title Rename, search no-match); pill rect after virtualized scroll;
+  editor edges (move including first block, split-at-end, Roman split).
+- **Bug 1 (fixed, `6dba7d5`):** Turn into bulleted→numbered rendered Roman
+  markers from a stale persisted `listFormat`. Fixed at all three layers
+  (renderer kind-guarded enrichment sending `default` on kind change, numbered
+  render treating `default` as plain, family-scoped `normalizeBlockData`).
+  Regression: `list-format.spec.ts` kind-change test. Also added the missing
+  `+` gutter tooltip ("Click to add below").
+- **Bug 2 (fixed, `806f934`+`974963b`):** first keystroke on a 5,000-block page
+  blocked ~75s quadratically (baseline vs round-trip mismatch mass-dirtied every
+  block → sync flush of all blocks → vault full-table scan per update, plus
+  full-document reconcile). Fixes: fingerprint conversion cache, round-trip
+  baseline adoption at mount (preserving stored `listFormat` — a first cut that
+  wiped it was caught by the split spec and fixed in `974963b`), incremental
+  per-block reconcile, SQL prefilter for synced-copy scans. After: first char
+  436ms at 5,000 blocks, steady ~80ms/char; scaling 250→2,000 blocks first-char
+  55/62/105/183ms.
+- **Bug 3 (fixed, `806f934`):** Layout Editor topbar collided on mobile
+  (owner screenshot): actions now stack above the title row below 760px and the
+  panel-collapse toggle hides when stacked. Rect-overlap specs at 390 (mobile
+  runtime) and 420 (desktop); verified on-device on the Pixel 5 emulator.
+- **Sync round-trip (C5):** `tests/lead-audit-sync.test.ts` 3/3 — generic embed
+  data, numbered `listFormat`, Turn-into-page rebind, and caption-only merge all
+  survive two-peer Yjs exchange without field loss. Builder independently
+  re-ran it green.
+- **Benchmarks:** `bench:16k` all PASS post-fix (startup 4,251ms, sidebar 471
+  nodes, page switch 714ms, typing 1,868ms/30c, heap 87MB). New `bench:32k`
+  (32,000 pages / 96,000 blocks, thresholds scaled from 16k; sidebar cap
+  unchanged): all PASS — startup 6,199ms, sidebar 474 nodes, page switch
+  1,980ms, typing 3,581ms/30c, Library 617ms, Search 749ms, New Tab 1,819ms,
+  Graph 2,025ms, listPages 278ms, search 42ms, backlinks 771ms, graphLinks
+  465ms, heap 117MB. No threshold breaches, so no further optimization commits
+  were needed; the typing-freeze fixes above are the measured improvement
+  (labelled honestly as already-in-baseline in NOTION_BENCHMARK.md).
+- **Pixel 5 final smoke:** final APK installed via agent-device; mobile shell,
+  database row creation, sidebar drawer, and the fixed Layout Editor topbar
+  (stacked actions + title rows, no stray toggle) verified on-device.
+- **Gates:** typecheck clean; `npm test` 206/206 (34 files); full Playwright
+  E2E 239/239 (`--workers=1`, 0 skipped, Node 24); `build`, `package:win`,
+  packaged smoke, `package:ota` (206 assets), `security:audit` pass;
+  `npm audit --audit-level=high` 0 high/critical (10 moderate dev-chain remain).
+- **Known limits added:** per-keystroke sync flush still LIKE-scans candidate
+  rows at 96k-block scale (~100ms/char typing at 32k corpus; a generated
+  `sync_source_id` column would remove it — schema change deferred); database
+  Move to Trash remains a confirmed hard delete; browser/PWA generic embeds can
+  still be refused by anti-framing sites.
