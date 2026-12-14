@@ -596,6 +596,25 @@ export function Editor({
         const propertiesSection = database ? (
           <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenDatabase={onOpenDatabase} onOpenPeek={onOpenPeek} profileName={profileName}
             layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties, propertyIcons: databaseLayout.propertyIcons, templates: databaseLayout.databaseTemplates }}
+            onAddBlockBelow={async () => {
+              // Database hosts filter the first two paragraph blocks out of the
+              // editor (title scaffolding), so on a near-empty host insert enough
+              // paragraphs for the last one to sit at a visible index.
+              const total = detail.blocks.length;
+              const inserts = total >= 3 ? 1 : 3 - total;
+              let anchor = detail.blocks[total - 1]?.id ?? null;
+              for (let index = 0; index < inserts; index += 1) {
+                await onInsert(anchor, 'paragraph');
+                anchor = null;
+              }
+              // The new block mounts asynchronously (vault -> page refresh -> editor
+              // reconcile), so retry focusing the document end until the caret lands.
+              for (let attempt = 0; attempt < 50; attempt += 1) {
+                focusBlocks('end');
+                if (blocksRef.current?.contains(document.activeElement)) break;
+                await new Promise((resolve) => window.setTimeout(resolve, 100));
+              }
+            }}
             onCustomizeLayout={() => onCustomizeLayout?.({ left: window.innerWidth / 2 - 160, top: 120 })} />
         ) : null;
         const sectionNodes: Record<'properties' | 'discussions' | 'content', React.ReactNode> = {

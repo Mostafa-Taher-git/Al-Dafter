@@ -165,3 +165,27 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
   html[data-mobile='true'] .blocknote-workspace .bn-block-content[data-content-type='paragraph'][data-is-empty-and-focused='true']::after,
   html[data-mobile='true'] .blocknote-workspace .bn-block-content[data-content-type='paragraph'][data-is-only-empty-block='true']::after { content: 'Enter text…' !important; }
 }
+
+/* Pass P: mobile-runtime tables/databases polish. Scoped to the runtime
+   platform only (no width gate): narrow desktop windows keep desktop CSS. */
+html[data-mobile='true'] .database-embedded-gutter { display: none !important; }
+html[data-mobile='true'] .text-table-scroll,
+html[data-mobile='true'] .table-scroll,
+html[data-mobile='true'] .timeline-scroll,
+html[data-mobile='true'] .calendar-view,
+html[data-mobile='true'] .board-view,
+html[data-mobile='true'] .database-board { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+html[data-mobile='true'] .text-table-block { margin-inline: 0; }
+html[data-mobile='true'] .text-table-tool { width: 36px; height: 36px; }
+html[data-mobile='true'] .database-toolbar .icon-button.small,
+html[data-mobile='true'] .database-toolbar .new-button,
+html[data-mobile='true'] .database-toolbar .view-add-button { min-width: 36px; min-height: 36px; }
+html[data-mobile='true'] .gallery-view { grid-template-columns: minmax(0, 1fr); }
+html[data-mobile='true'] .gallery-size-small,
+html[data-mobile='true'] .gallery-size-large { grid-template-columns: minmax(0, 1fr); }
+html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] table { font-size: 13px; }
+html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] th,
+html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] td { padding: 5px 8px; }
+html[data-mobile='true'] .calendar-cell { height: 104px; }
+html[data-mobile='true'] .data-table td:first-child,
+html[data-mobile='true'] .text-table td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--bg); }

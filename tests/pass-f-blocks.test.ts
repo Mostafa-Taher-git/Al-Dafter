@@ -51,6 +51,36 @@ describe('Text Table data', () => {
     expect(table.hidden).toEqual(['b']);
   });
 
+  it('preserves a custom name and hideTitle through parse', () => {
+    const table = parseTextTableData(JSON.stringify({
+      name: 'Budget',
+      hideTitle: true,
+      columns: [{ id: 'a', name: 'Item', type: 'text' }],
+      rows: [{ id: 'r1', cells: { a: 'Rent' } }],
+    }));
+    expect(table.name).toBe('Budget');
+    expect(table.hideTitle).toBe(true);
+  });
+
+  it('defaults the name to Text Table and hideTitle to false', () => {
+    const table = parseTextTableData(JSON.stringify({
+      columns: [{ id: 'a', name: 'Item', type: 'text' }],
+      rows: [],
+    }));
+    expect(table.name).toBe('Text Table');
+    expect(table.hideTitle).toBe(false);
+    expect(parseTextTableData('{}').name).toBe('Text Table');
+  });
+
+  it('normalizes a blank name back to Text Table', () => {
+    const table = parseTextTableData(JSON.stringify({
+      name: '   ',
+      columns: [{ id: 'a', name: 'Item', type: 'text' }],
+      rows: [],
+    }));
+    expect(table.name).toBe('Text Table');
+  });
+
   it('normalizes unknown column types and survives malformed JSON', () => {
     expect(parseTextTableData('not json').columns).toHaveLength(4);
     const table = parseTextTableData(JSON.stringify({ columns: [{ id: 'a', name: 'A', type: 'wat' }], rows: [] }));

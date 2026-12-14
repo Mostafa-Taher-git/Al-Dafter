@@ -3382,6 +3382,60 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 .text-table-add-row { display: flex; align-items: center; gap: 5px; height: 28px; margin: 0 0 3px 6px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; color: var(--faint); font-size: 11px; }
 .text-table-add-row:hover { background: var(--hover); color: var(--text); }
 .text-table-empty { margin: 0; padding: 7px 10px; color: var(--faint); font-size: 11px; }
+/* Pass P: Text Table title, portaled menus, sizing and selection ring. */
+button.text-table-name { margin: 0 8px 0 0; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; text-align: start; }
+button.text-table-name:hover { background: var(--hover); color: var(--text); }
+.text-table-name-input { width: 180px; max-width: 40vw; height: 25px; margin-right: 8px; padding: 0 6px; border: 1px solid var(--blue); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 12px; font-weight: 600; }
+.text-table-menu-popover button[role='menuitem'] { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: start; }
+.text-table-menu-popover button[role='menuitem']:hover { background: var(--hover); }
+.text-table-column-menu { position: relative; top: auto; left: auto; display: flex; flex-direction: column; gap: 5px; width: 190px; padding: 6px; border: 1px solid var(--menu-border); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.text-table-row-menu { position: relative; top: auto; right: auto; display: flex; flex-direction: column; width: 160px; padding: 4px; border: 1px solid var(--menu-border); border-radius: 6px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
+.text-table th.text-table-select-head, .text-table td.text-table-select,
+.text-table th.text-table-add-column, .text-table td.text-table-add-column,
+.text-table th.text-table-row-actions-head, .text-table td.text-table-row-actions { min-width: 0; }
+.text-table th.text-table-select-head, .text-table td.text-table-select { width: 30px; }
+.text-table th.text-table-row-actions-head { width: 29px; min-width: 29px; }
+.text-table td { vertical-align: middle; }
+.text-table td.text-table-select { text-align: center; vertical-align: middle; }
+.text-table td.text-table-select input[type='checkbox'] { vertical-align: middle; margin: 0; accent-color: var(--blue); }
+.text-table-check { display: inline-block; vertical-align: middle; margin: 0 8px; accent-color: var(--blue); }
+.text-table tfoot td.text-table-select, .text-table tfoot td.text-table-add-column, .text-table tfoot td.text-table-row-actions { padding: 0; }
+/* Suppress BlockNote's blue selected-node ring on Text Tables (never wrap the block in a thick blue border). */
+.blocknote-workspace .bn-block-content[data-content-type='textTable'] > *::after,
+.blocknote-workspace .bn-block-content[data-content-type='textTable'].ProseMirror-selectednode > *::after,
+.blocknote-workspace .ProseMirror-selectednode > .bn-block-content[data-content-type='textTable'] > *::after,
+.blocknote-workspace .bn-block-outer:has(.text-table-block) .bn-block-content[data-content-type='textTable'] .ProseMirror-selectednode::after,
+.blocknote-workspace .bn-block-outer:has(.text-table-block) .text-table-block::after { box-shadow: none !important; background-color: transparent !important; background: transparent !important; }
+.blocknote-workspace .bn-block-outer:has(.text-table-block) .text-table-block::after { content: none !important; }
+.text-table-selection-pill > input { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
+.text-table-bulk-apply { min-height: 26px; padding: 2px 12px; border: 1px solid var(--blue); border-radius: 5px; background: var(--blue); color: #fff; font-size: 11px; font-weight: 500; cursor: pointer; }
+.text-table-bulk-apply:hover { background: var(--blue-hover); }
+/* Pass P: simple BlockNote tables themed in dark and light (never raw #ddd on dark). */
+.blocknote-workspace [data-content-type='table'] .tableWrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.blocknote-workspace [data-content-type='table'] table { min-width: 100%; border-collapse: collapse; color: var(--text); font-size: 14px; line-height: 1.5; }
+.blocknote-workspace [data-content-type='table'] th,
+.blocknote-workspace [data-content-type='table'] td { border: 1px solid var(--line-strong); padding: 6px 10px; color: var(--text); background: transparent; vertical-align: middle; }
+.blocknote-workspace [data-content-type='table'] th { background: var(--panel); font-weight: 600; text-align: start; }
+.blocknote-workspace [data-content-type='table'] td.ProseMirror-selectednode,
+.blocknote-workspace [data-content-type='table'] .selectedCell { background: color-mix(in srgb, var(--blue) 14%, transparent) !important; }
+.blocknote-workspace [data-content-type='table'] .bn-table-drop-cursor { background-color: var(--blue); }
+.blocknote-workspace [data-content-type='table'] [data-local-editor-value] { color: inherit; }
+/* Pass P: embedded database gutter (+ / grip), desktop-only, mirroring .bn-side-menu geometry. */
+.database-embedded-gutter { display: flex; align-items: center; flex: 0 0 auto; gap: 0; height: 24px; margin-inline-end: 2px; opacity: 0; transition: opacity .12s ease; }
+.database-embedded-title:hover .database-embedded-gutter,
+.database-embedded-title:focus-within .database-embedded-gutter,
+.database-embedded-gutter:focus-within { opacity: 1; }
+.database-embedded-gutter-button { display: grid; place-items: center; width: 24px; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--faint); cursor: pointer; }
+.database-embedded-gutter-button:hover, .database-embedded-gutter-button:focus-visible, .database-embedded-gutter-button[aria-expanded='true'] { background: var(--hover); color: var(--text); }
+.database-embedded-grip-icon { display: block; width: 14px; height: 14px; background-color: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><circle cx='2' cy='2' r='1.25'/><circle cx='6' cy='2' r='1.25'/><circle cx='10' cy='2' r='1.25'/><circle cx='2' cy='6' r='1.25'/><circle cx='6' cy='6' r='1.25'/><circle cx='10' cy='6' r='1.25'/><circle cx='2' cy='10' r='1.25'/><circle cx='6' cy='10' r='1.25'/><circle cx='10' cy='10' r='1.25'/></svg>") center / 14px 14px no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><circle cx='2' cy='2' r='1.25'/><circle cx='6' cy='2' r='1.25'/><circle cx='10' cy='2' r='1.25'/><circle cx='2' cy='6' r='1.25'/><circle cx='6' cy='6' r='1.25'/><circle cx='10' cy='6' r='1.25'/><circle cx='2' cy='10' r='1.25'/><circle cx='6' cy='10' r='1.25'/><circle cx='10' cy='10' r='1.25'/></svg>") center / 14px 14px no-repeat; }
+html[data-mobile='true'] .database-embedded-gutter { display: none !important; }
+/* Pass P: database views overflow + checkbox alignment polish (desktop & mobile safe). */
+.data-table td { vertical-align: middle; }
+.board-view, .database-board { max-width: 100%; overflow-x: auto; padding-bottom: 6px; }
+.gallery-view { max-width: 100%; }
+.calendar-view { max-width: 100%; overflow-x: auto; }
+.feed-view { max-width: 100%; }
+.list-view { max-width: 100%; overflow-x: auto; }
 
 /* ===== Pass F: HTML, Mermaid, Tabs ===== */
 .html-block, .mermaid-block, .tabs-block { display: flex; flex-direction: column; gap: 4px; width: 100%; margin: 8px 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }

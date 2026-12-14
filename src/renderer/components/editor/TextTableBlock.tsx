@@ -21,6 +21,8 @@ export interface TextTableColumn {
 }
 export interface TextTableRow { id: string; cells: Record<string, string> }
 export interface TextTableData {
+  name?: string;
+  hideTitle?: boolean;
   columns: TextTableColumn[];
   rows: TextTableRow[];
   hidden?: string[];
@@ -40,6 +42,8 @@ const COLUMN_TYPES: Array<{ value: TextTableColumnType; label: string }> = [
 ];
 
 const DEFAULT_DATA: TextTableData = {
+  name: 'Text Table',
+  hideTitle: false,
   columns: [
     { id: 'col-name', name: 'Name', type: 'text', width: 220 },
     { id: 'col-status', name: 'Status', type: 'select', width: 150, options: ['Todo', 'Doing', 'Done'] },
@@ -63,6 +67,8 @@ export function parseTextTableData(raw: string): TextTableData {
     const rows = Array.isArray(parsed.rows) ? parsed.rows.filter((row): row is TextTableRow => Boolean(row) && typeof row.id === 'string').map((row) => ({ id: row.id, cells: row.cells && typeof row.cells === 'object' ? row.cells : {} })) : [];
     if (columns.length === 0) return structuredClone(DEFAULT_DATA);
     return {
+      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'Text Table',
+      hideTitle: parsed.hideTitle === true,
       columns: columns.map((column) => ({ ...column, type: COLUMN_TYPES.some((item) => item.value === column.type) ? column.type : 'text' })),
       rows,
       hidden: Array.isArray(parsed.hidden) ? parsed.hidden.filter((id): id is string => typeof id === 'string') : [],
@@ -194,7 +200,14 @@ export const textTableSpec = createReactBlockSpec(
       const [sortOpen, setSortOpen] = useState(false);
       const [viewOpen, setViewOpen] = useState(false);
       const [columnMenu, setColumnMenu] = useState<string | null>(null);
+      const [columnMenuAnchor, setColumnMenuAnchor] = useState<HTMLElement | null>(null);
       const [rowMenu, setRowMenu] = useState<string | null>(null);
+      const [rowMenuAnchor, setRowMenuAnchor] = useState<HTMLElement | null>(null);
+      const [tableMenuOpen, setTableMenuOpen] = useState(false);
+      const [titleEditing, setTitleEditing] = useState(false);
+      const [titleDraft, setTitleDraft] = useState('');
+      const [bulkColumnId, setBulkColumnId] = useState('');
+      const [bulkValue, setBulkValue] = useState('');
       const [selectedRows, setSelectedRows] = useState<Set<string>>(() => new Set());
       const selectAllRef = useRef<HTMLInputElement>(null);
       const cellRefs = useRef(new Map<string, HTMLElement>());
@@ -250,7 +263,31 @@ export const textTableSpec = createReactBlockSpec(
       const addColumn = (): void => {
         const column: TextTableColumn = { id: nextId('col'), name: `Column ${data.columns.length + 1}`, type: 'text', width: 160 };
         commit({ ...data, columns: [...data.columns, column] });
-        setColumnMenu(column.id);
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+          const anchor = document.querySelector<HTMLElement>(`[data-text-table-column="${CSS.escape(column.id)}"]`);
+          setColumnMenuAnchor(anchor);
+          setColumnMenu(column.id);
+        }));
+      };
+      const commitTitle = (): void => {
+        const name = titleDraft.trim() || 'Text Table';
+        setTitleEditing(false);
+        if (name !== (dataRef.current.name ?? 'Text Table') || dataRef.current.hideTitle) commit({ ...dataRef.current, name, hideTitle: false });
+      };
+      const startTitleRename = (): void => {
+        setTitleDraft(dataRef.current.name ?? 'Text Table');
+        if (dataRef.current.hideTitle) commit({ ...dataRef.current, hideTitle: false });
+        setTitleEditing(true);
+      };
+      const applyBulkEdit = (): void => {
+        const column = dataRef.current.columns.find((item) => item.id === bulkColumnId);
+        if (!column || selectedRows.size === 0) return;
+        commit({
+          ...dataRef.current,
+          rows: dataRef.current.rows.map((row) => selectedRows.has(row.id) ? { ...row, cells: { ...row.cells, [column.id]: bulkValue } } : row),
+        });
+        setBulkColumnId('');
+        setBulkValue('');
       };
       const updateColumn = (id: string, patch: Partial<TextTableColumn>): void => {
         commit({ ...data, columns: data.columns.map((column) => column.id === id ? { ...column, ...patch } : column) });
@@ -258,6 +295,7 @@ export const textTableSpec = createReactBlockSpec(
       const deleteColumn = (id: string): void => {
         commit({ ...data, columns: data.columns.filter((column) => column.id !== id), rows: data.rows.map((row) => { const cells = { ...row.cells }; delete cells[id]; return { ...row, cells }; }) });
         setColumnMenu(null);
+        setColumnMenuAnchor(null);
       };
       const moveRow = (id: string, direction: -1 | 1): void => {
         const index = data.rows.findIndex((row) => row.id === id);
@@ -283,11 +321,13 @@ export const textTableSpec = createReactBlockSpec(
       const someRowsSelected = selectedRows.size > 0 && !allRowsSelected;
       useEffect(() => { if (selectAllRef.current) selectAllRef.current.indeterminate = someRowsSelected; }, [someRowsSelected]);
       const toggleAllRows = (): void => setSelectedRows((current) => current.size >= rows.length ? new Set() : new Set(rows.map((row) => row.id)));
-      const deleteSelectedRows = (): void => { commit({ ...data, rows: data.rows.filter((row) => !selectedRows.has(row.id)) }); setSelectedRows(new Set()); };
+      const deleteSelectedRows = (): void => { commit({ ...data, rows: data.rows.filter((row) => !selectedRows.has(row.id)) }); setSelectedRows(new Set()); setBulkColumnId(''); setBulkValue(''); };
       const duplicateSelectedRows = (): void => {
         const copies = data.rows.filter((row) => selectedRows.has(row.id)).map((row) => ({ id: nextId('row'), cells: { ...row.cells } }));
         commit({ ...data, rows: [...data.rows, ...copies] });
         setSelectedRows(new Set());
+        setBulkColumnId('');
+        setBulkValue('');
       };
 
       const focusCell = (rowIndex: number, columnIndex: number): void => {
@@ -328,11 +368,48 @@ export const textTableSpec = createReactBlockSpec(
 
       const menuColumn = columnMenu ? columnById.get(columnMenu) ?? null : null;
       const allHidden = visibleColumns.length === 0;
+      // Explicit table width (like DatabaseTableView) so fixed layout never
+      // stretches the 30px/29px tail columns leaving dead space past +.
+      const tableWidth = 30 + visibleColumns.reduce((sum, column) => sum + (column.width ?? 150), 0) + 30 + 29;
 
       return (
         <div className="text-table-block" data-block-id={block.id}>
           <div className="text-table-toolbar">
-            <strong className="text-table-name">Text Table</strong>
+            {!data.hideTitle && (titleEditing ? (
+              <input
+                className="text-table-name-input"
+                autoFocus
+                value={titleDraft}
+                dir="auto"
+                aria-label="Text table title"
+                placeholder="Text Table"
+                onChange={(event) => setTitleDraft(event.target.value)}
+                onBlur={commitTitle}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+                  if (event.key === 'Escape') { event.preventDefault(); setTitleEditing(false); }
+                }}
+              />
+            ) : (
+              <button type="button" className="text-table-name" aria-label="Rename text table" title="Click to rename" onClick={startTitleRename}>{data.name ?? 'Text Table'}</button>
+            ))}
+            <NotionPopover
+              open={tableMenuOpen}
+              onOpenChange={setTableMenuOpen}
+              className="text-table-popover text-table-menu-popover"
+              role="menu"
+              ariaLabel="Text table menu"
+              align="start"
+              trigger={<button type="button" className="text-table-tool text-table-menu-button" aria-label="Text table menu" aria-expanded={tableMenuOpen}><MoreHorizontal size={15} /></button>}
+            >
+              <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); startTitleRename(); }}>Rename</button>
+              <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); commit({ ...dataRef.current, hideTitle: !dataRef.current.hideTitle }); }}>{data.hideTitle ? 'Show title' : 'Hide title'}</button>
+              <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); addRow(); }}>Add row</button>
+              <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); addColumn(); }}>Add column</button>
+              <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); setSearch(''); commit({ ...dataRef.current, filter: null, sort: null }); }}>Clear filters &amp; sort</button>
+              <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); commit({ ...dataRef.current, columns: dataRef.current.columns.map((column) => ({ id: column.id, name: column.name, type: column.type, options: column.options })) }); }}>Reset column widths</button>
+              <button type="button" role="menuitem" className="text-table-danger" onClick={() => { setTableMenuOpen(false); editor.removeBlocks([block.id]); }}>Delete table</button>
+            </NotionPopover>
             {searchOpen ? (
               <span className="text-table-search">
                 <Search size={13} />
@@ -376,21 +453,36 @@ export const textTableSpec = createReactBlockSpec(
           </div>
 
           <div className="text-table-scroll">
-            <table className="text-table">
+            <table className="text-table" style={{ width: tableWidth }}>
+              <colgroup>
+                <col style={{ width: 30 }} />
+                {visibleColumns.map((column) => <col key={column.id} style={{ width: column.width ?? 150 }} />)}
+                <col style={{ width: 30 }} />
+                <col style={{ width: 29 }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="text-table-select-head">
                     <input ref={selectAllRef} type="checkbox" aria-label="Select all rows" checked={allRowsSelected} onChange={toggleAllRows} />
                   </th>
                   {visibleColumns.map((column) => (
-                    <th key={column.id} style={{ width: column.width ?? 150 }}>
+                    <th key={column.id}>
                       <div className="text-table-head">
-                        <button type="button" className="text-table-head-name" aria-label={`Edit ${column.name}`} onClick={() => setColumnMenu(columnMenu === column.id ? null : column.id)} title={`Edit ${column.name}`}>
+                        <button type="button" className="text-table-head-name" data-text-table-column={column.id} aria-label={`Edit ${column.name}`} aria-expanded={columnMenu === column.id} onClick={(event) => { if (columnMenu === column.id) { setColumnMenu(null); setColumnMenuAnchor(null); } else { setColumnMenuAnchor(event.currentTarget); setColumnMenu(column.id); } }} title={`Edit ${column.name}`}>
                           <span className="text-table-type-glyph" aria-hidden="true">{column.type === 'number' ? '#' : column.type === 'checkbox' ? '☑' : column.type === 'date' ? '📅' : column.type === 'select' ? '▾' : column.type === 'multiSelect' ? '≡' : column.type === 'url' ? '🔗' : 'Aa'}</span>
                           {column.name}
                         </button>
                         {columnMenu === column.id && menuColumn && (
-                          <div className="text-table-column-menu" role="dialog" aria-label={`${column.name} settings`}>
+                          <NotionPopover
+                            open
+                            onOpenChange={(open) => { if (!open) { setColumnMenu(null); setColumnMenuAnchor(null); } }}
+                            anchor={columnMenuAnchor ?? undefined}
+                            className="text-table-column-menu"
+                            role="dialog"
+                            ariaLabel={`${column.name} settings`}
+                            side="bottom"
+                            align="start"
+                          >
                             <input value={menuColumn.name} aria-label="Column name" onChange={(event) => updateColumn(menuColumn.id, { name: event.target.value })} />
                             <NotionSelect aria-label="Column type" value={menuColumn.type} onChange={(event) => updateColumn(menuColumn.id, { type: event.target.value as TextTableColumnType })}>
                               {COLUMN_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
@@ -399,7 +491,7 @@ export const textTableSpec = createReactBlockSpec(
                               <input value={(menuColumn.options ?? []).join(', ')} placeholder="Options, comma separated" aria-label="Column options" onChange={(event) => updateColumn(menuColumn.id, { options: event.target.value.split(',').map((option) => option.trim()).filter(Boolean) })} />
                             )}
                             <button type="button" className="text-table-danger" onClick={() => deleteColumn(menuColumn.id)}><Trash2 size={13} />Delete column</button>
-                          </div>
+                          </NotionPopover>
                         )}
                         <span className="text-table-resize" onPointerDown={(event) => startResize(event, column)} aria-hidden="true" />
                       </div>
@@ -413,15 +505,14 @@ export const textTableSpec = createReactBlockSpec(
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
-                  const rowIndex = rows.indexOf(row);
+                {rows.map((row, rowIndex) => {
                   return (
                     <tr key={row.id}>
                       <td className="text-table-select">
                         <input type="checkbox" aria-label={`Select row ${rowIndex + 1}`} checked={selectedRows.has(row.id)} onChange={() => toggleRowSelected(row.id)} />
                       </td>
                       {visibleColumns.map((column, columnIndex) => (
-                        <td key={column.id} style={{ width: column.width ?? 150 }}>
+                        <td key={column.id}>
                           <CellInput
                             column={column}
                             value={row.cells[column.id] ?? ''}
@@ -433,14 +524,23 @@ export const textTableSpec = createReactBlockSpec(
                       ))}
                       <td className="text-table-add-column" />
                       <td className="text-table-row-actions">
-                        <button type="button" aria-label="Row actions" onClick={() => setRowMenu(rowMenu === row.id ? null : row.id)}><MoreHorizontal size={14} /></button>
+                        <button type="button" aria-label="Row actions" aria-expanded={rowMenu === row.id} onClick={(event) => { if (rowMenu === row.id) { setRowMenu(null); setRowMenuAnchor(null); } else { setRowMenuAnchor(event.currentTarget); setRowMenu(row.id); } }}><MoreHorizontal size={14} /></button>
                         {rowMenu === row.id && (
-                          <div className="text-table-row-menu" role="menu" aria-label="Row actions">
-                            <button type="button" role="menuitem" onClick={() => { duplicateRow(row.id); setRowMenu(null); }}>Duplicate row</button>
+                          <NotionPopover
+                            open
+                            onOpenChange={(open) => { if (!open) { setRowMenu(null); setRowMenuAnchor(null); } }}
+                            anchor={rowMenuAnchor ?? undefined}
+                            className="text-table-row-menu"
+                            role="menu"
+                            ariaLabel="Row actions"
+                            side="bottom"
+                            align="end"
+                          >
+                            <button type="button" role="menuitem" onClick={() => { duplicateRow(row.id); setRowMenu(null); setRowMenuAnchor(null); }}>Duplicate row</button>
                             <button type="button" role="menuitem" onClick={() => moveRow(row.id, -1)}><ArrowUp size={12} />Move up</button>
                             <button type="button" role="menuitem" onClick={() => moveRow(row.id, 1)}><ArrowDown size={12} />Move down</button>
-                            <button type="button" role="menuitem" className="text-table-danger" onClick={() => { deleteRow(row.id); setRowMenu(null); }}><Trash2 size={12} />Delete row</button>
-                          </div>
+                            <button type="button" role="menuitem" className="text-table-danger" onClick={() => { deleteRow(row.id); setRowMenu(null); setRowMenuAnchor(null); }}><Trash2 size={12} />Delete row</button>
+                          </NotionPopover>
                         )}
                       </td>
                     </tr>
@@ -450,6 +550,7 @@ export const textTableSpec = createReactBlockSpec(
               {visibleColumns.length > 0 && (
                 <tfoot>
                   <tr>
+                    <td className="text-table-select" aria-hidden="true" />
                     {visibleColumns.map((column) => (
                       <td key={column.id}>
                         <NotionSelect aria-label={`Calculate ${column.name}`} className="text-table-calc-select" value={data.aggregate?.[column.id] ?? ''} onChange={(event) => {
@@ -468,7 +569,7 @@ export const textTableSpec = createReactBlockSpec(
                         {data.aggregate?.[column.id] && <span className="text-table-calc-value">{aggregateValue(rows, column, data.aggregate[column.id]!)}</span>}
                       </td>
                     ))}
-                    <td /><td /><td />
+                    <td className="text-table-add-column" aria-hidden="true" /><td className="text-table-row-actions" aria-hidden="true" />
                   </tr>
                 </tfoot>
               )}
@@ -481,12 +582,27 @@ export const textTableSpec = createReactBlockSpec(
             <div className="database-selection-pill text-table-selection-pill" role="toolbar" aria-label="Bulk edit selected rows">
               <strong className="bulk-edit-count">{selectedRows.size} selected</strong>
               <span className="bulk-pill-divider" aria-hidden="true" />
-              {visibleColumns.map((column) => (
-                <span className="bulk-property-chip" key={column.id}>
-                  <span className="bulk-chip-icon" aria-hidden="true">{column.type === 'number' ? '#' : column.type === 'checkbox' ? '☑' : column.type === 'date' ? '📅' : column.type === 'select' ? '⊙' : column.type === 'multiSelect' ? '☰' : 'Aa'}</span>{column.name}
-                </span>
-              ))}
+              <div className="bulk-property-chips" role="group" aria-label="Edit a property">
+                {visibleColumns.map((column) => (
+                  <button
+                    type="button"
+                    key={column.id}
+                    className={`bulk-property-chip${bulkColumnId === column.id ? ' is-armed' : ''}`}
+                    aria-label={`Edit ${column.name}`}
+                    aria-pressed={bulkColumnId === column.id}
+                    onClick={() => { setBulkColumnId(column.id); setBulkValue((current) => bulkColumnId === column.id ? current : ''); }}
+                  >
+                    <span className="bulk-chip-icon" aria-hidden="true">{column.type === 'number' ? '#' : column.type === 'checkbox' ? '☑' : column.type === 'date' ? '📅' : column.type === 'select' ? '⊙' : column.type === 'multiSelect' ? '☰' : 'Aa'}</span>{column.name}
+                  </button>
+                ))}
+              </div>
               <span className="bulk-pill-divider" aria-hidden="true" />
+              {bulkColumnId && (
+                <>
+                  <input aria-label="Bulk edit value" placeholder="New value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyBulkEdit(); } }} />
+                  <button type="button" className="bulk-edit-apply text-table-bulk-apply" onClick={applyBulkEdit}>Apply</button>
+                </>
+              )}
               <button type="button" className="bulk-pill-icon" aria-label="Delete selected rows" onClick={deleteSelectedRows}><Trash2 size={14} /></button>
               <button type="button" className="bulk-pill-icon" aria-label="Duplicate selected rows" onClick={duplicateSelectedRows}><Copy size={14} /></button>
               <button type="button" className="bulk-pill-icon" aria-label="Clear row selection" onClick={() => setSelectedRows(new Set())}>×</button>

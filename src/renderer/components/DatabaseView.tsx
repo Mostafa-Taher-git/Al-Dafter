@@ -14,7 +14,7 @@ import type {
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
 import { useCustomEmoji } from '../custom-emoji-context';
-import { NotionAlertDialog, NotionPopover } from './RadixUI';
+import { NotionAlertDialog, NotionPopover, NotionTooltip } from './RadixUI';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, PropertyEditor } from './database-filters';
@@ -45,10 +45,12 @@ interface Props {
   onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
   profileName?: string;
   onCustomizeLayout?: () => void;
+  /** Embedded only: insert/focus a paragraph below the database in the host page editor. */
+  onAddBlockBelow?: () => void | Promise<void>;
   layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }>; propertyIcons?: boolean; templates?: boolean };
 }
 
-export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, profileName, onCustomizeLayout, layoutConfig }: Props): React.ReactElement {
+export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, profileName, onCustomizeLayout, onAddBlockBelow, layoutConfig }: Props): React.ReactElement {
   const { customEmojis } = useCustomEmoji();
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,6 +85,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [hostPageState, setHostPageState] = useState<{ favorite: boolean; locked: boolean } | null>(null);
   const [moveTargets, setMoveTargets] = useState<PageRecord[]>([]);
   const titleMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const [titleMenuAnchorEl, setTitleMenuAnchorEl] = useState<HTMLElement | null>(null);
+  const gutterGripRef = useRef<HTMLButtonElement>(null);
   const titleMenuSearchRef = useRef<HTMLInputElement>(null);
   const duplicateMenuButtonRef = useRef<HTMLButtonElement>(null);
   const moveMenuButtonRef = useRef<HTMLButtonElement>(null);
@@ -1277,13 +1281,25 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const titleMenuMatches = (label: string): boolean => !titleMenuQueryLower || label.toLowerCase().includes(titleMenuQueryLower);
   const titleMenu = (
     <div className="database-title-menu-wrap">
+      <button
+        ref={titleMenuButtonRef}
+        type="button"
+        className="database-title-menu-button"
+        aria-label="Database title menu"
+        aria-expanded={titleMenuOpen && titleMenuAnchorEl !== gutterGripRef.current}
+        onClick={(event) => {
+          const anchor = event.currentTarget;
+          if (titleMenuOpen && titleMenuAnchorEl === anchor) handleTitleMenuOpen(false);
+          else { setTitleMenuAnchorEl(anchor); handleTitleMenuOpen(true); }
+        }}
+      ><MoreHorizontal size={16} /></button>
       <NotionPopover
         open={titleMenuOpen}
         onOpenChange={handleTitleMenuOpen}
         className="database-popover database-title-menu"
         role="menu"
         ariaLabel="Database title menu"
-        trigger={<button ref={titleMenuButtonRef} type="button" className="database-title-menu-button" aria-label="Database title menu" aria-expanded={titleMenuOpen}><MoreHorizontal size={16} /></button>}
+        anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
         onPointerDownOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
         onFocusOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
       >
@@ -1375,7 +1391,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         role="dialog"
         ariaLabel="Choose database icon"
         onFocusOutside={(event) => event.preventDefault()}
-        anchor={titleMenuButtonRef.current ?? undefined}
+        anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
       >
         <div className="popover-title">Icon</div>
         <div className="database-icon-grid">
@@ -1402,6 +1418,30 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     <section className={`database-view ${embedded ? 'is-embedded' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
       {embedded ? (
         <div className="database-embedded-title">
+          <div className="database-embedded-gutter">
+            <NotionTooltip label="Click to add below" side="bottom">
+              <button
+                type="button"
+                className="database-embedded-gutter-button"
+                aria-label="Add block below database"
+                onClick={() => { void onAddBlockBelow?.(); }}
+              ><Plus size={16} /></button>
+            </NotionTooltip>
+            <NotionTooltip label="Click to open menu" side="bottom">
+              <button
+                ref={gutterGripRef}
+                type="button"
+                className="database-embedded-gutter-button database-embedded-grip"
+                aria-label="Database block actions"
+                aria-expanded={titleMenuOpen && titleMenuAnchorEl === gutterGripRef.current}
+                onClick={(event) => {
+                  const anchor = event.currentTarget;
+                  if (titleMenuOpen && titleMenuAnchorEl === anchor) handleTitleMenuOpen(false);
+                  else { setTitleMenuAnchorEl(anchor); handleTitleMenuOpen(true); }
+                }}
+              ><span className="database-embedded-grip-icon" aria-hidden="true" /></button>
+            </NotionTooltip>
+          </div>
           <div className="database-title-block">{titleField(true)}</div>
           {titleMenu}
         </div>

@@ -56,6 +56,34 @@ describe('lead audit: sync round-trip for embed, listFormat and database rebind'
     expect(received.databases.find((item) => item.id === 'db-1')?.pageId).toBeNull();
   });
 
+  it('round-trips Text Table name/hideTitle through CRDT sync', () => {
+    const tableJson = JSON.stringify({
+      name: 'Budget',
+      hideTitle: true,
+      columns: [{ id: 'a', name: 'Item', type: 'text' }],
+      rows: [{ id: 'r1', cells: { a: 'Rent' } }],
+    });
+    const withTable = normalizeWorkspaceSnapshot({
+      pages: [page('page-1', 'Audit page')],
+      blocks: [block('tt-1', 'textTable', { data: { table: tableJson } })],
+      databases: [],
+      databaseRows: [],
+      comments: [],
+      settings: { version: 1 },
+      assets: [],
+      assetChunks: [],
+    });
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    applySnapshotToDoc(docA, withTable);
+    syncDocs(docA, docB);
+    const received = snapshotFromDoc(docB).blocks.find((item) => item.id === 'tt-1');
+    expect(received?.kind).toBe('textTable');
+    const parsed = JSON.parse(String(received?.data.table ?? '{}')) as { name?: string; hideTitle?: boolean };
+    expect(parsed.name).toBe('Budget');
+    expect(parsed.hideTitle).toBe(true);
+  });
+
   it('propagates Turn-into-page database rebinding to the other peer', () => {
     const docA = new Y.Doc();
     const docB = new Y.Doc();

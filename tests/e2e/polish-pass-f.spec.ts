@@ -158,7 +158,8 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
 
     await table.getByLabel('Name cell').first().fill('Alpha row');
     await table.getByRole('button', { name: 'Add column' }).click();
-    const columnMenu = table.locator('.text-table-column-menu');
+    // Column settings portal to <body> (Pass P: no clipping inside the scroll container).
+    const columnMenu = page.locator('.text-table-column-menu');
     await expect(columnMenu).toBeVisible();
     await columnMenu.getByLabel('Column name').fill('Score');
     await selectOption(columnMenu.getByLabel('Column type'), 'number');
