@@ -353,6 +353,9 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
     }
   }
   if (kind.startsWith('toggle') && typeof source.collapsed === 'boolean') result.collapsed = source.collapsed;
+  if ((kind === 'bulleted' || kind === 'numbered' || kind === 'checklist') && typeof source.listFormat === 'string' && ['disc', 'circle', 'square', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'plain'].includes(source.listFormat)) {
+    result.listFormat = source.listFormat;
+  }
   if (typeof source.language === 'string') result.language = source.language.slice(0, 40);
   if (typeof source.wrap === 'boolean') result.wrap = source.wrap;
   if (kind === 'callout' && typeof source.icon === 'string') result.icon = source.icon.slice(0, 20);

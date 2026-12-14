@@ -96,7 +96,7 @@ describe('P2P offline conflict convergence', () => {
       root.layout = { ...root.layout, propertiesMode: 'hidden' };
       const shared = snapshot.blocks.find((item) => item.id === 'block-1')!;
       shared.content = '<p>A text</p>';
-      shared.data = { color: 'red' };
+      shared.data = { color: 'red', listFormat: 'square' };
       snapshot.blocks.push(block('block-a', 'page-root', '<p>Inserted by A</p>', { position: 2 }));
       snapshot.databases[0]!.columns.push({ id: 'due', name: 'Due', type: 'date' });
       snapshot.databases[0]!.viewConfig = { groupBy: 'status' };
@@ -149,6 +149,7 @@ describe('P2P offline conflict convergence', () => {
     const shared = result.left.blocks.find((item) => item.id === 'block-1')!;
     expect(shared.content.length).toBeGreaterThan(0);
     expect(shared.content).toBe(result.right.blocks.find((item) => item.id === 'block-1')!.content);
+    expect(shared.data.listFormat).toBe('square');
     // Database columns union, same-cell conflict resolves once, other cells survive.
     const database = result.left.databases[0]!;
     expect(database.columns.map((column) => column.id)).toEqual(expect.arrayContaining(['title', 'status', 'owner', 'due', 'priority']));

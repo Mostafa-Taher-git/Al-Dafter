@@ -394,3 +394,71 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
   }
 });
 
+
+test('multi-block selection: header count, homogeneous gate, duplicate and delete all', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForSelector('.app-shell');
+    const pageId = await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'Multi select page' });
+      await window.alDafter.blocks.insert(created.page.id, [
+        { kind: 'paragraph', content: '<p>Alpha block</p>' },
+        { kind: 'paragraph', content: '<p>Beta block</p>' },
+        { kind: 'paragraph', content: '<p>Gamma block</p>' },
+        { kind: 'heading2', content: '<h2>Heading block</h2>' },
+      ]);
+      return created.page.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    const selectRange = async (first: number, second: number): Promise<void> => {
+      await page.locator('.bn-inline-content').nth(first).click();
+      await page.keyboard.down('Shift');
+      await page.locator('.bn-inline-content').nth(second).click();
+      await page.keyboard.up('Shift');
+    };
+    const menu = page.locator('.notion-block-menu');
+    const outerCount = (): Promise<number> => page.locator('.bn-block-outer').count();
+    const openMenuOn = async (index: number): Promise<number> => {
+      await page.locator('.bn-block-outer').nth(index).hover({ position: { x: 4, y: 8 } });
+      await page.locator('.bn-side-menu .bn-button').last().click();
+      await expect(menu).toBeVisible();
+      const label = await menu.locator('.notion-block-menu-type').innerText();
+      const count = Number(label.split(' ')[0]);
+      expect(label).toMatch(/^\d+ blocks$/i);
+      expect(count).toBeGreaterThan(1);
+      return count;
+    };
+
+    // Mixed paragraph + heading: Turn into is hidden.
+    await selectRange(1, 3);
+    await openMenuOn(1);
+    await expect(menu.getByRole('menuitem', { name: /Turn into/ })).toHaveCount(0);
+    await expect(page.locator('style[data-handle-highlight]')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+
+    // Duplicate all selected blocks.
+    await selectRange(1, 2);
+    const selectedForDuplicate = await openMenuOn(1);
+    const beforeDuplicate = await outerCount();
+    await menu.getByRole('menuitem', { name: /Duplicate all/ }).click();
+    await expect.poll(outerCount).toBe(beforeDuplicate + selectedForDuplicate);
+
+    // Delete all selected blocks.
+    await selectRange(1, 2);
+    const selectedForDelete = await openMenuOn(1);
+    const beforeDelete = await outerCount();
+    await menu.getByRole('menuitem', { name: /Delete all/ }).click();
+    await expect.poll(outerCount).toBe(beforeDelete - selectedForDelete);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

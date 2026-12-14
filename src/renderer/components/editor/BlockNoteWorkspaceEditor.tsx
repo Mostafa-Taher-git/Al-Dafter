@@ -542,12 +542,17 @@ function NotionBlockHandleMenu({
   const [open, setOpen] = useState(false);
   const [blockId, setBlockId] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout' | 'align'; rect: DOMRect } | null>(null);
+  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat'; rect: DOMRect } | null>(null);
   // Second-level Page-in flyout: separate state so the Turn flyout stays mounted.
   const [pageIn, setPageIn] = useState<{ rect: DOMRect } | null>(null);
   const [pageInQuery, setPageInQuery] = useState('');
   const ui = useEditorUI();
   const [menuSide, setMenuSide] = useState<'left' | 'right'>('right');
+  const selectedBlocks = (() => { try { return editor.getSelection()?.blocks ?? []; } catch { return []; } })();
+  const multiBlocks = selectedBlocks.length > 1 ? selectedBlocks : [];
+  const targetIds = multiBlocks.length > 1 ? multiBlocks.map((item) => item.id) : blockId ? [blockId] : [];
+  const isMulti = multiBlocks.length > 1;
+  const homogeneous = isMulti && multiBlocks.every((item) => item.type === multiBlocks[0]!.type);
   const [query, setQuery] = useState('');
   const [moveQuery, setMoveQuery] = useState('');
   const [lastColor, setLastColor] = useState<string>(() => {
@@ -591,20 +596,41 @@ function NotionBlockHandleMenu({
     return () => window.clearTimeout(timer);
   }, [open]);
 
+  // Notion list markers: inject scoped rules for persisted listFormat values.
+  useEffect(() => {
+    const glyphs: Record<string, string> = { disc: '•', circle: '◦', square: '▪' };
+    const rules: string[] = [];
+    for (const item of blocks) {
+      if (item.kind !== 'bulleted') continue;
+      const glyph = glyphs[String(item.data.listFormat ?? '')];
+      if (!glyph) continue;
+      rules.push(`.bn-block-outer[data-id="${CSS.escape(item.id)}"] .bn-block-content[data-content-type="bulletListItem"]{--bn-bullet-marker:"${glyph}";}`);
+    }
+    if (rules.length === 0) return;
+    const element = document.createElement('style');
+    element.id = 'al-list-format-styles';
+    element.textContent = rules.join(' ');
+    document.head.appendChild(element);
+    return () => element.remove();
+  }, [blocks]);
+
   // Notion tints the target block while its grip menu is open. Injecting a
   // scoped rule survives BlockNote re-rendering the block DOM.
   useEffect(() => {
     if (!open || !blockId) return;
+    const ids = targetIds.map((id) => CSS.escape(id));
+    const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
     const style = document.createElement('style');
     style.setAttribute('data-handle-highlight', 'true');
-    style.textContent = `.bn-block-outer[data-id="${CSS.escape(blockId)}"] > .bn-block { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }\n:root[data-theme='light'] .bn-block-outer[data-id="${CSS.escape(blockId)}"] > .bn-block { background: rgb(35 131 226 / 6%); }`;
+    style.textContent = `${selector} { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }\n:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 6%); }`;
     document.head.appendChild(style);
     return () => style.remove();
-  }, [open, blockId]);
+  }, [open, targetIds.join(',')]);
 
 
 
   const block = blockId ? editor.getBlock(blockId) : null;
+
   const stored = blockId ? blocks.find((item) => item.id === blockId) : undefined;
   const text = block ? inlinePlainText(block.content) : '';
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -612,6 +638,22 @@ function NotionBlockHandleMenu({
   const matches = (label: string): boolean => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
   const isEmbed = block?.type === 'embed';
   const mediaType = block && ['file', 'image', 'video', 'audio'].includes(block.type) ? block.type : null;
+  const listKind = block?.type === 'bulletListItem' ? 'bulleted' : block?.type === 'numberedListItem' ? 'numbered' : block?.type === 'checkListItem' ? 'checklist' : null;
+  const storedListFormat = String(blocks.find((item) => item.id === block?.id)?.data.listFormat ?? 'default');
+  // Notion's bulleted set is owner-transcribed (Default/Disc/Circle/Square);
+  // numbered and to-do sets still need a Notion desktop transcription.
+  const listFormatOptions = listKind === 'bulleted'
+    ? [{ value: 'default', label: 'Default' }, { value: 'disc', label: 'Disc' }, { value: 'circle', label: 'Circle' }, { value: 'square', label: 'Square' }]
+    : [];
+  const applyListFormat = (value: string): void => {
+    if (!block) return;
+    run(async () => {
+      const fresh = await api.blocks.get(block.id);
+      const data = { ...fresh.data };
+      if (value === 'default') delete data.listFormat; else data.listFormat = value;
+      await api.blocks.update(block.id, { data });
+    });
+  };
   const mediaProps = (block?.props ?? {}) as Record<string, unknown>;
   const mediaUrl = String(mediaProps.url ?? '');
   const [mediaField, setMediaField] = useState<{ field: 'caption' | 'name'; value: string } | null>(null);
@@ -643,7 +685,7 @@ function NotionBlockHandleMenu({
     const left = Math.max(itemRect.right, parentRect?.right ?? itemRect.right);
     setPageIn({ rect: new DOMRect(left, itemRect.top, 0, itemRect.height) });
   };
-  const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout' | 'align', event: React.MouseEvent<HTMLButtonElement>): void => {
+  const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat', event: React.MouseEvent<HTMLButtonElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect();
     setFlyout((current) => current?.id === id ? current : { id, rect });
   };
@@ -655,10 +697,12 @@ function NotionBlockHandleMenu({
     });
   };
   const applyColor = (kind: 'text' | 'background', color: string): void => {
-    if (!blockId) return;
+    if (targetIds.length === 0) return;
     run(() => {
-      try { editor.updateBlock(blockId, { props: kind === 'text' ? { textColor: color } : { backgroundColor: color } } as never); }
-      catch { onError('This block does not support colors.'); }
+      for (const id of targetIds) {
+        try { editor.updateBlock(id, { props: kind === 'text' ? { textColor: color } : { backgroundColor: color } } as never); }
+        catch { onError('This block does not support colors.'); }
+      }
       try { window.localStorage.setItem('al-dafter-last-block-color', color); } catch { /* local only */ }
       setLastColor(color);
     });
@@ -755,9 +799,9 @@ function NotionBlockHandleMenu({
           <Search size={13} aria-hidden="true" />
           <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search actions…" aria-label="Search block actions" />
         </div>
-        <div className="notion-block-menu-type">{block ? blockTypeLabel(block) : 'Block'}</div>
+        <div className="notion-block-menu-type">{isMulti ? `${targetIds.length} blocks` : block ? blockTypeLabel(block) : 'Block'}</div>
 
-        {!isEmbed && !mediaType && matches('Turn into') && (
+        {!isEmbed && !mediaType && (!isMulti || homogeneous) && matches('Turn into') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => openFlyout('turn', event)} onClick={(event) => openFlyout('turn', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">↻</span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
@@ -794,14 +838,26 @@ function NotionBlockHandleMenu({
         )}
         {isEmbed && matches('Open in browser') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void api.openExternal(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span></button>}
         {isEmbed && matches('Copy link to original') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void navigator.clipboard.writeText(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span></button>}
+        {listFormatOptions.length > 0 && (!isMulti || homogeneous) && matches('List format') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'listformat'} onMouseEnter={(event) => openFlyout('listformat', event)} onClick={(event) => openFlyout('listformat', event)}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>List format</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
         {matches('Copy link to block') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
-        {matches('Duplicate') && onDuplicate && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => blockId && run(() => onDuplicate(blockId))}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>}
+        {matches('Duplicate') && onDuplicate && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
+            for (const id of targetIds) await onDuplicate(id);
+          })}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate{isMulti ? ' all' : ''}</span><kbd>Ctrl+D</kbd></button>
+        )}
         {matches('Move to') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => openFlyout('move', event)} onClick={(event) => openFlyout('move', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">↪</span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => blockId && run(() => onDelete(blockId))}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete</span><kbd>Del</kbd></button>}
+        {matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
+          if (isMulti) editor.removeBlocks(targetIds);
+          else if (blockId) await onDelete(blockId);
+        })}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete{isMulti ? ' all' : ''}</span><kbd>Del</kbd></button>}
         {matches('Comment') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true">💬</span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>}
 
         {mediaField && (
@@ -814,15 +870,36 @@ function NotionBlockHandleMenu({
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
-                  if (block) {
-                    // Vault data path keeps captions/names even when the mounted
-                    // editor's prop round-trip lags, then mirror for instant feedback.
-                    const current = blocks.find((item) => item.id === block.id);
-                    const nextData = { ...(current?.data ?? {}), [mediaField.field]: mediaField.value };
-                    void api.blocks.update(block.id, { data: nextData }).catch((error) => onError(error instanceof Error ? error.message : String(error)));
-                    try { editor.updateBlock(block.id, { props: { [mediaField.field]: mediaField.value } } as never); } catch { /* persisted through data */ }
-                  }
+                  const target = block;
+                  const field = mediaField.field;
+                  const value = mediaField.value;
                   setMediaField(null);
+                  if (!target) return;
+                  void (async () => {
+                    try {
+                      // 1) The editor document is the source of truth for props.
+                      editor.updateBlock(target.id, { props: { [field]: value } } as never);
+                      // 2) Wait for the synchronous persistence flush to land.
+                      await new Promise<void>((resolve) => {
+                        let settled = false;
+                        const finish = (): void => {
+                          if (settled) return;
+                          settled = true;
+                          document.removeEventListener('al-dafter:blocks-flushed', finish);
+                          window.clearTimeout(timer);
+                          resolve();
+                        };
+                        const timer = window.setTimeout(finish, 2500);
+                        document.addEventListener('al-dafter:blocks-flushed', finish);
+                        document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+                      });
+                      // 3) Re-read FRESH (never the stale menu snapshot) and write atomically.
+                      const fresh = await api.blocks.get(target.id);
+                      if (fresh.data[field] !== value) await api.blocks.update(target.id, { data: { ...fresh.data, [field]: value } });
+                    } catch (error) {
+                      onError(error instanceof Error ? error.message : String(error));
+                    }
+                  })();
                 }
                 if (event.key === 'Escape') setMediaField(null);
               }}
@@ -979,6 +1056,26 @@ function NotionBlockHandleMenu({
             <button type="button" role="menuitem" key={color} title={color} aria-label={`${color} callout color`} className={`notion-color-swatch background-${color}`} onClick={() => { if (blockId) editor.updateBlock(blockId, { props: { color } } as never); setFlyout(null); }} />
           ))}
         </div>
+      </NotionPopover>
+
+      <NotionPopover
+        open={flyout?.id === 'listformat'}
+        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        anchor={flyout?.id === 'listformat' ? rectAnchor(flyout.rect) : null}
+        className="bn-drag-handle-submenu notion-block-flyout notion-listformat-flyout"
+        role="group"
+        ariaLabel="List format"
+        side="right"
+        align="start"
+        avoidCollisions={false}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        {listFormatOptions.map((option) => (
+          <button type="button" role="menuitem" key={option.value} className="notion-block-menu-item" aria-current={storedListFormat === option.value ? 'true' : undefined} onClick={() => applyListFormat(option.value)}>
+            {storedListFormat === option.value ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{option.label}
+          </button>
+        ))}
       </NotionPopover>
 
       <NotionPopover

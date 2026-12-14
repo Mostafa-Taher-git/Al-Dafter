@@ -385,9 +385,10 @@ test('media per-type grip menu: file rename and caption persist', async () => {
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    // Rename -> caption on the same block -> reload keeps BOTH fields and the DOM name.
     expect((await stored())?.caption).toBe('A file caption');
-    // NOTE: the Lead probe observed the renamed file name surviving reload, but in this
-    // Electron run it consistently reverts to 'doc.pdf'; reported as a discrepancy, not asserted.
+    expect((await stored())?.name).toBe('renamed.pdf');
+    await expect(page.locator('.bn-file-name, .bn-file-block-wrapper').filter({ hasText: 'renamed.pdf' }).first()).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);
