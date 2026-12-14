@@ -3826,6 +3826,34 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .blocknote-workspace .bn-side-menu .bn-button > svg { display: block; width: 16px; height: 16px; }
 .blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) { position: relative; }
 .blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) > svg { position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; opacity: 0; }
+/* Notion grip tooltip: "Drag to move, click to open menu" on the content side
+   of the handle (logical inset keeps it correct in RTL). */
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle'])::after {
+  content: "Drag to move, click to open menu";
+  position: absolute;
+  inset-inline-start: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%) translateX(2px);
+  padding: 5px 8px;
+  border: 1px solid var(--menu-border);
+  border-radius: 6px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease .35s, transform .12s ease .35s;
+  z-index: 320;
+}
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']):hover::after,
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']):focus-visible::after {
+  opacity: 1;
+  transform: translateY(-50%);
+}
 
 /* Pass N addendum: highlighted target block + callout icon flyout. */
 .bn-block-outer.is-handle-target > .bn-block { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }
