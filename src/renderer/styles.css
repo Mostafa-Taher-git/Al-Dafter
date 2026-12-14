@@ -3824,12 +3824,13 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 /* The + and grip share one 24px box so their centers line up exactly. */
 .blocknote-workspace .bn-side-menu .bn-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 24px; padding: 0; }
 .blocknote-workspace .bn-side-menu .bn-button > svg { display: block; width: 16px; height: 16px; }
-.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) { position: relative; }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']),
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandleAdd']) { position: relative; }
 .blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']) > svg { position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; opacity: 0; }
-/* Notion grip tooltip: "Drag to move, click to open menu" on the content side
-   of the handle (logical inset keeps it correct in RTL). */
-.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle'])::after {
-  content: "Drag to move, click to open menu";
+/* Notion gutter tooltips on the content side of the buttons (logical insets
+   keep them correct in RTL): grip = drag/menu, plus = add below. */
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle'])::after,
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandleAdd'])::after {
   position: absolute;
   inset-inline-start: calc(100% + 6px);
   top: 50%;
@@ -3849,8 +3850,12 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
   transition: opacity .12s ease .35s, transform .12s ease .35s;
   z-index: 320;
 }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle'])::after { content: "Drag to move, click to open menu"; }
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandleAdd'])::after { content: "Click to add below"; }
 .blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']):hover::after,
-.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']):focus-visible::after {
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandle']):focus-visible::after,
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandleAdd']):hover::after,
+.blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandleAdd']):focus-visible::after {
   opacity: 1;
   transform: translateY(-50%);
 }

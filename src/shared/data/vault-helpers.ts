@@ -353,8 +353,14 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
     }
   }
   if (kind.startsWith('toggle') && typeof source.collapsed === 'boolean') result.collapsed = source.collapsed;
-  if ((kind === 'bulleted' || kind === 'numbered' || kind === 'checklist') && typeof source.listFormat === 'string' && ['disc', 'circle', 'square', 'numbers', 'letters', 'roman', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'plain'].includes(source.listFormat)) {
-    result.listFormat = source.listFormat;
+  // listFormat is family-scoped: bullet glyphs never apply to numbered items
+  // (and vice versa), so a stale format surviving a Turn into kind change is
+  // normalized away instead of rendering the wrong marker family.
+  if ((kind === 'bulleted' || kind === 'numbered' || kind === 'checklist') && typeof source.listFormat === 'string') {
+    const bulletFormats = ['disc', 'circle', 'square', 'plain'];
+    const numberFormats = ['numbers', 'letters', 'roman', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman'];
+    const allowed = kind === 'numbered' ? numberFormats : bulletFormats;
+    if (allowed.includes(source.listFormat)) result.listFormat = source.listFormat;
   }
   if (typeof source.language === 'string') result.language = source.language.slice(0, 40);
   if (typeof source.wrap === 'boolean') result.wrap = source.wrap;

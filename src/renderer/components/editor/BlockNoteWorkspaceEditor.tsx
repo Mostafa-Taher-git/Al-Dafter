@@ -221,12 +221,20 @@ function useBlockNotePersistence(options: {
       const inFlight = inFlightRef.current.get(recordId);
       // listFormat has no BlockNote equivalent, so a live input never carries it.
       // Without re-attaching the stored format, saving text would erase it from
-      // the baseline and the next split sibling would lose the run style.
+      // the baseline and the next split sibling would lose the run style. Only
+      // re-attach when the kind is unchanged: after Turn into (e.g. bulleted ->
+      // numbered) the stored format belongs to the old kind, so send 'default'
+      // instead and let vault normalization drop the stale key.
       const storedFormat = String(baseline?.input.data?.listFormat ?? '');
-      const input: NewBlockInput = storedFormat && !entry.input.data?.listFormat
-        && (entry.input.kind === 'numbered' || entry.input.kind === 'bulleted')
-        ? { ...entry.input, data: { ...(entry.input.data ?? {}), listFormat: storedFormat } }
-        : entry.input;
+      let input: NewBlockInput = entry.input;
+      if (storedFormat && !entry.input.data?.listFormat) {
+        if (baseline?.input.kind === entry.input.kind
+          && (entry.input.kind === 'numbered' || entry.input.kind === 'bulleted')) {
+          input = { ...entry.input, data: { ...(entry.input.data ?? {}), listFormat: storedFormat } };
+        } else if (baseline && baseline.input.kind !== entry.input.kind) {
+          input = { ...entry.input, data: { ...(entry.input.data ?? {}), listFormat: 'default' } };
+        }
+      }
       const changed = !baseline || recordSignature(baseline.input) !== recordSignature(input);
       // A save may be in flight with older content while the editor already
       // holds a newer draft that happens to equal the last baseline (e.g. an
@@ -1413,7 +1421,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           if (glyph) rules.push(`.bn-block-outer[data-id="${CSS.escape(entry.id)}"] .bn-block-content[data-content-type="bulletListItem"]{--bn-bullet-marker:"${glyph}";}`);
           return;
         }
-        if (format === 'numbers') return;
+        if (format === 'numbers' || format === 'default') return;
         const numberedIndex = Number(entry.content?.getAttribute('data-index') ?? '0');
         if (!numberedIndex) return;
         const label = format === 'letters' ? toListLetters(numberedIndex) : toListRoman(numberedIndex);

@@ -45,6 +45,14 @@ test('block grip shows the Drag to move tooltip on hover and flips in RTL', asyn
     expect(gripBox!.x).toBeGreaterThan(0);
     expect(gripBox!.x + gripBox!.width).toBeLessThan(1440);
 
+    // The + button shows its own tooltip on hover.
+    const plus = page.locator('.bn-side-menu .bn-button:has(> svg[data-test="dragHandleAdd"])').first();
+    await plus.hover();
+    await expect.poll(async () => plus.evaluate((element) => {
+      const style = getComputedStyle(element, '::after');
+      return { content: style.content, opacity: style.opacity };
+    }), { timeout: 8000 }).toMatchObject({ content: '"Click to add below"', opacity: '1' });
+
     // RTL: the tooltip anchors with the logical inline-end inset, so it flips
     // to the content side instead of running off the right edge.
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));

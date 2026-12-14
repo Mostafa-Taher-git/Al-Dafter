@@ -121,3 +121,57 @@ test('list format: per-block bullet markers, menu action, reload persistence and
     removeTestDir(dataDir);
   }
 });
+
+test('turning a list item into the other list kind drops the old format', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-list-kind-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const pageId = await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'List kind page' });
+      await window.alDafter.blocks.insert(created.page.id, [
+        { kind: 'bulleted', content: '<p>Circle one</p>', data: { listFormat: 'circle' } },
+        { kind: 'numbered', content: '<p>Letter one</p>', data: { listFormat: 'letters' } },
+      ]);
+      return created.page.id;
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).click();
+    await expect(page.locator('.bn-block-content[data-content-type="bulletListItem"]')).toHaveCount(1);
+
+    const turnInto = async (blockIndex: number, label: string): Promise<void> => {
+      await page.locator('.bn-block-outer').nth(blockIndex).hover({ position: { x: 4, y: 8 } });
+      await page.locator('.bn-side-menu .bn-button').last().click();
+      await expect(page.locator('.notion-block-menu')).toBeVisible();
+      await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Turn into/ }).hover();
+      await page.getByRole('menuitem', { name: new RegExp(`^${label}`) }).first().click();
+      await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+    };
+    const storedFormats = (): Promise<Array<{ kind: string; listFormat: unknown }>> => page.evaluate(async (id) => {
+      const detail = await window.alDafter.pages.get(id);
+      return detail.blocks.map((block) => ({ kind: block.kind, listFormat: block.data.listFormat }));
+    }, pageId);
+    const numberedMarker = (): Promise<string> => page.locator('.bn-block-content[data-content-type="numberedListItem"]')
+      .first().evaluate((element) => getComputedStyle(element, '::before').content);
+    const bulletMarker = (): Promise<string> => page.locator('.bn-block-content[data-content-type="bulletListItem"]')
+      .first().evaluate((element) => getComputedStyle(element, '::before').content);
+
+    // Bulleted (circle) -> Numbered: decimal marker, no stale format in the vault.
+    await turnInto(0, 'Numbered list');
+    await expect.poll(numberedMarker, { timeout: 10000 }).toBe('"1."');
+    await expect.poll(async () => (await storedFormats()).some((b) => b.kind === 'numbered'), { timeout: 10000 }).toBe(true);
+    await expect.poll(async () => (await storedFormats()).some((b) => b.listFormat === 'circle'), { timeout: 10000 }).toBe(false);
+
+    // Numbered (letters) -> Bulleted: default disc, no stale format in the vault.
+    await turnInto(1, 'Bulleted list');
+    await expect.poll(bulletMarker, { timeout: 10000 }).toBe('"•"');
+    await expect.poll(async () => (await storedFormats()).some((b) => b.listFormat === 'letters'), { timeout: 10000 }).toBe(false);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
