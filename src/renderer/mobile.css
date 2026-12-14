@@ -187,5 +187,9 @@ html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] table 
 html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] th,
 html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] td { padding: 5px 8px; }
 html[data-mobile='true'] .calendar-cell { height: 104px; }
+html[data-mobile='true'] .data-table th:first-child,
 html[data-mobile='true'] .data-table td:first-child,
-html[data-mobile='true'] .text-table td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--bg); }
+html[data-mobile='true'] .text-table th:first-child,
+html[data-mobile='true'] .text-table td:first-child { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--bg); }
+html[data-mobile='true'] .text-table thead th:first-child,
+html[data-mobile='true'] .text-table tfoot td:first-child { background: var(--panel); }

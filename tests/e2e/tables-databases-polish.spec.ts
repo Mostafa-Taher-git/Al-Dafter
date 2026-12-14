@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, collectPageErrors, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, collectPageErrors, removeTestDir, selectOption } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 async function openPageById(page: Page, id: string): Promise<void> {
@@ -116,13 +116,13 @@ test('Text Table: rename persists, menu hides title, footer aligns, no blue ring
     expect(centered).not.toBeNull();
     expect(centered!).toBeLessThan(7);
 
-    // Bulk chip arms bulk edit and Apply updates only the selected rows.
+    // Bulk chip arms bulk edit (NotionSelect for select columns) and Apply updates only the selected rows.
     await table.locator('tbody .text-table-select input').nth(0).check();
     await table.locator('tbody .text-table-select input').nth(2).check();
     const pill = page.locator('.text-table-selection-pill');
     await expect(pill).toContainText('2 selected');
     await pill.getByRole('button', { name: 'Edit Status' }).click();
-    await pill.getByLabel('Bulk edit value').fill('Done');
+    await selectOption(pill.getByLabel('Bulk edit value'), 'Done');
     await pill.getByRole('button', { name: 'Apply' }).click();
     await expect.poll(() => page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id);
@@ -167,6 +167,14 @@ test('embedded database gutter opens the title menu and adds a block below on de
     await expect(page.locator('.database-embedded-title')).toBeVisible();
 
     const titleRow = page.locator('.database-embedded-title');
+    // Gutter floats in the left page margin so the embedded database title stays flush with the toolbar.
+    const flushOffset = await page.evaluate(() => {
+      const heading = document.querySelector('.database-embedded-title h2')?.getBoundingClientRect();
+      const toolbar = document.querySelector('.database-toolbar')?.getBoundingClientRect();
+      if (!heading || !toolbar) return 999;
+      return Math.abs(heading.left - toolbar.left);
+    });
+    expect(flushOffset).toBeLessThan(6);
     await titleRow.hover();
     const addBelow = page.getByRole('button', { name: 'Add block below database' });
     const grip = page.getByRole('button', { name: 'Database block actions' });

@@ -553,20 +553,22 @@ export const textTableSpec = createReactBlockSpec(
                     <td className="text-table-select" aria-hidden="true" />
                     {visibleColumns.map((column) => (
                       <td key={column.id}>
-                        <NotionSelect aria-label={`Calculate ${column.name}`} className="text-table-calc-select" value={data.aggregate?.[column.id] ?? ''} onChange={(event) => {
-                          const aggregate = { ...(data.aggregate ?? {}) };
-                          if (event.target.value) aggregate[column.id] = event.target.value as TextTableAggregate;
-                          else delete aggregate[column.id];
-                          commit({ ...data, aggregate });
-                        }}>
-                          <option value="">Calculate</option>
-                          <option value="count">Count</option>
-                          <option value="sum">Sum</option>
-                          <option value="average">Average</option>
-                          <option value="min">Min</option>
-                          <option value="max">Max</option>
-                        </NotionSelect>
-                        {data.aggregate?.[column.id] && <span className="text-table-calc-value">{aggregateValue(rows, column, data.aggregate[column.id]!)}</span>}
+                        <div className="text-table-calc-cell">
+                          <NotionSelect aria-label={`Calculate ${column.name}`} className="text-table-calc-select" value={data.aggregate?.[column.id] ?? ''} onChange={(event) => {
+                            const aggregate = { ...(data.aggregate ?? {}) };
+                            if (event.target.value) aggregate[column.id] = event.target.value as TextTableAggregate;
+                            else delete aggregate[column.id];
+                            commit({ ...data, aggregate });
+                          }}>
+                            <option value="">Calculate</option>
+                            <option value="count">Count</option>
+                            <option value="sum">Sum</option>
+                            <option value="average">Average</option>
+                            <option value="min">Min</option>
+                            <option value="max">Max</option>
+                          </NotionSelect>
+                          {data.aggregate?.[column.id] && <span className="text-table-calc-value">{aggregateValue(rows, column, data.aggregate[column.id]!)}</span>}
+                        </div>
                       </td>
                     ))}
                     <td className="text-table-add-column" aria-hidden="true" /><td className="text-table-row-actions" aria-hidden="true" />
@@ -590,19 +592,45 @@ export const textTableSpec = createReactBlockSpec(
                     className={`bulk-property-chip${bulkColumnId === column.id ? ' is-armed' : ''}`}
                     aria-label={`Edit ${column.name}`}
                     aria-pressed={bulkColumnId === column.id}
-                    onClick={() => { setBulkColumnId(column.id); setBulkValue((current) => bulkColumnId === column.id ? current : ''); }}
+                    onClick={() => {
+                      const nextDefault = column.type === 'checkbox' ? 'false' : '';
+                      setBulkColumnId(column.id);
+                      setBulkValue((current) => bulkColumnId === column.id ? current : nextDefault);
+                    }}
                   >
                     <span className="bulk-chip-icon" aria-hidden="true">{column.type === 'number' ? '#' : column.type === 'checkbox' ? '☑' : column.type === 'date' ? '📅' : column.type === 'select' ? '⊙' : column.type === 'multiSelect' ? '☰' : 'Aa'}</span>{column.name}
                   </button>
                 ))}
               </div>
               <span className="bulk-pill-divider" aria-hidden="true" />
-              {bulkColumnId && (
-                <>
-                  <input aria-label="Bulk edit value" placeholder="New value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyBulkEdit(); } }} />
-                  <button type="button" className="bulk-edit-apply text-table-bulk-apply" onClick={applyBulkEdit}>Apply</button>
-                </>
-              )}
+              {bulkColumnId && (() => {
+                const bulkColumn = columnById.get(bulkColumnId);
+                return (
+                  <>
+                    {bulkColumn?.type === 'checkbox' ? (
+                      <NotionSelect aria-label="Bulk edit value" value={bulkValue || 'false'} onChange={(event) => setBulkValue(event.target.value)}>
+                        <option value="true">Checked</option>
+                        <option value="false">Unchecked</option>
+                      </NotionSelect>
+                    ) : bulkColumn?.type === 'select' && (bulkColumn.options?.length ?? 0) > 0 ? (
+                      <NotionSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                        <option value="">Empty</option>
+                        {(bulkColumn.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                      </NotionSelect>
+                    ) : (
+                      <input
+                        type={bulkColumn?.type === 'date' ? 'date' : 'text'}
+                        aria-label="Bulk edit value"
+                        placeholder="New value"
+                        value={bulkValue}
+                        onChange={(event) => setBulkValue(event.target.value)}
+                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyBulkEdit(); } }}
+                      />
+                    )}
+                    <button type="button" className="bulk-edit-apply text-table-bulk-apply" onClick={applyBulkEdit}>Apply</button>
+                  </>
+                );
+              })()}
               <button type="button" className="bulk-pill-icon" aria-label="Delete selected rows" onClick={deleteSelectedRows}><Trash2 size={14} /></button>
               <button type="button" className="bulk-pill-icon" aria-label="Duplicate selected rows" onClick={duplicateSelectedRows}><Copy size={14} /></button>
               <button type="button" className="bulk-pill-icon" aria-label="Clear row selection" onClick={() => setSelectedRows(new Set())}>×</button>
