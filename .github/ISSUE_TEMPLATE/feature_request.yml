@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest an improvement or new capability for AL-Dafter
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AL-Dafter is strictly **offline-first, local-first, zero-account, and zero in-app AI** (external agents connect through the local MCP server). Feature ideas that fit this philosophy are very welcome!
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or workflow does this solve?
+      description: Describe what you are trying to do and where AL-Dafter falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this working on desktop and/or mobile.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - Editor & Blocks
+        - Databases & Text Tables
+        - Import / Export (Notion ZIP, Markdown, CSV, DOCX)
+        - Encrypted P2P Sync
+        - Mobile (Android / PWA)
+        - Local MCP Server
+        - Arabic / RTL / Localization
+        - Other

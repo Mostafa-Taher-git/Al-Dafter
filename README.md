@@ -1,10 +1,22 @@
 # AL-Dafter
 
-AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI**.
+**Status: Public Beta (`v0.14.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
 
-![AL-Dafter logo](assets/al-dafter-logo.png)
+AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
 
-## Highlights (`v0.14.0`)
+<p align="center">
+  <img src="assets/al-dafter-logo.png" alt="AL-Dafter logo" width="128" />
+</p>
+
+## Screenshots
+
+![AL-Dafter Desktop Workspace — Dark theme with cover, callout, and inline Text Table](docs/screenshots/desktop-workspace.png)
+
+| Databases & Board View | Light Theme & Native Arabic RTL | Mobile-First Android Workspace |
+| --- | --- | --- |
+| ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
+
+## Highlights (`v0.14.0` — Public Beta)
 
 - **BlockNote Editor & Notion `/` Slash Menu:** Seamless click-to-type editing with canonical Notion block names, floating visual hover preview cards, authentic heading scale, sticky Page Outline Rail, block text/background colors, Toggle headings 1–4, real CSS Grid 2–5 columns, Callouts with emoji/color pickers, offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, synced blocks, `Table of contents`, `Breadcrumb`, and a transparent freely resizable **Whiteboard**.
 - **Excel-like `Text Table` Block:** Renameable inline table block (`•••` table menu, Hide/Show title, SQLite + Yjs CRDT sync) with typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, 1:1 aligned single-line `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), interactive typed bulk-edit pill, portaled column/row menus, and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
@@ -19,7 +31,10 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 
 ## Download
 
-Get the latest Windows installer, Linux AppImage/deb, Android APK, and web OTA bundle from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases).
+AL-Dafter is currently in **Public Beta**. Get the latest Windows installer, Linux AppImage/deb, Android APK, web OTA bundle, and `SHA256SUMS` from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest).
+
+> [!NOTE]
+> **Windows SmartScreen notice:** The Windows installer (`AL-Dafter-Setup-*.exe`) is not code-signed yet, so Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway** to install, verify the file against the release `SHA256SUMS`, or build directly from source below.
 
 | Platform | Package | Storage |
 | --- | --- | --- |
