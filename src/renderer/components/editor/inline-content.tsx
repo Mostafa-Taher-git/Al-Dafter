@@ -101,8 +101,8 @@ export const dateReminderSpec = createReactInlineContentSpec(
           <label>Label<input value={draft.label} placeholder="e.g. Launch day" onChange={(event) => setDraft({ ...draft, label: event.target.value })} /></label>
           <label>Reminder<input value={draft.reminder} placeholder="e.g. 9:00" onChange={(event) => setDraft({ ...draft, reminder: event.target.value })} /></label>
           <div className="inline-date-actions">
-            <button type="button" onClick={() => { updateInlineContent({ props: { date: '', label: '', reminder: '' } } as never); setOpen(false); }}>Clear</button>
-            <button type="button" className="primary-button" onClick={() => { updateInlineContent({ props: draft } as never); setOpen(false); }}>Save</button>
+            <button type="button" onClick={() => { updateInlineContent({ type: 'dateReminder', props: { date: '', label: '', reminder: '' } } as never); setOpen(false); }}>Clear</button>
+            <button type="button" className="primary-button" onClick={() => { updateInlineContent({ type: 'dateReminder', props: draft } as never); setOpen(false); }}>Save</button>
           </div>
         </NotionPopover>
       );
@@ -141,11 +141,11 @@ export const dateReminderSpec = createReactInlineContentSpec(
           )}
         >
           <strong>Inline equation</strong>
-          <input value={draft} dir="ltr" placeholder="e.g. E = mc^2" aria-label="Equation expression" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { updateInlineContent({ props: { expression: draft } } as never); setOpen(false); } }} />
+          <input value={draft} dir="ltr" placeholder="e.g. E = mc^2" aria-label="Equation expression" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { updateInlineContent({ type: 'inlineEquation', props: { expression: draft } } as never); setOpen(false); } }} />
           <div className="inline-equation-preview" dir="ltr">{renderMath(draft, false).error ? 'Invalid expression' : <span dangerouslySetInnerHTML={{ __html: renderMath(draft, false).html }} />}</div>
           <div className="inline-date-actions">
             <button type="button" onClick={() => setOpen(false)}>Cancel</button>
-            <button type="button" className="primary-button" onClick={() => { updateInlineContent({ props: { expression: draft } } as never); setOpen(false); }}>Apply</button>
+            <button type="button" className="primary-button" onClick={() => { updateInlineContent({ type: 'inlineEquation', props: { expression: draft } } as never); setOpen(false); }}>Apply</button>
           </div>
         </NotionPopover>
       );

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseMermaid } from '../src/renderer/components/editor/extra-blocks.js';
 import { parseTextTableData } from '../src/renderer/components/editor/TextTableBlock.js';
 import { toListLetters, toListRoman } from '../src/renderer/components/editor/block-transforms.js';
+import { CODE_BLOCK_LANGUAGE_LIST, codeLanguageLabel, normalizeCodeLanguage } from '../src/renderer/components/editor/code-block.js';
 
 describe('Mermaid lite parser', () => {
   it('parses a top-down flowchart with node labels', () => {
@@ -97,6 +98,21 @@ describe('numbered list labels', () => {
     expect(toListRoman(4)).toBe('iv');
     expect(toListRoman(9)).toBe('ix');
     expect(toListRoman(14)).toBe('xiv');
+  });
+});
+
+describe('code block languages', () => {
+  it('normalizes aliases and resolves display labels', () => {
+    expect(normalizeCodeLanguage('')).toBe('text');
+    expect(normalizeCodeLanguage('js')).toBe('javascript');
+    expect(normalizeCodeLanguage('TSX')).toBe('typescript');
+    expect(normalizeCodeLanguage('py')).toBe('python');
+    expect(normalizeCodeLanguage('sh')).toBe('bash');
+    expect(codeLanguageLabel('text')).toBe('Plain text');
+    expect(codeLanguageLabel('ts')).toBe('TypeScript');
+    expect(codeLanguageLabel('python')).toBe('Python');
+    expect(codeLanguageLabel('customlang')).toBe('Customlang');
+    expect(CODE_BLOCK_LANGUAGE_LIST.length).toBeGreaterThanOrEqual(20);
   });
 });
 

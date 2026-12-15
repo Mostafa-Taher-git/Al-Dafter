@@ -279,6 +279,14 @@ export const textTableSpec = createReactBlockSpec(
         if (dataRef.current.hideTitle) commit({ ...dataRef.current, hideTitle: false });
         setTitleEditing(true);
       };
+      useEffect(() => {
+        const onRename = (event: Event): void => {
+          const detail = (event as CustomEvent<{ blockId?: string }>).detail;
+          if (detail?.blockId === block.id) startTitleRename();
+        };
+        document.addEventListener('al-dafter:text-table-rename', onRename);
+        return () => document.removeEventListener('al-dafter:text-table-rename', onRename);
+      }, [block.id]);
       const applyBulkEdit = (): void => {
         const column = dataRef.current.columns.find((item) => item.id === bulkColumnId);
         if (!column || selectedRows.size === 0) return;
@@ -413,7 +421,21 @@ export const textTableSpec = createReactBlockSpec(
             {searchOpen ? (
               <span className="text-table-search">
                 <Search size={13} />
-                <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search rows" aria-label="Search text table" />
+                <input
+                  autoFocus
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setSearch('');
+                      setSearchOpen(false);
+                    }
+                  }}
+                  placeholder="Search rows"
+                  aria-label="Search text table"
+                />
                 <button type="button" aria-label="Close text table search" onClick={() => { setSearch(''); setSearchOpen(false); }}><X size={12} /></button>
               </span>
             ) : (

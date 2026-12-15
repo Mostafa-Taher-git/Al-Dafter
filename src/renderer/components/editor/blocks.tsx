@@ -161,6 +161,14 @@ export const equationSpec = createReactBlockSpec(
       const [editing, setEditing] = useState(!expression);
       const inputRef = useRef<HTMLInputElement>(null);
       useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+      useEffect(() => {
+        const onEdit = (event: Event): void => {
+          const detail = (event as CustomEvent<{ blockId?: string }>).detail;
+          if (detail?.blockId === block.id) setEditing(true);
+        };
+        document.addEventListener('al-dafter:equation-edit', onEdit);
+        return () => document.removeEventListener('al-dafter:equation-edit', onEdit);
+      }, [block.id]);
       return (
         <div className="equation-block">
           {expression && !rendered.error && (

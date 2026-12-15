@@ -23,6 +23,8 @@ import { NotionDialog, NotionPopover } from '../RadixUI';
 import { IconPicker } from '../IconPicker';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
+import { CODE_BLOCK_LANGUAGE_LIST, codeLanguageLabel, normalizeCodeLanguage } from './code-block.js';
+import { loomEmbedUrl, videoEmbedUrl } from './embed-urls.js';
 import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
 import { useMobileViewport } from '../../viewport';
@@ -628,6 +630,118 @@ function rectAnchor(rect: DOMRect): { getBoundingClientRect: () => DOMRect } {
 const TEXT_COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 const colorLabel = (color: string): string => color === 'default' ? 'Default' : `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
 
+// Structural / custom non-text blocks must never expose destructive "Turn into"
+// (which would wipe whiteboards, equations, tables, bookmarks, tabs, etc.).
+const NON_CONVERTIBLE_BLOCKS = new Set([
+  'divider', 'equation', 'whiteboard', 'table', 'textTable', 'bookmark',
+  'toc', 'breadcrumb', 'columnList', 'htmlEmbed', 'mermaid', 'tabs',
+]);
+// Blocks whose schema does not define textColor / backgroundColor props.
+const NO_COLOR_BLOCKS = new Set([
+  ...NON_CONVERTIBLE_BLOCKS, 'codeBlock',
+]);
+
+function CodeLanguageMenu({ editor }: { editor: AlDafterEditor }): React.ReactElement {
+  const [state, setState] = useState<{ blockId: string; language: string; rect: DOMRect; button?: HTMLButtonElement } | null>(null);
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onOpen = (event: Event): void => {
+      const detail = (event as CustomEvent<{ blockId?: string; language?: string; rect?: DOMRect; button?: HTMLButtonElement }>).detail;
+      if (!detail?.blockId || !detail.rect) return;
+      setQuery('');
+      setState({
+        blockId: detail.blockId,
+        language: normalizeCodeLanguage(detail.language),
+        rect: detail.rect,
+        button: detail.button,
+      });
+    };
+    document.addEventListener('al-dafter:code-language-menu', onOpen);
+    return () => document.removeEventListener('al-dafter:code-language-menu', onOpen);
+  }, []);
+
+  useEffect(() => {
+    if (!state) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return CODE_BLOCK_LANGUAGE_LIST;
+    return CODE_BLOCK_LANGUAGE_LIST.filter((entry) =>
+      entry.name.toLowerCase().includes(needle)
+      || entry.id.toLowerCase().includes(needle)
+      || (entry.aliases ?? []).some((alias) => alias.toLowerCase().includes(needle)),
+    );
+  }, [query]);
+
+  const selectLanguage = (languageId: string): void => {
+    if (!state) return;
+    try {
+      editor.updateBlock(state.blockId, { props: { language: languageId } } as never);
+      if (state.button && state.button.isConnected) {
+        state.button.dataset.language = languageId;
+        const label = state.button.querySelector('.code-block-lang-label');
+        if (label) label.textContent = codeLanguageLabel(languageId);
+      }
+    } catch { /* block removed */ }
+    setState(null);
+  };
+
+  return (
+    <NotionPopover
+      open={Boolean(state)}
+      onOpenChange={(next) => { if (!next) setState(null); }}
+      anchor={state ? rectAnchor(state.rect) : null}
+      className="code-language-popover"
+      role="dialog"
+      ariaLabel="Code language"
+      side="bottom"
+      align="start"
+      onOpenAutoFocus={(event) => event.preventDefault()}
+    >
+      <div className="notion-block-menu-search">
+        <Search size={13} aria-hidden="true" />
+        <input
+          ref={inputRef}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && filtered[0]) {
+              event.preventDefault();
+              selectLanguage(filtered[0].id);
+            }
+          }}
+          placeholder="Search language…"
+          aria-label="Search code language"
+        />
+      </div>
+      <div className="code-language-list" role="listbox" aria-label="Code languages">
+        {filtered.map((entry) => {
+          const active = state?.language === entry.id;
+          return (
+            <button
+              type="button"
+              role="option"
+              aria-selected={active}
+              key={entry.id}
+              className={`notion-block-menu-item${active ? ' is-selected' : ''}`}
+              onClick={() => selectLanguage(entry.id)}
+            >
+              <span className="notion-turn-check" aria-hidden="true">{active ? '✓' : ''}</span>
+              <span>{entry.name}</span>
+            </button>
+          );
+        })}
+        {filtered.length === 0 && <span className="notion-block-menu-empty">No matching language.</span>}
+      </div>
+    </NotionPopover>
+  );
+}
+
 /**
  * Notion-style desktop grip menu. BlockNote owns the gutter button; we own the
  * menu so it can be searched, grouped and portaled (never clipped) while the
@@ -731,7 +845,13 @@ function NotionBlockHandleMenu({
   const characters = text.replace(/\u200B/g, '').length;
   const matches = (label: string): boolean => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
   const isEmbed = block?.type === 'embed';
+  const isBookmark = block?.type === 'bookmark';
+  const isCodeBlock = block?.type === 'codeBlock';
+  const bookmarkUrl = isBookmark && block ? String((block.props as Record<string, unknown>).url ?? '').trim() : '';
   const mediaType = block && ['file', 'image', 'video', 'audio'].includes(block.type) ? block.type : null;
+  const targetTypes = isMulti ? multiBlocks.map((item) => item.type) : block ? [block.type] : [];
+  const canTurnInto = !isEmbed && !mediaType && (!isMulti || homogeneous) && targetTypes.length > 0 && targetTypes.every((type) => !NON_CONVERTIBLE_BLOCKS.has(type));
+  const canColor = !isEmbed && targetTypes.length > 0 && targetTypes.every((type) => !NO_COLOR_BLOCKS.has(type));
   // Notion's Page-block menu acts on the LINKED page, never on the block row.
   const pageTarget = block?.type === 'inlinePage'
     ? pages.find((item) => item.id === String((block.props as Record<string, unknown>).pageId ?? ''))
@@ -758,6 +878,42 @@ function NotionBlockHandleMenu({
   const [mediaFullscreen, setMediaFullscreen] = useState<{ url: string; kind: 'image' | 'video' | 'audio' } | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const resolveMediaUrl = async (): Promise<string> => mediaUrl.startsWith('asset:') ? api.assets.resolve(mediaUrl.slice('asset:'.length)) : mediaUrl;
+  const downloadMediaFile = async (): Promise<void> => {
+    const href = await resolveMediaUrl();
+    if (!href) throw new Error('No file attached to download.');
+    const filename = String(mediaProps.name || '').trim() || 'download';
+    const triggerDownload = (url: string): void => {
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = 'noopener';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    };
+    if (/^https?:\/\//i.test(href)) {
+      let sameOrigin = false;
+      try { sameOrigin = new URL(href).origin === window.location.origin; } catch { sameOrigin = false; }
+      if (!sameOrigin) {
+        throw new Error(navigator.onLine
+          ? 'Remote links cannot be downloaded directly; use "Open in browser".'
+          : 'Cannot download remote file while offline.');
+      }
+      let response: Response;
+      try {
+        response = await fetch(href);
+      } catch {
+        throw new Error('Could not download file; try "Open in browser".');
+      }
+      if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      triggerDownload(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+      return;
+    }
+    triggerDownload(href);
+  };
   useEffect(() => {
     if (!mediaFullscreen) return;
     const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setMediaFullscreen(null); };
@@ -946,14 +1102,47 @@ function NotionBlockHandleMenu({
         </div>
         <div className="notion-block-menu-type">{isMulti ? `${targetIds.length} blocks` : block ? blockTypeLabel(block) : 'Block'}</div>
 
-        {!isEmbed && !mediaType && (!isMulti || homogeneous) && matches('Turn into') && (
+        {canTurnInto && matches('Turn into') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => openFlyout('turn', event)} onClick={(event) => openFlyout('turn', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">↻</span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {!isEmbed && matches('Color') && (
+        {canColor && matches('Color') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'color'} onMouseEnter={(event) => openFlyout('color', event)} onClick={(event) => openFlyout('color', event)}>
             <span className="notion-block-menu-glyph" aria-hidden="true">A</span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+          </button>
+        )}
+        {isCodeBlock && matches('Copy code') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(text))}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Copy code</span>
+          </button>
+        )}
+        {isBookmark && /^https?:\/\//i.test(bookmarkUrl) && matches('Open in browser') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(bookmarkUrl); close(); }}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span>
+          </button>
+        )}
+        {isBookmark && bookmarkUrl && matches('Copy link to original') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(bookmarkUrl))}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span>
+          </button>
+        )}
+        {block?.type === 'equation' && matches('Edit equation') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:equation-edit'); close(); }}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">∑</span><span>Edit equation</span>
+          </button>
+        )}
+        {block?.type === 'textTable' && matches('Rename') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:text-table-rename'); close(); }}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span>
+          </button>
+        )}
+        {(block?.type === 'htmlEmbed' || block?.type === 'mermaid') && matches((block.props as Record<string, unknown>).preview === false ? 'Show preview' : 'Edit source') && (
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
+            editor.updateBlock(block.id, { props: { preview: (block.props as Record<string, unknown>).preview === false } } as never);
+            close();
+          }}>
+            <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>{(block.props as Record<string, unknown>).preview === false ? 'Show preview' : 'Edit source'}</span>
           </button>
         )}
         {pageTarget && matches('Edit icon') && (
@@ -993,7 +1182,7 @@ function NotionBlockHandleMenu({
           </button>
         )}
         {mediaType && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
-        {mediaType === 'file' && matches('Download') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void (async () => { try { const href = await resolveMediaUrl(); const anchor = document.createElement('a'); anchor.href = href; anchor.download = String(mediaProps.name || 'download'); anchor.click(); } catch (error) { onError(error instanceof Error ? error.message : String(error)); } })(); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⤓</span><span>Download</span></button>}
+        {mediaType === 'file' && matches('Download') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⤓</span><span>Download</span></button>}
         {mediaType && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
         {mediaType && mediaType !== 'file' && matches('Align') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
@@ -1408,6 +1597,25 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     editor, pageId, blocks,
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+
+  // Promote /video blocks given a YouTube/Vimeo/Loom share URL to an embed
+  // block so they play in a real iframe instead of rendering a dead <video>.
+  useEffect(() => editor.onChange(() => {
+    const promote = (items: Array<{ id: string; type: string; props: Record<string, unknown>; children?: unknown[] }>): void => {
+      for (const item of items) {
+        if (item.type === 'video') {
+          const url = String(item.props.url ?? '').trim();
+          if (url && (videoEmbedUrl(url) || loomEmbedUrl(url))) {
+            const align = item.props.textAlignment === 'center' || item.props.textAlignment === 'right' ? item.props.textAlignment : 'left';
+            editor.updateBlock(item.id, { type: 'embed', props: { url, caption: String(item.props.caption ?? ''), align } } as never);
+            return;
+          }
+        }
+        if (Array.isArray(item.children) && item.children.length) promote(item.children as never[]);
+      }
+    };
+    promote(editor.document as never[]);
+  }), [editor]);
 
   // Notion list markers: scoped rules for persisted + optimistic listFormat.
   const blocksPropRef = useRef(blocks);
@@ -1951,7 +2159,12 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
 
     const actions: NotionSlashItem[] = [
       item('Copy link to block', 'Actions', glyph('🔗'), () => { void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${current().id}`).catch(() => undefined); close(); }, { aliases: ['copy link', 'anchor'], caption: 'Copy a link that jumps to this block.' }),
-      item('Duplicate', 'Actions', glyph('⧉'), () => { editor.insertBlocks([current()] as never, current().id, 'after'); close(); }, { aliases: ['copy block', 'clone'], shortcut: 'Ctrl+D', caption: 'Duplicate this block right below it.' }),
+      item('Duplicate', 'Actions', glyph('⧉'), () => {
+        const block = current();
+        const partial = { type: block.type, props: { ...block.props }, content: block.content, children: block.children };
+        editor.insertBlocks([partial] as never, block.id, 'after');
+        close();
+      }, { aliases: ['copy block', 'clone'], shortcut: 'Ctrl+D', caption: 'Duplicate this block right below it.' }),
       item('Delete', 'Actions', glyph('🗑'), () => { editor.removeBlocks([current()]); close(); }, { aliases: ['remove', 'trash'], shortcut: 'Del', caption: 'Delete this block.' }),
     ];
 
@@ -2028,6 +2241,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         >
           <SideMenuController sideMenu={sideMenu} />
           <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
+          <CodeLanguageMenu editor={editor} />
           {!mobileViewport && (
             <SuggestionMenuController
               triggerCharacter="/"

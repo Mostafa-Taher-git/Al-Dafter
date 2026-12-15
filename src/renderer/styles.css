@@ -2708,7 +2708,17 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 /* Crisp block rhythm for callouts, quotes, code and checklists. */
 .blocknote-workspace .bn-block-content[data-content-type='quote'] { padding-left: 0; border-left: 0; }
 .blocknote-workspace .bn-block-content[data-content-type='quote'] blockquote { margin: 0; padding-left: 0; padding-inline-start: 14px; border-left: 0; border-inline-start: 3px solid var(--text); color: var(--text); }
-.blocknote-workspace .bn-block-content[data-content-type='codeBlock'] { padding: 14px 16px; background: var(--panel); }
+.blocknote-workspace .bn-block-content[data-content-type='codeBlock'] { display: flex; flex-direction: column; width: 100%; padding: 0; border-radius: 6px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); overflow: hidden; }
+.blocknote-workspace .bn-block-content[data-content-type='codeBlock'] pre { margin: 0; padding: 6px 16px 14px; overflow-x: auto; background: transparent !important; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; color: var(--text); }
+.blocknote-workspace .bn-block-content[data-content-type='codeBlock'] code { font-family: inherit; font-size: inherit; background: transparent; color: inherit; }
+.code-block-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 2px; user-select: none; }
+.code-block-lang-btn, .code-block-copy-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 12px; font-weight: 500; cursor: pointer; transition: background .12s ease, color .12s ease; }
+.code-block-lang-btn:hover, .code-block-copy-btn:hover { background: var(--hover); color: var(--text); }
+.code-block-lang-chevron { font-size: 10px; opacity: .75; }
+.code-block-copy-btn.is-copied { color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+.code-language-popover { width: 220px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 4px; z-index: var(--z-menu); }
+.code-language-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.code-language-list .notion-block-menu-item.is-selected { background: var(--hover); color: var(--text); font-weight: 500; }
 .blocknote-workspace .bn-block-content[data-content-type='checkListItem'] { align-items: flex-start; }
 .blocknote-workspace .bn-block-content[data-content-type='callout'] { border-radius: 5px; }
 

@@ -8,6 +8,7 @@ import { htmlEmbedSpec, mermaidSpec, tabsSpec } from './extra-blocks.js';
 import { textTableSpec } from './TextTableBlock.js';
 import { dateReminderSpec, inlineEquationSpec, mentionSpec, pageLinkSpec, webMentionSpec } from './inline-content.js';
 import { whiteboardSpec } from './WhiteboardBlock.js';
+import { codeBlockSpec } from './code-block.js';
 
 /**
  * AL-Dafter's clean-slate BlockNote schema.
@@ -21,6 +22,7 @@ import { whiteboardSpec } from './WhiteboardBlock.js';
 export const alDafterSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    codeBlock: codeBlockSpec,
     whiteboard: whiteboardSpec,
     callout: calloutSpec,
     toggle: toggleSpec,

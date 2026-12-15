@@ -225,28 +225,64 @@ export const tabsSpec = createReactBlockSpec(
       const active = Math.max(0, Math.min(labels.length - 1, Number(block.props.active ?? 0)));
       const contentRef = useRef<HTMLDivElement>(null);
       const [renaming, setRenaming] = useState<number | null>(null);
+      const [renameDraft, setRenameDraft] = useState('');
+      const activeHtml = contents[active] ?? '';
       useEffect(() => {
-        if (contentRef.current) contentRef.current.innerHTML = sanitizeContent(contents[active] ?? '');
-      }, [active]);
+        const element = contentRef.current;
+        if (!element) return;
+        const clean = sanitizeContent(activeHtml);
+        if (document.activeElement !== element || element.innerHTML !== clean) {
+          if (document.activeElement !== element) element.innerHTML = clean;
+        }
+      }, [active, activeHtml]);
       const save = (index: number, value: string): void => {
         const next = contents.slice();
         next[index] = sanitizeContent(value);
         updateProps(editor, block.id, { contents: JSON.stringify(next) });
       };
       const setLabels = (next: string[]): void => updateProps(editor, block.id, { labels: JSON.stringify(next) });
-      const setContents = (next: string[]): void => updateProps(editor, block.id, { contents: JSON.stringify(next) });
+      const startRename = (index: number): void => {
+        setRenameDraft(labels[index] ?? '');
+        setRenaming(index);
+      };
+      const commitRename = (index: number): void => {
+        const next = labels.slice();
+        next[index] = renameDraft.trim() || `Tab ${index + 1}`;
+        setLabels(next);
+        setRenaming(null);
+      };
       return (
         <div className="tabs-block">
           <div className="tabs-block-bar" role="tablist" aria-label="Tabs">
             {labels.map((label, index) => (
-              <span key={`${label}-${index}`} className={`tabs-block-tab ${index === active ? 'is-active' : ''}`}>
+              <span key={`${index}-${label}`} className={`tabs-block-tab ${index === active ? 'is-active' : ''}`}>
                 {renaming === index
-                  ? <input autoFocus value={label} aria-label={`Rename ${label}`} onBlur={(event) => { const next = labels.slice(); next[index] = event.target.value || `Tab ${index + 1}`; setLabels(next); setRenaming(null); }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') setRenaming(null); }} />
-                  : <button type="button" role="tab" aria-selected={index === active} onClick={() => updateProps(editor, block.id, { active: index })} onDoubleClick={() => setRenaming(index)}>{label}</button>}
-                {labels.length > 1 && <button type="button" className="tabs-block-delete" aria-label={`Delete ${label}`} onClick={() => { const nextLabels = labels.filter((_, item) => item !== index); const nextContents = contents.filter((_, item) => item !== index); updateProps(editor, block.id, { labels: JSON.stringify(nextLabels), contents: JSON.stringify(nextContents), active: Math.min(active, nextLabels.length - 1) }); }}><X size={10} /></button>}
+                  ? <input
+                      autoFocus
+                      value={renameDraft}
+                      aria-label={`Rename ${label}`}
+                      onChange={(event) => setRenameDraft(event.target.value)}
+                      onBlur={() => commitRename(index)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+                        if (event.key === 'Escape') { event.preventDefault(); setRenaming(null); }
+                      }}
+                    />
+                  : <button type="button" role="tab" aria-selected={index === active} onClick={() => updateProps(editor, block.id, { active: index })} onDoubleClick={() => startRename(index)}>{label}</button>}
+                {labels.length > 1 && <button type="button" className="tabs-block-delete" aria-label={`Delete ${label}`} onClick={() => {
+                  const nextLabels = labels.filter((_, item) => item !== index);
+                  const nextContents = contents.filter((_, item) => item !== index);
+                  const nextActive = Math.min(active, nextLabels.length - 1);
+                  updateProps(editor, block.id, { labels: JSON.stringify(nextLabels), contents: JSON.stringify(nextContents), active: nextActive });
+                  if (contentRef.current) contentRef.current.innerHTML = sanitizeContent(nextContents[nextActive] ?? '');
+                }}><X size={10} /></button>}
               </span>
             ))}
-            <button type="button" className="tabs-block-add" aria-label="Add tab" onClick={() => { setLabels([...labels, `Tab ${labels.length + 1}`]); setContents([...contents, '']); updateProps(editor, block.id, { active: labels.length }); }}><Plus size={12} /></button>
+            <button type="button" className="tabs-block-add" aria-label="Add tab" onClick={() => {
+              const nextLabels = [...labels, `Tab ${labels.length + 1}`];
+              const nextContents = [...contents, ''];
+              updateProps(editor, block.id, { labels: JSON.stringify(nextLabels), contents: JSON.stringify(nextContents), active: labels.length });
+            }}><Plus size={12} /></button>
           </div>
           <div
             ref={contentRef}
