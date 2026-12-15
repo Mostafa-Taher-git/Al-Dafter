@@ -142,8 +142,26 @@ export default function App(): React.ReactElement {
   const [historyVersion, setHistoryVersion] = useState(0);
   const historyApplyingRef = useRef(false);
 
-  const showError = useCallback((message: string): void => setToast({ kind: 'error', text: message }), []);
+  const showError = useCallback((message: string): void => {
+    const cleaned = message
+      .replace(/^Error invoking remote method '[^']+':\s*/i, '')
+      .replace(/^(VaultError|Error):\s*/i, '')
+      .trim();
+    setToast({ kind: 'error', text: cleaned || 'Something went wrong.' });
+  }, []);
   const showNotice = useCallback((message: string): void => setToast({ kind: 'notice', text: message }), []);
+
+  // The vault caps each blocks:insert IPC call at 200 blocks; chunk larger batches cleanly.
+  const insertBlocksBatched = useCallback(async (pageId: string, blocks: NewBlockInput[]): Promise<BlockRecord[]> => {
+    const BATCH = 150;
+    const inserted: BlockRecord[] = [];
+    for (let offset = 0; offset < blocks.length; offset += BATCH) {
+      const chunk = blocks.slice(offset, offset + BATCH);
+      const created = await api.blocks.insert(pageId, chunk);
+      inserted.push(...created);
+    }
+    return inserted;
+  }, []);
 
   // Detail routing: a peeked page updates `peekDetail`, the open page updates `detail`.
   const applyFreshDetail = useCallback((fresh: PageDetail): void => {
@@ -1127,7 +1145,9 @@ export default function App(): React.ReactElement {
   const createPage = async (title = '', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[], openInPeek = false): Promise<void> => {
     try {
       const created = await api.pages.create({ title, icon: '', parentId });
-      const blocks = starterBlocks?.length ? await api.blocks.insert(created.page.id, starterBlocks) : await api.blocks.insert(created.page.id, [{ kind: 'paragraph', content: '' }]);
+      const blocks = starterBlocks?.length
+        ? await insertBlocksBatched(created.page.id, starterBlocks)
+        : await api.blocks.insert(created.page.id, [{ kind: 'paragraph', content: '' }]);
       const nextDetail = { ...created, blocks };
       addTab('page', created.page.id);
       recordHistory('page', created.page.id);
@@ -1349,6 +1369,7 @@ export default function App(): React.ReactElement {
   };
 
   const insertBlock = async (target: PageDetail, afterId: string | null, kind: BlockKind = 'paragraph', data?: Record<string, unknown>): Promise<string | null> => {
+    if (target.page.locked) return null;
     const pageId = target.page.id;
     try {
       const [block] = await api.blocks.insert(pageId, [{ kind, content: '', data, afterId }]);
@@ -1377,9 +1398,10 @@ export default function App(): React.ReactElement {
   };
 
   const insertBlocks = async (target: PageDetail, blocks: NewBlockInput[]): Promise<void> => {
+    if (target.page.locked) return;
     const pageId = target.page.id;
     try {
-      const inserted = await api.blocks.insert(pageId, blocks);
+      const inserted = await insertBlocksBatched(pageId, blocks);
       const fresh = await api.pages.get(pageId);
       applyFreshDetail(fresh);
         if (isDetailTargetActive(pageId)) setFocusBlockId(inserted[0]?.id ?? null);
@@ -1391,7 +1413,7 @@ export default function App(): React.ReactElement {
           await refreshActiveDetail(pageId);
         },
         redo: async () => {
-          await api.blocks.insert(pageId, blocks);
+          await insertBlocksBatched(pageId, blocks);
           await refreshActiveDetail(pageId);
         },
       });
@@ -1864,6 +1886,15 @@ export default function App(): React.ReactElement {
   const dropSidebarPageIntoEditor = async (targetPageId: string, pageId: string, afterBlockId: string | null): Promise<void> => {
     if (pageId === targetPageId || isDescendantOf(targetPageId, pageId, pages)) {
       showError('A page cannot be moved inside itself.');
+      return;
+    }
+    const targetLocked = Boolean(
+      pages.find((item) => item.id === targetPageId)?.locked
+      || (detailRef.current?.page.id === targetPageId && detailRef.current.page.locked)
+      || (peekDetail?.page.id === targetPageId && peekDetail.page.locked),
+    );
+    if (targetLocked) {
+      showError('This page is locked. Unlock it before editing.');
       return;
     }
     try {

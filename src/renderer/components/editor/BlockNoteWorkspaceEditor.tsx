@@ -95,6 +95,7 @@ function useBlockNotePersistence(options: {
   editor: AlDafterEditor;
   pageId: string;
   blocks: BlockRecord[];
+  locked: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onSaveBlock: BlockNoteWorkspaceEditorProps['onSaveBlock'];
   onInsert: BlockNoteWorkspaceEditorProps['onInsert'];
@@ -103,7 +104,7 @@ function useBlockNotePersistence(options: {
   onRecordEdit: BlockNoteWorkspaceEditorProps['onRecordEdit'];
   onError: (message: string) => void;
 }): void {
-  const { editor, pageId, blocks, onDirtyChange, onSaveBlock, onInsert, onDeleteBlock, onRecordEdit, onError } = options;
+  const { editor, pageId, blocks, locked, onDirtyChange, onSaveBlock, onInsert, onDeleteBlock, onRecordEdit, onError } = options;
   const latestRef = useRef(options);
   latestRef.current = options;
   const blocksRef = useRef(blocks);
@@ -165,8 +166,9 @@ function useBlockNotePersistence(options: {
   // An empty page opens with one empty paragraph in BlockNote. Give it a real
   // BlockRecord immediately so the first keystroke can be flushed
   // synchronously on pagehide/close (inserts are async; updates are not).
+  // Never seed a locked page — the vault rightly rejects writes on locked pages.
   useEffect(() => {
-    if (seededRef.current || baselineRef.current.size > 0) return;
+    if (locked || seededRef.current || baselineRef.current.size > 0) return;
     const document = editor.document;
     const first = document[0];
     if (!first || document.length > 1 || first.type !== 'paragraph') return;
@@ -174,12 +176,15 @@ function useBlockNotePersistence(options: {
     seededRef.current = true;
     let cancelled = false;
     void latestRef.current.onInsert(null, 'paragraph').then((created) => {
-      if (!created || cancelled) return;
+      if (!created || cancelled) {
+        if (!created) seededRef.current = false;
+        return;
+      }
       idMapRef.current.set(first.id, created);
       baselineRef.current.set(created, { input: { kind: 'paragraph', content: '' }, revision: 1 });
     }).catch(() => { seededRef.current = false; });
     return () => { cancelled = true; };
-  }, [editor]);
+  }, [editor, locked]);
 
   // External inserts (templates, the get-started bar, database creation) arrive
   // through the page detail. Mirror them into the editor while the document is
@@ -369,7 +374,7 @@ function useBlockNotePersistence(options: {
   }, [blocks, editor]);
 
   const flushSync = useCallback((force = false): void => {
-    if (!window.alDafter || (asyncSaveTest() && !force)) return;
+    if (latestRef.current.locked || !window.alDafter || (asyncSaveTest() && !force)) return;
     const { updates } = collect();
     if (updates.size === 0) return;
     const payload = [...updates.entries()].map(([id, change]) => {
@@ -407,7 +412,7 @@ function useBlockNotePersistence(options: {
   }, [collect]);
 
   const run = useCallback(async (): Promise<void> => {
-    if (runningRef.current || !mountedRef.current) return;
+    if (latestRef.current.locked || runningRef.current || !mountedRef.current) return;
     runningRef.current = true;
     const { onSaveBlock: save, onInsert: insert, onDeleteBlock: remove } = latestRef.current;
     // A column child may have been collected before its column-list parent got
@@ -429,13 +434,28 @@ function useBlockNotePersistence(options: {
         return order.length > 0 && order.length === base.length && order.some((id, index) => base[index] !== id);
       };
       for (let pass = 0; pass < 20; pass += 1) {
+        if (latestRef.current.locked) break;
         const { updates, inserts, deletes, order } = collect();
         if (updates.size === 0 && inserts.length === 0 && deletes.length === 0 && !orderDiffers(order)) break;
+        // Never spuriously insert BlockNote's untouched empty placeholder
+        // paragraph on visibilitychange/beforeunload when the user did not edit.
+        if (
+          !dirtyRef.current
+          && baselineRef.current.size === 0
+          && updates.size === 0
+          && deletes.length === 0
+          && inserts.length === 1
+          && inserts[0]!.input.kind === 'paragraph'
+          && !(inserts[0]!.input.content ?? '').trim()
+        ) {
+          break;
+        }
         for (const id of deletes) {
           deletedRef.current.add(id);
           baselineRef.current.delete(id);
           await remove(id);
         }
+        let insertFailed = false;
         for (const entry of inserts) {
           // A block below an existing (not newly inserted) block still needs its real anchor.
           const afterId = entry.afterBnId
@@ -443,11 +463,12 @@ function useBlockNotePersistence(options: {
             : null;
           const input = normalizeColumnReference(entry.input);
           const created = await insert(afterId, input.kind, input.data);
-          if (!created) continue;
+          if (!created) { insertFailed = true; break; }
           idMapRef.current.set(entry.bnId, created);
           if (input.content) await save(created, input.content, input.kind, input.checked, undefined, input.data);
           baselineRef.current.set(created, { input, revision: 1 });
         }
+        if (insertFailed) break;
         for (const [id, change] of updates) {
           const baselineBefore = baselineRef.current.get(id);
           const input = normalizeColumnReference(change.input);
@@ -518,7 +539,7 @@ function useBlockNotePersistence(options: {
   }, [collect, onDirtyChange]);
 
   const schedule = useCallback((): void => {
-    if (reconcilingRef.current) return;
+    if (reconcilingRef.current || latestRef.current.locked) return;
     dirtyRef.current = true;
     onDirtyChange(true);
     // A synchronous flush keeps an immediate app close from losing the last
@@ -1596,7 +1617,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }, [pageId]);
 
   useBlockNotePersistence({
-    editor, pageId, blocks,
+    editor, pageId, blocks, locked,
     onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
 
@@ -2200,6 +2221,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         dir="auto"
         data-page-id={pageId}
         onDragOverCapture={(event) => {
+          if (locked) return;
           const payload = getActivePageDrag();
           if (!payload || payload.source !== 'sidebar' || payload.pageId === pageId) return;
           event.preventDefault();
@@ -2222,6 +2244,10 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           setPageDropLine(null);
           pageDropAfterRef.current = null;
           endPageDrag();
+          if (locked) {
+            onError('This page is locked. Unlock it before editing.');
+            return;
+          }
           onPageDrop?.(payload.pageId, afterId);
         }}
       >
@@ -2256,13 +2282,15 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
         </BlockNoteView>
-        <MobileEditorToolbar
-          editor={editor}
-          profileName={profileName ?? 'Local user'}
-          onComment={onComment}
-          onCreatePage={onCreatePage}
-          onCreateDatabase={onCreateDatabase}
-        />
+        {!locked && (
+          <MobileEditorToolbar
+            editor={editor}
+            profileName={profileName ?? 'Local user'}
+            onComment={onComment}
+            onCreatePage={onCreatePage}
+            onCreateDatabase={onCreateDatabase}
+          />
+        )}
         {pasteMenu && (
           <div className="paste-as-menu" style={{ top: pasteMenu.top, left: pasteMenu.left }} role="listbox" aria-label="Paste as">
             <div className="paste-as-header">Paste as</div>

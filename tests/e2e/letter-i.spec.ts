@@ -218,3 +218,50 @@ test('get-started shortcuts insert a template and create an embedded database', 
     removeTestDir(dataDir);
   }
 });
+
+test('opening and flushing an empty locked page never triggers blocks:insert VaultError in toast or Inbox', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+
+    await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'Locked Empty Page', icon: '' });
+      await window.alDafter.pages.update(created.page.id, { locked: true });
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+
+    await page.locator('.page-tree-row').filter({ hasText: 'Locked Empty Page' }).click();
+    await expect(page.locator('.locked-title')).toHaveText('Locked Empty Page');
+
+    // Trigger both flush events while the empty locked page is mounted.
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+      document.dispatchEvent(new Event('al-dafter:flush-editors'));
+    });
+    await page.waitForTimeout(500);
+
+    await expect(page.locator('.toast.error')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+    await expect(page.getByTestId('inbox-item')).toHaveCount(0);
+
+    // Unlocking the page allows editing and persists cleanly.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Page actions' }).click();
+    await page.getByRole('menuitem', { name: 'Lock page', exact: true }).click();
+    await expect(page.locator('.editor-title')).toHaveValue('Locked Empty Page');
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('Unlocked note');
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'Locked Empty Page' }).click();
+    await expect(page.locator('.blocknote-workspace')).toContainText('Unlocked note');
+  } finally {
+    if (app) await app.close().catch(() => undefined);
+    removeTestDir(dataDir);
+  }
+});
