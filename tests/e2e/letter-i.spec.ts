@@ -252,7 +252,7 @@ test('opening and flushing an empty locked page never triggers blocks:insert Vau
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Page actions' }).click();
     await page.getByRole('menuitem', { name: 'Lock page', exact: true }).click();
-    await expect(page.locator('.editor-title')).toHaveValue('Locked Empty Page');
+    await expect(page.locator('input.editor-title')).toHaveValue('Locked Empty Page');
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('Unlocked note');
     await page.waitForTimeout(500);
