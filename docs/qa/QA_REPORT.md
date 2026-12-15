@@ -573,3 +573,15 @@ queued for his next capacity (noted honestly; nothing below depends on it).
   - `npm run bench:16k` PASS: startup `4,012ms`, sidebar DOM `471`, page switch `730ms`, typing `1,891ms`, Library `508ms`, Search `662ms`, New Tab `555ms`, Graph `1,045ms` (400 nodes), heap `87MB`, SQLite `listPages 128ms` / `search 24ms` / `backlinks 243ms` / `graphLinks 64ms`.
   - `npm run bench:32k` PASS: startup `6,158ms`, sidebar DOM `474`, page switch `2,035ms`, typing `3,725ms`, Library `632ms`, Search `808ms`, New Tab `1,849ms`, Graph `2,037ms` (400 nodes), heap `131MB`, SQLite `listPages 308.5ms` / `search 42.8ms` / `backlinks 762ms` / `graphLinks 447.9ms`, integrity `ok`.
 - **Gates (v0.13.0):** `npm run typecheck` clean; `npm test` **210/210** (34 files); full Playwright E2E **245/245** (`--workers=1`, 0 skipped, Node 24); `npm run build`, `package:win`, packaged smoke, `package:ota`, `security:audit`, and `npm audit --audit-level=high` pass.
+
+## Pass Q, Pass R & Inbox / Locked-Page Hardening (v0.14.0)
+
+### Attempt 1 — Commits `352a45a` (Pass Q), `689a2f7` (Pass R), `0ae189b` (Inbox), + `v0.14.0` release — **VERDICT: `PASS`**
+
+- **Real-vault Inbox error audit fixes:**
+  - Fixed `VaultError: This page is locked. Unlock it before editing.` firing on empty locked pages (`useBlockNotePersistence` auto-seed effect + `schedule`/`flushSync`/`run` locked guards + fail-fast break on failed `insert` preventing 20-pass retry storms + locked guard on Sidebar→Editor drops).
+  - Fixed unchunked `blocks:insert` callers in `App.tsx` (`createPage`, `insertBlocks`) via 150-block `insertBlocksBatched` chunks, preventing `VaultError: Add no more than 200 blocks at once.`.
+  - Stripped raw Electron IPC prefixes (`Error invoking remote method '...': VaultError: ...`) in `App.tsx` `showError`.
+- **Desktop & Mobile Inbox cleanup:** added `Mark all as read`, `Achieved all`, and per-item `Clear notification` (`×`) to both Desktop and Mobile Inbox; removed Archive UI; simplified Desktop filters to `All` and `Unread only`.
+- **Desktop (Pass Q) & Mobile (Pass R) fixes:** Code block searchable language picker + Copy (`ignoreMutation`), CSP-safe file download, structural block grip families, `/video` YouTube promotion, inline Date/Equation Save fix, Tabs rename/delete, 38-item searchable Mobile Insert sheet with safe insertion from Code blocks, `WorkspaceErrorBoundary`, Android Back popover/Search stack, desktop handle menu gated off on mobile, opaque `.code-language-popover`, sticky mobile DB Name column (`nth-child(2)`), auto-scroll active DB view tab, and empty Gallery preview icon.
+- **Gates (v0.14.0):** `npm run typecheck` clean; `npm test` **211/211** (34 files); targeted Playwright E2E **33/33** (`--workers=1`, Node 24, including new locked-page persistence + Desktop/Mobile Inbox E2E); `npm run build`, `package:win` (`AL-Dafter-Setup-0.14.0.exe`), `packaged-smoke.mjs` (MCP 24 tools, GUI, updater `0.14.0`, P2P), `package:ota` (206 assets, 14,665,801 bytes), `security:audit`, and `npm audit --audit-level=high` pass.

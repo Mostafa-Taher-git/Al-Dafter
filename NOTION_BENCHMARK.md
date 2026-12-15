@@ -1,6 +1,6 @@
 # Notion Benchmark - AL-Dafter Parity Specification
 
-Last updated: 2026-12-14 (v0.13.0, Pass P tables & databases)
+Last updated: 2026-12-15 (v0.14.0, Pass Q/R Desktop & Mobile QA, Inbox & Locked-Page hardening)
 
 ## Scope and method
 
@@ -54,6 +54,15 @@ Remaining limitations after Phase 4:
 - Notion's licensed fonts, private block ecosystem and full icon library are not bundled.
 - BlockNote owns the slash menu, side menu and formatting toolbar, so legacy AL-Dafter column-resize/delete controls, the inline reaction menu and the custom color panel were replaced by the BlockNote equivalents.
 - Rich bookmark metadata fetching and advanced image crop remain approximate.
+
+## Polish Pass Q, Pass R & Locked-Page / Inbox verification record (2026-12-15, v0.14.0)
+
+Desktop QA fixes (Pass Q, `352a45a`), Pixel 5 Mobile QA fixes (Pass R, `689a2f7`), Inbox cleanup (`0ae189b`), and locked-page / batch-insert hardening:
+
+- **Locked-page persistence & batch inserts:** empty locked pages no longer auto-seed `blocks:insert` on mount; `useBlockNotePersistence` skips `schedule`/`flushSync`/`run` when locked and breaks immediately on a failed insert; Sidebar→Editor drops guard `locked` before moving; `App.tsx` chunks `createPage`/`insertBlocks` in 150-block batches and cleans Electron IPC prefixes in `showError`.
+- **Inbox cleanup:** Desktop & Mobile Inbox both provide `Mark all as read`, `Achieved all`, and per-item `Clear notification` (`×`), with Archive removed and Desktop filters simplified to `All` and `Unread only`.
+- **Desktop & Mobile QA:** Code block searchable language picker + Copy (`ignoreMutation`), CSP-safe file download, structural block grip families, `/video` YouTube promotion, inline Date/Equation Save fix, Tabs rename/delete, 38-item searchable Mobile Insert sheet with safe insertion from Code blocks, `WorkspaceErrorBoundary`, Android Back popover/Search stack, desktop handle menu suppressed on mobile, opaque `.code-language-popover`, and sticky mobile DB Name column.
+- **Verification:** `npm run typecheck` clean; `npm test` **211/211** (34 files); Playwright E2E **33/33** across affected suites (`--workers=1`, Node 24); `package:win`, `packaged-smoke.mjs` (MCP 24 tools, GUI, updater `0.14.0`, P2P), `package:ota` (206 assets), `security:audit`, and `npm audit --audit-level=high` pass.
 
 ## Polish Pass P verification record (2026-12-14, v0.13.0)
 

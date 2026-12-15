@@ -101,7 +101,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.13.0 (2026-12-14). The sidebar has no Recents section; the four
+Current release: v0.14.0 (2026-12-15). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -405,6 +405,32 @@ rules below.
   `tests/e2e/tables-databases-polish.spec.ts`); `bench:16k` and `bench:32k` all PASS; live Desktop
   (Dark + Light) and Pixel 5 (Android 11) Table + Board verification; `package:win`, packaged
   smoke, `package:ota`, `security:audit`, and `npm audit --audit-level=high` pass.
+
+### Polish Pass Q, Pass R & Inbox / Locked-Page Hardening (v0.14.0)
+
+- **Locked-page persistence safety & chunked batch inserts.** `useBlockNotePersistence` in
+  `BlockNoteWorkspaceEditor.tsx` never auto-seeds an empty locked page, no-ops on `schedule` /
+  `flushSync` / `run` when `locked`, avoids inserting untouched placeholder paragraphs on
+  `beforeunload`/`visibilitychange`, and breaks immediately on a failed insert instead of retrying
+  20 times. Sidebar→Editor drops check `locked` before moving or inserting. `App.tsx` chunks
+  `insertBlocks` and `createPage` starter blocks in 150-block batches (`insertBlocksBatched`) and
+  strips Electron IPC error prefixes in `showError`.
+- **Desktop & Mobile Inbox cleanup.** Both Desktop (`Sidebar.tsx`) and Mobile (`MobileTopPills.tsx`)
+  Inbox expose `Mark all as read` and `Achieved all` plus per-item `Clear notification` (`×`), with
+  all Archive UI removed and Desktop Inbox filters simplified to `All` and `Unread only`.
+- **Desktop QA (Pass Q) & Mobile QA (Pass R).** Searchable Code block language picker + Copy code
+  with `ignoreMutation`, CSP-safe file Download, non-destructive structural block grip menus,
+  `/video` YouTube promotion, inline Date/Equation chip Save fix, Tabs rename/delete fixes,
+  categorized 38-item searchable Mobile Insert sheet with safe insertion from Code blocks,
+  `WorkspaceErrorBoundary`, Android Back stack for popovers/Search, desktop handle menu gated off
+  on mobile (fixing Text Table cell taps), opaque `.code-language-popover`, sticky mobile DB Name
+  column (`nth-child(2)`), auto-scroll active DB view tab, and empty Gallery preview icon.
+- **Verification (v0.14.0):** `npm run typecheck` clean; `npm test` **211/211** (34 files);
+  Playwright E2E **33/33** across locked-page persistence, Desktop & Mobile Inbox, Pass Q/R,
+  editor, mobile shell, Radix parity, tables/databases, and block menu families (`--workers=1`,
+  Node 24); `package:win`, `packaged-smoke.mjs` (MCP 24 tools, GUI, updater `0.14.0`, P2P),
+  `package:ota` (206 assets, 14,665,801 bytes), `security:audit`, and `npm audit --audit-level=high`
+  pass.
 
 ### Storage and updates
 

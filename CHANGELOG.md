@@ -1,5 +1,25 @@
 # AL-Dafter Changelog
 
+## [0.14.0] - 2026-12-15
+
+### Desktop & Mobile QA Hardening, Inbox Cleanup & Locked-Page Safety (Pass Q & Pass R)
+- **Locked-Page & Batch-Insert Fixes (from real-vault Inbox error audit):**
+  - Fixed empty locked pages calling `blocks:insert` on mount (auto-seed effect in `BlockNoteWorkspaceEditor.tsx` now skips locked pages and seeds cleanly upon unlock).
+  - Hardened `useBlockNotePersistence` (`schedule`, `flushSync`, `run`) to no-op on locked pages, avoid inserting untouched empty placeholder paragraphs on `visibilitychange`/`beforeunload`, and break immediately on a failed insert instead of retrying up to 20 times in a tight loop.
+  - Guarded Sidebar → Editor page drops (`onDragOverCapture`, `onDropCapture`, `dropSidebarPageIntoEditor`) so dropping onto a locked page never moves the page before failing.
+  - Added 150-block chunking (`insertBlocksBatched`) in `App.tsx` (`createPage`, `insertBlocks`) so batches above 200 blocks never hit `VaultError: Add no more than 200 blocks at once.`
+  - Stripped raw Electron IPC prefixes (`Error invoking remote method '...': VaultError: ...`) in `showError` so toasts and Inbox items display clean, human-readable messages.
+- **Desktop & Mobile Inbox Cleanup:**
+  - Added **`Mark all as read`** and **`Achieved all`** bulk actions to both Desktop Inbox (`Sidebar.tsx`) and Mobile Inbox (`MobileTopPills.tsx`), and removed all Archive UI (`Archive read`, `Archive all`, `Archived` filter, per-item archive/restore) in favor of per-item **Clear notification** (`×`).
+  - Simplified Desktop Inbox filters to **`All`** and **`Unread only`** (removing the redundant `Unread and read` and `Archived` options).
+- **Desktop QA Polish (Pass Q):**
+  - Searchable Code block language picker popover + working `Copy` / `Copied` button (`ignoreMutation` keeps the header decoupled from ProseMirror's DOMObserver; zero native `<select>`).
+  - Hardened media/file `Download` to avoid CSP violations on cross-origin URLs, restored non-destructive grip families for structural blocks (`Bookmark`, `Equation`, `Text Table`, `HTML`, `Mermaid`, `Tabs`), fixed Text Table search Escape, `/video` YouTube/Vimeo/Loom promotion, inline Date/Equation chip Save (`type` preserved in `updateInlineContent`), Tabs rename/delete, and slash `/Duplicate` ID stripping.
+- **Mobile QA Polish (Pass R — Pixel 5 verified):**
+  - Upgraded the Mobile Editor Toolbar Insert sheet to a full categorized, searchable 38-item block picker; sheet dismisses before inserting and uses `insertBlocks` below so inserting structural blocks (such as `Text Table`) from inside a `Code` block never blanks the screen.
+  - Added `WorkspaceErrorBoundary`, wired Android hardware Back to close open popovers/Search before navigating history, gated desktop `NotionBlockHandleMenu` off on mobile (fixing mobile `Text Table` cell taps), made `.code-language-popover` opaque, pinned sticky Name columns (`nth-child(2)`) in mobile DB/Text Tables, auto-scrolled active DB view tabs into view, and added an empty Gallery preview icon.
+- **Verification:** `npm run typecheck` clean; `npm test` **211/211** (34 files); targeted Playwright E2E **33/33** (`--workers=1`, Node 24, covering locked-page persistence, Desktop & Mobile Inbox, Pass Q/R, editor, mobile shell, Radix parity, tables/databases, block menu families); `npm run build`, `package:win` (`AL-Dafter-Setup-0.14.0.exe`), `packaged-smoke.mjs` (MCP 24 tools, GUI, updater `0.14.0`, P2P), `package:ota` (206 assets, 14,665,801 bytes), `security:audit`, and `npm audit --audit-level=high` green.
+
 ## [0.13.0] - 2026-12-14
 
 ### Tables, Text Tables & Databases Polish (Desktop & Mobile — Pass P)
