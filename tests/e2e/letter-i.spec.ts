@@ -39,7 +39,7 @@ async function openAnchorDemo(page: import('@playwright/test').Page): Promise<vo
 }
 
 
-test('the sidebar Inbox collects page-update toasts with filters and archive', async () => {
+test('the sidebar Inbox collects page-update toasts with All/Unread filters, Mark all as read, and Achieved all', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -61,42 +61,37 @@ test('the sidebar Inbox collects page-update toasts with filters and archive', a
     await page.getByRole('menuitem', { name: 'Duplicate' }).click();
     await expect(page.locator('.toast.notice')).toContainText('Page duplicated.');
 
-    // The toast is mirrored into the inbox (silently) — item + unread badge.
+    // The toast is mirrored into the inbox (silently) — item + unread badge + clean bulk actions (no Archive).
     await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+    const inbox = page.getByRole('dialog', { name: 'Inbox' });
     const item = page.getByTestId('inbox-item').filter({ hasText: 'Page duplicated.' });
     await expect(item).toBeVisible();
     await expect(page.locator('.inbox-unread-count')).toHaveText('1');
+    await expect(inbox.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
+    await expect(inbox.getByRole('button', { name: 'Achieved all' })).toBeVisible();
+    await expect(inbox.getByRole('button', { name: /Archive/i })).toHaveCount(0);
 
-    // Opening the item marks it read → badge drains.
-    await item.locator('.inbox-item-open').click();
+    // Mark all as read marks the notification read and drains the unread badge.
+    await inbox.getByRole('button', { name: 'Mark all as read' }).click();
     await expect(item).toHaveClass(/is-read/);
     await expect(page.locator('.inbox-unread-count')).toHaveCount(0);
 
-    // Filters: unread (now empty) and archived (not yet archived) show their
-    // empty states; the read item lives under Unread and read.
+    // Filters: only All and Unread only remain (no Archived, no Unread and read).
     await selectOption(page.getByLabel('Inbox filter'), 'unread');
     await expect(page.getByTestId('inbox-item')).toHaveCount(0);
     await expect(page.locator('.inbox-empty')).toContainText('No unread notifications.');
-    await selectOption(page.getByLabel('Inbox filter'), 'archived');
-    await expect(page.getByTestId('inbox-item')).toHaveCount(0);
-    await expect(page.locator('.inbox-empty')).toContainText('No archived notifications.');
-    await selectOption(page.getByLabel('Inbox filter'), 'unread-read');
+    await selectOption(page.getByLabel('Inbox filter'), 'all');
     await expect(item).toBeVisible();
 
-    // Archive it → leaves the default view, appears under Archived with Restore.
-    await item.hover();
-    await item.getByRole('button', { name: 'Archive notification' }).click();
+    // Achieved all cleans the entire inbox and persists across reload.
+    await inbox.getByRole('button', { name: 'Achieved all' }).click();
     await expect(page.getByTestId('inbox-item')).toHaveCount(0);
-    await selectOption(page.getByLabel('Inbox filter'), 'archived');
-    await expect(item).toBeVisible();
-    await expect(item.getByRole('button', { name: 'Restore notification' })).toBeVisible();
+    await expect(page.locator('.inbox-empty')).toContainText("You're all caught up.");
 
-    // Reload → archived state persisted in settings.
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.getByRole('button', { name: 'Inbox', exact: true }).click();
-    await selectOption(page.getByLabel('Inbox filter'), 'archived');
-    await expect(page.getByTestId('inbox-item').filter({ hasText: 'Page duplicated.' })).toBeVisible();
+    await expect(page.getByTestId('inbox-item')).toHaveCount(0);
   } finally {
     if (app) await app.close().catch(() => undefined);
     removeTestDir(dataDir);

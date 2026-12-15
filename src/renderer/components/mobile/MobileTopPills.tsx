@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, Bell, Inbox, MailOpen } from 'lucide-react';
+import { Bell, CheckCheck, Inbox, MailOpen, X } from 'lucide-react';
 import type { InboxItem } from '../../../shared/types.js';
 import { NotionPopover } from '../RadixUI';
 import { MobileSidebarToggle } from './MobileSidebarToggle.js';
@@ -28,7 +28,10 @@ export function MobileTopPills({
   onOpenView: (id: string) => void;
 }): React.ReactElement {
   const [inboxOpen, setInboxOpen] = useState(false);
-  const unread = inboxItems.filter((item) => !item.archived && !item.read).length;
+  const activeItems = inboxItems.filter((item) => !item.archived);
+  const unread = activeItems.filter((item) => !item.read).length;
+  const markAllRead = (): void => onInboxItemsChange((items) => items.filter((item) => !item.archived).map((item) => ({ ...item, read: true })));
+  const achievedAll = (): void => onInboxItemsChange(() => []);
   return (
     <header className="mobile-top-pills" data-testid="mobile-top-pills">
       <MobileSidebarToggle onToggle={onToggleSidebar} />
@@ -57,18 +60,30 @@ export function MobileTopPills({
           )}
         >
           <div className="mobile-sheet-title"><Inbox size={15} />Inbox<span className="mobile-sheet-grip" aria-hidden="true" /></div>
-          {inboxItems.length === 0 && <p className="mobile-sheet-empty">You&apos;re all caught up. Local notices appear here.</p>}
-          {inboxItems.slice(0, 40).map((item) => (
-            <div key={item.id} className={`mobile-inbox-item ${item.read ? 'is-read' : ''}`}>
-              <button type="button" className="mobile-inbox-open" onClick={() => onInboxItemsChange((items) => items.map((entry) => entry.id === item.id ? { ...entry, read: true } : entry))}>
-                <span className={`inbox-item-dot ${item.read ? 'is-read' : ''}`} aria-hidden="true" />
-                <span className="mobile-inbox-text" dir="auto">{item.text}</span>
-              </button>
-              <button type="button" aria-label={item.archived ? 'Restore notification' : 'Archive notification'} onClick={() => onInboxItemsChange((items) => items.map((entry) => entry.id === item.id ? { ...entry, archived: !entry.archived, read: true } : entry))}>
-                {item.archived ? <MailOpen size={14} /> : <Archive size={14} />}
-              </button>
+          {activeItems.length === 0 && <p className="mobile-sheet-empty">You&apos;re all caught up. Local notices appear here.</p>}
+          <div className="mobile-inbox-list" role="list" aria-label="Notifications">
+            {activeItems.slice(0, 40).map((item) => (
+              <div key={item.id} className={`mobile-inbox-item ${item.read ? 'is-read' : ''}`} role="listitem" data-testid="mobile-inbox-item">
+                <button type="button" className="mobile-inbox-open" onClick={() => onInboxItemsChange((items) => items.map((entry) => entry.id === item.id ? { ...entry, read: true } : entry))}>
+                  <span className={`inbox-item-dot ${item.read ? 'is-read' : ''}`} aria-hidden="true" />
+                  <span className="mobile-inbox-text" dir="auto">{item.text}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Clear notification"
+                  onClick={() => onInboxItemsChange((items) => items.filter((entry) => entry.id !== item.id))}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+          {activeItems.length > 0 && (
+            <div className="mobile-inbox-bulk">
+              <button type="button" disabled={unread === 0} onClick={markAllRead}><MailOpen size={14} />Mark all as read</button>
+              <button type="button" onClick={achievedAll}><CheckCheck size={14} />Achieved all</button>
             </div>
-          ))}
+          )}
         </NotionPopover>
       </nav>
     </header>

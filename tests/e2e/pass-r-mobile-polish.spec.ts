@@ -106,3 +106,75 @@ test('Pass R mobile: categorized Insert sheet, safe Text Table insert from Code 
     removeTestDir(dataDir);
   }
 });
+
+test('Mobile Inbox: Mark all as read, Achieved all, per-item clear, and zero Archive UI', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-inbox-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectPageErrors(page);
+    await page.setViewportSize({ width: 393, height: 851 });
+    await page.waitForSelector('.app-shell');
+
+    // Seed two unread notifications in app-settings and navigate to Home so mobile top pills show them.
+    await page.evaluate(async () => {
+      const current = (await window.alDafter.settings.get('app-settings')) as Record<string, unknown> | null;
+      const now = Date.now();
+      await window.alDafter.settings.set('app-settings', {
+        ...(current ?? {}),
+        inboxItems: [
+          { id: 'mob-inbox-1', kind: 'notice', text: 'Synced mobile update', createdAt: now, read: false, archived: false },
+          { id: 'mob-inbox-2', kind: 'notice', text: 'Page duplicated.', createdAt: now - 5000, read: false, archived: false },
+        ],
+      });
+    });
+    const openHome = async (): Promise<void> => {
+      if (await page.locator('[data-testid="mobile-top-pills"]').count() > 0) return;
+      await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+      await page.locator('.sidebar-nav').getByRole('button', { name: 'Home', exact: true }).click();
+      await expect(page.locator('[data-testid="mobile-top-pills"]')).toBeVisible();
+    };
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openHome();
+
+    const inboxPill = page.locator('.mobile-inbox-pill');
+    await expect(inboxPill.locator('.mobile-inbox-count')).toHaveText('2');
+    await inboxPill.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Inbox' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('mobile-inbox-item')).toHaveCount(2);
+    await expect(dialog.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Achieved all' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Archive/i })).toHaveCount(0);
+
+    // Clear one notification via the per-item clear button.
+    await dialog.getByRole('button', { name: 'Clear notification' }).first().click();
+    await expect(dialog.getByTestId('mobile-inbox-item')).toHaveCount(1);
+    await expect(inboxPill.locator('.mobile-inbox-count')).toHaveText('1');
+
+    // Mark all as read drains the unread badge and disables the button.
+    await dialog.getByRole('button', { name: 'Mark all as read' }).click();
+    await expect(dialog.getByTestId('mobile-inbox-item').first()).toHaveClass(/is-read/);
+    await expect(inboxPill.locator('.mobile-inbox-count')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Mark all as read' })).toBeDisabled();
+
+    // Achieved all clears all notifications and persists across reload.
+    await dialog.getByRole('button', { name: 'Achieved all' }).click();
+    await expect(dialog.getByTestId('mobile-inbox-item')).toHaveCount(0);
+    await expect(dialog.locator('.mobile-sheet-empty')).toContainText("You're all caught up.");
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openHome();
+    await page.locator('.mobile-inbox-pill').click();
+    await expect(page.getByTestId('mobile-inbox-item')).toHaveCount(0);
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

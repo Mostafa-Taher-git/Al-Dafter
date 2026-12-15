@@ -277,7 +277,8 @@ img { max-width: 100%; }
 .inbox-item:hover .icon-button, .inbox-item .icon-button:focus-visible { opacity: 1; }
 .inbox-bulk { display: flex; gap: 4px; padding: 6px 8px 2px; border-top: 1px solid var(--line); }
 .inbox-bulk button { display: flex; align-items: center; gap: 4px; flex: 1; height: 26px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer; }
-.inbox-bulk button:hover { background: var(--hover); color: var(--text); }
+.inbox-bulk button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.inbox-bulk button:disabled { opacity: .45; cursor: default; }
 .sidebar-header-button { display: grid; flex: 0 0 29px; place-items: center; width: 29px; height: 29px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
 .sidebar-header-button:hover { background: var(--hover); color: var(--text); }
 .sidebar-header-spacer { flex: 1; }

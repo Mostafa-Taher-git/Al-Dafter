@@ -1,8 +1,8 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Download,
+  ArrowLeft, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
-  Archive, ArchiveRestore, Inbox, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
+  Inbox, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
   SlidersHorizontal, Star, Trash2, X, type LucideIcon,
 } from 'lucide-react';
 import logo from '../assets/al-dafter-logo.png';
@@ -501,7 +501,7 @@ function SidebarBase({
   const [resizing, setResizing] = useState(false);
   const [pageMenu, setPageMenu] = useState<{ pageId: string; left: number; top: number } | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false);
-  const [inboxFilter, setInboxFilter] = useState<'unread-read' | 'unread' | 'archived' | 'all'>('unread-read');
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread'>('all');
   const [movePageId, setMovePageId] = useState<string | null>(null);
   const [databaseMenu, setDatabaseMenu] = useState<{ id: string; left: number; top: number; side: 'left' | 'right' } | null>(null);
   const [databaseMenuConfirm, setDatabaseMenuConfirm] = useState<string | null>(null);
@@ -780,19 +780,16 @@ function SidebarBase({
             }
           >
           {(() => {
-            const visible = inboxItems.filter((item) => {
-              if (inboxFilter === 'archived') return item.archived;
-              if (inboxFilter === 'all') return true;
-              if (inboxFilter === 'unread') return !item.archived && !item.read;
-              return !item.archived;
-            });
-            const unreadCount = inboxItems.filter((item) => !item.archived && !item.read).length;
-            const emptyCopy = inboxFilter === 'archived' ? 'No archived notifications.'
-              : inboxFilter === 'unread' ? 'No unread notifications.'
-              : inboxFilter === 'all' ? 'No notifications in this workspace yet.'
+            const activeItems = inboxItems.filter((item) => !item.archived);
+            const visible = inboxFilter === 'unread' ? activeItems.filter((item) => !item.read) : activeItems;
+            const unreadCount = activeItems.filter((item) => !item.read).length;
+            const emptyCopy = inboxFilter === 'unread'
+              ? 'No unread notifications.'
               : "You're all caught up. Updates and local notices appear here.";
             const markRead = (id: string, read: boolean): void => onInboxItemsChange((items) => items.map((item) => item.id === id ? { ...item, read } : item));
-            const archive = (id: string, archived: boolean): void => onInboxItemsChange((items) => items.map((item) => item.id === id ? { ...item, archived, read: true } : item));
+            const clearItem = (id: string): void => onInboxItemsChange((items) => items.filter((item) => item.id !== id));
+            const markAllRead = (): void => onInboxItemsChange((items) => items.filter((item) => !item.archived).map((item) => ({ ...item, read: true })));
+            const achievedAll = (): void => onInboxItemsChange(() => []);
             const timeLabel = (timestamp: number): string => {
               const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
               if (seconds < 60) return 'now';
@@ -809,10 +806,8 @@ function SidebarBase({
                   value={inboxFilter}
                   onChange={(event) => setInboxFilter(event.target.value as typeof inboxFilter)}
                 >
-                  <option value="unread-read">Unread and read</option>
+                  <option value="all">All</option>
                   <option value="unread">Unread only</option>
-                  <option value="archived">Archived</option>
-                  <option value="all">All workspace updates</option>
                 </NotionSelect>
                 <div className="inbox-list" role="list" aria-label="Notifications">
                   {visible.length === 0 && <div className="inbox-empty"><Check size={15} /><span>{emptyCopy}</span></div>}
@@ -826,16 +821,17 @@ function SidebarBase({
                       <button
                         type="button"
                         className="icon-button small"
-                        aria-label={item.archived ? 'Restore notification' : 'Archive notification'}
-                        onClick={() => archive(item.id, !item.archived)}
-                      >{item.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}</button>
+                        aria-label="Clear notification"
+                        title="Clear notification"
+                        onClick={() => clearItem(item.id)}
+                      ><X size={13} /></button>
                     </div>
                   ))}
                 </div>
-                {inboxFilter !== 'archived' && visible.some((item) => item.read) && (
+                {activeItems.length > 0 && (
                   <div className="inbox-bulk">
-                    <button type="button" onClick={() => onInboxItemsChange((items) => items.map((item) => (!item.archived && item.read) ? { ...item, archived: true } : item))}><Archive size={13} />Archive read</button>
-                    <button type="button" onClick={() => onInboxItemsChange((items) => items.map((item) => item.archived ? item : { ...item, archived: true, read: true }))}><MailOpen size={13} />Archive all</button>
+                    <button type="button" disabled={unreadCount === 0} onClick={markAllRead}><MailOpen size={13} />Mark all as read</button>
+                    <button type="button" onClick={achievedAll}><CheckCheck size={13} />Achieved all</button>
                   </div>
                 )}
                 <button type="button" role="menuitem" onClick={() => { setInboxOpen(false); onOpenSettings('notifications'); }}><Settings size={16} />Notification settings</button>

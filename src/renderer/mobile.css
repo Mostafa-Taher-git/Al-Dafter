@@ -54,12 +54,17 @@
   html[data-mobile='true'] .mobile-sheet-title { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding-top: 10px; color: var(--text); font-size: 13px; font-weight: 600; }
   html[data-mobile='true'] .mobile-sheet-grip { position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; border-radius: 2px; background: var(--line-strong); transform: translateX(-50%); }
   html[data-mobile='true'] .mobile-sheet-empty { padding: 12px 8px 18px; color: var(--faint); font-size: 12px; text-align: center; }
+  html[data-mobile='true'] .mobile-inbox-list { display: flex; flex-direction: column; max-height: min(48vh, 360px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
   html[data-mobile='true'] .mobile-inbox-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
   html[data-mobile='true'] .mobile-inbox-item.is-read { opacity: .65; }
   html[data-mobile='true'] .mobile-inbox-open { display: flex; align-items: center; flex: 1; gap: 7px; min-width: 0; height: 38px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: start; }
   html[data-mobile='true'] .mobile-inbox-open:hover { background: var(--hover); }
   html[data-mobile='true'] .mobile-inbox-text { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   html[data-mobile='true'] .mobile-inbox-item > button:last-child { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
+  html[data-mobile='true'] .mobile-inbox-bulk { display: flex; gap: 6px; margin-top: 6px; padding: 8px 4px 4px; border-top: 1px solid var(--line); }
+  html[data-mobile='true'] .mobile-inbox-bulk button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-raised); color: var(--text); font-size: 12px; font-weight: 500; }
+  html[data-mobile='true'] .mobile-inbox-bulk button:disabled { opacity: .45; }
+  html[data-mobile='true'] .mobile-inbox-bulk button:active:not(:disabled) { background: var(--hover); }
 
   html[data-mobile='true'] /* ---------- Signature HomeView mobile polish ---------- */
   .home-view { padding: 20px 16px 104px; }
