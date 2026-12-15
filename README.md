@@ -107,8 +107,18 @@ Works with **Claude Desktop**, **Claude Code**, **Cursor**, **Windsurf**, **Code
 - Native desktop updates and SHA-256 verified web OTA updates always flush pending edits and create a timestamped backup before applying.
 - CI enforces a zero-leak security audit (`npm run security:audit`) over all tracked files and release archives.
 
+## License, Credit & Branding
+
+AL-Dafter is a personal project by **Mostafa Taher**. The source code is open source under the [MIT License](LICENSE) — you are free to use, modify, and share it in accordance with the license terms.
+
+- **Credit:** Under the MIT License, you must keep the copyright and license notice in copies or substantial portions of the code. If you build on AL-Dafter, please also credit **AL-Dafter** and **Mostafa Taher** in your README.
+- **Name, Logo & Branding:** The **AL-Dafter** name, logo, and app icons (`assets/al-dafter-logo*.png`, `assets/icon.*`, `assets/icons/`, and generated Android/PWA icon assets) are **not covered by the MIT License**. If you publish a fork or derivative work, please choose your own name, logo, and icons so users can tell it apart from the official release.
+- **Third-Party Licenses:** Bundled dependencies and fonts remain under their respective open-source licenses (including BlockNote core packages under MPL-2.0, bundled Noto fonts under OFL-1.1, and other npm packages under MIT, ISC, and Apache-2.0). No GPL or commercial `@blocknote/xl-*` packages are used.
+- **Feedback & Contributions:** Found a bug or have an idea? Open an issue — bug reports, suggestions, and pull requests are welcome.
+
 ## Documentation
 
+- [LICENSE](LICENSE) — MIT License text.
 - [CHANGELOG.md](CHANGELOG.md) — release history through `v0.14.0`.
 - [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md) — complete setup and 24-tool reference for connecting AI agents via MCP.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and file map.
