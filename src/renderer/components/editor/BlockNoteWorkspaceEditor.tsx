@@ -790,7 +790,9 @@ function NotionBlockHandleMenu({
     const handler = (event: MouseEvent): void => {
       const target = event.target instanceof Element ? event.target : null;
       // The click may land on the svg itself or on its parent button.
-      const grip = target?.closest('[data-test="dragHandle"]') ?? target?.querySelector?.('[data-test="dragHandle"]') ?? null;
+      const grip = target?.closest('[data-test="dragHandle"]')
+        ?? target?.closest('.bn-side-menu button')?.querySelector('[data-test="dragHandle"]')
+        ?? null;
       if (!grip) return;
       event.preventDefault();
       event.stopPropagation();
@@ -2240,7 +2242,9 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           comments={false}
         >
           <SideMenuController sideMenu={sideMenu} />
-          <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
+          {!mobileViewport && (
+            <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
+          )}
           <CodeLanguageMenu editor={editor} />
           {!mobileViewport && (
             <SuggestionMenuController
@@ -2252,7 +2256,13 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <SuggestionMenuController triggerCharacter="@" getItems={async (query) => filterSuggestionItems(await mentionItems(query), query)} />
           <SuggestionMenuController triggerCharacter="[[" getItems={async (query) => filterSuggestionItems(await pageLinkItems(query), query)} />
         </BlockNoteView>
-        <MobileEditorToolbar editor={editor} profileName={profileName ?? 'Local user'} onComment={onComment} />
+        <MobileEditorToolbar
+          editor={editor}
+          profileName={profileName ?? 'Local user'}
+          onComment={onComment}
+          onCreatePage={onCreatePage}
+          onCreateDatabase={onCreateDatabase}
+        />
         {pasteMenu && (
           <div className="paste-as-menu" style={{ top: pasteMenu.top, left: pasteMenu.left }} role="listbox" aria-label="Paste as">
             <div className="paste-as-header">Paste as</div>

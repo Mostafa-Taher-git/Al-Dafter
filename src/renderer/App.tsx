@@ -631,16 +631,34 @@ export default function App(): React.ReactElement {
 
   useEffect(() => {
     const win = window as unknown as { __alDafterHandleBack?: () => boolean };
+    const dispatchEscape = (): void => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+      const active = document.activeElement;
+      if (active && active !== document.body) active.dispatchEvent(event);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    };
     win.__alDafterHandleBack = (): boolean => {
-      const overlay = document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"].is-mobile-sheet, .is-mobile-sheet, .modal-backdrop, .settings-backdrop, .mobile-sheet-backdrop');
-      if (overlay) {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      // 1) Close topmost Radix popover / menu / sheet before any modal or page navigation.
+      const floating = document.querySelector(
+        '[data-radix-popper-content-wrapper], [role="menu"], [role="listbox"], .is-mobile-sheet, .mobile-sheet-backdrop',
+      );
+      if (floating) {
+        dispatchEscape();
         return true;
       }
-      if (mobileSidebarOpen) {
-        setMobileSidebarOpen(false);
+      // 2) Close controlled workspace overlays explicitly (guarantees Back closes Search / New Tab / Settings / Peek / Drawer).
+      if (searchOpen) { setSearchOpen(false); return true; }
+      if (newTabOpen) { setNewTabOpen(false); return true; }
+      if (settingsOpen) { setSettingsOpen(false); return true; }
+      if (peek) { setPeek(null); return true; }
+      if (mobileSidebarOpen) { setMobileSidebarOpen(false); return true; }
+      // 3) Close any other open dialog / alertdialog (e.g. Move, Confirm, Icon/Cover modal).
+      const dialog = document.querySelector('[role="dialog"], [role="alertdialog"], .modal-backdrop, .settings-backdrop');
+      if (dialog) {
+        dispatchEscape();
         return true;
       }
+      // 4) Navigate workspace history only when no overlay is open.
       if (navigationHistoryRef.current.index > 0) {
         void goHistory(-1);
         return true;
@@ -648,7 +666,7 @@ export default function App(): React.ReactElement {
       return false;
     };
     return () => { delete win.__alDafterHandleBack; };
-  }, [goHistory, mobileSidebarOpen]);
+  }, [goHistory, mobileSidebarOpen, newTabOpen, peek, searchOpen, settingsOpen]);
 
   const openWorkspaceTab = useCallback((tab: WorkspaceTab): void => {
     if (tab.kind === 'page') void openPage(tab.id);

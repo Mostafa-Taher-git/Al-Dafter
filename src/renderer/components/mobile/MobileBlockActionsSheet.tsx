@@ -3,6 +3,13 @@ import type { AlDafterEditor } from '../editor/schema.js';
 import { BLOCK_COLORS, BLOCK_TURN_INTO } from '../editor/block-transforms.js';
 import { NotionPopover } from '../RadixUI';
 
+const MOBILE_NON_CONVERTIBLE = new Set([
+  'divider', 'equation', 'whiteboard', 'table', 'textTable', 'bookmark',
+  'embed', 'image', 'video', 'audio', 'file', 'toc', 'breadcrumb',
+  'columnList', 'htmlEmbed', 'mermaid', 'tabs',
+]);
+const MOBILE_NO_COLOR = new Set([...MOBILE_NON_CONVERTIBLE, 'codeBlock']);
+
 /** Grouped rounded-card mobile block actions. No AI anywhere. */
 export function MobileBlockActionsSheet({
   editor, profileName, onComment,
@@ -15,9 +22,15 @@ export function MobileBlockActionsSheet({
   const [turnOpen, setTurnOpen] = useState(false);
   const [blockId, setBlockId] = useState<string | null>(null);
   const block = blockId ? editor.getBlock(blockId) : null;
+  const canTurn = Boolean(block && !MOBILE_NON_CONVERTIBLE.has(block.type));
+  const canColor = Boolean(block && !MOBILE_NO_COLOR.has(block.type));
 
   const openSheet = (): void => {
-    setBlockId(editor.getTextCursorPosition().block.id);
+    try {
+      setBlockId(editor.getTextCursorPosition().block.id);
+    } catch {
+      setBlockId(editor.document[editor.document.length - 1]?.id ?? null);
+    }
     setTurnOpen(false);
     setOpen(true);
   };
@@ -49,31 +62,41 @@ export function MobileBlockActionsSheet({
       <div className="mobile-sheet-title">Actions<span className="mobile-sheet-grip" aria-hidden="true" /></div>
       <div className="mobile-action-card">
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (block) editor.insertBlocks([{ type: 'paragraph' }] as never, block.id, 'after'); close(); }}>Insert below</button>
-        <button type="button" aria-expanded={turnOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => setTurnOpen((value) => !value)}>Turn into{turnOpen ? ' ▴' : ' ▾'}</button>
-        {turnOpen && (
+        {canTurn && (
+          <button type="button" aria-expanded={turnOpen} onMouseDown={(event) => event.preventDefault()} onClick={() => setTurnOpen((value) => !value)}>Turn into{turnOpen ? ' ▴' : ' ▾'}</button>
+        )}
+        {canTurn && turnOpen && (
           <div className="mobile-turn-into" role="group" aria-label="Turn into">
             {BLOCK_TURN_INTO.map((entry) => (
               <button type="button" key={entry.label} onMouseDown={(event) => event.preventDefault()} onClick={() => { update(entry.block); setTurnOpen(false); }}>{entry.label}</button>
             ))}
           </div>
         )}
-        <div className="mobile-color-row" role="group" aria-label="Color">
-          <span>Color</span>
-          <div className="mobile-color-swatches">
-            {BLOCK_COLORS.map((color) => (
-              <button
-                type="button" key={color} title={color} aria-label={`${color} background`}
-                className={`mobile-color-swatch background-${color}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => update({ props: { backgroundColor: color } })}
-              />
-            ))}
+        {canColor && (
+          <div className="mobile-color-row" role="group" aria-label="Color">
+            <span>Color</span>
+            <div className="mobile-color-swatches">
+              {BLOCK_COLORS.map((color) => (
+                <button
+                  type="button" key={color} title={color} aria-label={`${color} background`}
+                  className={`mobile-color-swatch background-${color}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => update({ props: { backgroundColor: color } })}
+                />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       <div className="mobile-action-card">
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (block) void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${block.id}`).catch(() => undefined); close(); }}>Copy link to block</button>
-        <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (block) editor.insertBlocks([block] as never, block.id, 'after'); close(); }}>Duplicate</button>
+        <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+          if (block) {
+            const partial = { type: block.type, props: { ...block.props }, content: block.content, children: block.children };
+            editor.insertBlocks([partial] as never, block.id, 'after');
+          }
+          close();
+        }}>Duplicate</button>
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => move(-1)}>Move up</button>
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => move(1)}>Move down</button>
         <button type="button" className="is-danger" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (block) editor.removeBlocks([block.id]); close(); }}>Delete</button>

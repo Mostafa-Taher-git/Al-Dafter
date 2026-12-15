@@ -1061,6 +1061,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .gallery-size-large .gallery-preview { height: 176px; }
 .gallery-preview > img, .gallery-preview .asset-image { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gallery-preview-content { height: 100%; overflow: hidden; padding: 10px 12px; color: var(--muted); font-size: 12px; line-height: 1.55; mask-image: linear-gradient(to bottom, #000 68%, transparent 100%); -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 100%); }
+.gallery-preview-empty { display: grid; place-items: center; height: 100%; color: var(--faint); opacity: .42; }
 .gallery-preview-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gallery-preview-line.is-heading1 { color: var(--text); font-size: 16px; font-weight: 600; }
 .gallery-preview-line.is-heading2 { color: var(--text); font-size: 14px; font-weight: 600; }
@@ -2716,7 +2717,7 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .code-block-lang-btn:hover, .code-block-copy-btn:hover { background: var(--hover); color: var(--text); }
 .code-block-lang-chevron { font-size: 10px; opacity: .75; }
 .code-block-copy-btn.is-copied { color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
-.code-language-popover { width: 220px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 4px; z-index: var(--z-menu); }
+.code-language-popover { width: 220px; padding: 6px; border: 1px solid var(--menu-border, var(--line)); border-radius: 8px; background: var(--panel-raised); box-shadow: var(--menu-shadow); display: flex; flex-direction: column; gap: 4px; z-index: var(--z-menu); }
 .code-language-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .code-language-list .notion-block-menu-item.is-selected { background: var(--hover); color: var(--text); font-weight: 500; }
 .blocknote-workspace .bn-block-content[data-content-type='checkListItem'] { align-items: flex-start; }

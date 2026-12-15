@@ -119,8 +119,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const requestRef = useRef(0);
   const versionRef = useRef(-1);
+  const viewTabsRef = useRef<HTMLDivElement>(null);
   const viewsRef = useRef<SavedDatabaseView[]>([]);
   const activeViewIdRef = useRef('');
+  useEffect(() => {
+    const activeTab = viewTabsRef.current?.querySelector<HTMLElement>('.view-tab.is-active');
+    activeTab?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  }, [activeViewId, views.length]);
   const filterSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const databaseMutationRef = useRef<Promise<unknown>>(Promise.resolve());
   viewsRef.current = views;
@@ -1458,7 +1463,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
       <div className="database-toolbar">
         <div className="view-tabs">
-          <div className="view-tabs-scroll" role="tablist" aria-label="Database views">
+          <div ref={viewTabsRef} className="view-tabs-scroll" role="tablist" aria-label="Database views">
             {views.map((view) => (
               viewRenameId === view.id ? (
                 <input
@@ -1885,9 +1890,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       <AssetImage reference={row.cover!} alt="" loading="lazy" />
                     ) : (
                       <div className="gallery-preview-content" dir="auto" data-preview-lines={previewLines.length}>
-                        {previewLines.map((line, index) => (
+                        {previewLines.length > 0 ? previewLines.map((line, index) => (
                           <div key={`${line.kind}-${index}`} className={`gallery-preview-line is-${line.kind}`}>{line.text}</div>
-                        ))}
+                        )) : (
+                          <div className="gallery-preview-empty" aria-hidden="true"><FileText size={20} /></div>
+                        )}
                       </div>
                     )}
                     {cardActions(row)}

@@ -1,5 +1,6 @@
 import './polyfills';
-import { StrictMode } from 'react';
+import { Component, StrictMode } from 'react';
+import type { ErrorInfo, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import '@fontsource/noto-sans-arabic/400.css';
@@ -13,6 +14,35 @@ import { prepareRuntimeApi } from './api';
 import { applyRuntimePlatform, installVisualViewportTracking } from './viewport';
 import { registerPwa } from './pwa';
 
+class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error): { error: Error } {
+    return { error };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('AL-Dafter render recovery:', error, info.componentStack);
+  }
+
+  override render(): ReactNode {
+    if (this.state.error) {
+      return (
+        <main className="native-connect-screen">
+          <div className="native-connect-card" role="alert">
+            <h1>Something went wrong</h1>
+            <p>Your local workspace data is safe. Reload to resume where you left off.</p>
+            <button type="button" className="primary-button" onClick={() => { this.setState({ error: null }); window.location.reload(); }}>
+              Reload workspace
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 applyRuntimePlatform();
 
 const container = document.getElementById('root');
@@ -24,7 +54,13 @@ async function bootstrap(): Promise<void> {
   await prepareRuntimeApi();
   installVisualViewportTracking();
   if (!Capacitor.isNativePlatform()) registerPwa();
-  root.render(<StrictMode><NotionTooltipProvider><App /></NotionTooltipProvider></StrictMode>);
+  root.render(
+    <StrictMode>
+      <WorkspaceErrorBoundary>
+        <NotionTooltipProvider><App /></NotionTooltipProvider>
+      </WorkspaceErrorBoundary>
+    </StrictMode>,
+  );
 }
 
 void bootstrap().catch((error) => {

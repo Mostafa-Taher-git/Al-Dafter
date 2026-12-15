@@ -381,7 +381,16 @@ export const textTableSpec = createReactBlockSpec(
       const tableWidth = 30 + visibleColumns.reduce((sum, column) => sum + (column.width ?? 150), 0) + 30 + 29;
 
       return (
-        <div className="text-table-block" data-block-id={block.id}>
+        <div
+          className="text-table-block"
+          data-block-id={block.id}
+          onMouseDown={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('input, button, select, textarea, a, label')) event.stopPropagation();
+          }}
+          onTouchStart={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('input, button, select, textarea, a, label')) event.stopPropagation();
+          }}
+        >
           <div className="text-table-toolbar">
             {!data.hideTitle && (titleEditing ? (
               <input
