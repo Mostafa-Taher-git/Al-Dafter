@@ -2647,6 +2647,10 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .bn-drag-handle-menu,
 .bn-formatting-toolbar,
 .bn-link-toolbar { z-index: var(--z-menu); padding: 4px; }
+/* Never render an empty 23x23 floating box when selecting non-text blocks (e.g. inlinePage, divider, TOC). */
+.bn-formatting-toolbar:empty,
+.bn-link-toolbar:empty { display: none !important; }
+.bn-formatting-toolbar:not(:has(button, [role='button'], input)) { display: none !important; }
 .bn-drag-handle-menu,
 .bn-drag-handle-submenu { width: 224px; }
 .bn-drag-handle-menu .bn-menu-item,

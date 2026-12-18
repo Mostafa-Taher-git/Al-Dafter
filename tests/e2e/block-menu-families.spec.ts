@@ -245,3 +245,47 @@ test('no active-block marker bar is rendered beside the caret block (owner remov
     removeTestDir(dataDir);
   }
 });
+
+test('selecting a non-text custom block (inlinePage) never displays an empty formatting toolbar box', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-empty-toolbar-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectErrors(page);
+    await page.waitForSelector('.app-shell');
+
+    await page.evaluate(async () => {
+      const parent = await window.alDafter.pages.create({ title: 'Inline Page Host', icon: '' });
+      const child = await window.alDafter.pages.create({ title: 'Nested Update', icon: '', parentId: parent.page.id });
+      await window.alDafter.blocks.insert(parent.page.id, [
+        { kind: 'paragraph' as never, content: '<p>Select this word</p>', data: {} },
+        { kind: 'page' as never, content: '', data: { pageId: child.page.id } },
+      ]);
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.page-tree-row').filter({ hasText: 'Inline Page Host' }).first().click();
+    await expect(page.locator('.inline-page-block')).toBeVisible();
+
+    // Select the inlinePage custom block to trigger ProseMirror NodeSelection.
+    const box = await page.locator('.bn-block-content[data-content-type="inlinePage"]').boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(box!.x + box!.width - 10, box!.y + box!.height / 2);
+    await expect(page.locator('.ProseMirror-selectednode')).toBeVisible();
+
+    // The empty .bn-formatting-toolbar must stay hidden (zero visible box).
+    const toolbarVisible = await page.evaluate(() => {
+      const tb = document.querySelector<HTMLElement>('.bn-formatting-toolbar');
+      if (!tb) return false;
+      const rect = tb.getBoundingClientRect();
+      return rect.width > 0 || rect.height > 0;
+    });
+    expect(toolbarVisible).toBe(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
