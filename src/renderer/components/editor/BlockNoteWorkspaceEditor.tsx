@@ -573,25 +573,23 @@ function useBlockNotePersistence(options: {
     mountedRef.current = true;
     const handler = (): void => { flushRef.current(true); void runRef.current(); };
     const visibility = (): void => { if (document.visibilityState === 'hidden') handler(); };
-    // Android / mobile IME: compositionend & focusout flush immediately into
-    // IndexedDB without waiting for the 350ms typing debounce.
+    // Mobile / Web IndexedDB mode (no Electron synchronous flushSync IPC):
+    // flush committed IME text promptly on compositionend or true editor blur,
+    // without interfering with portaled popovers/menus/dialogs.
     const onCompositionEnd = (event: CompositionEvent): void => {
+      if (window.alDafter) return;
       const target = event.target as HTMLElement | null;
       if (!target?.closest('.blocknote-workspace')) return;
-      if (timerRef.current) { window.clearTimeout(timerRef.current); timerRef.current = null; }
-      window.requestAnimationFrame(() => {
-        if (!mountedRef.current || latestRef.current.locked) return;
-        dirtyRef.current = true;
-        flushRef.current(true);
-        void runRef.current();
-      });
+      scheduleRef.current();
     };
     const onFocusOut = (event: FocusEvent): void => {
+      if (window.alDafter || !dirtyRef.current) return;
       const target = event.target as HTMLElement | null;
       const next = event.relatedTarget as HTMLElement | null;
       if (!target?.closest('.blocknote-workspace') || next?.closest('.blocknote-workspace')) return;
+      if (next?.closest('[data-radix-popper-content-wrapper], [role="dialog"], [role="menu"], .mobile-editor-toolbar')) return;
       if (timerRef.current) { window.clearTimeout(timerRef.current); timerRef.current = null; }
-      handler();
+      void runRef.current();
     };
     window.addEventListener('beforeunload', handler);
     window.addEventListener('pagehide', handler);
