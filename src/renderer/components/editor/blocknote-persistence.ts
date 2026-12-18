@@ -363,6 +363,9 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
   if (typeof data.backgroundColor === 'string' && data.backgroundColor !== 'default') color.backgroundColor = data.backgroundColor;
   else if (typeof data.color === 'string' && data.color !== 'default') color.backgroundColor = data.color;
   if (typeof data.textColor === 'string' && data.textColor !== 'default') color.textColor = data.textColor;
+  if (data.textAlignment === 'center' || data.textAlignment === 'right' || data.textAlignment === 'justify') {
+    color.textAlignment = data.textAlignment;
+  }
   switch (block.kind) {
     case 'paragraph': return { ...base, type: 'paragraph', props: color, content: inline };
     case 'heading1': return { ...base, type: 'heading', props: { level: 1, ...color }, content: inline };
@@ -485,6 +488,9 @@ function recordData(block: AnyBlock, depth: number): Json {
   if (typeof props.backgroundColor === 'string' && props.backgroundColor !== 'default') data.color = props.backgroundColor;
   if (typeof props.backgroundColor === 'string' && props.backgroundColor !== 'default') data.backgroundColor = props.backgroundColor;
   if (typeof props.textColor === 'string' && props.textColor !== 'default') data.textColor = props.textColor;
+  if (props.textAlignment === 'center' || props.textAlignment === 'right' || props.textAlignment === 'justify') {
+    data.textAlignment = props.textAlignment;
+  }
   switch (block.type) {
     case 'toggle':
       data.collapsed = Boolean(props.collapsed);

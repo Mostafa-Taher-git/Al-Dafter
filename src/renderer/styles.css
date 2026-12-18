@@ -2684,26 +2684,125 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .bn-ak-menu-item { border-radius: 5px; color: var(--text); font-size: 13px; }
 .bn-ak-menu-item:hover, .bn-ak-menu-item[data-active-item] { background: var(--hover); color: var(--text); }
 .bn-ak-toolbar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-  max-width: 100%;
-  padding: 3px;
+  max-width: calc(100vw - 16px);
+  height: 36px;
+  min-height: 36px;
+  padding: 3px 6px;
+  overflow: visible !important;
   border: 1px solid var(--menu-border);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--menu-bg);
   box-shadow: var(--menu-shadow);
 }
+.bn-formatting-toolbar.bn-ak-toolbar,
+.bn-link-toolbar.bn-ak-toolbar {
+  padding: 3px 6px;
+  overflow: visible !important;
+}
 .bn-ak-toolbar .bn-ak-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 28px;
-  border-radius: 4px;
+  min-width: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
   box-shadow: none;
   color: var(--text);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.bn-ak-toolbar .bn-ak-button svg { width: 15px; height: 15px; flex: 0 0 auto; }
 .bn-ak-toolbar .bn-ak-button:hover { background: var(--hover); }
-.bn-ak-toolbar .bn-ak-button[data-selected] { background: var(--hover); box-shadow: none; color: var(--blue); }
+.bn-ak-toolbar .bn-ak-button[data-selected],
+.bn-ak-toolbar .bn-ak-button[aria-pressed='true'] {
+  padding-top: 0;
+  background: var(--hover);
+  box-shadow: none;
+  color: var(--blue);
+}
 .bn-ak-toolbar .bn-ak-separator { height: 18px; border-color: var(--line); }
+.bn-toolbar-sep {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--line-strong);
+  opacity: .75;
+}
+.bn-toolbar-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.bn-formatting-align-trigger { gap: 2px; padding: 0 5px !important; }
+.bn-toolbar-chevron { width: 11px !important; height: 11px !important; opacity: .7; }
+.bn-toolbar-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: calc(var(--z-menu) + 5);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 186px;
+  padding: 5px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+}
+.bn-toolbar-dropdown-end {
+  left: auto;
+  right: 0;
+}
+.bn-toolbar-dropdown-label {
+  padding: 4px 8px 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+.bn-toolbar-dropdown-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+.bn-toolbar-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bn-toolbar-dropdown-item:hover:not(:disabled) { background: var(--hover); }
+.bn-toolbar-dropdown-item.is-active { color: var(--blue); }
+.bn-toolbar-dropdown-item:disabled { opacity: .4; cursor: default; }
+.bn-toolbar-dropdown-item kbd {
+  margin-left: auto;
+  color: var(--faint);
+  font-family: inherit;
+  font-size: 11px;
+}
+.bn-toolbar-check { margin-left: auto; color: var(--blue); }
 /* Placeholder: subtle and muted, only on the focused empty block. */
 .blocknote-workspace .bn-block-content:has(.ProseMirror-trailingBreak:only-child)::after {
   color: var(--faint) !important;
@@ -3825,7 +3924,7 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
   .icon-picker-bottom-bar { flex: 0 0 auto; }
   /* BlockNote's formatting toolbar only shows for real, non-empty selections. */
   .blocknote-workspace:not(.has-text-selection) .bn-formatting-toolbar { display: none !important; }
-  .bn-formatting-toolbar { max-width: calc(100vw - 12px); overflow-x: auto; }
+  .bn-formatting-toolbar { max-width: calc(100vw - 12px); overflow: visible !important; }
   /* Keep the caret above the keyboard while typing. */
   html.is-ime-open .main-scroll { scroll-padding-bottom: calc(var(--kb-inset, 0px) + 28px); }
   html.is-ime-open .editor-page { padding-bottom: calc(var(--kb-inset, 0px) + 80px); }

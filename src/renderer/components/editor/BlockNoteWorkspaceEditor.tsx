@@ -3,6 +3,7 @@ import { BlockNoteView, components } from '@blocknote/ariakit';
 import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
 import { SideMenuExtension } from '@blocknote/core/extensions';
 import {
+  FormattingToolbarController,
   SideMenu,
   SideMenuController,
   SuggestionMenuController,
@@ -33,6 +34,7 @@ import {
   MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2, Workflow,
 } from 'lucide-react';
 import { NotionSlashMenu, type NotionSlashItem } from './SlashMenu';
+import { NotionFormattingToolbar } from './NotionFormattingToolbar';
 import { MobileEditorToolbar } from '../mobile/MobileEditorToolbar.js';
 
 export interface BlockNoteWorkspaceEditorProps {
@@ -2261,12 +2263,13 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           sideMenu={false}
           slashMenu={false}
           emojiPicker
-          formattingToolbar
+          formattingToolbar={false}
           linkToolbar
           tableHandles
           filePanel
           comments={false}
         >
+          <FormattingToolbarController formattingToolbar={NotionFormattingToolbar} />
           <SideMenuController sideMenu={sideMenu} />
           {!mobileViewport && (
             <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />

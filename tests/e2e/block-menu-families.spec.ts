@@ -302,3 +302,118 @@ test('selecting a non-text custom block (inlinePage) never displays an empty for
     removeTestDir(dataDir);
   }
 });
+
+test('slim formatting toolbar has zero scrollbars, working alignment + overflow menus, and responsive overflow', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-toolbar-e2e-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectErrors(page);
+    await page.waitForSelector('.app-shell');
+
+    await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'Formatting Toolbar Proof', icon: '' });
+      await window.alDafter.blocks.insert(created.page.id, [
+        { kind: 'heading1' as never, content: '<p>Heading Toolbar Check</p>', data: {} },
+        { kind: 'paragraph' as never, content: '<p>Sample selectable sentence for toolbar</p>', data: {} },
+      ]);
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    const row = page.locator('.sidebar-row, .sidebar-page-row, .tree-page-link').filter({ hasText: 'Formatting Toolbar Proof' }).first();
+    await expect(row).toBeVisible();
+    await row.click();
+    await expect(page.locator('.blocknote-workspace')).toBeVisible();
+
+    // Select the heading text to open the floating formatting toolbar.
+    const heading = page.locator('.blocknote-workspace .bn-block-content[data-content-type="heading"] .bn-inline-content').first();
+    await heading.click({ clickCount: 3 });
+
+    const toolbar = page.locator('.bn-formatting-toolbar');
+    await expect(toolbar).toBeVisible({ timeout: 5000 });
+
+    // Slim height, vertical dividers, ZERO horizontal or vertical scrollbars!
+    const metrics = await toolbar.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return {
+        height: rect.height,
+        width: rect.width,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        overflowX: style.overflowX,
+        overflowY: style.overflowY,
+        separators: el.querySelectorAll('.bn-toolbar-sep').length,
+      };
+    });
+    expect(metrics.height).toBeLessThanOrEqual(42);
+    expect(metrics.overflowX).toBe('visible');
+    expect(metrics.overflowY).toBe('visible');
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 2);
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight + 2);
+    expect(metrics.separators).toBeGreaterThanOrEqual(3);
+
+    // Alignment dropdown replaces 3 separate buttons and actually centers the heading.
+    await toolbar.locator('[data-test="alignMenu"]').click();
+    const alignMenu = page.locator('.bn-formatting-align-menu');
+    await expect(alignMenu).toBeVisible({ timeout: 3000 });
+    await alignMenu.getByText('Align center').click();
+    await expect.poll(async () => page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.blocknote-workspace .bn-block-content[data-content-type="heading"]');
+      const block = content?.closest<HTMLElement>('.bn-block');
+      return {
+        contentAttr: content?.getAttribute('data-text-alignment'),
+        blockAttr: block?.getAttribute('data-text-alignment'),
+        textAlign: content ? getComputedStyle(content).textAlign : null,
+      };
+    }), { timeout: 5000 }).toMatchObject({ textAlign: 'center' });
+
+    // Bold + ⋮ More formatting -> Clear formatting actually works.
+    await heading.click({ clickCount: 3 });
+    await expect(toolbar).toBeVisible({ timeout: 5000 });
+    await toolbar.locator('[data-test="bold"]').click();
+    await expect(heading.locator('strong')).toHaveCount(1);
+
+    await toolbar.locator('[data-test="formattingMore"]').click();
+    const moreMenu = page.locator('.bn-formatting-more-menu');
+    await expect(moreMenu).toBeVisible({ timeout: 3000 });
+    await expect(moreMenu.getByText('Indent')).toBeVisible();
+    await expect(moreMenu.getByText('Outdent')).toBeVisible();
+    await moreMenu.getByText('Clear formatting').click();
+    await expect(heading.locator('strong')).toHaveCount(0);
+
+    // Narrow editor pane (~420px wide with sidebar open): items that don't fit move cleanly under the ⋮ overflow dropdown, still zero scrollbars!
+    await page.setViewportSize({ width: 680, height: 800 });
+    await page.waitForTimeout(200);
+    await heading.click({ clickCount: 3 });
+    await expect(toolbar).toBeVisible({ timeout: 5000 });
+    await expect(toolbar.locator('[data-test="alignMenu"]')).toHaveCount(0);
+    const narrowMetrics = await toolbar.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+    });
+    expect(narrowMetrics.width).toBeLessThanOrEqual(420);
+    expect(narrowMetrics.height).toBeLessThanOrEqual(42);
+    expect(narrowMetrics.scrollWidth).toBeLessThanOrEqual(narrowMetrics.clientWidth + 2);
+
+    await toolbar.locator('[data-test="formattingMore"]').click();
+    await expect(moreMenu).toBeVisible({ timeout: 3000 });
+    await expect(moreMenu.getByText('Strikethrough')).toBeVisible();
+    await expect(moreMenu.getByText('Inline code')).toBeVisible();
+    await expect(moreMenu.getByText('Align left')).toBeVisible();
+    await moreMenu.getByText('Align left').click();
+    await expect.poll(async () => page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.blocknote-workspace .bn-block-content[data-content-type="heading"]');
+      return content ? getComputedStyle(content).textAlign : null;
+    }), { timeout: 5000 }).not.toBe('center');
+
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
