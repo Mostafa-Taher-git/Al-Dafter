@@ -573,9 +573,31 @@ function useBlockNotePersistence(options: {
     mountedRef.current = true;
     const handler = (): void => { flushRef.current(true); void runRef.current(); };
     const visibility = (): void => { if (document.visibilityState === 'hidden') handler(); };
+    // Android / mobile IME: compositionend & focusout flush immediately into
+    // IndexedDB without waiting for the 350ms typing debounce.
+    const onCompositionEnd = (event: CompositionEvent): void => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('.blocknote-workspace')) return;
+      if (timerRef.current) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+      window.requestAnimationFrame(() => {
+        if (!mountedRef.current || latestRef.current.locked) return;
+        dirtyRef.current = true;
+        flushRef.current(true);
+        void runRef.current();
+      });
+    };
+    const onFocusOut = (event: FocusEvent): void => {
+      const target = event.target as HTMLElement | null;
+      const next = event.relatedTarget as HTMLElement | null;
+      if (!target?.closest('.blocknote-workspace') || next?.closest('.blocknote-workspace')) return;
+      if (timerRef.current) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+      handler();
+    };
     window.addEventListener('beforeunload', handler);
     window.addEventListener('pagehide', handler);
     document.addEventListener('visibilitychange', visibility);
+    document.addEventListener('compositionend', onCompositionEnd, true);
+    document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('al-dafter:flush-blocks', handler);
     document.addEventListener('al-dafter:flush-editors', handler);
     return () => {
@@ -583,6 +605,8 @@ function useBlockNotePersistence(options: {
       window.removeEventListener('beforeunload', handler);
       window.removeEventListener('pagehide', handler);
       document.removeEventListener('visibilitychange', visibility);
+      document.removeEventListener('compositionend', onCompositionEnd, true);
+      document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('al-dafter:flush-blocks', handler);
       document.removeEventListener('al-dafter:flush-editors', handler);
       if (timerRef.current) window.clearTimeout(timerRef.current);

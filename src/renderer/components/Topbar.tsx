@@ -430,7 +430,7 @@ function TopbarBase({
         </div>
 
         <div className="topbar-actions">
-          <button type="button" className="mobile-tab-count" aria-label="Open tabs" onClick={onNewTab}>
+          <button type="button" className="mobile-tab-count" aria-label="Open pages" title="Open pages" onClick={onNewTab}>
             <span aria-hidden="true">▤</span>{tabs.length}
           </button>
           <button type="button" className="mobile-share-button" aria-label="Share page" onClick={onShare}><Share2 size={17} /></button>

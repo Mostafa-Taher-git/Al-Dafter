@@ -907,7 +907,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 if (items.length === 0) return null;
                 return <div className="settings-nav-group" key={group}><h2>{group}</h2>{items.map((section) => {
                   const Icon = section.icon;
-                  return <button type="button" key={section.id} className={activeSection === section.id ? 'is-active' : ''} aria-current={activeSection === section.id ? 'page' : undefined} onClick={() => selectSection(section.id)}><Icon size={16} /><span>{section.label}</span></button>;
+                  return <button type="button" key={section.id} data-settings-section={section.id} aria-label={section.label} className={activeSection === section.id ? 'is-active' : ''} aria-current={activeSection === section.id ? 'page' : undefined} onClick={() => selectSection(section.id)}><Icon size={16} /><span>{section.label}</span></button>;
                 })}</div>;
               })}
               {filteredSections.length === 0 && <p className="settings-search-empty">No settings found.</p>}

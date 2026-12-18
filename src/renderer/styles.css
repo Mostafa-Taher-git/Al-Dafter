@@ -4113,6 +4113,15 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .section-locked-body > span { flex: 1; min-width: 0; }
 .section-inline-lock { flex: 0 0 auto; color: var(--muted); }
 .section-owner-hint { margin-inline-start: auto; font-size: 11px; color: var(--muted); opacity: .82; white-space: nowrap; }
+html[dir="rtl"] .home-widget-empty span,
+html[dir="rtl"] .settings-content-header p,
+html[dir="rtl"] .settings-group-header p,
+html[dir="rtl"] .settings-info-card p,
+html[dir="rtl"] .meetings-header p,
+html[dir="rtl"] .meetings-empty span,
+html[dir="rtl"] .sidebar-popover-note,
+html[dir="rtl"] .section-locked-body > span,
+html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
 .sidebar-group-setting.is-locked { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); }
 .sidebar-section-heading-actions { display: inline-flex; align-items: center; gap: 2px; }
 .sidebar-section-lock-icon { flex: 0 0 auto; color: var(--blue); opacity: .9; }

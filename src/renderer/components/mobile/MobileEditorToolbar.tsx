@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckSquare, Code2, EyeOff, List, ListOrdered, Plus, Redo2, Search, Undo2 } from 'lucide-react';
+import { AlignLeft, CheckSquare, Code2, EyeOff, List, ListOrdered, Plus, Redo2, Search, Undo2 } from 'lucide-react';
 import type { DatabaseViewType, PageRecord } from '../../../shared/types.js';
 import type { AlDafterEditor } from '../editor/schema.js';
 import { NotionPopover } from '../RadixUI';
@@ -168,6 +168,17 @@ export function MobileEditorToolbar({
   const toggleStyle = (style: 'bold' | 'italic' | 'underline' | 'code'): void => {
     try { editor.toggleStyles({ [style]: true } as never); } catch { /* no selection */ }
   };
+  const cycleAlignment = (): void => {
+    const block = safeCurrent();
+    if (!block) return;
+    const order = ['left', 'center', 'right'] as const;
+    const current = String((block.props as Record<string, unknown>)?.textAlignment ?? 'left');
+    const next = order[(order.indexOf(current as (typeof order)[number]) + 1) % order.length] ?? 'left';
+    try {
+      editor.updateBlock(block.id, { props: { textAlignment: next } } as never);
+      document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+    } catch { /* block does not support textAlignment */ }
+  };
   const history = (direction: 'undo' | 'redo'): void => {
     const command = (editor as unknown as { _tiptapEditor?: { commands?: Record<string, (() => boolean) | undefined> } })._tiptapEditor?.commands;
     command?.[direction]?.();
@@ -295,6 +306,7 @@ export function MobileEditorToolbar({
         <button type="button" className="mobile-editor-tool is-letter is-italic" aria-label="Italic" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('italic')}>I</button>
         <button type="button" className="mobile-editor-tool is-letter is-underline" aria-label="Underline" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('underline')}>U</button>
         <button type="button" className="mobile-editor-tool" aria-label="Inline code" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleStyle('code')}><Code2 size={16} /></button>
+        <button type="button" className="mobile-editor-tool" aria-label="Cycle text alignment" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={cycleAlignment}><AlignLeft size={16} /></button>
         <button type="button" className="mobile-editor-tool" aria-label="Undo" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => history('undo')}><Undo2 size={16} /></button>
         <button type="button" className="mobile-editor-tool" aria-label="Redo" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => history('redo')}><Redo2 size={16} /></button>
       </div>
