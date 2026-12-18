@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { isBlockedEmoji } from './emoji-filter.js';
 import { sanitizeContent } from './content.js';
+import { normalizeSectionPasswordLock } from './section-lock.js';
 import type {
   BlockRecord, CoverAlbumEntry, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
   SidebarGroup, SyncedWorkspaceSettings, WorkspaceAsset, WorkspaceSnapshot,
@@ -80,7 +81,8 @@ export function normalizeWorkspaceSettings(value: unknown): SyncedWorkspaceSetti
       const pageIds = Array.isArray(item.pageIds)
         ? Array.from(new Set(item.pageIds.filter((pid): pid is string => typeof pid === 'string' && pid.length > 0))).slice(0, 10_000)
         : [];
-      groups.push({ id: item.id.slice(0, 120), name: item.name.slice(0, 120), pageIds });
+      const passwordLock = normalizeSectionPasswordLock(item.passwordLock);
+      groups.push({ id: item.id.slice(0, 120), name: item.name.slice(0, 120), pageIds, ...(passwordLock ? { passwordLock } : {}) });
       if (groups.length >= 100) break;
     }
     output.sidebarGroups = groups;
@@ -452,20 +454,7 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
     }
 
     if (snapshot.workspaceSettings) {
-      const albumEntries: CoverAlbumEntry[] = [];
-  for (const [id, value] of entityMap(doc, 'coverAlbum').entries()) {
-    if (!(value instanceof Y.Map)) continue;
-    const entry = value as YMap;
-    const cover = text(entry.get('cover')).trim();
-    if (!cover || !isSafeCoverReference(cover)) continue;
-    const name = text(entry.get('name')).trim();
-    albumEntries.push({ id, name: name || 'Cover', cover, source: entry.get('source') === 'upload' ? 'upload' : 'link', addedAt: number(entry.get('addedAt')) });
-  }
-  const hasCoverAlbum = doc.getMap<unknown>('meta').get('hasCoverAlbum') === true;
-  if (albumEntries.length > 0 || hasCoverAlbum) {
-    snapshot.coverAlbum = albumEntries.sort((left, right) => right.addedAt - left.addedAt || left.id.localeCompare(right.id));
-  }
-  const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
+      const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
       setFields(wsMap, snapshot.workspaceSettings as unknown as Record<string, unknown>);
     }
   }, 'local-snapshot');

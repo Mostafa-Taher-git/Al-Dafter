@@ -491,13 +491,16 @@ export const inlinePageSpec = createReactBlockSpec(
       })();
       const [hovered, setHovered] = useState(false);
       const [preview, setPreview] = useState<PageDetail | null>(null);
+      const lockedBySection = Boolean(pageId && ui.isPageLocked?.(pageId));
       useEffect(() => {
-        if (!hovered || preview || !pageId) return;
+        if (!hovered || preview || !pageId || lockedBySection) return;
         let cancelled = false;
         void api.pages.get(pageId).then((detail) => { if (!cancelled) setPreview(detail); }).catch(() => undefined);
         return () => { cancelled = true; };
-      }, [hovered, pageId, preview]);
-      const snippet = preview?.blocks.map((item) => item.content.replace(/<[^>]*>/g, ' ').trim()).find(Boolean)?.slice(0, 160) ?? '';
+      }, [hovered, lockedBySection, pageId, preview]);
+      const snippet = lockedBySection
+        ? 'Locked section — enter password to open.'
+        : (preview?.blocks.map((item) => item.content.replace(/<[^>]*>/g, ' ').trim()).find(Boolean)?.slice(0, 160) ?? '');
       return (
         <div
           className="inline-page-wrap"

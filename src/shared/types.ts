@@ -376,10 +376,25 @@ export interface AgentAccessConfig {
   configPath: string;
 }
 
+export interface SectionPasswordLock {
+  /** Random 16-byte PBKDF2-SHA256 salt encoded as 32 lowercase hex characters. */
+  salt: string;
+  /** PBKDF2-SHA256 derived verifier hash encoded as 64 lowercase hex characters. */
+  hash: string;
+  /** PBKDF2 iteration count (minimum 100,000). */
+  iterations: number;
+  /** Optional non-sensitive reminder hint shown on the unlock prompt. */
+  hint?: string;
+  /** Epoch timestamp of the latest password change (re-locks other devices on sync). */
+  updatedAt: number;
+}
+
 export interface SidebarGroup {
   id: string;
   name: string;
   pageIds: string[];
+  /** Optional synced password lock protecting this section and every nested page inside it. */
+  passwordLock?: SectionPasswordLock;
 }
 
 export type HomeWidgetType = 'recent' | 'tasks' | 'quickNote' | 'favorites';

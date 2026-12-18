@@ -13,6 +13,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 import { NotionDialog, NotionPopover } from './RadixUI';
 import { sanitizeContent } from '../../shared/content.js';
 import { pageInParent } from '../workspace-helpers.js';
+import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
 
 export function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -28,16 +29,18 @@ export function safeFileName(title: string): string {
 }
 
 export function SearchDialog({
-  workspaceName, pages, groups, databases, onClose, onOpenPage, onOpenDatabase,
+  workspaceName, pages, groups, databases, unlockedSections, onClose, onOpenPage, onOpenDatabase,
 }: {
   workspaceName: string;
   pages: PageRecord[];
   groups: SidebarGroup[];
   databases: DatabaseRecord[];
+  unlockedSections?: ReadonlyMap<string, number>;
   onClose: () => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
 }): React.ReactElement {
+  const unlockedMap = unlockedSections ?? new Map<string, number>();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -114,10 +117,15 @@ export function SearchDialog({
         }
         return true;
       })
-      .map((result) => ({
-        key: `page:${result.page.id}`, kind: 'page' as const, title: result.page.title || 'Untitled', icon: result.page.icon || 'file-text',
-        updatedAt: result.page.updatedAt, createdAt: result.page.createdAt, snippet: result.snippet, page: result.page,
-      }));
+      .map((result) => {
+        const lockedSection = getLockedSectionForPage(result.page.id, pages, groups, unlockedMap);
+        return {
+          key: `page:${result.page.id}`, kind: 'page' as const, title: result.page.title || 'Untitled', icon: lockedSection ? 'lock' : (result.page.icon || 'file-text'),
+          updatedAt: result.page.updatedAt, createdAt: result.page.createdAt,
+          snippet: lockedSection ? `Locked in ${lockedSection.name} — enter password to open` : result.snippet,
+          page: result.page,
+        };
+      });
     const databaseEntries: SearchEntry[] = kindFilter === 'pages' || favoritesOnly ? [] : databases
       .filter((database) => !needle || database.name.toLowerCase().includes(needle) || (database.description ?? '').toLowerCase().includes(needle))
       .filter((database) => dateFilter === 'any' || database.updatedAt >= thresholds[dateFilter])
@@ -161,24 +169,29 @@ export function SearchDialog({
   }, [flatEntries]);
 
   const selectedEntry = flatEntries.find((entry) => entry.key === selectedKey) ?? null;
+  const selectedLockedSection = selectedEntry?.kind === 'page' && selectedEntry.page
+    ? getLockedSectionForPage(selectedEntry.page.id, pages, groups, unlockedMap)
+    : selectedEntry?.kind === 'database' && selectedEntry.database
+      ? getLockedSectionForDatabase(selectedEntry.database, pages, groups, unlockedMap)
+      : null;
 
   useEffect(() => {
     const id = selectedEntry?.kind === 'page' ? selectedEntry.page?.id : undefined;
-    if (!id) { setPreview(null); return; }
+    if (!id || selectedLockedSection) { setPreview(null); return; }
     const cached = previewCache.current.get(id);
     if (cached) { setPreview(cached); return; }
     let cancelled = false;
     void api.pages.get(id).then((detail) => { previewCache.current.set(id, detail); if (!cancelled) setPreview(detail); }).catch(() => { if (!cancelled) setPreview(null); });
     return () => { cancelled = true; };
-  }, [selectedEntry?.kind, selectedEntry?.page?.id]);
+  }, [selectedEntry?.kind, selectedEntry?.page?.id, selectedLockedSection]);
 
   useEffect(() => {
     const databaseId = selectedEntry?.kind === 'database' ? selectedEntry.database?.id : undefined;
-    if (!databaseId) { setDatabasePreview(null); return; }
+    if (!databaseId || selectedLockedSection) { setDatabasePreview(null); return; }
     let cancelled = false;
     void api.databases.get(databaseId).then((detail) => { if (!cancelled) setDatabasePreview(detail); }).catch(() => { if (!cancelled) setDatabasePreview(null); });
     return () => { cancelled = true; };
-  }, [selectedEntry?.database?.id, selectedEntry?.kind]);
+  }, [selectedEntry?.database?.id, selectedEntry?.kind, selectedLockedSection]);
 
   const open = (entry: SearchEntry | null = selectedEntry): void => {
     if (!entry) return;
@@ -316,7 +329,14 @@ export function SearchDialog({
         </div>
         {previewOpen && (
           <aside className="search-preview">
-            {selectedEntry?.kind === 'page' && preview ? (
+            {selectedEntry && selectedLockedSection ? (
+              <div className="search-preview-locked">
+                <LockIcon />
+                <strong dir="auto">{selectedEntry.title}</strong>
+                <span>Locked in {selectedLockedSection.name}. Enter the section password to view or open.</span>
+                <button type="button" className="secondary-button small" onClick={() => open()}>Unlock &amp; open</button>
+              </div>
+            ) : selectedEntry?.kind === 'page' && preview ? (
               <>
                 {preview.page.cover && (
                   <div className="search-preview-cover">

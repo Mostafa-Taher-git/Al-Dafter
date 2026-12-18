@@ -2,12 +2,13 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRe
 import {
   ArrowLeft, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
-  Inbox, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
-  SlidersHorizontal, Star, Trash2, X, type LucideIcon,
+  Inbox, Lock, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
+  SlidersHorizontal, Star, Trash2, Unlock, X, type LucideIcon,
 } from 'lucide-react';
 import logo from '../assets/al-dafter-logo.png';
 import { api } from '../api';
 import type { DatabaseRecord, InboxItem, NewBlockInput, PageRecord, P2PSyncStatus, SidebarGroup, UpdateStatus } from '../../shared/types.js';
+import { isSectionUnlocked } from '../../shared/section-lock.js';
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
@@ -55,6 +56,9 @@ interface Props {
   workspaceIcon: string;
   p2pStatus: P2PSyncStatus;
   groups: SidebarGroup[];
+  unlockedSections?: ReadonlyMap<string, number>;
+  onRequestUnlockSection?: (section: SidebarGroup, onUnlocked?: () => void) => void;
+  onLockSection?: (sectionId: string) => void;
   sidebarWidth: number;
   onSidebarWidthChange: (width: number) => Promise<boolean>;
   onToggle: () => void;
@@ -475,7 +479,7 @@ function SidebarFooter({
 
 function SidebarBase({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
-  workspaceName, workspaceIcon, p2pStatus, groups, sidebarWidth, onSidebarWidthChange,
+  workspaceName, workspaceIcon, p2pStatus, groups, unlockedSections, onRequestUnlockSection, onLockSection, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onDeleteDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
   onMovePageToSection, onEditorPageDrop,
@@ -889,21 +893,50 @@ function SidebarBase({
         <div className="sidebar-groups">
           {sidebarGroups.map((group) => {
             const collapsedGroup = collapsedGroups.has(group.id);
+            const hasPassword = Boolean(group.passwordLock);
+            const unlocked = isSectionUnlocked(group, unlockedSections ?? new Map());
+            const isLockedNow = hasPassword && !unlocked;
             return (
-              <section className="sidebar-group" key={group.id} aria-label={`${group.name} pages`}>
+              <section className={`sidebar-group${isLockedNow ? ' is-locked' : ''}`} key={group.id} aria-label={`${group.name} pages`}>
                 <div className={`sidebar-section-heading${dropTarget?.groupId === group.id ? ' is-drop-target' : ''}`} {...sectionDropProps(group.id)}>
                   <button type="button" className="sidebar-group-toggle" onClick={() => toggleGroup(group.id)} aria-expanded={!collapsedGroup}>
-                    <ChevronDown size={13} className={collapsedGroup ? 'is-collapsed' : ''} /><span dir="auto">{group.name}</span>
+                    <ChevronDown size={13} className={collapsedGroup ? 'is-collapsed' : ''} />
+                    {hasPassword && (isLockedNow ? <Lock size={12} className="sidebar-section-lock-icon" aria-label="Password locked" /> : <Unlock size={12} className="sidebar-section-lock-icon is-unlocked" aria-label="Unlocked" />)}
+                    <span dir="auto">{group.name}</span>
                   </button>
-                  <button type="button" className="icon-button small" onClick={() => onNewPage(null, group.id)} aria-label={`Add a page to ${group.name}`} title="Add a page"><Plus size={14} /></button>
+                  <div className="sidebar-section-heading-actions">
+                    {hasPassword && unlocked && (
+                      <button type="button" className="icon-button small" onClick={() => onLockSection?.(group.id)} aria-label={`Lock ${group.name}`} title={`Lock ${group.name} now`}><Lock size={12} /></button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-button small"
+                      onClick={() => isLockedNow ? onRequestUnlockSection?.(group, () => onNewPage(null, group.id)) : onNewPage(null, group.id)}
+                      aria-label={`Add a page to ${group.name}`}
+                      title="Add a page"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
                 </div>
                 {!collapsedGroup && (
-                  <PageTree
-                    pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(group.pageIds)} depth={0} currentPageId={currentPageId}
-                    sectionKey={`group:${group.id}`} rootLimit={boundedTree ? 5 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
-                    expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage}
-                    onNewPage={onNewPage} onPageMenu={openPageMenu}
-                  />
+                  isLockedNow ? (
+                    <button
+                      type="button"
+                      className="sidebar-locked-row"
+                      onClick={() => onRequestUnlockSection?.(group)}
+                    >
+                      <Lock size={13} />
+                      <span>Locked · Enter password</span>
+                    </button>
+                  ) : (
+                    <PageTree
+                      pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(group.pageIds)} depth={0} currentPageId={currentPageId}
+                      sectionKey={`group:${group.id}`} rootLimit={boundedTree ? 5 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+                      expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage}
+                      onNewPage={onNewPage} onPageMenu={openPageMenu}
+                    />
+                  )
                 )}
               </section>
             );

@@ -120,6 +120,7 @@ export interface EditorProps {
   onImport?: () => void;
   /** Sidebar page dragged onto the editor: insert an inline page block at the drop slot. */
   onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
+  isPageLocked?: (pageId: string) => boolean;
 }
 
 export function plainText(html: string): string {
@@ -130,11 +131,12 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function Backlinks({ pageId, revision, onOpenPage, onError }: {
+export function Backlinks({ pageId, revision, onOpenPage, onError, isPageLocked }: {
   pageId: string;
   revision: number;
   onOpenPage: (id: string) => void;
   onError: (message: string) => void;
+  isPageLocked?: (pageId: string) => boolean;
 }): React.ReactElement | null {
   const [links, setLinks] = useState<BacklinkRecord[]>([]);
   const [open, setOpen] = useState(false);
@@ -165,7 +167,7 @@ export function Backlinks({ pageId, revision, onOpenPage, onError }: {
         {links.map((link) => (
           <button type="button" key={`${link.page.id}:${link.blockId}`} onClick={() => { setOpen(false); onOpenPage(link.page.id); }}>
             <PageIcon name={link.page.icon} size={16} />
-            <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{link.snippet}</small></span>
+            <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{isPageLocked?.(link.page.id) ? 'Locked section — enter password to open' : link.snippet}</small></span>
           </button>
         ))}
       </NotionPopover>

@@ -1,11 +1,12 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ALargeSmall, ChevronDown, CornerDownLeft, Database as DatabaseIcon, FileText, Filter, Link2, PanelRight,
+  ALargeSmall, ChevronDown, CornerDownLeft, Database as DatabaseIcon, FileText, Filter, Link2, Lock, PanelRight,
   Plus, Search, Star, X,
 } from 'lucide-react';
 import { api } from '../api';
 import type { DatabaseRecord, PageDetail, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { sanitizeContent } from '../../shared/content.js';
+import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { NotionDialog, NotionPopover } from './RadixUI';
 import { pageAncestors, pageMatchesGroup, pageInParent, recencyBucket } from '../workspace-helpers.js';
@@ -14,6 +15,7 @@ export interface NewTabDialogProps {
   pages: PageRecord[];
   databases: DatabaseRecord[];
   groups: SidebarGroup[];
+  unlockedSections?: ReadonlyMap<string, number>;
   onClose: () => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
@@ -49,8 +51,9 @@ function parentPathOf(page: PageRecord, pages: PageRecord[]): string {
  * live page preview on the right. Offline only — no AI, chat or cloud users.
  */
 export function NewTabDialog({
-  pages, databases, groups, onClose, onOpenPage, onOpenDatabase, onCreatePage, onCopyLink, onError,
+  pages, databases, groups, unlockedSections, onClose, onOpenPage, onOpenDatabase, onCreatePage, onCopyLink, onError,
 }: NewTabDialogProps): React.ReactElement {
+  const unlockedMap = unlockedSections ?? new Map<string, number>();
   const [query, setQuery] = useState('');
   const [titleOnly, setTitleOnly] = useState(false);
   const [inFilter, setInFilter] = useState<InFilter>(null);
@@ -167,10 +170,15 @@ export function NewTabDialog({
   }, [flatItems]);
 
   const selected = flatItems.find((item) => item.key === selectedKey) ?? null;
+  const selectedLockedSection = selected?.kind === 'page' && selected.id
+    ? getLockedSectionForPage(selected.id, pages, groups, unlockedMap)
+    : selected?.kind === 'database' && selected.database
+      ? getLockedSectionForDatabase(selected.database, pages, groups, unlockedMap)
+      : null;
 
   useEffect(() => {
     const id = selected?.kind === 'page' ? selected.id : undefined;
-    if (!id || !previewOpen) { setPreview(null); return; }
+    if (!id || !previewOpen || selectedLockedSection) { setPreview(null); setPreviewLoading(false); return; }
     const cached = previewCache.current.get(id);
     if (cached) { setPreview(cached); return; }
     let cancelled = false;
@@ -181,7 +189,7 @@ export function NewTabDialog({
       .catch((error) => { if (!cancelled) onError?.(error instanceof Error ? error.message : String(error)); })
       .finally(() => { if (!cancelled) setPreviewLoading(false); });
     return () => { cancelled = true; };
-  }, [onError, previewOpen, selected?.id, selected?.kind]);
+  }, [onError, previewOpen, selected?.id, selected?.kind, selectedLockedSection]);
 
   const activate = useCallback((item: SwitcherItem | null): void => {
     if (!item) return;
@@ -232,6 +240,18 @@ export function NewTabDialog({
 
   const previewBody = (() => {
     if (!previewOpen) return null;
+    if (selected && selectedLockedSection) {
+      return (
+        <div className="new-tab-preview-card is-locked" aria-label="Locked page preview">
+          <div className="search-preview-locked">
+            <Lock size={22} />
+            <strong dir="auto">{selected.title}</strong>
+            <span>Locked in {selectedLockedSection.name}. Enter the section password to open.</span>
+            <button type="button" className="secondary-button small" onClick={() => activate(selected)}>Unlock &amp; open</button>
+          </div>
+        </div>
+      );
+    }
     if (selected?.kind === 'new') {
       return (
         <div className="new-tab-preview-card is-new" aria-label="New page preview">

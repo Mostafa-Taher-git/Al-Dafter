@@ -16,6 +16,8 @@ import { Editor } from './components/Editor';
 import { LayoutEditor } from './components/LayoutEditor';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
+import { SectionUnlockDialog } from './components/SectionLockDialogs';
+import { getLockedSectionForDatabase, getLockedSectionForPage } from '../shared/section-lock.js';
 import { GraphView } from './components/GraphView';
 import { MeetingsView } from './components/MeetingsView';
 import { OperationHistory, type HistoryOperation } from './history';
@@ -60,8 +62,16 @@ function rectAnchor(rect: { left: number; top: number; right: number; bottom: nu
 export default function App(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [pages, setPages] = useState<PageRecord[]>([]);
+  const pagesRef = useRef<PageRecord[]>([]);
+  pagesRef.current = pages;
   const [trashedPages, setTrashedPages] = useState<PageRecord[]>([]);
   const [databases, setDatabases] = useState<DatabaseRecord[]>([]);
+  const databasesRef = useRef<DatabaseRecord[]>([]);
+  databasesRef.current = databases;
+  const [unlockedSections, setUnlockedSections] = useState<Map<string, number>>(() => new Map());
+  const unlockedSectionsRef = useRef<Map<string, number>>(unlockedSections);
+  unlockedSectionsRef.current = unlockedSections;
+  const [unlockPrompt, setUnlockPrompt] = useState<{ section: SidebarGroup; reason?: string; onUnlocked?: () => void } | null>(null);
   const [detail, setDetail] = useState<PageDetail | null>(null);
   const [view, setView] = useState<View>(null);
   const [peek, setPeek] = useState<{ pageId: string; mode: 'side' | 'center'; nav?: string[] } | null>(null);
@@ -101,7 +111,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications'>('general');
+  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -455,7 +465,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
 
-  const openSettings = useCallback((section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications' = 'general'): void => {
+  const openSettings = useCallback((section: 'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' = 'general'): void => {
     setSettingsSection(section);
     setSettingsOpen(true);
     closeMobileSidebar();
@@ -488,7 +498,92 @@ export default function App(): React.ReactElement {
     } catch { /* local-only best effort */ }
   }, []);
 
+  const requestUnlockSection = useCallback((section: SidebarGroup, onUnlocked?: () => void, reason?: string): void => {
+    setUnlockPrompt({ section, reason, onUnlocked });
+  }, []);
+
+  const lockSection = useCallback((sectionId: string): void => {
+    setUnlockedSections((current) => {
+      if (!current.has(sectionId)) return current;
+      const next = new Map(current);
+      next.delete(sectionId);
+      unlockedSectionsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handleSectionUnlocked = useCallback((section: SidebarGroup): void => {
+    if (!section.passwordLock) return;
+    const next = new Map(unlockedSectionsRef.current);
+    next.set(section.id, section.passwordLock.updatedAt);
+    unlockedSectionsRef.current = next;
+    setUnlockedSections(next);
+    const pending = unlockPrompt?.onUnlocked;
+    setUnlockPrompt(null);
+    pending?.();
+  }, [unlockPrompt]);
+
+  const isPageLocked = useCallback((pageId: string): boolean => (
+    getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current) !== null
+  ), []);
+
+  // Enforce locks immediately whenever sections/passwords change locally or via P2P sync:
+  // 1) Prune unlock sessions whose passwordLock.updatedAt changed on another device.
+  // 2) Close any currently-open page, database, or peek that now belongs to a locked section.
+  useEffect(() => {
+    const groups = settings.sidebarGroups;
+    let nextUnlocked = unlockedSectionsRef.current;
+    let pruned = false;
+    for (const [sectionId, stamp] of nextUnlocked.entries()) {
+      const group = groups.find((item) => item.id === sectionId);
+      if (!group?.passwordLock || group.passwordLock.updatedAt !== stamp) {
+        if (!pruned) { nextUnlocked = new Map(nextUnlocked); pruned = true; }
+        nextUnlocked.delete(sectionId);
+      }
+    }
+    if (pruned) {
+      unlockedSectionsRef.current = nextUnlocked;
+      setUnlockedSections(nextUnlocked);
+    }
+
+    if (view?.kind === 'page') {
+      const locked = getLockedSectionForPage(view.id, pages, groups, nextUnlocked);
+      if (locked) {
+        pageRequestRef.current += 1;
+        activePageIdRef.current = null;
+        setDetail(null);
+        changeEditorDirty(false);
+        setView({ kind: 'home' });
+        addTab('home', 'home');
+      }
+    } else if (view?.kind === 'database') {
+      const db = databases.find((item) => item.id === view.id);
+      const locked = getLockedSectionForDatabase(db, pages, groups, nextUnlocked);
+      if (locked) {
+        setView({ kind: 'home' });
+        addTab('home', 'home');
+      }
+    }
+    if (peek) {
+      const locked = getLockedSectionForPage(peek.pageId, pages, groups, nextUnlocked);
+      if (locked) {
+        setPeek(null);
+        setPeekDetail(null);
+        peekRequestRef.current += 1;
+      }
+    }
+  }, [addTab, changeEditorDirty, databases, pages, peek, settings.sidebarGroups, unlockedSections, view]);
+
   const openPage = useCallback(async (id: string, historyToken?: number): Promise<void> => {
+    const lockedSection = getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(
+        lockedSection,
+        () => { void openPage(id, historyToken); },
+        `Enter the password for "${lockedSection.name}" to open this page.`,
+      );
+      return;
+    }
     noteRecent(id);
     setPeek(null);
     setPeekDetail(null);
@@ -519,9 +614,18 @@ export default function App(): React.ReactElement {
       recordHistory('home', 'home');
       closeMobileSidebar();
     }
-  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, showError, noteRecent]);
+  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, requestUnlockSection, showError, noteRecent]);
 
   const openPeek = useCallback(async (id: string, mode: 'side' | 'center' = 'side', nav?: string[]): Promise<void> => {
+    const lockedSection = getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(
+        lockedSection,
+        () => { void openPeek(id, mode, nav); },
+        `Enter the password for "${lockedSection.name}" to preview this page.`,
+      );
+      return;
+    }
     setPeek({ pageId: id, mode, nav });
     if (mode === 'side') setPeekWidth(50);
     const request = ++peekRequestRef.current;
@@ -536,7 +640,7 @@ export default function App(): React.ReactElement {
       setPeek(null);
       showError(error instanceof Error ? error.message : String(error));
     }
-  }, [showError]);
+  }, [requestUnlockSection, showError]);
 
   const closePeek = useCallback((): void => {
     setPeek(null);
@@ -596,6 +700,16 @@ export default function App(): React.ReactElement {
   }, [closePeek, peek, peekMoreOpen, peekParentOpen]);
 
   const openDatabase = useCallback((id: string): void => {
+    const database = databasesRef.current.find((item) => item.id === id);
+    const lockedSection = getLockedSectionForDatabase(database, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(
+        lockedSection,
+        () => openDatabase(id),
+        `Enter the password for "${lockedSection.name}" to open this database.`,
+      );
+      return;
+    }
     setPeek(null);
     setPeekDetail(null);
     peekRequestRef.current += 1;
@@ -607,7 +721,7 @@ export default function App(): React.ReactElement {
     changeEditorDirty(false);
     setView({ kind: 'database', id });
     closeMobileSidebar();
-  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory]);
+  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, requestUnlockSection]);
 
   const openSpecial = useCallback((kind: SpecialView): void => {
     // Belt and braces: the Trash view always re-reads trashed pages on open.
@@ -775,11 +889,24 @@ export default function App(): React.ReactElement {
         setSettings(mergedSettings);
         setSidebarCollapsed(mergedSettings.sidebarCollapsed);
         const linkedId = new URLSearchParams(window.location.hash.slice(1)).get('page');
-        const initial = nextPages.find((page) => page.id === linkedId)
-          ?? nextPages.find((page) => page.id === mergedSettings.landingPageId)
-          ?? nextPages.find((page) => !page.hiddenInTree);
-        if (initial) await openPage(initial.id);
-        else {
+        const requested = nextPages.find((page) => page.id === linkedId);
+        const requestedLock = requested ? getLockedSectionForPage(requested.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current) : null;
+        const firstUnlocked = nextPages.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current));
+        const landing = nextPages.find((page) => page.id === mergedSettings.landingPageId);
+        const landingUnlocked = landing && !getLockedSectionForPage(landing.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current) ? landing : null;
+        pagesRef.current = nextPages;
+        databasesRef.current = nextDatabases;
+        if (requested && !requestedLock) {
+          await openPage(requested.id);
+        } else if (requested && requestedLock) {
+          setView({ kind: 'home' });
+          recordHistory('home', 'home');
+          requestUnlockSection(requestedLock, () => { void openPage(requested.id); }, `Enter the password for "${requestedLock.name}" to open this page.`);
+        } else if (landingUnlocked) {
+          await openPage(landingUnlocked.id);
+        } else if (firstUnlocked) {
+          await openPage(firstUnlocked.id);
+        } else {
           setView({ kind: 'home' });
           recordHistory('home', 'home');
         }
@@ -1315,6 +1442,11 @@ export default function App(): React.ReactElement {
   };
 
   const trashPage = async (id: string): Promise<void> => {
+    const lockedSection = getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(lockedSection, () => { void trashPage(id); }, `Unlock "${lockedSection.name}" before moving its page to Trash.`);
+      return;
+    }
     try {
       await api.pages.trash(id);
       await refreshPages();
@@ -1327,8 +1459,9 @@ export default function App(): React.ReactElement {
           activePageIdRef.current = null;
           setDetail(null);
           setView(null);
-          const next = remaining.find((page) => !page.hiddenInTree);
+          const next = remaining.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, remaining, settingsRef.current.sidebarGroups, unlockedSectionsRef.current));
           if (next) await openPage(next.id);
+          else setView({ kind: 'home' });
         }
       }
       showNotice('Page moved to Trash.');
@@ -1348,6 +1481,11 @@ export default function App(): React.ReactElement {
   };
 
   const deletePage = async (id: string): Promise<void> => {
+    const lockedSection = getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(lockedSection, () => { void deletePage(id); }, `Unlock "${lockedSection.name}" before permanently deleting its page.`);
+      return;
+    }
     try {
       await api.pages.delete(id);
       await refreshPages();
@@ -1709,6 +1847,11 @@ export default function App(): React.ReactElement {
   };
 
   const duplicatePage = async (pageId: string, options?: { navigate?: boolean }): Promise<string | null> => {
+    const lockedSection = getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(lockedSection, () => { void duplicatePage(pageId, options); }, `Unlock "${lockedSection.name}" before duplicating its page.`);
+      return null;
+    }
     const navigate = options?.navigate !== false;
     let source = await api.pages.get(pageId);
     let createdId: string | null = null;
@@ -1789,11 +1932,26 @@ export default function App(): React.ReactElement {
   };
 
   const renamePage = async (pageId: string): Promise<void> => {
+    const lockedSection = getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSection) {
+      requestUnlockSection(lockedSection, () => { void renamePage(pageId); }, `Unlock "${lockedSection.name}" before renaming its page.`);
+      return;
+    }
     await openPage(pageId);
     setFocusTitleId(pageId);
   };
 
   const movePage = async (pageId: string, parentId: string | null, position?: number | null): Promise<void> => {
+    const sourceLocked = getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (sourceLocked) {
+      requestUnlockSection(sourceLocked, () => { void movePage(pageId, parentId, position); }, `Unlock "${sourceLocked.name}" before moving its page.`);
+      return;
+    }
+    const targetLocked = parentId ? getLockedSectionForPage(parentId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current) : null;
+    if (targetLocked) {
+      requestUnlockSection(targetLocked, () => { void movePage(pageId, parentId, position); }, `Unlock "${targetLocked.name}" before moving a page into it.`);
+      return;
+    }
     try {
       await performPageMove(pageId, parentId, position);
       showNotice('Page moved.');
@@ -1826,6 +1984,11 @@ export default function App(): React.ReactElement {
 
   const trashPages = async (ids: string[]): Promise<void> => {
     if (ids.length === 0) return;
+    const locked = ids.map((id) => getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current)).find(Boolean);
+    if (locked) {
+      requestUnlockSection(locked, () => { void trashPages(ids); }, `Unlock "${locked.name}" before moving its pages to Trash.`);
+      return;
+    }
     try {
       for (const id of ids) await api.pages.trash(id);
       await refreshPages();
@@ -1836,7 +1999,7 @@ export default function App(): React.ReactElement {
         activePageIdRef.current = null;
         setDetail(null);
         setView(null);
-        const next = remaining.find((page) => !page.hiddenInTree);
+        const next = remaining.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, remaining, settingsRef.current.sidebarGroups, unlockedSectionsRef.current));
         if (next) await openPage(next.id);
         else setView({ kind: 'home' });
       }
@@ -1847,6 +2010,16 @@ export default function App(): React.ReactElement {
 
   const movePagesToSection = async (ids: string[], groupId: string): Promise<void> => {
     if (ids.length === 0) return;
+    const lockedSource = ids.map((id) => getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current)).find(Boolean);
+    if (lockedSource) {
+      requestUnlockSection(lockedSource, () => { void movePagesToSection(ids, groupId); }, `Unlock "${lockedSource.name}" before moving its pages.`);
+      return;
+    }
+    const targetGroup = settingsRef.current.sidebarGroups.find((item) => item.id === groupId);
+    if (targetGroup?.passwordLock && unlockedSectionsRef.current.get(targetGroup.id) !== targetGroup.passwordLock.updatedAt) {
+      requestUnlockSection(targetGroup, () => { void movePagesToSection(ids, groupId); }, `Unlock "${targetGroup.name}" before moving pages into it.`);
+      return;
+    }
     try {
       for (const id of ids) await performPageMove(id, null);
       await assignPagesToSection(ids, groupId);
@@ -1981,6 +2154,7 @@ export default function App(): React.ReactElement {
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
           onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor })}
           onImport={() => openSettings('import')}
+          isPageLocked={isPageLocked}
         />
       );
     }
@@ -2141,6 +2315,7 @@ export default function App(): React.ReactElement {
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
             onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: peekDetail.page.id, anchor })}
             onImport={() => openSettings('import')}
+            isPageLocked={isPageLocked}
           />
         ) : <div className="view-loading">Opening page…</div>}
       </div>
@@ -2192,7 +2367,7 @@ export default function App(): React.ReactElement {
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${peek ? `has-${peek.mode}-peek` : ''}`}
       style={{ '--peek-width': `${peekWidth}%` } as React.CSSProperties}
-      data-modal-open={settingsOpen || shareOpen || searchOpen || peek?.mode === 'center' || Boolean(customizeLayoutFor) ? 'true' : 'false'}
+      data-modal-open={settingsOpen || shareOpen || searchOpen || Boolean(unlockPrompt) || peek?.mode === 'center' || Boolean(customizeLayoutFor) ? 'true' : 'false'}
       data-sidebar-home={settings.sidebarTabs.includes('home')}
       data-sidebar-graph={settings.sidebarTabs.includes('graph')}
       data-sidebar-favorites={settings.sidebarTabs.includes('favorites')}
@@ -2206,7 +2381,7 @@ export default function App(): React.ReactElement {
         currentDatabaseId={view?.kind === 'database' ? view.id : null}
         special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
         onPeekOpen={openSidebarPeek} onPeekClose={closeSidebarPeek}
-        workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} p2pStatus={p2pStatus}
+        workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} unlockedSections={unlockedSections} onRequestUnlockSection={requestUnlockSection} onLockSection={lockSection} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
         onToggle={toggleSidebar} onMobileClose={closeMobileSidebar}
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenLibrary={() => openSpecial('library')} onOpenPage={(id) => void openPage(id)}
@@ -2279,7 +2454,9 @@ export default function App(): React.ReactElement {
 
       {settingsOpen && (
         <SettingsView
-          settings={settings} pages={pages.filter((page) => !page.hiddenInTree)} initialSection={settingsSection} onSettings={updateSettings}
+          settings={settings} pages={pages.filter((page) => !page.hiddenInTree)} initialSection={settingsSection}
+          unlockedSections={unlockedSections} onRequestUnlockSection={requestUnlockSection} onLockSection={lockSection}
+          onSettings={updateSettings}
           onSidebarTabsChange={updateSidebarTabs} onSidebarGroupsChange={updateSidebarGroups}
           onDataChanged={refreshWorkspaceData} onClose={closeSettings}
           onError={showError} onNotice={showNotice}
@@ -2292,6 +2469,7 @@ export default function App(): React.ReactElement {
           pages={pages}
           groups={settings.sidebarGroups}
           databases={databases}
+          unlockedSections={unlockedSections}
           onClose={() => setSearchOpen(false)}
           onOpenPage={(id) => void openPage(id)}
           onOpenDatabase={openDatabase}
@@ -2299,7 +2477,7 @@ export default function App(): React.ReactElement {
       )}
       {newTabOpen && (
         <NewTabDialog
-          pages={pages} databases={databases} groups={settings.sidebarGroups}
+          pages={pages} databases={databases} groups={settings.sidebarGroups} unlockedSections={unlockedSections}
           onClose={() => setNewTabOpen(false)}
           onOpenPage={(id) => { setNewTabOpen(false); void openPage(id); }}
           onOpenDatabase={(id) => { setNewTabOpen(false); openDatabase(id); }}
@@ -2308,6 +2486,12 @@ export default function App(): React.ReactElement {
           onError={showError}
         />
       )}
+      <SectionUnlockDialog
+        section={unlockPrompt ? settings.sidebarGroups.find((group) => group.id === unlockPrompt.section.id) ?? unlockPrompt.section : null}
+        reason={unlockPrompt?.reason}
+        onClose={() => setUnlockPrompt(null)}
+        onUnlocked={handleSectionUnlocked}
+      />
       {shareOpen && (
         <ShareDialog
           detail={detail} onClose={() => setShareOpen(false)} onError={showError} onNotice={showNotice}

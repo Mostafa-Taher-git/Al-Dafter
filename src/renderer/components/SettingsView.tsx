@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bell, BookOpen, Check, ChevronRight, Copy, Database, DatabaseBackup,
-  Download, ExternalLink, FileText, FolderInput, Globe2, HardDrive, Home, Image as ImageIcon, Languages,
-  LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, Plus, RefreshCw, Search,
-  Settings2, ShieldCheck, Smile, Star, Sun, Trash2, Upload, UserRound, Wifi,
+  Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, HardDrive, Home, Image as ImageIcon, KeyRound, Languages,
+  Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, Plus, RefreshCw, Search,
+  Settings2, ShieldCheck, ShieldOff, Smile, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
   Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
@@ -17,11 +17,13 @@ import { readZipEntries } from '../zip-import';
 import logo from '../assets/al-dafter-logo.png';
 import type {
   AgentAccessConfig, AppSettings, BackupResult, CellValue, DatabaseColumn,
-  PageRecord, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
+  PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
+import { isSectionUnlocked } from '../../shared/section-lock.js';
 import { P2PSyncPanel } from './P2PSyncPanel.js';
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
+import { SectionPasswordDialog, type SectionPasswordDialogMode } from './SectionLockDialogs';
 import { NotionSelect } from './NotionSelect';
 import { NotionDialog } from './RadixUI';
 import { useMobilePlatform } from '../viewport';
@@ -30,6 +32,9 @@ interface Props {
   settings: AppSettings;
   pages: PageRecord[];
   initialSection?: SectionId;
+  unlockedSections?: ReadonlyMap<string, number>;
+  onRequestUnlockSection?: (section: SidebarGroup, onUnlocked?: () => void) => void;
+  onLockSection?: (sectionId: string) => void;
   onSettings: (patch: Partial<AppSettings>) => Promise<boolean>;
   onSidebarTabsChange: (updater: (tabs: string[]) => string[]) => Promise<boolean>;
   onSidebarGroupsChange: (updater: (groups: SidebarGroup[]) => SidebarGroup[]) => Promise<boolean>;
@@ -42,7 +47,7 @@ interface Props {
   onP2PForceSync: () => Promise<void>;
 }
 
-type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
+type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
@@ -61,6 +66,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
   { id: 'sidebar', label: 'Sidebar', description: 'Choose the tabs and navigation shown in your workspace.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation presets collapse preview' },
+  { id: 'sections', label: 'Sections', description: 'Organize top-level pages into synced sections and protect them with a password.', group: 'Workspace', icon: FolderLock, keywords: 'sections groups private work password lock protect sync' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
   { id: 'album', label: 'Album', description: 'Reusable covers saved across the workspace', group: 'Workspace', icon: ImageIcon, keywords: 'cover album images uploads links workspace' },
@@ -323,7 +329,7 @@ function UpdatesPanel({ onError, onNotice }: { onError: (message: string) => voi
   );
 }
 
-export function SettingsView({ settings, pages, initialSection = 'general', onSettings, onSidebarTabsChange, onSidebarGroupsChange, onDataChanged, onClose, onError, onNotice, p2pStatus, onP2PReconnect, onP2PForceSync }: Props): React.ReactElement {
+export function SettingsView({ settings, pages, initialSection = 'general', unlockedSections, onRequestUnlockSection, onLockSection, onSettings, onSidebarTabsChange, onSidebarGroupsChange, onDataChanged, onClose, onError, onNotice, p2pStatus, onP2PReconnect, onP2PForceSync }: Props): React.ReactElement {
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [query, setQuery] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -340,7 +346,9 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   const [importProgress, setImportProgress] = useState('');
   const [workspaceIconSaving, setWorkspaceIconSaving] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
+  const [passwordDialog, setPasswordDialog] = useState<{ sectionId: string; mode: SectionPasswordDialogMode } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const unlockedMap = unlockedSections ?? new Map<string, number>();
   const closeRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -443,9 +451,9 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
       .finally(() => setAvatarSaving(false));
   };
 
-  const saveGroups = async (updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => {
+  const saveGroups = async (updater: (groups: SidebarGroup[]) => SidebarGroup[], notice = 'Sections updated and queued for sync.'): Promise<boolean> => {
     const saved = await onSidebarGroupsChange(updater);
-    if (saved) onNotice('Sidebar sections updated.');
+    if (saved) onNotice(notice);
     return saved;
   };
 
@@ -462,12 +470,26 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
     if (!nextName) return false;
     const group = sidebarGroups.find((item) => item.id === id);
     if (!group || group.name === nextName) return true;
+    if (group.passwordLock && !isSectionUnlocked(group, unlockedMap)) {
+      onError(`Unlock "${group.name}" before renaming it.`);
+      return false;
+    }
     return saveGroups((groups) => groups.map((item) => item.id === id ? { ...item, name: nextName } : item));
   };
 
   const toggleGroupPage = (id: string, pageId: string): void => {
     const group = sidebarGroups.find((item) => item.id === id);
     if (!group) return;
+    if (group.passwordLock && !isSectionUnlocked(group, unlockedMap)) {
+      onRequestUnlockSection?.(group);
+      return;
+    }
+    // Also prevent moving a page out of another locked section without unlocking it first.
+    const otherLocked = sidebarGroups.find((candidate) => candidate.id !== id && candidate.passwordLock && !isSectionUnlocked(candidate, unlockedMap) && candidate.pageIds.includes(pageId));
+    if (otherLocked) {
+      onRequestUnlockSection?.(otherLocked);
+      return;
+    }
     void saveGroups((groups) => groups.map((item) => {
       if (item.id !== id) return item;
       const pageIds = item.pageIds.includes(pageId) ? item.pageIds.filter((page) => page !== pageId) : [...item.pageIds, pageId];
@@ -476,7 +498,34 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   };
 
   const removeGroup = (id: string): void => {
+    const group = sidebarGroups.find((item) => item.id === id);
+    if (!group) return;
+    if (group.passwordLock && !isSectionUnlocked(group, unlockedMap)) {
+      onRequestUnlockSection?.(group, () => {
+        void saveGroups((groups) => groups.filter((item) => item.id !== id));
+      });
+      return;
+    }
     void saveGroups((groups) => groups.filter((item) => item.id !== id));
+  };
+
+  const saveSectionLock = async (sectionId: string, nextLock: SectionPasswordLock | undefined): Promise<boolean> => {
+    const notice = nextLock
+      ? 'Section password saved and synced to all devices.'
+      : 'Section password removed across all devices.';
+    const saved = await saveGroups(
+      (groups) => groups.map((item) => {
+        if (item.id !== sectionId) return item;
+        if (!nextLock) {
+          const { passwordLock: _removed, ...rest } = item;
+          return rest;
+        }
+        return { ...item, passwordLock: nextLock };
+      }),
+      notice,
+    );
+    if (saved) onLockSection?.(sectionId);
+    return saved;
   };
 
   const copyConfig = async (): Promise<void> => {
@@ -669,31 +718,97 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
               })}</div>
               <SettingRow title="Collapse sidebar" description="Keep more room for your pages."><ToggleSwitch checked={settings.sidebarCollapsed} onChange={() => void onSettings({ sidebarCollapsed: !settings.sidebarCollapsed })} label="Collapse sidebar" /></SettingRow>
             </SettingsGroup>
-            <SettingsGroup title="Sidebar sections" description="Create sections like Private and choose which top-level pages appear in each one.">
+            <SettingsGroup title="Preview" description="This is how your sidebar navigation will be arranged."><SidebarPreview tabs={sidebarTabs} name={settings.workspaceName} icon={settings.workspaceIcon} groups={sidebarGroups} /></SettingsGroup>
+          </>
+        );
+      case 'sections':
+        return (
+          <>
+            <SettingsGroup title="Sections" description="Create sections like Private or Work, assign top-level pages, and optionally lock any section with a password. Sections and password locks sync to all paired devices.">
               <form className="sidebar-group-add-form" onSubmit={addGroup}>
                 <label htmlFor="new-sidebar-group">New section<input id="new-sidebar-group" value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder="e.g. Research" maxLength={40} /></label>
                 <button type="submit" className="secondary-button"><Plus size={15} />Add section</button>
               </form>
-              {sidebarGroups.length === 0 ? <div className="settings-empty-state"><PanelLeft size={24} /><strong>No custom sections yet</strong><span>Add a section to organize your sidebar.</span></div> : (
+              {sidebarGroups.length === 0 ? <div className="settings-empty-state"><FolderLock size={24} /><strong>No sections yet</strong><span>Add a section to organize and optionally password-protect your pages.</span></div> : (
                 <div className="sidebar-group-settings">
-                  {sidebarGroups.map((group) => (
-                    <section className="sidebar-group-setting" key={group.id}>
-                      <div className="sidebar-group-setting-header">
-                        <input key={`${group.id}-${group.name}`} defaultValue={group.name} aria-label={`Section name ${group.name}`} maxLength={40} onBlur={(event) => { void renameGroup(group.id, event.target.value).then((saved) => { if (!saved) event.target.value = group.name; }); }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
-                        <button type="button" className="icon-button small danger-text" aria-label={`Delete ${group.name} section`} onClick={() => removeGroup(group.id)}><Trash2 size={15} /></button>
-                      </div>
-                      <div className="sidebar-group-page-list">
-                        {groupPages.map((page) => {
-                          const checked = group.pageIds.includes(page.id);
-                          return <label key={page.id}><input type="checkbox" checked={checked} onChange={() => toggleGroupPage(group.id, page.id)} /><span>{page.icon}</span><span dir="auto">{page.title || 'Untitled'}</span></label>;
-                        })}
-                      </div>
-                    </section>
-                  ))}
+                  {sidebarGroups.map((group) => {
+                    const hasPassword = Boolean(group.passwordLock);
+                    const unlocked = isSectionUnlocked(group, unlockedMap);
+                    const isLockedNow = hasPassword && !unlocked;
+                    return (
+                      <section className={`sidebar-group-setting${isLockedNow ? ' is-locked' : ''}`} key={group.id} data-section-id={group.id}>
+                        <div className="sidebar-group-setting-header">
+                          <div className="section-setting-title-wrap">
+                            {hasPassword && (
+                              <span className={`section-lock-pill${isLockedNow ? ' is-locked' : ' is-unlocked'}`} title={isLockedNow ? 'Locked with password' : 'Unlocked for this session'}>
+                                {isLockedNow ? <Lock size={12} /> : <Unlock size={12} />}
+                                {isLockedNow ? 'Locked' : 'Unlocked'}
+                              </span>
+                            )}
+                            <input
+                              key={`${group.id}-${group.name}`}
+                              defaultValue={group.name}
+                              aria-label={`Section name ${group.name}`}
+                              maxLength={40}
+                              disabled={isLockedNow}
+                              onBlur={(event) => { void renameGroup(group.id, event.target.value).then((saved) => { if (!saved) event.target.value = group.name; }); }}
+                              onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                            />
+                          </div>
+                          <div className="section-setting-actions">
+                            {!hasPassword ? (
+                              <button type="button" className="secondary-button small" onClick={() => setPasswordDialog({ sectionId: group.id, mode: 'set' })}>
+                                <Lock size={13} />Set password
+                              </button>
+                            ) : (
+                              <>
+                                {isLockedNow ? (
+                                  <button type="button" className="secondary-button small" onClick={() => onRequestUnlockSection?.(group)}>
+                                    <Unlock size={13} />Unlock
+                                  </button>
+                                ) : (
+                                  <button type="button" className="secondary-button small" onClick={() => onLockSection?.(group.id)}>
+                                    <Lock size={13} />Lock now
+                                  </button>
+                                )}
+                                <button type="button" className="icon-button small" aria-label={`Change password for ${group.name}`} title="Change password" onClick={() => setPasswordDialog({ sectionId: group.id, mode: 'change' })}>
+                                  <KeyRound size={14} />
+                                </button>
+                                <button type="button" className="icon-button small" aria-label={`Remove password for ${group.name}`} title="Remove password" onClick={() => setPasswordDialog({ sectionId: group.id, mode: 'remove' })}>
+                                  <ShieldOff size={14} />
+                                </button>
+                              </>
+                            )}
+                            <button type="button" className="icon-button small danger-text" aria-label={`Delete ${group.name} section`} onClick={() => removeGroup(group.id)}><Trash2 size={15} /></button>
+                          </div>
+                        </div>
+                        {isLockedNow ? (
+                          <div className="section-locked-body">
+                            <Lock size={15} />
+                            <span>Pages in <strong>{group.name}</strong> are hidden and cannot be opened anywhere without the password.</span>
+                            <button type="button" className="secondary-button small" onClick={() => onRequestUnlockSection?.(group)}>Unlock</button>
+                          </div>
+                        ) : (
+                          <div className="sidebar-group-page-list">
+                            {groupPages.map((page) => {
+                              const checked = group.pageIds.includes(page.id);
+                              const lockedElsewhere = sidebarGroups.find((other) => other.id !== group.id && other.passwordLock && !isSectionUnlocked(other, unlockedMap) && other.pageIds.includes(page.id));
+                              return (
+                                <label key={page.id} className={lockedElsewhere ? 'is-locked-elsewhere' : ''}>
+                                  <input type="checkbox" checked={checked} onChange={() => toggleGroupPage(group.id, page.id)} />
+                                  {lockedElsewhere ? <Lock size={12} className="section-inline-lock" /> : <span>{page.icon}</span>}
+                                  <span dir="auto">{page.title || 'Untitled'}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
                 </div>
               )}
             </SettingsGroup>
-            <SettingsGroup title="Preview" description="This is how your sidebar navigation will be arranged."><SidebarPreview tabs={sidebarTabs} name={settings.workspaceName} icon={settings.workspaceIcon} groups={sidebarGroups} /></SettingsGroup>
           </>
         );
       case 'import':
@@ -744,9 +859,10 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
   };
 
   return (
+    <>
     <NotionDialog
       open
-      onOpenChange={(open) => { if (!open) onClose(); }}
+      onOpenChange={(open) => { if (!open && !passwordDialog) onClose(); }}
       className="settings-modal"
       overlayClassName="settings-backdrop"
       ariaLabelledBy="settings-dialog-title"
@@ -792,5 +908,12 @@ export function SettingsView({ settings, pages, initialSection = 'general', onSe
           </main>
         </div>
     </NotionDialog>
+    <SectionPasswordDialog
+      section={passwordDialog ? sidebarGroups.find((item) => item.id === passwordDialog.sectionId) ?? null : null}
+      mode={passwordDialog?.mode ?? 'set'}
+      onClose={() => setPasswordDialog(null)}
+      onSaveLock={saveSectionLock}
+    />
+    </>
   );
 }

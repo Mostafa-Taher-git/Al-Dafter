@@ -93,7 +93,7 @@ export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
   onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
-  onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage,
+  onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
   const databaseLayout = database ? normalizePageLayout((database.viewConfig as Record<string, unknown>).layout) : layout;
@@ -535,7 +535,7 @@ export function Editor({
           <div className="page-header-actions">
             {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }}><Smile size={15} aria-hidden="true" />Add icon</button>}
             {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={(event) => { setCoverAnchor(event.currentTarget); setCoverMenu((open) => !open); }}><Image size={15} aria-hidden="true" />Add cover</button>}
-            {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} />}
+            {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} isPageLocked={isPageLocked} />}
             {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} aria-hidden="true" />Add comment</button>}
           </div>
           {detail.page.locked ? (
@@ -609,6 +609,7 @@ export function Editor({
               profileName={profileName}
               onError={onError}
               onPageDrop={onPageDrop}
+              isPageLocked={isPageLocked}
             />
           </div>
         ) : null;

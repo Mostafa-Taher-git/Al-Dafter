@@ -12,6 +12,7 @@ export interface EditorUIContextValue {
   onComment: () => void;
   onError: (message: string) => void;
   onCreateDatabase?: (type: DatabaseViewType) => Promise<void>;
+  isPageLocked?: (pageId: string) => boolean;
 }
 
 const fallback: EditorUIContextValue = {

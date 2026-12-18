@@ -495,6 +495,8 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await page.getByLabel('Upload workspace image').setInputFiles({ name: 'workspace.png', mimeType: 'image/png', buffer: image });
     await expect(page.locator('.workspace-icon-preview img')).toHaveAttribute('src', /^data:image\/png;base64,/);
     await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+    await expect(page.locator('#new-sidebar-group')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Sections', exact: true }).click();
     await page.locator('#new-sidebar-group').fill('Research');
     await page.getByRole('button', { name: 'Add section', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Section name Research' })).toBeVisible();

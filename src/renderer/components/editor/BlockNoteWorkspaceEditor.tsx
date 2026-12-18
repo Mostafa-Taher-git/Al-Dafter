@@ -65,6 +65,7 @@ export interface BlockNoteWorkspaceEditorProps {
   onDuplicatePage?: (id: string) => Promise<string | null>;
   /** Sidebar page dropped between editor blocks. */
   onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
+  isPageLocked?: (pageId: string) => boolean;
 }
 
 function useColorScheme(): 'light' | 'dark' {
@@ -1597,7 +1598,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
     onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
-    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage,
+    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage, isPageLocked,
   } = props;
   const theme = useColorScheme();
   const mobileViewport = useMobileViewport();
@@ -1994,8 +1995,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }, [focusBlockId, editor, onFocused]);
 
   const ui = useMemo(() => ({
-    pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase,
-  }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase]);
+    pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked,
+  }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked]);
 
   const workspaceRef = useRef<HTMLDivElement>(null);
 
