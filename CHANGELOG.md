@@ -1,5 +1,28 @@
 # AL-Dafter Changelog
 
+## [0.15.0] - 2026-12-19
+
+### Dedicated Sections & Password Locks, Slim Formatting Toolbar, O(1) Sync Engine & Full Desktop/Mobile Hardening
+- **Dedicated `Sections` Tab & Password-Locked Sections (CRDT-Synced):**
+  - Moved sidebar section management into its own dedicated Settings → **`Sections`** tab (`SettingsView.tsx`, removed from `Sidebar`).
+  - Enforced **single-section exclusivity** with fail-closed priority (`dedupeSidebarGroups` in `src/shared/section-lock.ts`): a page belongs to at most one section, checking a page into a section atomically removes it from all other sections (`In <Section>` hint), and locked sections always take priority over unlocked sections.
+  - Added PBKDF2-SHA256 (`100,000` iterations, random 16-byte salt, optional hint, zero plaintext storage) per-section password locks (`SectionPasswordDialog`, `SectionUnlockDialog`) with zero-bypass enforcement across Sidebar, Favorites, Home (`Recently visited`, `Favorites`, `My tasks`), Graph, Meetings, Library, Search (`Ctrl+K` — redacts DB descriptions, hides locked DB rows, blocks secret body-text oracle), New Tab (`Ctrl+T` — hides locked DB rows, redacts parent paths), inline page blocks (disabled dragging + password-gated grip menu actions), drag-and-drop (`relocateEditorPage`, `dropSidebarPageIntoEditor`), `@`/`[[` suggestions, and tab strips (stale locked tabs immediately pruned on lock).
+  - Stored sections, page memberships, and section password locks in three flat top-level Yjs `Y.Map`s (`sidebarGroups`, `sidebarGroupPages`, `sectionLocks`) so pairing a fresh device into an existing room never overwrites existing sections or password locks under any `clientID` order.
+- **Slim Floating Formatting Toolbar & Alignment Persistence:**
+  - Replaced BlockNote's overflowing formatting toolbar with a custom 36px slim `NotionFormattingToolbar` featuring zero scrollbars, vertical dividers, a single **Alignment** dropdown, a **`⋮` More formatting** dropdown (`Indent`, `Outdent`, `Clear formatting`), and container-aware responsive overflow.
+  - Persisted `textAlignment` (`center` | `right` | `justify`) in `normalizeBlockData` (`src/shared/data/vault-helpers.ts`) so block alignment survives reloads and syncs across devices.
+  - Suppressed empty floating formatting/link toolbars when selecting non-text custom blocks (`inlinePage`, etc.) and anchored `.inline-page-hover-card` cleanly below hovered inline page links.
+- **Sync Performance & Dual-Storage Parity:**
+  - Added O(1) `changeToken()` (`PRAGMA data_version` + `writeSeq`), bulk `getWorkspaceSnapshot()` (5–8× faster), CRDT `equal()` + bounded `sanitizeContent` cache, reducing idle 1s sync polling from `887.7 ms` to `0.0185 ms`.
+  - Added shared dual-storage contract tests (`tests/storage-contract.test.ts`) verifying SQLite (`vault.ts`) and IndexedDB (`local-api.ts`) parity.
+- **Comments, Emoji Exclusion & Accessibility:**
+  - Fixed comment `•••` dropdown double-toggle, made the comment composer closeable even when threads exist, ensured dismissed empty comments stay dismissed across navigation, and cascaded parent comment deletes to child replies in UI state (`PageComments.tsx`).
+  - Added permanent emoji exclusion policy (`src/shared/emoji-filter.ts`, aliased `@blocknote/core/emoji-data`, enforced by `tests/emoji-filter.test.ts`).
+  - Fixed ARIA `role="tablist"` children in `IconPicker.tsx` (both top tabs and bottom emoji category bar).
+- **Mobile & Pixel 5 Hardening (Phase 2):**
+  - Flushed BlockNote edits immediately to IndexedDB on `compositionend` and `focusout` for reliable Android IME persistence.
+  - Added a quick **Alignment** cycle button to `MobileEditorToolbar.tsx`, renamed the mobile page-switcher trigger aria-label to `Open pages`, isolated LTR strings inside Arabic RTL layouts with `unicode-bidi: plaintext`, and added `data-settings-section` + `aria-label` attributes on Settings navigation items.
+
 ## [0.14.0] - 2026-12-15
 
 ### Desktop & Mobile QA Hardening, Inbox Cleanup & Locked-Page Safety (Pass Q & Pass R)
