@@ -21,26 +21,45 @@ const SAFE_STYLES = Object.fromEntries([
   'display', 'position', 'top', 'left', 'right', 'bottom', 'transform',
 ].map((property) => [property, SAFE_STYLE_VALUE]));
 
+const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+  allowedTags: ALLOWED_TAGS,
+  allowedAttributes: {
+    '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'data-date', 'data-label', 'data-reminder', 'encoding', 'xmlns'],
+    a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id', 'data-site', 'data-title', 'data-author', 'data-icon', 'data-image', 'data-provider'],
+    font: ['color'],
+  },
+  allowedStyles: { '*': SAFE_STYLES },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowProtocolRelative: false,
+  transformTags: {
+    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }),
+    font: (tagName, attribs) => {
+      const color = attribs.color;
+      const safe: Record<string, string> = color && /^#[0-9a-fA-F]{6}$/.test(color) ? { color: color.toLowerCase() } : {};
+      return { tagName, attribs: safe };
+    },
+  },
+};
+
+const SANITIZE_CACHE_MAX = 10_000;
+const SANITIZE_CACHE_MAX_LEN = 16_384;
+const sanitizeCache = new Map<string, string>();
+
 export function sanitizeContent(html: string): string {
-  return sanitizeHtml(html, {
-    allowedTags: ALLOWED_TAGS,
-    allowedAttributes: {
-      '*': ['class', 'style', 'aria-hidden', 'aria-label', 'data-equation', 'data-page-id', 'data-block-id', 'data-date', 'data-label', 'data-reminder', 'encoding', 'xmlns'],
-      a: ['href', 'title', 'target', 'rel', 'class', 'data-page-id', 'data-block-id', 'data-site', 'data-title', 'data-author', 'data-icon', 'data-image', 'data-provider'],
-      font: ['color'],
-    },
-    allowedStyles: { '*': SAFE_STYLES },
-    allowedSchemes: ['http', 'https', 'mailto'],
-    allowProtocolRelative: false,
-    transformTags: {
-      a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer' }),
-      font: (tagName, attribs) => {
-        const color = attribs.color;
-        const safe: Record<string, string> = color && /^#[0-9a-fA-F]{6}$/.test(color) ? { color: color.toLowerCase() } : {};
-        return { tagName, attribs: safe };
-      },
-    },
-  });
+  if (!html) return '';
+  if (html.length <= SANITIZE_CACHE_MAX_LEN) {
+    const cached = sanitizeCache.get(html);
+    if (cached !== undefined) return cached;
+  }
+  const clean = sanitizeHtml(html, SANITIZE_OPTIONS);
+  if (html.length <= SANITIZE_CACHE_MAX_LEN) {
+    if (sanitizeCache.size >= SANITIZE_CACHE_MAX) {
+      const oldest = sanitizeCache.keys().next().value;
+      if (oldest !== undefined) sanitizeCache.delete(oldest);
+    }
+    sanitizeCache.set(html, clean);
+  }
+  return clean;
 }
 
 export function markdownToHtml(markdown: string): string {

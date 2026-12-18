@@ -115,5 +115,6 @@ export interface ALDafterApi {
     apply(snapshot: WorkspaceSnapshot): Promise<void>;
     isInitialized(roomId: string): Promise<boolean>;
     markInitialized(roomId: string): Promise<void>;
+    changeToken?(): Promise<string>;
   };
 }

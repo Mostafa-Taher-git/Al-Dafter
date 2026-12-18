@@ -218,10 +218,7 @@ function agentConfig(): AgentAccessConfig {
 
 function registerIpc(): void {
   ipcMain.handle('vault:status', () => requireVault().status());
-  ipcMain.handle('vault:change-version', () => {
-    const status = requireVault().status();
-    return status.changeVersion;
-  });
+  ipcMain.handle('vault:change-version', () => requireVault().getChangeVersion());
   ipcMain.handle('vault:integrity', () => requireVault().integrityCheck());
   ipcMain.handle('vault:backup', () => {
     const path = requireVault().backup();
@@ -418,6 +415,7 @@ function registerIpc(): void {
   ipcMain.handle('p2p:apply', (_event, snapshot: WorkspaceSnapshot) => requireVault().applyWorkspaceSnapshot(snapshot));
   ipcMain.handle('p2p:is-initialized', (_event, roomId: string) => requireVault().isP2PInitialized(roomId));
   ipcMain.handle('p2p:mark-initialized', (_event, roomId: string) => requireVault().markP2PInitialized(roomId));
+  ipcMain.handle('p2p:change-token', () => requireVault().getSyncToken());
   ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });

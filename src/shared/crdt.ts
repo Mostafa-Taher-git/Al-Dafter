@@ -263,6 +263,8 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
 }
 
 function equal(first: unknown, second: unknown): boolean {
+  if (first === second) return true;
+  if (first === null || second === null || typeof first !== 'object' || typeof second !== 'object') return false;
   return JSON.stringify(first) === JSON.stringify(second);
 }
 

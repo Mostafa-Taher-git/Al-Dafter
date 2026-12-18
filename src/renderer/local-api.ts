@@ -29,6 +29,7 @@ let database: IDBDatabase | null = null;
 let readyPromise: Promise<void> | null = null;
 let mutationQueue: Promise<unknown> = Promise.resolve();
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let syncWriteSeq = 0;
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -244,13 +245,14 @@ export async function initializeLocalApi(): Promise<void> {
   return readyPromise;
 }
 
-function mutate<T>(operation: (draft: LocalState) => T): Promise<T> {
+function mutate<T>(operation: (draft: LocalState) => T, bumpSync = true): Promise<T> {
   const run = mutationQueue.then(async () => {
     await initializeLocalApi();
     const draft = clone(state);
     const result = await operation(draft);
     draft.snapshot = normalizeWorkspaceSnapshot(draft.snapshot);
     state = draft;
+    if (bumpSync) syncWriteSeq += 1;
     schedulePersist();
     return result;
   });
@@ -498,6 +500,7 @@ export const localApi: ALDafterApi = {
         delete (block as BlockRecord & { reconcile?: unknown }).reconcile;
         revisions[block.id] = block.revision;
       }
+      if (Object.keys(revisions).length > 0) syncWriteSeq += 1;
       schedulePersist();
       return { ok: true, revisions };
     },
@@ -507,9 +510,52 @@ export const localApi: ALDafterApi = {
       if (!block) throw new Error('Block not found.');
       assertEditable(draft, block.pageId);
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== block.revision) throw new Error('This block changed in another window. Reload it before saving.');
-      Object.assign(block, patch, { expectedRevision: undefined, revision: block.revision + 1, updatedAt: now() });
-      block.content = sanitizeContent(block.content);
-      delete (block as BlockRecord & { expectedRevision?: number }).expectedRevision;
+      const timestamp = now();
+      const currentData = block.data ?? {};
+      const nextDataInput = patch.data ?? currentData;
+      const requestedSourceId = typeof nextDataInput.syncSourceId === 'string' && nextDataInput.syncSourceId ? nextDataInput.syncSourceId : null;
+      const currentSourceId = typeof currentData.syncSourceId === 'string' && currentData.syncSourceId ? currentData.syncSourceId : null;
+      const isSynced = (patch.kind ?? block.kind) === 'syncedBlock' || block.kind === 'syncedBlock' || Boolean(requestedSourceId || currentSourceId || currentData.syncOriginal || nextDataInput.syncOriginal);
+      const sanitizedContent = patch.content !== undefined ? sanitizeContent(patch.content) : block.content;
+      const nextKind = patch.kind ?? block.kind;
+      const nextChecked = patch.checked ?? block.checked;
+      if (!isSynced) {
+        Object.assign(block, patch, { content: sanitizedContent, expectedRevision: undefined, revision: block.revision + 1, updatedAt: timestamp });
+        delete (block as BlockRecord & { expectedRevision?: number }).expectedRevision;
+        return clone(block);
+      }
+      const rootId = requestedSourceId ?? currentSourceId ?? block.id;
+      const group = draft.snapshot.blocks.filter((candidate) => (
+        candidate.id === rootId
+        || candidate.id === block.id
+        || (typeof candidate.data?.syncSourceId === 'string' && candidate.data.syncSourceId === rootId)
+      ));
+      const rootData: Record<string, unknown> = { ...nextDataInput };
+      delete rootData.syncSourceId;
+      delete rootData.columnListId;
+      delete rootData.columnId;
+      delete rootData.indent;
+      rootData.syncOriginal = true;
+      for (const member of group) {
+        const page = pageOrThrow(draft, member.pageId);
+        if (page.trashedAt !== null) throw new Error('A synced block belongs to a page in Trash.');
+        if (page.locked) throw new Error('A synced block belongs to a locked page.');
+        const isRoot = member.id === rootId;
+        const placement = member.data ?? {};
+        const requestedPlacement = isRoot ? (patch.data ?? {}) : {};
+        member.kind = nextKind;
+        member.content = sanitizedContent;
+        member.checked = nextChecked;
+        member.data = {
+          ...rootData,
+          ...(typeof requestedPlacement.columnListId === 'string' ? { columnListId: requestedPlacement.columnListId } : typeof placement.columnListId === 'string' ? { columnListId: placement.columnListId } : {}),
+          ...(typeof requestedPlacement.columnId === 'string' ? { columnId: requestedPlacement.columnId } : typeof placement.columnId === 'string' ? { columnId: placement.columnId } : {}),
+          ...(Number.isInteger(requestedPlacement.indent) ? { indent: requestedPlacement.indent } : Number.isInteger(placement.indent) ? { indent: placement.indent } : {}),
+          ...(isRoot ? { syncOriginal: true } : { syncOriginal: false, syncSourceId: rootId }),
+        };
+        member.revision += 1;
+        member.updatedAt = timestamp;
+      }
       return clone(block);
     }),
     move: async (blockId, afterId, options: BlockMoveOptions = {}) => mutate((draft) => {
@@ -529,6 +575,17 @@ export const localApi: ALDafterApi = {
       const block = draft.snapshot.blocks.find((item) => item.id === blockId);
       if (!block) return;
       assertEditable(draft, block.pageId);
+      const timestamp = now();
+      for (const candidate of draft.snapshot.blocks) {
+        if (candidate.id !== blockId && candidate.data?.syncSourceId === blockId) {
+          const nextData = { ...candidate.data };
+          delete nextData.syncSourceId;
+          nextData.syncOriginal = true;
+          candidate.data = nextData;
+          candidate.revision += 1;
+          candidate.updatedAt = timestamp;
+        }
+      }
       draft.snapshot.blocks = draft.snapshot.blocks.filter((item) => item.id !== blockId);
     }),
   },
@@ -578,7 +635,7 @@ export const localApi: ALDafterApi = {
       if (patch.expectedUpdatedAt !== undefined && patch.expectedUpdatedAt !== database.updatedAt) throw new Error('This database changed in another window. Reload it before saving.');
       if (patch.name !== undefined) database.name = patch.name.trim() || 'Untitled database';
       if (patch.description !== undefined) database.description = patch.description;
-      if (patch.icon !== undefined) database.icon = patch.icon;
+      if (patch.icon !== undefined) database.icon = sanitizeIconValue(patch.icon);
       if (patch.pageId !== undefined) {
         if (patch.pageId !== null && !draft.snapshot.pages.some((page) => page.id === patch.pageId && !page.trashedAt)) throw new Error('The target page was not found.');
         database.pageId = patch.pageId;
@@ -614,7 +671,8 @@ export const localApi: ALDafterApi = {
   databaseRows: {
     add: async (databaseId, cells = {}, appearance) => mutate((draft) => {
       const timestamp = now();
-      const row: DatabaseRowRecord = { id: id(), databaseId, pageId: null, cells, cover: appearance?.cover ?? null, icon: appearance?.icon ?? null, position: nextPosition(draft.snapshot.databaseRows.filter((item) => item.databaseId === databaseId)), revision: 1, createdAt: timestamp, updatedAt: timestamp };
+      const safeIcon = appearance?.icon ? (sanitizeIconValue(appearance.icon) || null) : null;
+      const row: DatabaseRowRecord = { id: id(), databaseId, pageId: null, cells, cover: appearance?.cover ?? null, icon: safeIcon, position: nextPosition(draft.snapshot.databaseRows.filter((item) => item.databaseId === databaseId)), revision: 1, createdAt: timestamp, updatedAt: timestamp };
       draft.snapshot.databaseRows.push(row);
       return clone(row);
     }),
@@ -624,7 +682,7 @@ export const localApi: ALDafterApi = {
       if (expectedRevision !== undefined && expectedRevision !== row.revision) throw new Error('This row changed in another window. Reload it before saving.');
       row.cells = cells;
       if (appearance?.cover !== undefined) row.cover = appearance.cover;
-      if (appearance?.icon !== undefined) row.icon = appearance.icon;
+      if (appearance?.icon !== undefined) row.icon = appearance.icon ? (sanitizeIconValue(appearance.icon) || null) : null;
       row.revision += 1;
       row.updatedAt = now();
       return clone(row);
@@ -638,15 +696,19 @@ export const localApi: ALDafterApi = {
   comments: {
     list: async (pageId) => { await initializeLocalApi(); return clone(state.snapshot.comments.filter((comment) => comment.pageId === pageId)); },
     add: async (pageId, content, parentId = null, anchor = null) => mutate((draft) => {
+      const normalized = sanitizeContent(content).trim();
+      if (!normalized) throw new Error('A comment cannot be empty.');
       const timestamp = now();
-      const comment: PageComment = { id: id(), pageId, parentId, content: sanitizeContent(content), resolved: false, createdAt: timestamp, updatedAt: timestamp, anchor: anchor && typeof anchor.blockId === 'string' && anchor.blockId && typeof anchor.text === 'string' && anchor.text ? { blockId: anchor.blockId.slice(0, 200), text: anchor.text.slice(0, 2000) } : undefined };
+      const comment: PageComment = { id: id(), pageId, parentId, content: normalized, resolved: false, createdAt: timestamp, updatedAt: timestamp, anchor: anchor && typeof anchor.blockId === 'string' && anchor.blockId && typeof anchor.text === 'string' && anchor.text ? { blockId: anchor.blockId.slice(0, 200), text: anchor.text.slice(0, 2000) } : undefined };
       draft.snapshot.comments.push(comment);
       return clone(comment);
     }),
     update: async (commentId, content) => mutate((draft) => {
       const comment = draft.snapshot.comments.find((item) => item.id === commentId);
       if (!comment) throw new Error('Comment not found.');
-      comment.content = sanitizeContent(content);
+      const normalized = sanitizeContent(content).trim();
+      if (!normalized) throw new Error('A comment cannot be empty.');
+      comment.content = normalized;
       comment.updatedAt = now();
       return clone(comment);
     }),
@@ -672,11 +734,16 @@ export const localApi: ALDafterApi = {
     resolve: async (commentId, resolved) => mutate((draft) => {
       const comment = draft.snapshot.comments.find((item) => item.id === commentId);
       if (!comment) throw new Error('Comment not found.');
+      if (comment.parentId !== null) throw new Error('Only top-level comments can be resolved.');
       comment.resolved = resolved;
       comment.updatedAt = now();
       return clone(comment);
     }),
-    delete: async (commentId) => mutate((draft) => { draft.snapshot.comments = draft.snapshot.comments.filter((comment) => comment.id !== commentId); }),
+    delete: async (commentId) => mutate((draft) => {
+      const exists = draft.snapshot.comments.some((comment) => comment.id === commentId);
+      if (!exists) throw new Error('Comment not found.');
+      draft.snapshot.comments = draft.snapshot.comments.filter((comment) => comment.id !== commentId && comment.parentId !== commentId);
+    }),
   },
   settings: {
     get: async <T,>(key: string, fallback: T): Promise<T> => { await initializeLocalApi(); return (key in state.settings ? state.settings[key] : fallback) as T; },
@@ -759,7 +826,7 @@ export const localApi: ALDafterApi = {
   },
   p2p: {
     loadState: async (roomId) => { await initializeLocalApi(); return state.syncDocs[roomId] ?? null; },
-    saveState: async (roomId, value) => { await mutate((draft) => { draft.syncDocs[roomId] = value; }); },
+    saveState: async (roomId, value) => { await mutate((draft) => { draft.syncDocs[roomId] = value; }, false); },
     snapshot: async () => {
       await initializeLocalApi();
       const snapshot = clone(state.snapshot);
@@ -775,7 +842,8 @@ export const localApi: ALDafterApi = {
       }
     }); },
     isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },
-    markInitialized: async (roomId) => { await mutate((draft) => { draft.meta[`p2pInitialized:${roomId}`] = true; }); },
+    markInitialized: async (roomId) => { await mutate((draft) => { draft.meta[`p2pInitialized:${roomId}`] = true; }, false); },
+    changeToken: async () => { await initializeLocalApi(); return String(syncWriteSeq); },
   },
 };
 

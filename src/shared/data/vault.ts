@@ -43,6 +43,7 @@ export class Vault {
   private readonly db: DatabaseSync;
   private readonly dataDir: string;
   private readonly databasePath: string;
+  private writeSeq = 0;
   private closed = false;
 
   private constructor(dataDir: string) {
@@ -81,6 +82,7 @@ export class Vault {
     try {
       const result = operation();
       this.db.exec('COMMIT');
+      this.writeSeq += 1;
       return result;
     } catch (error) {
       this.db.exec('ROLLBACK');
@@ -857,9 +859,10 @@ export class Vault {
     ).get(databaseId)).next;
     const title = rowTitle(database.columns, cells);
     const normalizedCells = normalizeDatabaseCells(database.columns, cells);
+    const safeIcon = appearance.icon == null ? null : (sanitizeIconValue(appearance.icon) || null);
     const page = this.createPageInside({
       title,
-      icon: appearance.icon ?? '📄',
+      icon: safeIcon ?? '📄',
       cover: appearance.cover,
       parentId: database.pageId,
       hiddenInTree: true,
@@ -868,7 +871,7 @@ export class Vault {
       `INSERT INTO database_rows
        (id, database_id, page_id, cells_json, cover, icon, position, revision, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-    ).run(id, databaseId, page.id, JSON.stringify(normalizedCells), optionalText(appearance.cover), optionalText(appearance.icon), position, now, now);
+    ).run(id, databaseId, page.id, JSON.stringify(normalizedCells), optionalText(appearance.cover), safeIcon, position, now, now);
     return mapDataRow(asRow<DataRow>(this.db.prepare('SELECT * FROM database_rows WHERE id = ?').get(id)));
   }
 
@@ -906,7 +909,11 @@ export class Vault {
         throw new VaultError('conflict', 'This row changed in another window. Reload it before saving.');
       }
       const cover = rowAppearance.cover === undefined ? current.cover : optionalText(rowAppearance.cover);
-      const icon = rowAppearance.icon === undefined ? current.icon : optionalText(rowAppearance.icon);
+      const icon = rowAppearance.icon === undefined
+        ? current.icon
+        : rowAppearance.icon == null
+          ? null
+          : (sanitizeIconValue(rowAppearance.icon) || null);
       const columns = this.getDatabase(current.database_id).database.columns;
       const nextCells = normalizeDatabaseCells(columns, cells);
       const now = Date.now();
@@ -1038,13 +1045,22 @@ export class Vault {
   deleteComment(id: string): void {
     const result = this.db.prepare('DELETE FROM comments WHERE id = ?').run(id);
     if (result.changes !== 1) throw new VaultError('not_found', `Comment ${id} was not found.`);
+    this.writeSeq += 1;
   }
 
   getWorkspaceSnapshot(): WorkspaceSnapshot {
     const pages = this.listPages(true);
-    const blocks = pages.flatMap((page) => this.listBlocks(page.id, true));
+    const pageIds = new Set(pages.map((page) => page.id));
+    const blocks = this.db.prepare('SELECT * FROM blocks ORDER BY page_id, position, created_at')
+      .all()
+      .map((row) => mapBlock(asRow<BlockRow>(row)))
+      .filter((block) => pageIds.has(block.pageId));
     const databases = this.listDatabases();
-    const databaseRows = databases.flatMap((database) => this.getDatabase(database.id).rows);
+    const databaseIds = new Set(databases.map((database) => database.id));
+    const databaseRows = this.db.prepare('SELECT * FROM database_rows ORDER BY database_id, position, created_at')
+      .all()
+      .map((row) => mapDataRow(asRow<DataRow>(row)))
+      .filter((row) => databaseIds.has(row.databaseId));
     const comments = this.db.prepare('SELECT * FROM comments ORDER BY created_at').all().map((row) => mapComment(asRow<CommentRow>(row)));
     const assets = this.db.prepare('SELECT * FROM assets ORDER BY created_at').all().map((row) => {
       const asset = asRow<AssetRow>(row);
@@ -1229,6 +1245,7 @@ export class Vault {
   deleteAsset(id: string): void {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new VaultError('validation', 'The asset ID is invalid.');
     this.db.prepare('DELETE FROM assets WHERE id = ?').run(id);
+    this.writeSeq += 1;
   }
 
   getSyncState(roomId: string): Uint8Array | null {
@@ -1272,10 +1289,21 @@ export class Vault {
 
   setSetting<T>(key: string, value: T): void {
     writeSetting(this.db, key, value);
+    this.writeSeq += 1;
   }
 
   mergeSetting<T>(key: string, patch: Partial<T>, fallback: T): T {
     return mergeSettingValues({ db: this.db, transaction: (operation) => this.transaction(operation) }, key, patch, fallback);
+  }
+
+  /** Cheap O(1) SQLite PRAGMA data_version check (detects external MCP/process writes without COUNT(*) scans). */
+  getChangeVersion(): number {
+    return asRow<{ data_version: number }>(this.db.prepare('PRAGMA data_version').get()).data_version;
+  }
+
+  /** Cheap O(1) composite token combining external PRAGMA data_version and in-process writes for idle P2P sync skips. */
+  getSyncToken(): string {
+    return `${this.getChangeVersion()}:${this.writeSeq}`;
   }
 
   status(): VaultStatus {

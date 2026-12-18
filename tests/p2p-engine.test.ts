@@ -321,4 +321,92 @@ describe('P2P sync engine', () => {
       second.dispose();
     }
   });
+
+  it('skips full snapshots on idle ticks when changeToken is unchanged and wakes up on external token changes', async () => {
+    const room = generateP2PRoom();
+    const baseline = new Y.Doc();
+    applySnapshotToDoc(baseline, workspace());
+    const persisted = Y.encodeStateAsUpdate(baseline);
+    baseline.destroy();
+
+    let token = '1:0';
+    let snapshotCalls = 0;
+    let tokenCalls = 0;
+    const firstStore = new MemoryStore(workspace(), persisted);
+    const originalSnapshot = firstStore.snapshot.bind(firstStore);
+    firstStore.snapshot = async () => {
+      snapshotCalls += 1;
+      return originalSnapshot();
+    };
+    firstStore.changeToken = async () => {
+      tokenCalls += 1;
+      return token;
+    };
+
+    const secondStore = new MemoryStore(workspace(), persisted);
+    const first = new P2PSyncEngine(firstStore);
+    const second = new P2PSyncEngine(secondStore);
+    try {
+      await Promise.all([first.configure(room), second.configure(room)]);
+      await vi.waitFor(() => expect(second.getStatus().peers).toBe(1), { timeout: 5000 });
+
+      const callsAfterInit = snapshotCalls;
+      const tokensAfterInit = tokenCalls;
+      // Wait past one 1000ms idle poll tick — token is checked, but snapshot must NOT run.
+      await new Promise((resolve) => setTimeout(resolve, 1250));
+      expect(tokenCalls).toBeGreaterThan(tokensAfterInit);
+      expect(snapshotCalls).toBe(callsAfterInit);
+
+      // Simulate an external MCP write (PRAGMA data_version bumps without local-mutation event).
+      firstStore.state.pages[0]!.title = 'External MCP edit';
+      token = '2:0';
+      await vi.waitFor(() => {
+        expect(snapshotCalls).toBe(callsAfterInit + 1);
+      }, { timeout: 2500 });
+      await vi.waitFor(() => {
+        for (const provider of mock.providers) provider.broadcastState();
+        expect(secondStore.state.pages[0]?.title).toBe('External MCP edit');
+      }, { timeout: 5000 });
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it('coalesces a burst of local-mutation events into a single debounced snapshot', async () => {
+    const room = generateP2PRoom();
+    const baseline = new Y.Doc();
+    applySnapshotToDoc(baseline, workspace());
+    const persisted = Y.encodeStateAsUpdate(baseline);
+    baseline.destroy();
+
+    let token = '1:0';
+    let snapshotCalls = 0;
+    const store = new MemoryStore(workspace(), persisted);
+    const originalSnapshot = store.snapshot.bind(store);
+    store.snapshot = async () => {
+      snapshotCalls += 1;
+      return originalSnapshot();
+    };
+    store.changeToken = async () => token;
+
+    const engine = new P2PSyncEngine(store);
+    try {
+      await engine.configure(room);
+      const callsAfterInit = snapshotCalls;
+      for (let i = 1; i <= 10; i += 1) {
+        store.state.blocks[0]!.content = `<p>Burst ${i}</p>`;
+        token = `1:${i}`;
+        window.dispatchEvent(new Event('al-dafter:local-mutation'));
+      }
+      await vi.waitFor(() => {
+        expect(snapshotCalls).toBe(callsAfterInit + 1);
+      }, { timeout: 1500 });
+      // Wait another 250ms to confirm no extra trailing snapshots fire.
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(snapshotCalls).toBe(callsAfterInit + 1);
+    } finally {
+      engine.dispose();
+    }
+  });
 });

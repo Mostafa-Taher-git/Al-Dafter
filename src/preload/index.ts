@@ -123,6 +123,7 @@ const api: ALDafterApi = {
     apply: (snapshot) => ipcRenderer.invoke('p2p:apply', snapshot),
     isInitialized: (roomId) => ipcRenderer.invoke('p2p:is-initialized', roomId),
     markInitialized: (roomId) => ipcRenderer.invoke('p2p:mark-initialized', roomId),
+    changeToken: () => ipcRenderer.invoke('p2p:change-token'),
   },
 };
 

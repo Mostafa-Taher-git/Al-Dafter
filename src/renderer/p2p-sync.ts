@@ -14,6 +14,8 @@ export interface P2PSyncStore {
   apply(snapshot: WorkspaceSnapshot): Promise<void>;
   isInitialized(roomId: string): Promise<boolean>;
   markInitialized(roomId: string): Promise<void>;
+  /** Optional O(1) change token (PRAGMA data_version + write counter) so idle timer ticks skip full snapshots. */
+  changeToken?(): Promise<string>;
 }
 
 const SIGNALING_SERVERS = ['wss://signaling.yjs.dev', 'wss://y-webrtc-eu.fly.dev'];
@@ -92,6 +94,7 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
     apply: (snapshot) => api.p2p.apply(snapshot),
     isInitialized: (roomId) => api.p2p.isInitialized(roomId),
     markInitialized: (roomId) => api.p2p.markInitialized(roomId),
+    changeToken: async () => api.p2p.changeToken ? api.p2p.changeToken() : String(await api.changeVersion()),
   };
 }
 
@@ -114,8 +117,11 @@ export class P2PSyncEngine {
   private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
+  private localDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private applyingRemote = false;
   private localSyncQueued = false;
+  private localDirty = false;
+  private lastSyncedToken: string | null = null;
   private localMutationVersion = 0;
   private processingEnvelopes = Promise.resolve();
   private localPollQueue = Promise.resolve();
@@ -173,6 +179,8 @@ export class P2PSyncEngine {
     this.processingEnvelopes = Promise.resolve();
     this.localPollQueue = Promise.resolve();
     this.localSyncQueued = false;
+    this.localDirty = false;
+    this.lastSyncedToken = null;
     this.credentials = credentials;
     this.decryptionError = false;
     this.roomKey = await deriveP2PRoomKey(credentials.encryptionKey, credentials.roomId);
@@ -180,6 +188,7 @@ export class P2PSyncEngine {
 
     const persisted = await this.store.loadState(credentials.roomId);
     if (persisted) Y.applyUpdate(this.doc, persisted, 'persisted');
+    const initialToken = this.store.changeToken ? await this.store.changeToken() : null;
     const local = await this.store.snapshot();
     const initialized = await this.store.isInitialized(credentials.roomId);
     if (!initialized) {
@@ -188,14 +197,16 @@ export class P2PSyncEngine {
       if (hasPersistedWorkspace) await this.store.apply(persistedSnapshot);
       else applySnapshotToDoc(this.doc, local);
       await this.store.markInitialized(credentials.roomId);
+      this.lastSyncedToken = this.store.changeToken ? await this.store.changeToken() : null;
     } else {
       applySnapshotToDoc(this.doc, local);
+      this.lastSyncedToken = initialToken;
     }
 
     this.attachDocUpdateHandler();
     this.attachWireObserver();
     this.startProvider();
-    this.pollTimer = setInterval(() => void this.pollLocal(), 1000);
+    this.pollTimer = setInterval(() => void this.pollLocal(false), 1000);
     window.dispatchEvent(new CustomEvent('al-dafter:p2p-status', { detail: this.getStatus() }));
   }
 
@@ -414,7 +425,9 @@ export class P2PSyncEngine {
   private stopProvider(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.persistTimer) clearTimeout(this.persistTimer);
+    if (this.localDebounceTimer) clearTimeout(this.localDebounceTimer);
     if (this.peerJsTimer) clearTimeout(this.peerJsTimer);
+    this.localDebounceTimer = null;
     this.peerJsTimer = null;
     this.peerJs?.stop();
     this.peerJs = null;
@@ -448,8 +461,13 @@ export class P2PSyncEngine {
   private async materializeRemoteInternal(): Promise<void> {
     if (!this.credentials) return;
     try {
+      const mutationBefore = this.localMutationVersion;
       await this.store.apply(snapshotFromDoc(this.doc));
       await this.store.saveState(this.credentials.roomId, Y.encodeStateAsUpdate(this.doc));
+      if (this.store.changeToken && this.localMutationVersion === mutationBefore) {
+        this.lastSyncedToken = await this.store.changeToken();
+        this.localDirty = false;
+      }
       this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
       window.dispatchEvent(new Event('al-dafter:p2p-synced'));
     } catch (error) {
@@ -457,22 +475,41 @@ export class P2PSyncEngine {
     }
   }
 
-  private async pollLocalInternal(): Promise<void> {
+  private async pollLocalInternal(force = false): Promise<void> {
     const credentials = this.credentials;
     if (!credentials) return;
+    let tokenBefore: string | null = null;
+    if (this.store.changeToken) {
+      tokenBefore = await this.store.changeToken();
+      if (this.disposed || this.credentials !== credentials) return;
+      if (!force && !this.localDirty && this.lastSyncedToken !== null && tokenBefore === this.lastSyncedToken) {
+        return;
+      }
+    }
+    const mutationBefore = this.localMutationVersion;
+    this.localDirty = false;
     const snapshot = await this.store.snapshot();
     if (this.disposed || this.credentials !== credentials) return;
     applySnapshotToDoc(this.doc, snapshot);
+    if (this.localMutationVersion === mutationBefore) {
+      this.lastSyncedToken = tokenBefore;
+    } else {
+      this.localDirty = true;
+    }
   }
 
-  private pollLocal(): Promise<void> {
+  private pollLocal(force = true): Promise<void> {
     if (!this.credentials) return Promise.resolve();
     if (this.applyingRemote) return Promise.resolve();
+    if (this.localDebounceTimer) {
+      clearTimeout(this.localDebounceTimer);
+      this.localDebounceTimer = null;
+    }
     const credentials = this.credentials;
     const run = this.localPollQueue.then(async () => {
       if (this.disposed || this.credentials !== credentials) return;
       if (this.applyingRemote) return;
-      await this.pollLocalInternal();
+      await this.pollLocalInternal(force);
     }).catch((error: unknown) => {
       if (!this.disposed && this.credentials === credentials) this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
     });
@@ -482,8 +519,17 @@ export class P2PSyncEngine {
 
   private readonly handleLocalMutation = (): void => {
     this.localMutationVersion += 1;
-    if (this.applyingRemote) this.localSyncQueued = true;
-    else void this.pollLocal();
+    this.localDirty = true;
+    if (this.applyingRemote) {
+      this.localSyncQueued = true;
+      return;
+    }
+    if (!this.credentials) return;
+    if (this.localDebounceTimer) clearTimeout(this.localDebounceTimer);
+    this.localDebounceTimer = setTimeout(() => {
+      this.localDebounceTimer = null;
+      void this.pollLocal(false);
+    }, 150);
   };
 
   async forceSync(): Promise<void> {
