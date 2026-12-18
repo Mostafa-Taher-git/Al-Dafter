@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { htmlToPlainText, normalizeSearch, sanitizeContent } from '../content.js';
+import { isBlockedEmoji, sanitizeIconValue } from '../emoji-filter.js';
 import type {
   BlockKind,
   BlockMoveOptions,
@@ -137,7 +138,7 @@ export class Vault {
     if (title.length > 500) throw new VaultError('validation', 'Page title must be 500 characters or fewer.');
     const now = Date.now();
     const id = randomUUID();
-    const icon = input.icon === undefined ? 'file-text' : input.icon.trim();
+    const icon = input.icon === undefined ? 'file-text' : sanitizeIconValue(input.icon.trim());
     const cover = optionalText(input.cover);
     const coverPosition = optionalText(input.coverPosition);
     if (input.parentId) this.assertPageEditable(input.parentId);
@@ -189,7 +190,7 @@ export class Vault {
       }
       const title = patch.title === undefined ? current.title : patch.title.trim();
       if (title.length > 500) throw new VaultError('validation', 'Page title must be 500 characters or fewer.');
-      const icon = patch.icon === undefined ? current.icon : patch.icon.trim();
+      const icon = patch.icon === undefined ? current.icon : sanitizeIconValue(patch.icon.trim());
       const cover = patch.cover === undefined ? current.cover : optionalText(patch.cover);
       const coverPosition = patch.coverPosition === undefined ? current.cover_position : optionalText(patch.coverPosition);
       const favorite = patch.favorite ?? current.favorite;
@@ -746,7 +747,7 @@ export class Vault {
          (id, name, description, icon, page_id, view_type, view_config_json, position, columns_json, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
-        id, name, input.description?.trim() ?? '', input.icon || 'table-2', input.pageId ?? null,
+        id, name, input.description?.trim() ?? '', sanitizeIconValue(input.icon || '') || 'table-2', input.pageId ?? null,
         viewType, JSON.stringify(viewConfig), position, JSON.stringify(columns), now, now,
       );
       for (const cells of input.rows ?? []) this.createDatabaseRowInside(id, cells);
@@ -781,7 +782,7 @@ export class Vault {
       }
       const name = (patch.name ?? current.name).trim() || 'Untitled database';
       const description = patch.description ?? current.description;
-      const icon = patch.icon ?? current.icon;
+      const icon = patch.icon === undefined ? current.icon : sanitizeIconValue(patch.icon);
       const pageId = patch.pageId === undefined ? current.page_id : patch.pageId;
       const now = Math.max(Date.now(), current.updated_at + 1);
       this.db.prepare('UPDATE databases SET name = ?, description = ?, icon = ?, page_id = ?, updated_at = ? WHERE id = ?')
@@ -1013,6 +1014,7 @@ export class Vault {
   }
 
   toggleCommentReaction(id: string, emoji: string, user: string): PageComment {
+    if (isBlockedEmoji(emoji)) throw new VaultError('validation', 'This emoji is not allowed.');
     return this.transaction(() => {
       const current = this.getComment(id);
       const existing = current.reactions ?? [];

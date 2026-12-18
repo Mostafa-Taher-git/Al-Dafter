@@ -6,6 +6,7 @@ import {
   Target, Trash2, Users, Utensils, Wifi, X, type LucideIcon,
 } from 'lucide-react';
 import { AssetImage } from '../assets';
+import { isBlockedEmoji } from '../../shared/emoji-filter';
 
 const ICONS: Record<string, LucideIcon> = {
   'file-text': FileText,
@@ -200,7 +201,7 @@ export function PageCoverSurface({
 }
 
 export function PageIcon({ name, size = 18 }: { name: string; size?: number }): React.ReactElement {
-  if (!name) return <span className="page-icon-empty" style={{ width: size, height: size }} aria-hidden="true" />;
+  if (!name || isBlockedEmoji(name)) return <span className="page-icon-empty" style={{ width: size, height: size }} aria-hidden="true" />;
   if (name.startsWith('asset:') || name.startsWith('https://') || name.startsWith('http://') || name.startsWith('data:image/')) {
     return <AssetImage reference={name} alt="" style={{ width: size, height: size, objectFit: 'cover', borderRadius: Math.max(2, size * 0.12) }} />;
   }

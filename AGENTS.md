@@ -17,6 +17,7 @@ Core philosophy:
 - **NO AI features.** Never add AI chat, AI prompts, AI buttons, summarizers, agents, or model calls inside the app.
 - **NO authentication or accounts.** Never add Sign In, Sign Up, Log Out, account switching, members, permissions, billing, or cloud user identity.
 - **NO custom storage backend.** Do not add a self-hosted sync server, database API, or cloud workspace. Data remains local and syncs directly through Yjs/WebRTC.
+- **Permanent emoji exclusion list (`src/shared/emoji-filter.ts`).** Never re-add excluded emojis/symbols blocked by `src/shared/emoji-filter.ts` into `IconPicker.tsx`, `emoji-shortcodes.ts`, BlockNote's aliased `@blocknote/core/emoji-data` (`src/renderer/components/blocknote-emoji-data.ts`), reactions, custom emojis, or vault/CRDT icon paths. `tests/emoji-filter.test.ts` permanently enforces this invariant.
 - **NO secrets in Git.** Never commit or print GitHub tokens, Android keystores/passwords, pairing secrets, `.env` values, or user vault data.
 - **NO silent data loss.** Do not replace the SQLite/IndexedDB abstraction with installation-directory storage. Do not apply an update before the pre-update backup succeeds.
 - **NO unsigned assumptions at boundaries.** Validate manifests, paths, URLs, IPC payloads, and remote update metadata before use.

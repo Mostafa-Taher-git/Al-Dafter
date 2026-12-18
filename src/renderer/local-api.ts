@@ -1,4 +1,5 @@
 import { sanitizeContent } from '../shared/content.js';
+import { isBlockedEmoji, sanitizeIconValue } from '../shared/emoji-filter.js';
 import { fallbackLinkPreview } from '../shared/link-preview.js';
 import packageJson from '../../package.json';
 import { emptyWorkspaceSnapshot, normalizeWorkspaceSettings, normalizeWorkspaceSnapshot } from '../shared/crdt.js';
@@ -313,7 +314,7 @@ function pageDetail(draft: LocalState, pageId: string, includeTrashed = false): 
 function createPageInside(draft: LocalState, input: { title: string; icon?: string; parentId?: string | null; cover?: string | null; coverPosition?: string | null }): PageRecord {
   const timestamp = now();
   const page: PageRecord = {
-    id: id(), title: input.title.trim(), icon: input.icon ?? 'file-text', cover: input.cover ?? null,
+    id: id(), title: input.title.trim(), icon: input.icon === undefined ? 'file-text' : sanitizeIconValue(input.icon), cover: input.cover ?? null,
     coverPosition: input.coverPosition ?? null, parentId: input.parentId ?? null,
     position: nextPosition(draft.snapshot.pages.filter((item) => item.parentId === (input.parentId ?? null))),
     favorite: false, fontStyle: 'default', smallText: false, fullWidth: false, locked: false, pageDiscussions: true, showBacklinks: true,
@@ -413,7 +414,8 @@ export const localApi: ALDafterApi = {
       const page = pageOrThrow(draft, pageId);
       if (page.locked && patch.locked !== false) throw new Error('This page is locked. Unlock it before editing.');
       if (patch.expectedRevision !== undefined && patch.expectedRevision !== page.revision) throw new Error('This page changed in another window. Reload it before saving.');
-      Object.assign(page, patch, { expectedRevision: undefined, revision: page.revision + 1, updatedAt: now() });
+      const safePatch = patch.icon !== undefined ? { ...patch, icon: sanitizeIconValue(patch.icon) } : patch;
+      Object.assign(page, safePatch, { expectedRevision: undefined, revision: page.revision + 1, updatedAt: now() });
       delete (page as PageRecord & { expectedRevision?: number }).expectedRevision;
       return clone(page);
     }),
@@ -562,7 +564,7 @@ export const localApi: ALDafterApi = {
     create: async (input) => mutate((draft) => {
       const timestamp = now();
       const database: DatabaseRecord = {
-        id: id(), name: input.name || 'Untitled database', description: input.description ?? '', icon: input.icon ?? 'table-2',
+        id: id(), name: input.name || 'Untitled database', description: input.description ?? '', icon: sanitizeIconValue(input.icon ?? '') || 'table-2',
         pageId: input.pageId ?? null, viewType: input.viewType ?? 'table', viewConfig: input.viewConfig ?? {}, position: nextPosition(draft.snapshot.databases),
         columns: input.columns?.length ? input.columns : [{ id: 'title', name: 'Title', type: 'text' }], createdAt: timestamp, updatedAt: timestamp,
       };
@@ -649,6 +651,7 @@ export const localApi: ALDafterApi = {
       return clone(comment);
     }),
     toggleReaction: async (commentId: string, emoji: string, user: string) => mutate((draft) => {
+      if (isBlockedEmoji(emoji)) throw new Error('This emoji is not allowed.');
       const comment = draft.snapshot.comments.find((item) => item.id === commentId);
       if (!comment) throw new Error('Comment not found.');
       const existing = comment.reactions ?? [];

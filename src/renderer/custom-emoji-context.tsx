@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
 import { uploadAsset } from './assets';
+import { isBlockedEmoji } from '../shared/emoji-filter';
 import { normalizeCustomEmojiList } from '../shared/crdt.js';
 import type { AppSettings, CustomEmojiEntry } from '../shared/types.js';
 
@@ -79,8 +80,8 @@ export function CustomEmojiProvider({
         return null;
       }
     }
-    if (!icon) {
-      onError('Upload an image or enter an emoji first.');
+    if (!icon || isBlockedEmoji(icon)) {
+      onError(isBlockedEmoji(icon) ? 'That emoji is not allowed in this workspace.' : 'Upload an image or enter an emoji first.');
       return null;
     }
 

@@ -40,6 +40,8 @@ export default defineConfig({
       alias: {
         '@renderer': pathFromRoot('src/renderer'),
         '@shared': pathFromRoot('src/shared'),
+        '@blocknote-core-emoji-data-raw': pathFromRoot('node_modules/@blocknote/core/dist/emoji-data.js'),
+        '@blocknote/core/emoji-data': pathFromRoot('src/renderer/components/blocknote-emoji-data.ts'),
       },
     },
     plugins: [react()],

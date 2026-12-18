@@ -3,6 +3,7 @@ import type { PageComment } from '../../shared/types';
 import { useCustomEmoji } from '../custom-emoji-context';
 import { PageIcon } from './PageIcon';
 import { NotionPopover } from './RadixUI';
+import { isBlockedEmoji } from '../../shared/emoji-filter';
 
 /**
  * A→Z emoji reactions (help/comments-mentions-and-reminders#reactions):
@@ -61,7 +62,7 @@ export function CommentReactions({ comment, onToggle }: {
 }): React.ReactElement {
   const { customEmojis } = useCustomEmoji();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const reactions = comment.reactions ?? [];
+  const reactions = (comment.reactions ?? []).filter((reaction) => !isBlockedEmoji(reaction.emoji));
   return (
     <div className="comment-reactions">
       {reactions.map((reaction) => {

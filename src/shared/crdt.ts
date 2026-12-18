@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { isBlockedEmoji } from './emoji-filter.js';
 import { sanitizeContent } from './content.js';
 import type {
   BlockRecord, CoverAlbumEntry, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
@@ -54,7 +55,7 @@ function normalizeHomeSettings(value: unknown): HomeSettings | undefined {
 
 function isSafeCustomEmojiIcon(value: string): boolean {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 512) return false;
+  if (!trimmed || trimmed.length > 512 || isBlockedEmoji(trimmed)) return false;
   if (/^asset:[a-f0-9]{64}$/i.test(trimmed)) return true;
   if (/^https?:\/\/\S+$/i.test(trimmed)) return true;
   if (/^icon:[a-z0-9-]+(?::[a-z0-9#()-]+)?$/i.test(trimmed)) return true;
@@ -94,7 +95,7 @@ function normalizeCommentReactions(value: unknown): PageComment['reactions'] {
   if (!Array.isArray(value) || value.length === 0) return undefined;
   const output: NonNullable<PageComment['reactions']> = [];
   for (const item of value) {
-    if (!record(item) || typeof item.emoji !== 'string' || !item.emoji.trim()) continue;
+    if (!record(item) || typeof item.emoji !== 'string' || !item.emoji.trim() || isBlockedEmoji(item.emoji)) continue;
     const users = Array.isArray(item.users)
       ? Array.from(new Set(item.users.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).map((u) => u.slice(0, 120)))).slice(0, 100)
       : [];

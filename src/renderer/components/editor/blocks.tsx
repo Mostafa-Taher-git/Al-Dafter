@@ -8,6 +8,7 @@ import { useAssetUrl } from '../../assets';
 import { api } from '../../api';
 import type { PageDetail } from '../../../shared/types.js';
 import { renderMath } from '../../../shared/math.js';
+import { isBlockedEmoji } from '../../../shared/emoji-filter.js';
 import { useEditorUI } from './editor-context';
 import { mediaEmbedUrl, safeHttpUrl } from './embed-urls';
 import { parseYouTubeId } from '../../../shared/link-preview.js';
@@ -60,8 +61,9 @@ export const calloutSpec = createReactBlockSpec(
       const emojis = ['💡', '📌', '⚠️', '✅', '🔥', '📝', '🎯', '❓', '💬', '🚀', '📚', '⏰'];
       const colors = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
       const applyIcon = (next: string): void => {
-        setDraft(next);
-        updateProps(editor, block.id, { icon: next });
+        const safe = isBlockedEmoji(next) ? '💡' : next;
+        setDraft(safe);
+        updateProps(editor, block.id, { icon: safe });
         setOpen(false);
       };
       return (

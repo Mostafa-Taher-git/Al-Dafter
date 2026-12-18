@@ -1,3 +1,5 @@
+import { isBlockedEmoji } from '../../shared/emoji-filter.js';
+
 /**
  * Inline emoji autocomplete — help TEXT (customize-and-style-your-content):
  * "Type : followed by the name of the emoji you want, like :fire for 🔥.
@@ -29,7 +31,7 @@ export const EMOJI_SHORTCODES: Record<string, string> = {
   raised_hands: '🙌', fold_hands: '🙏', salute: '🫡', fingers_crossed: '🤞',
   // nature & animals
   sun: '🌞', moon: '🌙', crescent_moon: '🌙', earth_americas: '🌎', globe: '🌐',
-  cloud: '☁️', rain: '🌧️', snowflake: '❄️', lightning: '⚡', rainbow: '🌈',
+  cloud: '☁️', rain: '🌧️', snowflake: '❄️', lightning: '⚡',
   flame: '🔥', droplet: '💧', ocean: '🌊', seedling: '🌱', four_leaf_clover: '🍀',
   herb: '🌿', palm_tree: '🌴', cactus: '🌵', rose: '🌹', tulip: '🌷',
   sunflower: '🌻', cherry_blossom: '🌸', maple_leaf: '🍁', fallen_leaf: '🍂',
@@ -83,7 +85,7 @@ export const EMOJI_SHORTCODES: Record<string, string> = {
 /** Glyphs matching a `:query` (prefix matches first), max 24 — insertion order when empty. */
 export function emojiMatches(query: string): string[] {
   const q = query.trim().toLowerCase();
-  const entries = Object.entries(EMOJI_SHORTCODES);
+  const entries = Object.entries(EMOJI_SHORTCODES).filter(([, glyph]) => !isBlockedEmoji(glyph));
   if (!q) return entries.slice(0, 24).map(([, glyph]) => glyph);
   const prefix = entries.filter(([key]) => key.startsWith(q));
   const contains = entries.filter(([key]) => !key.startsWith(q) && key.includes(q));
@@ -92,6 +94,7 @@ export function emojiMatches(query: string): string[] {
 
 /** Shortcode label for a glyph (menu rows), best effort. */
 export function emojiLabel(glyph: string): string {
+  if (isBlockedEmoji(glyph)) return '';
   const hit = Object.keys(EMOJI_SHORTCODES).find((key) => EMOJI_SHORTCODES[key] === glyph);
   return hit ? `:${hit}` : '';
 }
