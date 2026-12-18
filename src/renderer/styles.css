@@ -3133,8 +3133,10 @@ html[dir='rtl'] .breadcrumb-menu-title { text-align: right; }
 .sidebar-section-heading.is-drop-target { border-radius: 5px; background: color-mix(in srgb, var(--blue) 14%, transparent); box-shadow: inset 0 0 0 1.5px var(--blue); }
 .editor-page-drop-line { position: absolute; z-index: 30; right: var(--editor-gutter, 56px); left: var(--editor-gutter, 56px); height: 2px; border-radius: 1px; background: var(--blue); pointer-events: none; }
 .editor-page-drop-line::before { content: ''; position: absolute; top: -3px; left: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+.inline-page-wrap { position: relative; display: inline-flex; max-width: 100%; }
+.inline-page-wrap:hover { z-index: 45; }
 .inline-page-block { position: relative; }
-.inline-page-hover-card { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: 280px; padding: 10px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); pointer-events: none; }
+.inline-page-hover-card { position: absolute; z-index: 45; top: calc(100% + 4px); inset-inline-start: 0; width: 280px; padding: 10px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); pointer-events: none; }
 .inline-page-hover-cover { height: 70px; margin: -10px -10px 8px; overflow: hidden; border-radius: 9px 9px 0 0; }
 .inline-page-hover-head { display: flex; align-items: center; gap: 7px; }
 .inline-page-hover-path { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }

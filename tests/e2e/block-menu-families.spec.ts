@@ -262,12 +262,25 @@ test('selecting a non-text custom block (inlinePage) never displays an empty for
       await window.alDafter.blocks.insert(parent.page.id, [
         { kind: 'paragraph' as never, content: '<p>Select this word</p>', data: {} },
         { kind: 'page' as never, content: '', data: { pageId: child.page.id } },
+        { kind: 'heading2' as never, content: '<p>Section below</p>', data: {} },
+        { kind: 'paragraph' as never, content: '<p>Extra content far below the inline page link.</p>', data: {} },
       ]);
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.locator('.page-tree-row').filter({ hasText: 'Inline Page Host' }).first().click();
     await expect(page.locator('.inline-page-block')).toBeVisible();
+
+    // Hovering the inlinePage link must anchor its hover card directly below the link (never at the bottom of the editor).
+    await page.locator('.inline-page-block').first().hover();
+    const hoverCard = page.locator('.inline-page-hover-card').first();
+    await expect(hoverCard).toBeVisible();
+    const linkRect = await page.locator('.inline-page-block').first().boundingBox();
+    const cardRect = await hoverCard.boundingBox();
+    expect(linkRect).not.toBeNull();
+    expect(cardRect).not.toBeNull();
+    expect(Math.abs(cardRect!.y - (linkRect!.y + linkRect!.height))).toBeLessThanOrEqual(12);
+    expect(Math.abs(cardRect!.x - linkRect!.x)).toBeLessThanOrEqual(8);
 
     // Select the inlinePage custom block to trigger ProseMirror NodeSelection.
     const box = await page.locator('.bn-block-content[data-content-type="inlinePage"]').boundingBox();
