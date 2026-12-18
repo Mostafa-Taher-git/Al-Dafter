@@ -82,7 +82,6 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
-  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [sending, setSending] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -165,12 +164,21 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   }, [draft, open, pendingAnchor]);
 
   const roots = useMemo(() => comments.filter((comment) => comment.parentId === null), [comments]);
+  const showComposer = open || Boolean(pendingAnchor);
+
+  const dismissComposer = useCallback((): void => {
+    setDraft('');
+    onClearPendingAnchor?.();
+    onDismiss?.();
+  }, [onClearPendingAnchor, onDismiss]);
 
   useEffect(() => {
-    if (!open || roots.length > 0 || draft.trim()) return;
-    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') { event.stopPropagation(); onDismiss?.(); } };
+    if (!showComposer || draft.trim()) return;
+    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') { event.stopPropagation(); dismissComposer(); } };
     const onPointer = (event: PointerEvent): void => {
-      if (!sectionRef.current?.contains(event.target as Node)) onDismiss?.();
+      const target = event.target as Node | null;
+      if (target && sectionRef.current?.contains(target)) return;
+      dismissComposer();
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
@@ -178,7 +186,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
     };
-  }, [open, roots.length, draft, onDismiss]);
+  }, [showComposer, draft, dismissComposer]);
 
   const replies = useMemo(() => {
     const grouped = new Map<string, PageComment[]>();
@@ -270,14 +278,22 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
             {!nested && <button type="button" className="icon-button small" aria-label="Reply to comment" title="Reply" onClick={() => setReplyTo(comment.id)}><Reply size={14} /></button>}
             <NotionPopover
               open={menuId === comment.id}
-              onOpenChange={(open) => { setMenuId(open ? comment.id : null); if (!open) setMenuAnchor(null); }}
-              anchor={menuId === comment.id ? menuAnchor : null}
+              onOpenChange={(nextOpen) => setMenuId(nextOpen ? comment.id : null)}
               className="topbar-popover comment-menu"
               role="menu"
               ariaLabel="Comment actions"
               side="bottom"
               align="end"
-              trigger={<button type="button" className="icon-button small" aria-label="Comment actions" onClick={(event) => { setMenuAnchor(event.currentTarget); setMenuId(menuId === comment.id ? null : comment.id); }}><MoreHorizontal size={15} /></button>}
+              trigger={
+                <button
+                  type="button"
+                  className="icon-button small"
+                  aria-label="Comment actions"
+                  aria-expanded={menuId === comment.id}
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+              }
             >
               <button type="button" role="menuitem" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>
               {!nested && <button type="button" role="menuitem" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}
@@ -289,37 +305,47 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     </article>
   );
 
-  if (roots.length === 0 && !open) return null;
+  if (roots.length === 0 && !showComposer) return null;
 
   return (
     <section ref={sectionRef} className="page-comments" aria-label="Page comments">
-      <div className="page-comments-composer">
-        <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
-        <div className="page-comments-input">
-          {pendingAnchor && (
-            <div className="comment-anchor-chip" data-testid="comment-anchor-chip">
-              <span title={pendingAnchor.text}>Commenting on: “{pendingAnchor.text.length > 80 ? `${pendingAnchor.text.slice(0, 80)}…` : pendingAnchor.text}”</span>
-              <button type="button" aria-label="Clear comment anchor" onClick={() => onClearPendingAnchor?.()}><X size={12} /></button>
-            </div>
-          )}
-          <textarea
-            ref={composerRef}
-            rows={1}
-            value={draft}
-            placeholder="Add a comment…"
-            aria-label="Add a comment"
-            dir="auto"
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }}
-          />
+      {showComposer && (
+        <div className="page-comments-composer">
+          <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
+          <div className="page-comments-input">
+            {pendingAnchor && (
+              <div className="comment-anchor-chip" data-testid="comment-anchor-chip">
+                <span title={pendingAnchor.text}>Commenting on: “{pendingAnchor.text.length > 80 ? `${pendingAnchor.text.slice(0, 80)}…` : pendingAnchor.text}”</span>
+                <button type="button" aria-label="Clear comment anchor" onClick={() => onClearPendingAnchor?.()}><X size={12} /></button>
+              </div>
+            )}
+            <textarea
+              ref={composerRef}
+              rows={1}
+              value={draft}
+              placeholder="Add a comment…"
+              aria-label="Add a comment"
+              dir="auto"
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void add(draft, null); } }}
+            />
+          </div>
+          <div className="page-comments-actions">
+            <button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button>
+            <button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button>
+            <button type="button" className={`comment-send${draft.trim() ? ' is-active' : ''}`} aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><ArrowUp size={14} /></button>
+            <button
+              type="button"
+              className="comment-dismiss"
+              aria-label={roots.length === 0 ? 'Dismiss empty comment' : 'Close comment composer'}
+              title="Close"
+              onClick={dismissComposer}
+            >
+              <X size={13} />
+            </button>
+          </div>
         </div>
-        <div className="page-comments-actions">
-          <button type="button" className="icon-button small" aria-label="Insert link" onClick={() => insertToken('[Link](https://)')}><Link size={14} /></button>
-          <button type="button" className="icon-button small" aria-label="Mention someone" onClick={() => insertToken('@')}><AtSign size={14} /></button>
-          <button type="button" className={`comment-send${draft.trim() ? ' is-active' : ''}`} aria-label="Send comment" disabled={!draft.trim() || sending} onClick={() => void add(draft, null)}><ArrowUp size={14} /></button>
-          {roots.length === 0 && !draft.trim() && <button type="button" className="comment-dismiss" aria-label="Dismiss empty comment" title="Dismiss" onClick={() => onDismiss?.()}><X size={13} /></button>}
-        </div>
-      </div>
+      )}
       {roots.length > 0 && <div className="page-comments-threads">{roots.map((comment) => renderComment(comment))}</div>}
     </section>
   );

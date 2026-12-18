@@ -707,8 +707,8 @@ img { max-width: 100%; }
 .page-comment-body > p { margin: 1px 0 0; color: var(--text); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; }
 .comment-anchor-quote { display: block; max-width: 100%; margin: 3px 0; padding: 0 7px; overflow: hidden; border-left: 2px solid var(--line-strong); background: transparent; color: var(--muted); font-size: 11px; line-height: 20px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .page-comment-actions { position: absolute; top: -4px; right: 0; display: flex; gap: 1px; opacity: 0; transition: opacity .1s ease; }
-.page-comment:hover .page-comment-actions, .page-comment:focus-within .page-comment-actions { opacity: 1; }
-.comment-menu { right: 0; left: auto; width: 150px; }
+.page-comment:hover .page-comment-actions, .page-comment:focus-within .page-comment-actions, .page-comment:has([aria-expanded='true']) .page-comment-actions { opacity: 1; }
+.comment-menu { width: 150px; }
 .page-comment-edit, .page-comment-reply { margin-top: 6px; padding: 0; border: 0; background: transparent; }
 .page-comment-edit textarea, .page-comment-reply textarea { width: 100%; min-height: 44px; padding: 4px 0; border: 0; background: transparent; color: var(--text); font-size: 12px; resize: none; }
 .page-comment-edit > div, .page-comment-reply > div { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }

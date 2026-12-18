@@ -92,7 +92,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
-  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
+  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
@@ -130,10 +130,12 @@ export function Editor({
   const titleCommitRef = useRef<() => Promise<void>>(async () => undefined);
   const titleSnapshotRef = useRef({ title, icon, pageId: detail.page.id, pageTitle: detail.page.title, onTitleSave, onError });
   const dirtySourcesRef = useRef(new Set<string>());
+  const handledCommentTokenRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     setPendingCommentAnchor(null);
+    setCommentsOpen(false);
     setCommentsForced(false);
   }, [detail.page.id]);
 
@@ -161,14 +163,17 @@ export function Editor({
 
   useEffect(() => {
     if (!commentsRequest || commentsRequest.pageId !== detail.page.id) return;
+    if (handledCommentTokenRef.current === commentsRequest.token) return;
+    handledCommentTokenRef.current = commentsRequest.token;
     setCommentsForced(true);
     setCommentsOpen(true);
     const timer = window.setTimeout(() => {
       document.querySelector('.page-comments')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       document.querySelector<HTMLTextAreaElement>('.page-comments-composer textarea')?.focus();
+      onConsumeCommentsRequest?.();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [commentsRequest, detail.page.id]);
+  }, [commentsRequest, detail.page.id, onConsumeCommentsRequest]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -560,7 +565,21 @@ export function Editor({
         const showDiscussions = commentsForced || (!database && detail.page.pageDiscussions && layout.discussions !== 'off');
         const commentsSection = showDiscussions ? (
           <div className={`comments-section comments-${layout.discussions}`} key="discussions">
-            <PageComments pageId={detail.page.id} profileName={profileName} open={commentsOpen} onError={onError} onCountChange={onCommentCountChange} pendingAnchor={pendingCommentAnchor} onClearPendingAnchor={() => setPendingCommentAnchor(null)} onDismiss={() => setCommentsOpen(false)} />
+            <PageComments
+              pageId={detail.page.id}
+              profileName={profileName}
+              open={commentsOpen}
+              onError={onError}
+              onCountChange={onCommentCountChange}
+              pendingAnchor={pendingCommentAnchor}
+              onClearPendingAnchor={() => setPendingCommentAnchor(null)}
+              onDismiss={() => {
+                setCommentsOpen(false);
+                setCommentsForced(false);
+                setPendingCommentAnchor(null);
+                onConsumeCommentsRequest?.();
+              }}
+            />
           </div>
         ) : null;
         const blocksSection = (!database || visibleBlocks.length > 0) ? (

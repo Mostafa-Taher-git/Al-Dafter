@@ -115,6 +115,7 @@ export default function App(): React.ReactElement {
   const [shareOpen, setShareOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
   const [commentsRequest, setCommentsRequest] = useState<{ pageId: string; token: number } | null>(null);
+  const consumeCommentsRequest = useCallback((): void => setCommentsRequest(null), []);
   const [saving, setSaving] = useState(false);
   const editorDirtyRef = useRef(false);
   const [focusBlockId, setFocusBlockId] = useState<string | null>(null);
@@ -1973,7 +1974,7 @@ export default function App(): React.ReactElement {
           onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
           {...bindEditorHandlers(detail)}
           onRecordEdit={recordBlockEdit}
-          commentsRequest={commentsRequest} onCommentCountChange={setCommentCount}
+          commentsRequest={commentsRequest} onConsumeCommentsRequest={consumeCommentsRequest} onCommentCountChange={setCommentCount}
           onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
           onRefreshPages={async () => { await refreshPages(false); }}
           onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}

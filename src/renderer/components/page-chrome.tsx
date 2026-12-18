@@ -105,6 +105,7 @@ export interface EditorProps {
   onDeleteBlock: (id: string) => Promise<void>;
   onDuplicateBlock: (id: string) => Promise<void>;
   commentsRequest: { pageId: string; token: number } | null;
+  onConsumeCommentsRequest?: () => void;
   onCommentCountChange: (count: number) => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase?: (id: string) => void;

@@ -130,3 +130,60 @@ test('ctrl+shift+M focuses the page comment composer (help TEXT)', async () => {
     removeTestDir(dataDir);
   }
 });
+
+test('comment ••• menu opens, composer closes even with existing comments, and dismissed empty composer never reappears across page switches', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-comments-fix-'));
+  const launched = await launch(dataDir);
+  try {
+    const { page } = launched;
+    await page.evaluate(async () => {
+      const a = await window.alDafter.pages.create({ title: 'Comments Page A', icon: '' });
+      await window.alDafter.pages.create({ title: 'Comments Page B', icon: '' });
+      await window.alDafter.comments.add(a.page.id, 'Existing comment thread');
+    });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+
+    // 1) Page A already has a comment: thread is visible, composer starts closed, and ••• opens Edit/Resolve/Delete.
+    await page.locator('.page-tree-row').filter({ hasText: 'Comments Page A' }).locator('.tree-page-link').click();
+    const thread = page.locator('.page-comment').filter({ hasText: 'Existing comment thread' }).first();
+    await expect(thread).toBeVisible();
+    await expect(page.locator('.page-comments-composer')).toHaveCount(0);
+
+    await thread.hover();
+    await thread.getByRole('button', { name: 'Comment actions', exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Comment actions' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Resolve' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    // 2) Opening composer on Page A exposes a close (×) button that hides the composer while keeping the thread.
+    await page.getByRole('button', { name: 'Comments, 1', exact: true }).click();
+    const composerA = page.locator('.page-comments-composer');
+    await expect(composerA).toBeVisible();
+    await composerA.getByRole('button', { name: 'Close comment composer' }).click();
+    await expect(page.locator('.page-comments-composer')).toHaveCount(0);
+    await expect(thread).toBeVisible();
+
+    // 3) Page B has 0 comments: open via topbar Comments, dismiss with ×, switch to A and back to B -> stays dismissed!
+    await page.locator('.page-tree-row').filter({ hasText: 'Comments Page B' }).locator('.tree-page-link').click();
+    await expect(page.locator('.editor-title')).toHaveValue('Comments Page B');
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await expect(page.locator('.page-comments-composer')).toBeVisible();
+    await page.locator('.page-comments-composer').getByRole('button', { name: 'Dismiss empty comment' }).click();
+    await expect(page.locator('.page-comments')).toHaveCount(0);
+
+    await page.locator('.page-tree-row').filter({ hasText: 'Comments Page A' }).locator('.tree-page-link').click();
+    await expect(page.locator('.editor-title')).toHaveValue('Comments Page A');
+    await page.locator('.page-tree-row').filter({ hasText: 'Comments Page B' }).locator('.tree-page-link').click();
+    await expect(page.locator('.editor-title')).toHaveValue('Comments Page B');
+    await page.waitForTimeout(300);
+    await expect(page.locator('.page-comments')).toHaveCount(0);
+  } finally {
+    await launched.app?.close();
+    removeTestDir(dataDir);
+  }
+});
