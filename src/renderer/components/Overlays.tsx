@@ -106,8 +106,12 @@ export function SearchDialog({
     const pageEntries: SearchEntry[] = results
       .filter((result) => {
         const page = result.page;
+        const lockedSection = getLockedSectionForPage(page.id, pages, groups, unlockedMap);
+        // Never leak database row pages or body text matches inside locked sections.
+        if (lockedSection && page.hiddenInTree) return false;
+        if (lockedSection && needle && !(page.title || 'Untitled').toLowerCase().includes(needle)) return false;
         if (titleOnly && needle && !(page.title || 'Untitled').toLowerCase().includes(needle)) return false;
-        if (favoritesOnly && !page.favorite) return false;
+        if (favoritesOnly && (!page.favorite || lockedSection)) return false;
         if (dateFilter !== 'any' && page.updatedAt < thresholds[dateFilter]) return false;
         if (kindFilter === 'databases') return false;
         if (inFilter.startsWith('page:') && !pageInParent(page, inFilter.slice(5), pages) && page.id !== inFilter.slice(5)) return false;
@@ -127,7 +131,12 @@ export function SearchDialog({
         };
       });
     const databaseEntries: SearchEntry[] = kindFilter === 'pages' || favoritesOnly ? [] : databases
-      .filter((database) => !needle || database.name.toLowerCase().includes(needle) || (database.description ?? '').toLowerCase().includes(needle))
+      .filter((database) => {
+        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
+        if (!needle) return true;
+        if (lockedSection) return database.name.toLowerCase().includes(needle);
+        return database.name.toLowerCase().includes(needle) || (database.description ?? '').toLowerCase().includes(needle);
+      })
       .filter((database) => dateFilter === 'any' || database.updatedAt >= thresholds[dateFilter])
       .filter((database) => {
         if (!inFilter) return true;
@@ -140,15 +149,20 @@ export function SearchDialog({
         }
         return true;
       })
-      .map((database) => ({
-        key: `database:${database.id}`, kind: 'database' as const, title: database.name || 'Untitled database', icon: database.icon || 'table-2',
-        updatedAt: database.updatedAt, createdAt: database.createdAt, snippet: database.description, database,
-      }));
+      .map((database) => {
+        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
+        return {
+          key: `database:${database.id}`, kind: 'database' as const, title: database.name || 'Untitled database', icon: lockedSection ? 'lock' : (database.icon || 'table-2'),
+          updatedAt: database.updatedAt, createdAt: database.createdAt,
+          snippet: lockedSection ? `Locked in ${lockedSection.name} — enter password to open` : database.description,
+          database,
+        };
+      });
     const all = [...pageEntries, ...databaseEntries];
     if (sortMode === 'lastEdited') all.sort((left, right) => right.updatedAt - left.updatedAt);
     else if (sortMode === 'created') all.sort((left, right) => right.createdAt - left.createdAt);
     return all;
-  }, [databases, dateFilter, favoritesOnly, groupOf, groups, inFilter, kindFilter, pageById, pages, query, results, sortMode, titleOnly]);
+  }, [databases, dateFilter, deferredQuery, favoritesOnly, groupOf, groups, inFilter, kindFilter, pageById, pages, results, sortMode, titleOnly, unlockedMap]);
 
   const recencyGroups = useMemo(() => {
     const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
@@ -271,7 +285,7 @@ export function SearchDialog({
             <button type="button" role="menuitem" onClick={() => { setInFilter(''); setInOpen(false); }}>All locations</button>
             {groups.map((group) => <button type="button" role="menuitem" key={group.id} onClick={() => { setInFilter(`group:${group.id}`); setInOpen(false); }}>{group.name}</button>)}
             <div className="search-filter-heading">Pages</div>
-            {pages.filter((page) => !page.trashedAt).slice(0, 20).map((page) => (
+            {pages.filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedMap)).slice(0, 20).map((page) => (
               <button type="button" role="menuitem" key={page.id} onClick={() => { setInFilter(`page:${page.id}`); setInOpen(false); }}><PageIcon name={page.icon} size={13} />{page.title || 'Untitled'}</button>
             ))}
           </NotionPopover>

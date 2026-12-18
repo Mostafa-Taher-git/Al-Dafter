@@ -93,7 +93,7 @@ export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
   onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
-  onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked,
+  onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked, onRequireUnlockPage,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
   const databaseLayout = database ? normalizePageLayout((database.viewConfig as Record<string, unknown>).layout) : layout;
@@ -610,6 +610,7 @@ export function Editor({
               onError={onError}
               onPageDrop={onPageDrop}
               isPageLocked={isPageLocked}
+              onRequireUnlockPage={onRequireUnlockPage}
             />
           </div>
         ) : null;

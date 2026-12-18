@@ -19,7 +19,7 @@ import type {
   AgentAccessConfig, AppSettings, BackupResult, CellValue, DatabaseColumn,
   PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
-import { isSectionUnlocked } from '../../shared/section-lock.js';
+import { dedupeSidebarGroups, isSectionUnlocked } from '../../shared/section-lock.js';
 import { P2PSyncPanel } from './P2PSyncPanel.js';
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
@@ -490,11 +490,21 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
       onRequestUnlockSection?.(otherLocked);
       return;
     }
-    void saveGroups((groups) => groups.map((item) => {
-      if (item.id !== id) return item;
-      const pageIds = item.pageIds.includes(pageId) ? item.pageIds.filter((page) => page !== pageId) : [...item.pageIds, pageId];
-      return { ...item, pageIds };
-    }));
+    // Single-section exclusivity: checking a page into a section atomically removes it
+    // from every other section so a page can never belong to both a locked and an unlocked section.
+    const currentlyInTarget = group.pageIds.includes(pageId);
+    void saveGroups((groups) => dedupeSidebarGroups(groups.map((item) => {
+      if (item.id === id) {
+        const pageIds = currentlyInTarget
+          ? item.pageIds.filter((page) => page !== pageId)
+          : [...item.pageIds.filter((page) => page !== pageId), pageId];
+        return { ...item, pageIds };
+      }
+      if (!currentlyInTarget && item.pageIds.includes(pageId)) {
+        return { ...item, pageIds: item.pageIds.filter((page) => page !== pageId) };
+      }
+      return item;
+    })));
   };
 
   const removeGroup = (id: string): void => {
@@ -792,12 +802,16 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                           <div className="sidebar-group-page-list">
                             {groupPages.map((page) => {
                               const checked = group.pageIds.includes(page.id);
-                              const lockedElsewhere = sidebarGroups.find((other) => other.id !== group.id && other.passwordLock && !isSectionUnlocked(other, unlockedMap) && other.pageIds.includes(page.id));
+                              const otherOwner = sidebarGroups.find((other) => other.id !== group.id && other.pageIds.includes(page.id));
+                              const lockedElsewhere = Boolean(otherOwner?.passwordLock && !isSectionUnlocked(otherOwner, unlockedMap));
                               return (
                                 <label key={page.id} className={lockedElsewhere ? 'is-locked-elsewhere' : ''}>
                                   <input type="checkbox" checked={checked} onChange={() => toggleGroupPage(group.id, page.id)} />
                                   {lockedElsewhere ? <Lock size={12} className="section-inline-lock" /> : <span>{page.icon}</span>}
                                   <span dir="auto">{page.title || 'Untitled'}</span>
+                                  {!checked && otherOwner && (
+                                    <span className="section-owner-hint" dir="auto">In {otherOwner.name}</span>
+                                  )}
                                 </label>
                               );
                             })}

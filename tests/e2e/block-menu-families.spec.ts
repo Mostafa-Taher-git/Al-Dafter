@@ -357,7 +357,7 @@ test('slim formatting toolbar has zero scrollbars, working alignment + overflow 
     expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight + 2);
     expect(metrics.separators).toBeGreaterThanOrEqual(3);
 
-    // Alignment dropdown replaces 3 separate buttons and actually centers the heading.
+    // Alignment dropdown replaces 3 separate buttons and actually centers the heading — and persists across reload!
     await toolbar.locator('[data-test="alignMenu"]').click();
     const alignMenu = page.locator('.bn-formatting-align-menu');
     await expect(alignMenu).toBeVisible({ timeout: 3000 });
@@ -372,11 +372,24 @@ test('slim formatting toolbar has zero scrollbars, working alignment + overflow 
       };
     }), { timeout: 5000 }).toMatchObject({ textAlign: 'center' });
 
+    // Flush blocks, reload Electron page, and assert textAlignment persisted in SQLite!
+    await page.evaluate(() => document.dispatchEvent(new Event('al-dafter:flush-blocks')));
+    await page.waitForTimeout(450);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.sidebar-row, .sidebar-page-row, .tree-page-link').filter({ hasText: 'Formatting Toolbar Proof' }).first().click();
+    await expect(page.locator('.blocknote-workspace')).toBeVisible();
+    await expect.poll(async () => page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.blocknote-workspace .bn-block-content[data-content-type="heading"]');
+      return content ? getComputedStyle(content).textAlign : null;
+    }), { timeout: 5000 }).toBe('center');
+
+    const headingAfterReload = page.locator('.blocknote-workspace .bn-block-content[data-content-type="heading"] .bn-inline-content').first();
     // Bold + ⋮ More formatting -> Clear formatting actually works.
-    await heading.click({ clickCount: 3 });
+    await headingAfterReload.click({ clickCount: 3 });
     await expect(toolbar).toBeVisible({ timeout: 5000 });
     await toolbar.locator('[data-test="bold"]').click();
-    await expect(heading.locator('strong')).toHaveCount(1);
+    await expect(headingAfterReload.locator('strong')).toHaveCount(1);
 
     await toolbar.locator('[data-test="formattingMore"]').click();
     const moreMenu = page.locator('.bn-formatting-more-menu');
@@ -384,12 +397,12 @@ test('slim formatting toolbar has zero scrollbars, working alignment + overflow 
     await expect(moreMenu.getByText('Indent')).toBeVisible();
     await expect(moreMenu.getByText('Outdent')).toBeVisible();
     await moreMenu.getByText('Clear formatting').click();
-    await expect(heading.locator('strong')).toHaveCount(0);
+    await expect(headingAfterReload.locator('strong')).toHaveCount(0);
 
     // Narrow editor pane (~420px wide with sidebar open): items that don't fit move cleanly under the ⋮ overflow dropdown, still zero scrollbars!
     await page.setViewportSize({ width: 680, height: 800 });
     await page.waitForTimeout(200);
-    await heading.click({ clickCount: 3 });
+    await headingAfterReload.click({ clickCount: 3 });
     await expect(toolbar).toBeVisible({ timeout: 5000 });
     await expect(toolbar.locator('[data-test="alignMenu"]')).toHaveCount(0);
     const narrowMetrics = await toolbar.evaluate((el) => {

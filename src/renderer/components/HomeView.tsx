@@ -6,6 +6,7 @@ import { PageCoverSurface, PageIcon } from './PageIcon';
 import { IconPicker } from './IconPicker';
 import { NotionPopover } from './RadixUI';
 import { renderGreeting } from '../greeting.js';
+import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
 
 type HomeSettingsUpdate = Partial<HomeSettings> | ((current: HomeSettings) => Partial<HomeSettings>);
 
@@ -41,11 +42,12 @@ function titleOf(task: HomeTask): string {
   return String(task.row.cells[task.titleColumn.id] ?? 'Untitled');
 }
 
-function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onOpenDatabase, onNewPage, onSearch, onSettings, onError }: {
+function HomeViewBase({ settings, profileName, pages, databases, unlockedSections, onOpenPage, onOpenDatabase, onNewPage, onSearch, onSettings, onError }: {
   settings: AppSettings;
   profileName: string;
   pages: PageRecord[];
   databases: DatabaseRecord[];
+  unlockedSections?: ReadonlyMap<string, number>;
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
   onNewPage: () => void;
@@ -53,6 +55,8 @@ function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onO
   onSettings: (patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)) => Promise<boolean>;
   onError: (message: string) => void;
 }): React.ReactElement {
+  const unlockedMap = useMemo(() => unlockedSections ?? new Map<string, number>(), [unlockedSections]);
+  const groups = settings.sidebarGroups ?? [];
   const home = settings.home ?? DEFAULT_HOME;
   const persistedNote = home.quickNote;
   const [greeting, setGreeting] = useState(home.greeting);
@@ -95,12 +99,17 @@ function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onO
     return () => document.removeEventListener('al-dafter:flush-blocks', flushNote);
   }, [note, persistedNote, onError, onSettings]);
 
+  const unlockedDatabases = useMemo(
+    () => databases.filter((database) => !getLockedSectionForDatabase(database, pages, groups, unlockedMap)),
+    [databases, groups, pages, unlockedMap],
+  );
+
   useEffect(() => {
     let cancelled = false;
     setLoadingTasks(true);
     void (async () => {
       const next: HomeTask[] = [];
-      for (const database of databases.slice(0, 30)) {
+      for (const database of unlockedDatabases.slice(0, 30)) {
         try {
           const detail = await api.databases.get(database.id);
           const titleColumn = detail.database.columns.find((column) => column.id === 'title') ?? detail.database.columns[0];
@@ -109,6 +118,7 @@ function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onO
           const doneColumn = detail.database.columns.find((column) => column.id === 'done' || column.type === 'checkbox');
           const dateColumn = detail.database.columns.find((column) => column.type === 'date');
           for (const row of detail.rows) {
+            if (row.pageId && getLockedSectionForPage(row.pageId, pages, groups, unlockedMap)) continue;
             const done = doneColumn ? Boolean(row.cells[doneColumn.id]) : statusColumn ? ['done', 'complete', 'completed'].includes(String(row.cells[statusColumn.id] ?? '').toLowerCase()) : false;
             if (done) continue;
             next.push({ database, row, titleColumn, statusColumn, doneColumn, dateColumn });
@@ -127,10 +137,21 @@ function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onO
       }
     })();
     return () => { cancelled = true; };
-  }, [databases]);
+  }, [groups, pages, unlockedDatabases, unlockedMap]);
 
-  const recent = useMemo(() => pages.filter((page) => !page.trashedAt && !page.hiddenInTree).sort((first, second) => second.updatedAt - first.updatedAt).slice(0, 8), [pages]);
-  const favorites = useMemo(() => pages.filter((page) => page.favorite && !page.trashedAt).slice(0, 8), [pages]);
+  const recent = useMemo(
+    () => pages
+      .filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedMap))
+      .sort((first, second) => second.updatedAt - first.updatedAt)
+      .slice(0, 8),
+    [groups, pages, unlockedMap],
+  );
+  const favorites = useMemo(
+    () => pages
+      .filter((page) => page.favorite && !page.trashedAt && !getLockedSectionForPage(page.id, pages, groups, unlockedMap))
+      .slice(0, 8),
+    [groups, pages, unlockedMap],
+  );
 
   const saveHome = async (update: HomeSettingsUpdate): Promise<void> => {
     try {
@@ -159,6 +180,11 @@ function HomeViewBase({ settings, profileName, pages, databases, onOpenPage, onO
   };
 
   const toggleTask = async (task: HomeTask): Promise<void> => {
+    if (getLockedSectionForDatabase(task.database, pages, groups, unlockedMap)
+      || (task.row.pageId && getLockedSectionForPage(task.row.pageId, pages, groups, unlockedMap))) {
+      onOpenDatabase(task.database.id);
+      return;
+    }
     try {
       if (task.doneColumn) {
         await api.databaseRows.update(task.row.id, { ...task.row.cells, [task.doneColumn.id]: !task.row.cells[task.doneColumn.id] }, task.row.revision);

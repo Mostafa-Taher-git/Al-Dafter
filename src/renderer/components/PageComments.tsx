@@ -243,9 +243,14 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   const remove = async (id: string): Promise<void> => {
     try {
       await api.comments.delete(id);
-      setComments((current) => current.filter((comment) => comment.id !== id));
+      let remainingCount = 0;
+      setComments((current) => {
+        const next = current.filter((comment) => comment.id !== id && comment.parentId !== id);
+        remainingCount = next.length;
+        return next;
+      });
       setMenuId(null);
-      if (comments.length <= 1) onDismiss?.();
+      if (remainingCount === 0) onDismiss?.();
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };
 

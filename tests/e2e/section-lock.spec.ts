@@ -12,16 +12,28 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     page.on('pageerror', (err) => errors.push(err.message));
     await page.waitForSelector('.app-shell');
 
-    // Seed an open page, a secret parent page, and a nested subpage under the secret page.
+    // Seed an open page (with an inline page block linking to Secret Dossier),
+    // a favorited secret parent page, a nested subpage, and a secret hosted database with a task row.
     await page.evaluate(async () => {
-      const openDoc = await window.alDafter.pages.create({ title: 'Public Landing', icon: '📘' });
-      await window.alDafter.blocks.insert(openDoc.page.id, [{ kind: 'paragraph' as never, content: '<p>Public visible content</p>', data: {} }]);
-
       const secretParent = await window.alDafter.pages.create({ title: 'Secret Dossier', icon: '🔐' });
+      await window.alDafter.pages.update(secretParent.page.id, { favorite: true });
       await window.alDafter.blocks.insert(secretParent.page.id, [{ kind: 'paragraph' as never, content: '<p>TOP_SECRET_MARKER_ALPHA</p>', data: {} }]);
 
       const secretChild = await window.alDafter.pages.create({ title: 'Secret Subnote', icon: '📄', parentId: secretParent.page.id });
       await window.alDafter.blocks.insert(secretChild.page.id, [{ kind: 'paragraph' as never, content: '<p>TOP_SECRET_SUBPAGE_BETA</p>', data: {} }]);
+
+      const secretDb = await window.alDafter.databases.create({
+        name: 'Secret Tracker',
+        description: 'SECRET_DB_DESCRIPTION_OMEGA',
+        pageId: secretParent.page.id,
+      });
+      await window.alDafter.databaseRows.add(secretDb.id, { title: 'SECRET_TASK_ROW_GAMMA', status: 'In progress' });
+
+      const openDoc = await window.alDafter.pages.create({ title: 'Public Landing', icon: '📘' });
+      await window.alDafter.blocks.insert(openDoc.page.id, [
+        { kind: 'paragraph' as never, content: '<p>Public visible content</p>', data: {} },
+        { kind: 'page' as never, content: '', data: { pageId: secretParent.page.id } },
+      ]);
     });
     await page.reload();
     await page.waitForSelector('.app-shell');
@@ -34,9 +46,15 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await page.getByRole('button', { name: 'Sections', exact: true }).click();
     await page.locator('#new-sidebar-group').fill('Vault');
     await page.getByRole('button', { name: 'Add section', exact: true }).click();
+    const privateCard = page.locator('.sidebar-group-setting').filter({ has: page.getByRole('textbox', { name: 'Section name Private' }) });
     const vaultCard = page.locator('.sidebar-group-setting').filter({ has: page.getByRole('textbox', { name: 'Section name Vault' }) });
     await expect(vaultCard).toBeVisible();
+
+    // Single-section exclusivity: checking Secret Dossier in Vault automatically removes it from Private!
     await vaultCard.getByText('Secret Dossier', { exact: true }).click();
+    await expect(vaultCard.locator('label').filter({ hasText: 'Secret Dossier' }).locator('input[type="checkbox"]')).toBeChecked();
+    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' }).locator('input[type="checkbox"]')).not.toBeChecked();
+    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' })).toContainText('In Vault');
 
     // 2. Lock the Vault section with a password + hint.
     await vaultCard.getByRole('button', { name: 'Set password' }).click();
@@ -53,16 +71,38 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(vaultCard.locator('input[type="checkbox"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
-    // 3. Sidebar hides locked pages behind a "Locked · Enter password" row.
+    // 3. Sidebar hides locked pages behind a "Locked · Enter password" row AND hides them from Favorites (P1-1)!
     const vaultRegion = page.getByRole('region', { name: 'Vault pages' });
     await expect(vaultRegion).toBeVisible();
     await expect(vaultRegion.locator('.sidebar-locked-row')).toBeVisible();
     await expect(vaultRegion.getByText('Secret Dossier')).toHaveCount(0);
+    await expect(page.locator('.sidebar-favorites-section').getByText('Secret Dossier')).toHaveCount(0);
 
-    // 4. Search (Ctrl+K) MUST redact the snippet & preview and prompt for password on open!
+    // 4. Home view hides locked pages, locked favorites, and locked database tasks (P0-3 / P1-2)!
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.locator('.home-view')).toBeVisible();
+    await expect(page.locator('.home-view')).not.toContainText('Secret Dossier');
+    await expect(page.locator('.home-view')).not.toContainText('SECRET_TASK_ROW_GAMMA');
+    await expect(page.locator('.home-view')).not.toContainText('Secret Tracker');
+
+    // 5. Graph view hides locked pages (P2-1)!
+    await page.getByRole('button', { name: 'Graph', exact: true }).click();
+    await expect(page.locator('.graph-view')).toBeVisible();
+    await expect(page.locator('.graph-view')).not.toContainText('Secret Dossier');
+
+    // 6. Search (Ctrl+K) MUST block secret body oracle, redact DB description, hide locked DB rows, and prompt on open (P1-3)!
     await page.keyboard.press('Control+k');
     const searchInput = page.locator('#workspace-search-input');
     await expect(searchInput).toBeVisible();
+    await searchInput.fill('TOP_SECRET_MARKER_ALPHA');
+    await page.waitForTimeout(300);
+    await expect(page.locator('.search-results')).not.toContainText('Secret Dossier');
+
+    await searchInput.fill('Secret Tracker');
+    await page.waitForTimeout(300);
+    await expect(page.locator('.search-dialog')).not.toContainText('SECRET_DB_DESCRIPTION_OMEGA');
+    await expect(page.locator('.search-dialog')).not.toContainText('SECRET_TASK_ROW_GAMMA');
+
     await searchInput.fill('Secret Subnote');
     await expect(page.locator('.search-preview-locked')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.search-dialog')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
@@ -75,7 +115,7 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await unlockDialog.getByLabel('Section password').fill('wrong-pass');
     await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
     await expect(unlockDialog.getByRole('alert')).toContainText(/Incorrect password/i);
-    await expect(page.locator('.blocknote-workspace')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
+    await expect(page.locator('body')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
 
     // Correct password unlocks the section AND immediately opens the nested subpage!
     await unlockDialog.getByLabel('Section password').fill('vault-9999');
@@ -83,19 +123,51 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(unlockDialog).toHaveCount(0);
     await expect(page.locator('.blocknote-workspace')).toContainText('TOP_SECRET_SUBPAGE_BETA', { timeout: 5000 });
 
-    // 5. Clicking "Lock Vault" in the sidebar immediately re-locks and hides the open secret page!
+    // 7. Clicking "Lock Vault" immediately re-locks, hides the page, AND removes its stale tab from the tab strip (P2-3)!
     await vaultRegion.getByRole('button', { name: 'Lock Vault' }).click();
     await expect(vaultRegion.locator('.sidebar-locked-row')).toBeVisible();
     await expect(page.locator('body')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
+    await expect(page.locator('.workspace-tab-list')).not.toContainText('Secret Subnote');
 
-    // 6. New Tab switcher (Ctrl+T) also refuses to preview locked pages!
+    // 8. New Tab switcher (Ctrl+T) hides locked DB rows and redacts parentPath (P1-4)!
     await page.keyboard.press('Control+t');
     const newTabInput = page.getByRole('combobox', { name: 'Open in new tab' });
     await expect(newTabInput).toBeVisible();
+    await newTabInput.fill('SECRET_TASK_ROW_GAMMA');
+    await page.waitForTimeout(200);
+    await expect(page.locator('.new-tab-results')).not.toContainText('SECRET_TASK_ROW_GAMMA');
     await newTabInput.fill('Secret Dossier');
-    await page.locator('.new-tab-item').filter({ hasText: 'Secret Dossier' }).first().hover();
+    const secretItem = page.locator('.new-tab-item').filter({ hasText: 'Secret Dossier' }).first();
+    await expect(secretItem).toContainText('Locked in Vault');
+    await secretItem.hover();
     await expect(page.locator('.new-tab-preview-card.is-locked')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.new-tab-dialog')).not.toContainText('TOP_SECRET_MARKER_ALPHA');
+    await page.keyboard.press('Escape');
+
+    // 9. Inline page block to locked Secret Dossier on Public Landing: not draggable, grip menu prompts instead of mutating (P0-1)!
+    await page.locator('.tree-page-link').filter({ hasText: 'Public Landing' }).first().click();
+    const inlineLink = page.locator('.inline-page-block').filter({ hasText: 'Secret Dossier' }).first();
+    await expect(inlineLink).toBeVisible();
+    await expect(inlineLink).toHaveAttribute('draggable', 'false');
+    await inlineLink.hover();
+    const grip = page.locator('.bn-side-menu [data-test="dragHandle"]').first();
+    await expect(grip).toBeVisible({ timeout: 5000 });
+    await grip.click();
+    const blockMenu = page.locator('.notion-block-menu');
+    await expect(blockMenu).toBeVisible({ timeout: 5000 });
+    await blockMenu.getByRole('menuitem', { name: /Rename/i }).click();
+    await expect(page.locator('.section-lock-dialog')).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+
+    // 10. IconPicker a11y: every child inside role="tablist" has role="tab" (P2-4)!
+    await page.getByRole('button', { name: 'Change page icon' }).click();
+    const picker = page.locator('.icon-picker');
+    await expect(picker).toBeVisible({ timeout: 5000 });
+    const badTabChildren = await picker.evaluate((el) => {
+      const lists = Array.from(el.querySelectorAll('[role="tablist"]'));
+      return lists.flatMap((list) => Array.from(list.children).filter((child) => child.getAttribute('role') !== 'tab').map((child) => child.outerHTML));
+    });
+    expect(badTabChildren).toEqual([]);
     await page.keyboard.press('Escape');
 
     expect(errors).toEqual([]);

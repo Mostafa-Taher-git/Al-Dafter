@@ -306,6 +306,9 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   if (typeof source.color === 'string' && /^[a-z]{1,20}$/.test(source.color)) result.color = source.color;
   if (typeof source.textColor === 'string' && /^[a-z]{1,20}$/.test(source.textColor)) result.textColor = source.textColor;
   if (typeof source.backgroundColor === 'string' && /^[a-z]{1,20}$/.test(source.backgroundColor)) result.backgroundColor = source.backgroundColor;
+  if (source.textAlignment === 'center' || source.textAlignment === 'right' || source.textAlignment === 'justify') {
+    result.textAlignment = source.textAlignment;
+  }
   if (Array.isArray(source.reactions)) {
     const reactions = source.reactions
       .filter((item): item is { emoji: string; users: string[] } => Boolean(item) && typeof item === 'object' && !Array.isArray(item)

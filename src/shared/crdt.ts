@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { isBlockedEmoji } from './emoji-filter.js';
 import { sanitizeContent } from './content.js';
-import { normalizeSectionPasswordLock } from './section-lock.js';
+import { dedupeSidebarGroups, normalizeSectionPasswordLock } from './section-lock.js';
 import type {
   BlockRecord, CoverAlbumEntry, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
   SidebarGroup, SyncedWorkspaceSettings, WorkspaceAsset, WorkspaceSnapshot,
@@ -85,7 +85,7 @@ export function normalizeWorkspaceSettings(value: unknown): SyncedWorkspaceSetti
       groups.push({ id: item.id.slice(0, 120), name: item.name.slice(0, 120), pageIds, ...(passwordLock ? { passwordLock } : {}) });
       if (groups.length >= 100) break;
     }
-    output.sidebarGroups = groups;
+    output.sidebarGroups = dedupeSidebarGroups(groups);
   }
   if (Array.isArray(value.sidebarTabs)) {
     output.sidebarTabs = Array.from(new Set(value.sidebarTabs.filter((tab): tab is string => typeof tab === 'string' && tab.length > 0))).slice(0, 32);
@@ -455,7 +455,53 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
 
     if (snapshot.workspaceSettings) {
       const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
-      setFields(wsMap, snapshot.workspaceSettings as unknown as Record<string, unknown>);
+      const { sidebarGroups, ...restSettings } = snapshot.workspaceSettings;
+      setFields(wsMap, restSettings as unknown as Record<string, unknown>);
+      if (sidebarGroups !== undefined) {
+        // Store sections, page memberships, and section password locks in flat top-level
+        // Y.Maps (not nested Y.Maps or one LWW wsMap key) so a newly-pairing device with
+        // a default unlocked "Private" section can NEVER overwrite an existing peer's
+        // custom sections or password locks, regardless of Yjs clientID ordering.
+        const groupsMap = doc.getMap<unknown>('sidebarGroups') as unknown as YMap;
+        const groupPagesMap = doc.getMap<unknown>('sidebarGroupPages') as unknown as YMap;
+        const locksMap = doc.getMap<unknown>('sectionLocks') as unknown as YMap;
+        const meta = doc.getMap<unknown>('meta');
+        const hadGroups = meta.get('hasSidebarGroups') === true;
+        const nextIds = new Set(sidebarGroups.map((group) => group.id));
+        if (hadGroups) {
+          for (const id of Array.from(groupsMap.keys())) {
+            if (!nextIds.has(id)) {
+              groupsMap.delete(id);
+              if (locksMap.has(id)) locksMap.delete(id);
+              const prefix = `${id}::`;
+              for (const key of Array.from(groupPagesMap.keys())) {
+                if (key.startsWith(prefix)) groupPagesMap.delete(key);
+              }
+            }
+          }
+        }
+        sidebarGroups.forEach((group, index) => {
+          const existed = groupsMap.has(group.id);
+          const nextMeta = { id: group.id, name: group.name, order: index };
+          if (!equal(groupsMap.get(group.id), nextMeta)) groupsMap.set(group.id, nextMeta);
+          const prefix = `${group.id}::`;
+          const nextPageKeys = new Set(group.pageIds.map((pid) => `${prefix}${pid}`));
+          if (existed) {
+            for (const key of Array.from(groupPagesMap.keys())) {
+              if (key.startsWith(prefix) && !nextPageKeys.has(key)) groupPagesMap.delete(key);
+            }
+          }
+          for (const key of nextPageKeys) {
+            if (groupPagesMap.get(key) !== true) groupPagesMap.set(key, true);
+          }
+          if (group.passwordLock) {
+            if (!equal(locksMap.get(group.id), group.passwordLock)) locksMap.set(group.id, group.passwordLock);
+          } else if (existed && locksMap.has(group.id)) {
+            locksMap.delete(group.id);
+          }
+        });
+        if (!hadGroups) meta.set('hasSidebarGroups', true);
+      }
     }
   }, 'local-snapshot');
 }
@@ -638,8 +684,59 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
     snapshot.coverAlbum = albumEntries.sort((left, right) => right.addedAt - left.addedAt || left.id.localeCompare(right.id));
   }
   const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
-  if (wsMap.size > 0) {
-    const workspaceSettings = normalizeWorkspaceSettings(Object.fromEntries(wsMap.entries()));
+  const groupsMap = doc.getMap<unknown>('sidebarGroups') as unknown as YMap;
+  const groupPagesMap = doc.getMap<unknown>('sidebarGroupPages') as unknown as YMap;
+  const locksMap = doc.getMap<unknown>('sectionLocks') as unknown as YMap;
+  const hasSidebarGroups = doc.getMap<unknown>('meta').get('hasSidebarGroups') === true;
+  const rawWs: Record<string, unknown> = wsMap.size > 0 ? Object.fromEntries(wsMap.entries()) : {};
+  if (groupsMap.size > 0 || hasSidebarGroups) {
+    const pagesByGroup = new Map<string, string[]>();
+    for (const [key, flag] of groupPagesMap.entries()) {
+      if (flag !== true) continue;
+      const sep = key.indexOf('::');
+      if (sep <= 0) continue;
+      const gid = key.slice(0, sep);
+      const pid = key.slice(sep + 2);
+      if (!pid) continue;
+      const bucket = pagesByGroup.get(gid);
+      if (bucket) bucket.push(pid); else pagesByGroup.set(gid, [pid]);
+    }
+    const entries: Array<{ order: number; group: SidebarGroup }> = [];
+    for (const [id, value] of groupsMap.entries()) {
+      let name = '';
+      let order = 0;
+      let legacyPageIds: string[] = [];
+      let legacyLock: SidebarGroup['passwordLock'];
+      if (value instanceof Y.Map) {
+        const entry = value as YMap;
+        name = text(entry.get('name')).trim();
+        order = number(entry.get('order'), 0);
+        const pageIdMap = entry.get('pageIds');
+        legacyPageIds = pageIdMap instanceof Y.Map
+          ? Array.from((pageIdMap as YMap).entries()).filter(([, flag]) => flag === true).map(([pid]) => String(pid))
+          : Array.isArray(pageIdMap)
+            ? pageIdMap.filter((pid): pid is string => typeof pid === 'string' && pid.length > 0)
+            : [];
+        legacyLock = normalizeSectionPasswordLock(entry.get('passwordLock'));
+      } else if (record(value)) {
+        name = text(value.name).trim();
+        order = number(value.order, 0);
+      }
+      if (!name) continue;
+      const flatPages = pagesByGroup.get(id) ?? [];
+      const pageIds = Array.from(new Set([...flatPages, ...legacyPageIds])).sort();
+      const passwordLock = normalizeSectionPasswordLock(locksMap.get(id)) ?? legacyLock;
+      entries.push({
+        order,
+        group: { id, name, pageIds, ...(passwordLock ? { passwordLock } : {}) },
+      });
+    }
+    rawWs.sidebarGroups = entries
+      .sort((a, b) => a.order - b.order || a.group.id.localeCompare(b.group.id))
+      .map((entry) => entry.group);
+  }
+  if (Object.keys(rawWs).length > 0) {
+    const workspaceSettings = normalizeWorkspaceSettings(rawWs);
     if (workspaceSettings) snapshot.workspaceSettings = workspaceSettings;
   }
   // Y.Map iteration order is client-local; sort every entity list so two

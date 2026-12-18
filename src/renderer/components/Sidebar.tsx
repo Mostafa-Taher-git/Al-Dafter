@@ -8,7 +8,7 @@ import {
 import logo from '../assets/al-dafter-logo.png';
 import { api } from '../api';
 import type { DatabaseRecord, InboxItem, NewBlockInput, PageRecord, P2PSyncStatus, SidebarGroup, UpdateStatus } from '../../shared/types.js';
-import { isSectionUnlocked } from '../../shared/section-lock.js';
+import { getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
 import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
@@ -528,10 +528,17 @@ function SidebarBase({
   const pendingWidthSaveRef = useRef<{ token: number } | null>(null);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
-  const favorites = useMemo(() => visiblePages.filter((page) => page.favorite), [visiblePages]);
+  const unlockedMap = useMemo(() => unlockedSections ?? new Map<string, number>(), [unlockedSections]);
   const standaloneDatabases = useMemo(() => databases.filter((database) => !database.pageId), [databases]);
   const topLevelPages = useMemo(() => visiblePages.filter((page) => !page.parentId), [visiblePages]);
-  const sidebarGroups = groups.length > 0 ? groups : [{ id: 'private', name: 'Private', pageIds: topLevelPages.map((page) => page.id) }];
+  const sidebarGroups = useMemo(
+    () => (groups.length > 0 ? groups : [{ id: 'private', name: 'Private', pageIds: topLevelPages.map((page) => page.id) }]),
+    [groups, topLevelPages],
+  );
+  const favorites = useMemo(
+    () => visiblePages.filter((page) => page.favorite && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)),
+    [pages, sidebarGroups, unlockedMap, visiblePages],
+  );
   // Only huge workspaces need windowing; small vaults keep every page visible.
   const boundedTree = visiblePages.length > 200;
   const groupedPageIds = new Set(sidebarGroups.flatMap((group) => group.pageIds));

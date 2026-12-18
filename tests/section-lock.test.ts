@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import * as Y from 'yjs';
 import { describe, expect, it } from 'vitest';
 import {
+  dedupeSidebarGroups,
   findSectionForPage,
   getLockedSectionForDatabase,
   getLockedSectionForPage,
@@ -127,6 +128,97 @@ describe('Section password lock cryptography & hierarchy resolution', () => {
       vaultB.close();
       rmSync(dirA, { recursive: true, force: true });
       rmSync(dirB, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces single-section exclusivity with fail-closed priority for locked sections', async () => {
+    const lock = await hashSectionPassword('Exclusive#1');
+    const overlapping: SidebarGroup[] = [
+      { id: 'private', name: 'Private', pageIds: ['p-shared', 'p-open'] },
+      { id: 'group-vault', name: 'Vault', pageIds: ['p-shared', 'p-secret'], passwordLock: lock },
+      { id: 'group-work', name: 'Work', pageIds: ['p-open', 'p-work'] },
+    ];
+    const deduped = dedupeSidebarGroups(overlapping);
+    const byId = new Map(deduped.map((g) => [g.id, g]));
+
+    // Locked Vault wins p-shared over earlier unlocked Private.
+    expect(byId.get('group-vault')?.pageIds).toEqual(['p-shared', 'p-secret']);
+    expect(byId.get('private')?.pageIds).toEqual(['p-open']);
+    // Earlier unlocked Private wins p-open over later unlocked Work.
+    expect(byId.get('group-work')?.pageIds).toEqual(['p-work']);
+
+    // Even before dedupe, findSectionForPage prefers locked section fail-closed.
+    const found = findSectionForPage('p-shared', [{ id: 'p-shared', parentId: null }], overlapping);
+    expect(found?.id).toBe('group-vault');
+  });
+
+  it('preserves existing section locks when a fresh device pairs into an existing room (both clientID orders)', async () => {
+    const vaultLock = await hashSectionPassword('VaultPair#1', 'Vault hint');
+    const privateLock = await hashSectionPassword('PrivatePair#2', 'Private hint');
+
+    for (const [clientA, clientB] of [[10, 999999], [999999, 10]] as const) {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      docA.clientID = clientA;
+      docB.clientID = clientB;
+      try {
+        const snapA = {
+          ...emptyWorkspaceSnapshot(),
+          workspaceSettings: {
+            sidebarGroups: [
+              { id: 'private', name: 'Private', pageIds: ['page-a-priv'], passwordLock: privateLock },
+              { id: 'group-vault', name: 'Vault', pageIds: ['page-a-secret'], passwordLock: vaultLock },
+            ],
+          },
+        };
+        const snapB = {
+          ...emptyWorkspaceSnapshot(),
+          workspaceSettings: {
+            sidebarGroups: [
+              { id: 'private', name: 'Private', pageIds: ['page-b-welcome'] },
+            ],
+          },
+        };
+
+        // Peer A initialized first with locked Private + locked Vault; Peer B joins fresh with unlocked Private.
+        applySnapshotToDoc(docA, snapA);
+        applySnapshotToDoc(docB, snapB);
+
+        // Bidirectional Yjs sync.
+        const updateA = Y.encodeStateAsUpdate(docA);
+        const updateB = Y.encodeStateAsUpdate(docB);
+        Y.applyUpdate(docB, updateA, 'remote');
+        Y.applyUpdate(docA, updateB, 'remote');
+
+        const mergedA = snapshotFromDoc(docA).workspaceSettings?.sidebarGroups ?? [];
+        const mergedB = snapshotFromDoc(docB).workspaceSettings?.sidebarGroups ?? [];
+        expect(mergedA).toEqual(mergedB);
+
+        const vaultGroup = mergedB.find((g) => g.id === 'group-vault');
+        const privateGroup = mergedB.find((g) => g.id === 'private');
+        expect(vaultGroup?.passwordLock).toEqual(vaultLock);
+        expect(vaultGroup?.pageIds).toEqual(['page-a-secret']);
+        expect(privateGroup?.passwordLock).toEqual(privateLock);
+        expect(privateGroup?.pageIds).toEqual(expect.arrayContaining(['page-a-priv', 'page-b-welcome']));
+
+        // Explicit removal of password lock by Peer A after convergence still propagates to Peer B.
+        applySnapshotToDoc(docA, {
+          ...emptyWorkspaceSnapshot(),
+          workspaceSettings: {
+            sidebarGroups: [
+              { id: 'private', name: 'Private', pageIds: ['page-a-priv', 'page-b-welcome'] },
+              { id: 'group-vault', name: 'Vault', pageIds: ['page-a-secret'], passwordLock: vaultLock },
+            ],
+          },
+        });
+        Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA), 'remote');
+        const afterUnlockB = snapshotFromDoc(docB).workspaceSettings?.sidebarGroups ?? [];
+        expect(afterUnlockB.find((g) => g.id === 'private')?.passwordLock).toBeUndefined();
+        expect(afterUnlockB.find((g) => g.id === 'group-vault')?.passwordLock).toEqual(vaultLock);
+      } finally {
+        docA.destroy();
+        docB.destroy();
+      }
     }
   });
 });

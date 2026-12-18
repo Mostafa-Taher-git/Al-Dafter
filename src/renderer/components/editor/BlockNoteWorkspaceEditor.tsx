@@ -66,6 +66,7 @@ export interface BlockNoteWorkspaceEditorProps {
   /** Sidebar page dropped between editor blocks. */
   onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
   isPageLocked?: (pageId: string) => boolean;
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
 }
 
 function useColorScheme(): 'light' | 'dark' {
@@ -1016,7 +1017,15 @@ function NotionBlockHandleMenu({
   };
   const moveToPage = (targetPageId: string): void => {
     if (targetIds.length === 0) return;
+    if (ui.onRequireUnlockPage?.(targetPageId, () => moveToPage(targetPageId), 'Enter the section password before moving items into this page.')) {
+      close();
+      return;
+    }
     if (pageTarget) {
+      if (ui.onRequireUnlockPage?.(pageTarget.id, () => moveToPage(targetPageId), 'Enter the section password before moving this page.')) {
+        close();
+        return;
+      }
       // Page block: "Move to" reparents the LINKED page, never the block row.
       run(async () => {
         await api.pages.move(pageTarget.id, targetPageId);
@@ -1083,7 +1092,7 @@ function NotionBlockHandleMenu({
     if (entry.label === 'Toggle heading 4') turnSequence.push({ id: 'columns', label: '2 columns' });
   }
 
-  const pageInTargets = pages.filter((item) => !item.trashedAt && item.id !== ui.pageId
+  const pageInTargets = pages.filter((item) => !item.trashedAt && item.id !== ui.pageId && !ui.isPageLocked?.(item.id)
     && (!pageInQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(pageInQuery.trim().toLowerCase()))).slice(0, 60);
 
   const copyLink = (): void => {
@@ -1104,7 +1113,7 @@ function NotionBlockHandleMenu({
     }
     return blocked;
   })();
-  const moveTargets = pages.filter((item) => !item.trashedAt && !pageTargetBlocked.has(item.id)
+  const moveTargets = pages.filter((item) => !item.trashedAt && !pageTargetBlocked.has(item.id) && !ui.isPageLocked?.(item.id)
     && (pageTarget || item.id !== stored?.pageId)
     && (!moveQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(moveQuery.trim().toLowerCase()))).slice(0, 50);
 
@@ -1172,18 +1181,41 @@ function NotionBlockHandleMenu({
           </button>
         )}
         {pageTarget && matches('Edit icon') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => setIconAnchorEl(event.currentTarget)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => {
+            const anchor = event.currentTarget;
+            if (ui.onRequireUnlockPage?.(pageTarget.id, () => setIconAnchorEl(anchor), 'Enter the section password before editing this page icon.')) {
+              close();
+              return;
+            }
+            setIconAnchorEl(anchor);
+          }}>
             <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span>
           </button>
         )}
         {pageTarget && matches('Favorites') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
-            await api.pages.update(pageTarget.id, { favorite: !pageTarget.favorite });
-            await onRefreshPages?.();
-          })}><span className="notion-block-menu-glyph" aria-hidden="true">⭐</span><span>{pageTarget.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
+            const toggleFav = (): void => {
+              run(async () => {
+                await api.pages.update(pageTarget.id, { favorite: !pageTarget.favorite });
+                await onRefreshPages?.();
+              });
+            };
+            if (ui.onRequireUnlockPage?.(pageTarget.id, toggleFav, 'Enter the section password before changing favorites on this page.')) {
+              close();
+              return;
+            }
+            toggleFav();
+          }}><span className="notion-block-menu-glyph" aria-hidden="true">⭐</span><span>{pageTarget.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>
         )}
         {pageTarget && matches('Rename') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => setPageRename({ value: pageTarget.title || 'Untitled', rect: event.currentTarget.getBoundingClientRect() })}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (ui.onRequireUnlockPage?.(pageTarget.id, () => setPageRename({ value: pageTarget.title || 'Untitled', rect }), 'Enter the section password before renaming this page.')) {
+              close();
+              return;
+            }
+            setPageRename({ value: pageTarget.title || 'Untitled', rect });
+          }}>
             <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd>
           </button>
         )}
@@ -1236,12 +1268,21 @@ function NotionBlockHandleMenu({
         )}
         {!pageTarget && matches('Copy link to block') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
         {pageTarget && matches('Duplicate') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
-            if (!blockId) return;
-            const createdPageId = await onDuplicatePage?.(pageTarget.id);
-            if (!createdPageId) return;
-            editor.insertBlocks([{ type: 'inlinePage', props: { pageId: createdPageId } }] as never, blockId, 'after');
-          })}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
+            const dup = (): void => {
+              run(async () => {
+                if (!blockId) return;
+                const createdPageId = await onDuplicatePage?.(pageTarget.id);
+                if (!createdPageId) return;
+                editor.insertBlocks([{ type: 'inlinePage', props: { pageId: createdPageId } }] as never, blockId, 'after');
+              });
+            };
+            if (ui.onRequireUnlockPage?.(pageTarget.id, dup, 'Enter the section password before duplicating this page.')) {
+              close();
+              return;
+            }
+            dup();
+          }}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
         )}
         {!pageTarget && matches('Duplicate') && onDuplicate && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
@@ -1257,14 +1298,23 @@ function NotionBlockHandleMenu({
           if (isMulti) editor.removeBlocks(targetIds);
           else if (blockId) await onDelete(blockId);
         })}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete{isMulti ? ' all' : ''}</span><kbd>Del</kbd></button>}
-        {pageTarget && matches('Move to Trash') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
-          if (!blockId) return;
-          await api.pages.trash(pageTarget.id);
-          // Remove through the editor so the mounted document drops the block
-          // immediately; the persistence bridge deletes the row on the next flush.
-          editor.removeBlocks([blockId]);
-          await onRefreshPages?.();
-        })}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Move to Trash</span></button>}
+        {pageTarget && matches('Move to Trash') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => {
+          const trashIt = (): void => {
+            run(async () => {
+              if (!blockId) return;
+              await api.pages.trash(pageTarget.id);
+              // Remove through the editor so the mounted document drops the block
+              // immediately; the persistence bridge deletes the row on the next flush.
+              editor.removeBlocks([blockId]);
+              await onRefreshPages?.();
+            });
+          };
+          if (ui.onRequireUnlockPage?.(pageTarget.id, trashIt, 'Enter the section password before moving this page to Trash.')) {
+            close();
+            return;
+          }
+          trashIt();
+        }}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Move to Trash</span></button>}
         {matches('Comment') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true">💬</span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>}
 
         {mediaField && (
@@ -1342,10 +1392,18 @@ function NotionBlockHandleMenu({
                   event.preventDefault();
                   const value = (pageRename?.value ?? '').trim();
                   if (!value) { setPageRename(null); return; }
-                  run(async () => {
-                    await api.pages.update(pageTarget.id, { title: value });
-                    await onRefreshPages?.();
-                  });
+                  const commit = (): void => {
+                    run(async () => {
+                      await api.pages.update(pageTarget.id, { title: value });
+                      await onRefreshPages?.();
+                    });
+                  };
+                  if (ui.onRequireUnlockPage?.(pageTarget.id, commit, 'Enter the section password before renaming this page.')) {
+                    setPageRename(null);
+                    close();
+                    return;
+                  }
+                  commit();
                 }
                 if (event.key === 'Escape') setPageRename(null);
               }}
@@ -1552,16 +1610,36 @@ function NotionBlockHandleMenu({
         <IconPicker
           value={pageTarget.icon || ''}
           anchor={iconAnchorEl}
-          onSelect={(icon) => { void (async () => {
-            try { await api.pages.update(pageTarget.id, { icon }); await onRefreshPages?.(); }
-            catch (error) { onError(error instanceof Error ? error.message : String(error)); }
-            finally { setIconAnchorEl(null); close(); }
-          })(); }}
-          onRemove={() => { void (async () => {
-            try { await api.pages.update(pageTarget.id, { icon: '' }); await onRefreshPages?.(); }
-            catch (error) { onError(error instanceof Error ? error.message : String(error)); }
-            finally { setIconAnchorEl(null); close(); }
-          })(); }}
+          onSelect={(icon) => {
+            const apply = (): void => {
+              void (async () => {
+                try { await api.pages.update(pageTarget.id, { icon }); await onRefreshPages?.(); }
+                catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+                finally { setIconAnchorEl(null); close(); }
+              })();
+            };
+            if (ui.onRequireUnlockPage?.(pageTarget.id, apply, 'Enter the section password before editing this page icon.')) {
+              setIconAnchorEl(null);
+              close();
+              return;
+            }
+            apply();
+          }}
+          onRemove={() => {
+            const apply = (): void => {
+              void (async () => {
+                try { await api.pages.update(pageTarget.id, { icon: '' }); await onRefreshPages?.(); }
+                catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+                finally { setIconAnchorEl(null); close(); }
+              })();
+            };
+            if (ui.onRequireUnlockPage?.(pageTarget.id, apply, 'Enter the section password before editing this page icon.')) {
+              setIconAnchorEl(null);
+              close();
+              return;
+            }
+            apply();
+          }}
           onClose={() => setIconAnchorEl(null)}
           onError={onError}
         />
@@ -1598,7 +1676,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
     onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
-    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage, isPageLocked,
+    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage, isPageLocked, onRequireUnlockPage,
   } = props;
   const theme = useColorScheme();
   const mobileViewport = useMobileViewport();
@@ -1995,8 +2073,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }, [focusBlockId, editor, onFocused]);
 
   const ui = useMemo(() => ({
-    pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked,
-  }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked]);
+    pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked, onRequireUnlockPage,
+  }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked, onRequireUnlockPage]);
 
   const workspaceRef = useRef<HTMLDivElement>(null);
 
@@ -2034,8 +2112,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }, []);
 
   const pageItems = useCallback((query: string): PageRecord[] => pages
-    .filter((page) => !page.hiddenInTree && !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(query.toLowerCase()))
-    .slice(0, 8), [pages]);
+    .filter((page) => !page.hiddenInTree && !page.trashedAt && !isPageLocked?.(page.id) && (page.title || 'Untitled').toLowerCase().includes(query.toLowerCase()))
+    .slice(0, 8), [isPageLocked, pages]);
 
   const mentionItems = useCallback(async (query: string): Promise<DefaultReactSuggestionItem[]> => [
     {

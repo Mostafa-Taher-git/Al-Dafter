@@ -119,9 +119,50 @@ export function findRootPageId(
 }
 
 /**
+ * Enforce strict single-section exclusivity across all sidebar groups.
+ * A page can NEVER belong to more than one section.
+ * Fail-closed security priority: if a concurrent merge ever places the same
+ * page in both a password-protected section and an unlocked section, the
+ * password-protected section ALWAYS wins.
+ */
+export function dedupeSidebarGroups(groups: ReadonlyArray<SidebarGroup>): SidebarGroup[] {
+  const claimed = new Set<string>();
+  const keptIdsByGroup = new Map<string, string[]>();
+
+  // Pass 1: password-protected sections claim their pages first (fail-closed).
+  for (const group of groups) {
+    if (!group.passwordLock) continue;
+    const kept: string[] = [];
+    for (const pageId of group.pageIds) {
+      if (!pageId || claimed.has(pageId)) continue;
+      claimed.add(pageId);
+      kept.push(pageId);
+    }
+    keptIdsByGroup.set(group.id, kept);
+  }
+
+  // Pass 2: unlocked sections claim any remaining unclaimed pages.
+  for (const group of groups) {
+    if (group.passwordLock) continue;
+    const kept: string[] = [];
+    for (const pageId of group.pageIds) {
+      if (!pageId || claimed.has(pageId)) continue;
+      claimed.add(pageId);
+      kept.push(pageId);
+    }
+    keptIdsByGroup.set(group.id, kept);
+  }
+
+  return groups.map((group) => ({
+    ...group,
+    pageIds: keptIdsByGroup.get(group.id) ?? [],
+  }));
+}
+
+/**
  * Find the section containing `pageId` or any of its ancestors.
- * Checks direct membership first (in case a subpage ID was added directly),
- * then walks ancestors up to the top-level root page.
+ * Checks password-protected sections first at every ancestor level (fail-closed),
+ * then falls back to unlocked sections.
  */
 export function findSectionForPage(
   pageId: string,
@@ -138,6 +179,10 @@ export function findSectionForPage(
     visited.add(current);
     chain.push(current);
     current = byId.get(current)?.parentId ?? null;
+  }
+  for (const candidateId of chain) {
+    const lockedMatch = groups.find((group) => Boolean(group.passwordLock) && group.pageIds.includes(candidateId));
+    if (lockedMatch) return lockedMatch;
   }
   for (const candidateId of chain) {
     const match = groups.find((group) => group.pageIds.includes(candidateId));

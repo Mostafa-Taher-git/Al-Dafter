@@ -81,12 +81,15 @@ export function NewTabDialog({
   const needle = deferredQuery.trim().toLowerCase();
 
   const pageMatches = useCallback((page: PageRecord): boolean => {
+    const lockedSection = getLockedSectionForPage(page.id, pages, groups, unlockedMap);
+    // Never expose hidden database row pages from locked sections in the switcher.
+    if (lockedSection && page.hiddenInTree) return false;
     if (needle) {
       const inTitle = (page.title || 'Untitled').toLowerCase().includes(needle);
-      const inPath = !titleOnly && pageAncestors(page, pages).some((ancestor) => (ancestor.title || 'Untitled').toLowerCase().includes(needle));
+      const inPath = !titleOnly && !lockedSection && pageAncestors(page, pages).some((ancestor) => (ancestor.title || 'Untitled').toLowerCase().includes(needle));
       if (!inTitle && !inPath) return false;
     }
-    if (typeFilter === 'favorites' && !page.favorite) return false;
+    if (typeFilter === 'favorites' && (!page.favorite || lockedSection)) return false;
     if (typeFilter === 'databases') return false;
     if (inFilter?.type === 'section') {
       const group = groups.find((item) => item.id === inFilter.id || item.name === inFilter.id);
@@ -94,23 +97,26 @@ export function NewTabDialog({
     }
     if (inFilter?.type === 'page' && !pageInParent(page, inFilter.id, pages)) return false;
     return true;
-  }, [groups, inFilter, needle, pages, titleOnly, typeFilter]);
+  }, [groups, inFilter, needle, pages, titleOnly, typeFilter, unlockedMap]);
 
   const databaseItems = useMemo<SwitcherItem[]>(() => {
     if (typeFilter === 'pages' || typeFilter === 'favorites') return [];
     return databases
       .filter((database) => !needle || database.name.toLowerCase().includes(needle))
-      .map((database) => ({
-        key: `database:${database.id}`,
-        kind: 'database' as const,
-        id: database.id,
-        title: database.name || 'Untitled database',
-        icon: database.icon || 'table-2',
-        updatedAt: database.updatedAt,
-        parentPath: database.pageId ? 'Page database' : 'Workspace',
-        database,
-      }));
-  }, [databases, needle, typeFilter]);
+      .map((database) => {
+        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
+        return {
+          key: `database:${database.id}`,
+          kind: 'database' as const,
+          id: database.id,
+          title: database.name || 'Untitled database',
+          icon: lockedSection ? 'lock' : (database.icon || 'table-2'),
+          updatedAt: database.updatedAt,
+          parentPath: lockedSection ? `Locked in ${lockedSection.name}` : (database.pageId ? 'Page database' : 'Workspace'),
+          database,
+        };
+      });
+  }, [databases, groups, needle, pages, typeFilter, unlockedMap]);
 
   // One O(N·depth) pass instead of pageAncestors per page (O(N²) at 16k).
   const pathById = useMemo(() => {
@@ -132,16 +138,19 @@ export function NewTabDialog({
 
   const pageItems = useMemo<SwitcherItem[]>(() => pages
     .filter((page) => !page.trashedAt && pageMatches(page))
-    .map((page) => ({
-      key: `page:${page.id}`,
-      kind: 'page' as const,
-      id: page.id,
-      title: page.title || 'Untitled',
-      icon: page.icon || 'file-text',
-      updatedAt: page.updatedAt,
-      parentPath: pathById.get(page.id) ?? '',
-      page,
-    })), [pageMatches, pages, pathById]);
+    .map((page) => {
+      const lockedSection = getLockedSectionForPage(page.id, pages, groups, unlockedMap);
+      return {
+        key: `page:${page.id}`,
+        kind: 'page' as const,
+        id: page.id,
+        title: page.title || 'Untitled',
+        icon: lockedSection ? 'lock' : (page.icon || 'file-text'),
+        updatedAt: page.updatedAt,
+        parentPath: lockedSection ? `Locked in ${lockedSection.name}` : (pathById.get(page.id) ?? ''),
+        page,
+      };
+    }), [groups, pageMatches, pages, pathById, unlockedMap]);
 
   const showNewPage = !needle || 'new page'.includes(needle);
   const recents = useMemo(() => [...pageItems, ...databaseItems].sort((left, right) => right.updatedAt - left.updatedAt), [databaseItems, pageItems]);
@@ -349,7 +358,7 @@ export function NewTabDialog({
             <button type="button" role="menuitem" key={group.id} onClick={() => { setInFilter({ type: 'section', id: group.id }); setInOpen(false); }}>{group.name}</button>
           ))}
           <div className="new-tab-filter-heading">Pages</div>
-          {pages.filter((page) => !page.trashedAt).slice(0, 20).map((page) => (
+          {pages.filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedMap)).slice(0, 20).map((page) => (
             <button type="button" role="menuitem" key={page.id} onClick={() => { setInFilter({ type: 'page', id: page.id }); setInOpen(false); }}><PageIcon name={page.icon} size={14} />{page.title || 'Untitled'}</button>
           ))}
         </NotionPopover>

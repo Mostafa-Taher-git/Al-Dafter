@@ -17,7 +17,7 @@ import { LayoutEditor } from './components/LayoutEditor';
 import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { SectionUnlockDialog } from './components/SectionLockDialogs';
-import { getLockedSectionForDatabase, getLockedSectionForPage } from '../shared/section-lock.js';
+import { dedupeSidebarGroups, getLockedSectionForDatabase, getLockedSectionForPage, isSectionUnlocked } from '../shared/section-lock.js';
 import { GraphView } from './components/GraphView';
 import { MeetingsView } from './components/MeetingsView';
 import { OperationHistory, type HistoryOperation } from './history';
@@ -393,7 +393,11 @@ export default function App(): React.ReactElement {
     const mutationVersion = settingsMutationVersionRef.current;
     const next = await api.settings.get<AppSettings>('app-settings', DEFAULT_SETTINGS);
     if (mutationVersion !== settingsMutationVersionRef.current) return false;
-    const merged = { ...DEFAULT_SETTINGS, ...next };
+    const merged = {
+      ...DEFAULT_SETTINGS,
+      ...next,
+      sidebarGroups: dedupeSidebarGroups(Array.isArray(next.sidebarGroups) ? next.sidebarGroups : DEFAULT_SETTINGS.sidebarGroups),
+    };
     settingsRef.current = merged;
     setSettings(merged);
     setSidebarCollapsed(merged.sidebarCollapsed);
@@ -527,9 +531,16 @@ export default function App(): React.ReactElement {
     getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current) !== null
   ), []);
 
+  const requireUnlockPage = useCallback((pageId: string, onUnlocked: () => void, reason?: string): boolean => {
+    const locked = getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (!locked) return false;
+    requestUnlockSection(locked, onUnlocked, reason ?? `Enter the password for "${locked.name}" to continue.`);
+    return true;
+  }, [requestUnlockSection]);
+
   // Enforce locks immediately whenever sections/passwords change locally or via P2P sync:
   // 1) Prune unlock sessions whose passwordLock.updatedAt changed on another device.
-  // 2) Close any currently-open page, database, or peek that now belongs to a locked section.
+  // 2) Close any currently-open page, database, peek, or tab that now belongs to a locked section.
   useEffect(() => {
     const groups = settings.sidebarGroups;
     let nextUnlocked = unlockedSectionsRef.current;
@@ -545,6 +556,21 @@ export default function App(): React.ReactElement {
       unlockedSectionsRef.current = nextUnlocked;
       setUnlockedSections(nextUnlocked);
     }
+
+    // Remove any open tabs pointing to locked pages or locked databases so stale
+    // titles never linger in the tab strip after locking a section.
+    setTabs((current) => {
+      const filtered = current.filter((tab) => {
+        if (tab.kind === 'page') return !getLockedSectionForPage(tab.id, pages, groups, nextUnlocked);
+        if (tab.kind === 'database') {
+          const db = databases.find((item) => item.id === tab.id);
+          return !getLockedSectionForDatabase(db, pages, groups, nextUnlocked);
+        }
+        return true;
+      });
+      if (filtered.length === current.length) return current;
+      return filtered.length > 0 ? filtered : [{ id: 'home', kind: 'home' }];
+    });
 
     if (view?.kind === 'page') {
       const locked = getLockedSectionForPage(view.id, pages, groups, nextUnlocked);
@@ -875,9 +901,9 @@ export default function App(): React.ReactElement {
         ]);
         if (cancelled) return;
         const storedGroups = Array.isArray(nextSettings.sidebarGroups) ? nextSettings.sidebarGroups : [];
-        const sidebarGroups: SidebarGroup[] = storedGroups.length > 0
+        const sidebarGroups: SidebarGroup[] = dedupeSidebarGroups(storedGroups.length > 0
           ? storedGroups
-          : [{ id: 'private', name: 'Private', pageIds: nextPages.filter((page) => !page.hiddenInTree && !page.parentId).map((page) => page.id) }];
+          : [{ id: 'private', name: 'Private', pageIds: nextPages.filter((page) => !page.hiddenInTree && !page.parentId).map((page) => page.id) }]);
         const mergedSettings = { ...DEFAULT_SETTINGS, ...nextSettings, sidebarGroups };
         if (storedGroups.length === 0) void api.settings.merge<AppSettings>('app-settings', { sidebarGroups }, DEFAULT_SETTINGS).catch(() => undefined);
         setStatus(nextStatus);
@@ -1056,7 +1082,7 @@ export default function App(): React.ReactElement {
     return () => window.removeEventListener('wheel', onWheel);
   }, [persistZoom]);
   const updateSidebarTabs = useCallback((updater: (tabs: string[]) => string[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarTabs: updater(current.sidebarTabs) })), [updateSettingsValue]);
-  const updateSidebarGroups = useCallback((updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarGroups: updater(current.sidebarGroups) })), [updateSettingsValue]);
+  const updateSidebarGroups = useCallback((updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarGroups: dedupeSidebarGroups(updater(current.sidebarGroups)) })), [updateSettingsValue]);
 
   useEffect(() => api.updates.onFlushRequest(() => {
     void (async () => {
@@ -1294,8 +1320,11 @@ export default function App(): React.ReactElement {
       }
       if (groupId) {
         await updateSidebarGroups((groups) => groups.some((group) => group.id === groupId)
-          ? groups.map((group) => group.id === groupId ? { ...group, pageIds: [...new Set([...group.pageIds, created.page.id])] } : group)
-          : [...groups, { id: groupId, name: 'Private', pageIds: [created.page.id] }]);
+          ? groups.map((group) => {
+            const without = group.pageIds.filter((id) => id !== created.page.id);
+            return group.id === groupId ? { ...group, pageIds: [...without, created.page.id] } : { ...group, pageIds: without };
+          })
+          : [...groups.map((group) => ({ ...group, pageIds: group.pageIds.filter((id) => id !== created.page.id) })), { id: groupId, name: 'Private', pageIds: [created.page.id] }]);
       }
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -2031,6 +2060,25 @@ export default function App(): React.ReactElement {
 
   /** An inline subpage block dragged out of the editor back into the Sidebar. */
   const relocateEditorPage = async (payload: PageDragPayload, parentId: string | null, position?: number | null, groupId?: string | null): Promise<void> => {
+    const lockedDragged = getLockedSectionForPage(payload.pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedDragged) {
+      requestUnlockSection(lockedDragged, () => { void relocateEditorPage(payload, parentId, position, groupId); }, `Unlock "${lockedDragged.name}" before moving this page.`);
+      return;
+    }
+    if (parentId) {
+      const lockedParent = getLockedSectionForPage(parentId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+      if (lockedParent) {
+        requestUnlockSection(lockedParent, () => { void relocateEditorPage(payload, parentId, position, groupId); }, `Unlock "${lockedParent.name}" before moving a page into it.`);
+        return;
+      }
+    }
+    if (groupId) {
+      const targetGroup = settingsRef.current.sidebarGroups.find((item) => item.id === groupId);
+      if (targetGroup?.passwordLock && !isSectionUnlocked(targetGroup, unlockedSectionsRef.current)) {
+        requestUnlockSection(targetGroup, () => { void relocateEditorPage(payload, parentId, position, groupId); }, `Unlock "${targetGroup.name}" before moving a page into it.`);
+        return;
+      }
+    }
     try {
       let moved = false;
       if (payload.pageId !== parentId) { await performPageMove(payload.pageId, parentId, position); moved = true; }
@@ -2062,6 +2110,16 @@ export default function App(): React.ReactElement {
       showError('A page cannot be moved inside itself.');
       return;
     }
+    const lockedSource = getLockedSectionForPage(pageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedSource) {
+      requestUnlockSection(lockedSource, () => { void dropSidebarPageIntoEditor(targetPageId, pageId, afterBlockId); }, `Unlock "${lockedSource.name}" before moving this page.`);
+      return;
+    }
+    const lockedTarget = getLockedSectionForPage(targetPageId, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
+    if (lockedTarget) {
+      requestUnlockSection(lockedTarget, () => { void dropSidebarPageIntoEditor(targetPageId, pageId, afterBlockId); }, `Unlock "${lockedTarget.name}" before moving pages into it.`);
+      return;
+    }
     const targetLocked = Boolean(
       pages.find((item) => item.id === targetPageId)?.locked
       || (detailRef.current?.page.id === targetPageId && detailRef.current.page.locked)
@@ -2088,7 +2146,15 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const favoritePages = useMemo(() => pages.filter((page) => page.favorite), [pages]);
+  const unlockedPages = useMemo(
+    () => pages.filter((page) => !getLockedSectionForPage(page.id, pages, settings.sidebarGroups, unlockedSections)),
+    [pages, settings.sidebarGroups, unlockedSections],
+  );
+  const unlockedDatabases = useMemo(
+    () => databases.filter((database) => !getLockedSectionForDatabase(database, pages, settings.sidebarGroups, unlockedSections)),
+    [databases, pages, settings.sidebarGroups, unlockedSections],
+  );
+  const favoritePages = useMemo(() => unlockedPages.filter((page) => page.favorite), [unlockedPages]);
   const currentDatabase = view?.kind === 'database'
     ? databases.find((database) => database.id === view.id) ?? null
     : null;
@@ -2155,6 +2221,7 @@ export default function App(): React.ReactElement {
           onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor })}
           onImport={() => openSettings('import')}
           isPageLocked={isPageLocked}
+          onRequireUnlockPage={requireUnlockPage}
         />
       );
     }
@@ -2164,15 +2231,15 @@ export default function App(): React.ReactElement {
         onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />;
     }
     if (view?.kind === 'graph') {
-      return <GraphView pages={pages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />;
+      return <GraphView pages={unlockedPages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />;
     }
     if (view?.kind === 'meetings') {
-      return <MeetingsView pages={pages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />;
+      return <MeetingsView pages={unlockedPages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />;
     }
     if (view?.kind === 'library') {
       return (
         <LibraryView
-          pages={pages} databases={databases} groups={settings.sidebarGroups}
+          pages={unlockedPages} databases={unlockedDatabases} groups={settings.sidebarGroups}
           onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
           onCreatePage={() => void createPage('', null)}
           onTrashPages={trashPages} onToggleFavorite={toggleFavoritePage}
@@ -2186,13 +2253,14 @@ export default function App(): React.ReactElement {
           kind={view.kind} pages={view.kind === 'trash' ? trashedPages : favoritePages}
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
           onDelete={deletePage} onEmptyTrash={emptyTrash}
-          onClose={() => { if (pages[0]) void openPage(pages[0].id); else setView({ kind: 'home' }); }}
+          onClose={() => { if (unlockedPages[0]) void openPage(unlockedPages[0].id); else setView({ kind: 'home' }); }}
         />
       );
     }
     return (
       <HomeView
         settings={settings} pages={pages} databases={databases} profileName={settings.profileName}
+        unlockedSections={unlockedSections}
         onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
         onNewPage={() => void createPage()} onSearch={() => setSearchOpen(true)}
         onSettings={updateSettings} onError={showError}
@@ -2316,6 +2384,7 @@ export default function App(): React.ReactElement {
             onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: peekDetail.page.id, anchor })}
             onImport={() => openSettings('import')}
             isPageLocked={isPageLocked}
+            onRequireUnlockPage={requireUnlockPage}
           />
         ) : <div className="view-loading">Opening page…</div>}
       </div>

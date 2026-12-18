@@ -226,19 +226,21 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       align="start"
       mobileSheet
     >
-      <div className="icon-picker-tabs" role="tablist" aria-label="Icon source">
-        {(['emoji', 'icons', 'custom'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={tab === item}
-            className={tab === item ? 'is-active' : ''}
-            onClick={() => { setTab(item); setQuery(''); setAddingCustom(false); }}
-          >
-            {item === 'emoji' ? 'Emojis' : item === 'icons' ? 'Icons' : 'Upload'}
-          </button>
-        ))}
+      <div className="icon-picker-tabs">
+        <div className="icon-picker-tab-list" role="tablist" aria-label="Icon source">
+          {(['emoji', 'icons', 'custom'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={tab === item}
+              className={tab === item ? 'is-active' : ''}
+              onClick={() => { setTab(item); setQuery(''); setAddingCustom(false); }}
+            >
+              {item === 'emoji' ? 'Emojis' : item === 'icons' ? 'Icons' : 'Upload'}
+            </button>
+          ))}
+        </div>
         <button type="button" className="icon-picker-remove" onClick={onRemove}>Remove</button>
       </div>
       {tab !== 'custom' && !addingCustom && (
@@ -369,6 +371,8 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
                 <button
                   key={item.id}
                   type="button"
+                  role="tab"
+                  aria-selected={category === item.id}
                   className={category === item.id ? 'is-active' : ''}
                   aria-label={item.label}
                   title={item.label}
@@ -379,6 +383,8 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
               ))}
               <button
                 type="button"
+                role="tab"
+                aria-selected={category === 'custom'}
                 className={`icon-picker-cat-vector ${category === 'custom' ? 'is-active' : ''}`}
                 aria-label="Custom"
                 title="Custom emojis"
@@ -386,16 +392,16 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
               >
                 <LayoutGrid size={15} />
               </button>
-              <button
-                type="button"
-                className="icon-picker-cat-vector"
-                aria-label="Add custom emoji shortcut"
-                title="Add custom emoji"
-                onClick={openAddCustom}
-              >
-                <PlusCircle size={15} />
-              </button>
             </div>
+            <button
+              type="button"
+              className="icon-picker-cat-vector icon-picker-cat-add"
+              aria-label="Add custom emoji shortcut"
+              title="Add custom emoji"
+              onClick={openAddCustom}
+            >
+              <PlusCircle size={15} />
+            </button>
           </div>
         </>
       )}

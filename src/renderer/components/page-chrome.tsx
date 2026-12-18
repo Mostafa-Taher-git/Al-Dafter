@@ -121,6 +121,7 @@ export interface EditorProps {
   /** Sidebar page dragged onto the editor: insert an inline page block at the drop slot. */
   onPageDrop?: (pageId: string, afterBlockId: string | null) => void;
   isPageLocked?: (pageId: string) => boolean;
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
 }
 
 export function plainText(html: string): string {

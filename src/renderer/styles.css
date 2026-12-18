@@ -624,8 +624,9 @@ img { max-width: 100%; }
 .editor-description { max-width: 689px; margin: 7px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
 .icon-picker { display: flex; flex-direction: column; width: 408px; max-height: min(520px, calc(100vh - 120px)); max-height: min(520px, calc(100dvh - 120px)); overflow: hidden; border: 1px solid transparent; border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); color: var(--text); }
 .icon-picker-tabs { display: flex; align-items: center; gap: 4px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); }
-.icon-picker-tabs > button { height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; line-height: 16.8px; }
-.icon-picker-tabs > button.is-active { background: rgb(255 255 255 / 5.5%); color: var(--text); }
+.icon-picker-tab-list { display: flex; align-items: center; gap: 4px; }
+.icon-picker-tabs button { height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; line-height: 16.8px; }
+.icon-picker-tabs button.is-active { background: rgb(255 255 255 / 5.5%); color: var(--text); }
 .icon-picker-tabs > button.icon-picker-remove { margin-left: auto; color: var(--danger); }
 .icon-picker-search { display: flex; align-items: center; margin: 8px; padding: 4px 6px; border-radius: 6px; background: rgb(255 255 255 / 3%); color: var(--muted); box-shadow: inset 0 0 0 1px #2383e2, 0 0 0 1px #2383e2; }
 .icon-picker-search > svg { flex: 0 0 auto; margin-inline-end: 7px; }
@@ -3827,8 +3828,9 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .icon-picker-custom-add { display: grid; place-items: center; width: 32px; height: 32px; margin: 1px auto; border: 1px solid var(--line-strong) !important; border-radius: 50% !important; background: transparent; color: var(--muted); }
 .icon-picker-custom-add:hover { background: var(--hover); color: var(--text); }
 .icon-picker-custom-item img { width: 22px; height: 22px; object-fit: contain; }
-.icon-picker-categories { display: flex; align-items: center; gap: 2px; width: 100%; overflow-x: auto; scrollbar-width: none; }
-.icon-picker-categories button.icon-picker-cat-vector { display: grid; place-items: center; font-family: var(--font-sans); font-size: 14px; }
+.icon-picker-categories { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.icon-picker-categories button.icon-picker-cat-vector, .icon-picker-bottom-bar > button.icon-picker-cat-add { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 14px; }
+.icon-picker-bottom-bar > button.icon-picker-cat-add:hover { background: var(--hover); color: var(--text); }
 .icon-picker-add-custom .icon-picker-section-title { padding: 0; font-size: 13px; font-weight: 600; color: var(--text); }
 .icon-upload-dropzone.is-compact { min-height: 112px; padding: 12px; }
 .icon-custom-name-field { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 12px; }
@@ -4110,6 +4112,7 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .section-locked-body { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .section-locked-body > span { flex: 1; min-width: 0; }
 .section-inline-lock { flex: 0 0 auto; color: var(--muted); }
+.section-owner-hint { margin-inline-start: auto; font-size: 11px; color: var(--muted); opacity: .82; white-space: nowrap; }
 .sidebar-group-setting.is-locked { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); }
 .sidebar-section-heading-actions { display: inline-flex; align-items: center; gap: 2px; }
 .sidebar-section-lock-icon { flex: 0 0 auto; color: var(--blue); opacity: .9; }

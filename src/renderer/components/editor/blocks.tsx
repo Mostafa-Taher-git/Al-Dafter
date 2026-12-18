@@ -508,26 +508,26 @@ export const inlinePageSpec = createReactBlockSpec(
           onMouseLeave={() => setHovered(false)}
         >
           <a
-            className="inline-page-block"
+            className={`inline-page-block${lockedBySection ? ' is-locked' : ''}`}
             href={`#page=${encodeURIComponent(pageId)}`}
             data-page-id={pageId}
-            draggable
+            draggable={!lockedBySection}
             onDragStart={(event) => {
-              if (!pageId) return;
+              if (!pageId || lockedBySection) { event.preventDefault(); return; }
               startPageDrag(event, { pageId, source: 'editor', sourcePageId: ui.pageId, sourceBlockId: block.id });
             }}
             onDragEnd={endPageDrag}
             onClick={(event) => { event.preventDefault(); if (pageId) ui.onOpenPage(pageId); }}
           >
-            <span className="inline-page-icon"><PageIcon name={page?.icon || '📄'} size={18} /></span>
+            <span className="inline-page-icon"><PageIcon name={lockedBySection ? 'lock' : (page?.icon || '📄')} size={18} /></span>
             <span className="inline-page-title" dir="auto">{page?.title || 'Untitled'}</span>
           </a>
           {hovered && (
             <div className="inline-page-hover-card" contentEditable={false} aria-hidden="true">
-              {preview?.page.cover && <div className="inline-page-hover-cover"><PageCoverSurface cover={preview.page.cover} coverPosition={preview.page.coverPosition} /></div>}
+              {!lockedBySection && preview?.page.cover && <div className="inline-page-hover-cover"><PageCoverSurface cover={preview.page.cover} coverPosition={preview.page.coverPosition} /></div>}
               <div className="inline-page-hover-head">
-                <PageIcon name={page?.icon || '📄'} size={18} />
-                <span className="inline-page-hover-path" dir="auto">{ancestors.length > 0 ? ancestors.map((item) => item.title || 'Untitled').join(' / ') : 'Workspace'}</span>
+                <PageIcon name={lockedBySection ? 'lock' : (page?.icon || '📄')} size={18} />
+                <span className="inline-page-hover-path" dir="auto">{lockedBySection ? 'Locked section' : (ancestors.length > 0 ? ancestors.map((item) => item.title || 'Untitled').join(' / ') : 'Workspace')}</span>
               </div>
               <strong className="inline-page-hover-title" dir="auto">{page?.title || 'Untitled'}</strong>
               <span className="inline-page-hover-snippet" dir="auto">{snippet || 'No content yet.'}</span>
