@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BlockNoteView, components } from '@blocknote/ariakit';
 import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
 import { SideMenuExtension } from '@blocknote/core/extensions';
@@ -1946,8 +1946,14 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     })();
   }, [editor, pasteMenu, pastePreview]);
 
-  useEffect(() => {
-    if (!pasteMenu) return;
+  const pasteIndexRef = useRef(pasteIndex);
+  pasteIndexRef.current = pasteIndex;
+  const applyPasteAsRef = useRef(applyPasteAs);
+  applyPasteAsRef.current = applyPasteAs;
+  const pasteMenuOpen = Boolean(pasteMenu);
+
+  useLayoutEffect(() => {
+    if (!pasteMenuOpen) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') { event.preventDefault(); setPasteMenu(null); return; }
       if (event.key === 'ArrowDown') { event.preventDefault(); setPasteIndex((index) => (index + 1) % 4); return; }
@@ -1955,7 +1961,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       if (event.key === 'Enter') {
         event.preventDefault();
         event.stopPropagation();
-        applyPasteAs((['mention', 'embed', 'bookmark', 'url'] as const)[pasteIndex] ?? 'url');
+        applyPasteAsRef.current((['mention', 'embed', 'bookmark', 'url'] as const)[pasteIndexRef.current] ?? 'url');
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -1967,7 +1973,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       window.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [applyPasteAs, pasteIndex, pasteMenu]);
+  }, [pasteMenuOpen]);
 
   // Page-level editor shortcuts (help lists Ctrl+D duplicate, Ctrl+Alt+T
   // expand/collapse all toggles and Ctrl+Enter check to-do) restored on top of
