@@ -599,7 +599,9 @@ test('database selection pill bulk-applies, duplicates and deletes exactly the s
     await pill.getByRole('button', { name: 'More bulk actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Duplicate selected rows', exact: true }).click();
     await expect.poll(async () => (await apiRows()).length).toBe(initial.length * 2);
+    await expect(page.locator('.data-table tbody tr[data-row-id]')).toHaveCount(initial.length * 2);
     await page.getByLabel('Select all rows', { exact: true }).check();
+    await expect(pill).toContainText(`${initial.length * 2} selected`);
     await pill.getByRole('button', { name: 'Delete selected rows', exact: true }).click();
     await pill.getByRole('button', { name: 'Confirm delete selected rows', exact: true }).click();
     await expect.poll(async () => (await apiRows()).length).toBe(0);

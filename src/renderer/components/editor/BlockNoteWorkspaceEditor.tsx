@@ -526,9 +526,16 @@ function useBlockNotePersistence(options: {
             const attempts = (attemptsRef.current.get(id) ?? 0) + 1;
             attemptsRef.current.set(id, attempts);
             if (message.startsWith('CONFLICT:')) {
-              conflictHit = true;
-              latestRef.current.onError(message.slice('CONFLICT:'.length).trim());
+              const current = baselineRef.current.get(id);
+              const supersededByFlush = Boolean(
+                current && baselineBefore
+                && (current.revision > baselineBefore.revision || recordSignature(current.input) !== recordSignature(baselineBefore.input)),
+              );
               attemptsRef.current.delete(id);
+              if (!supersededByFlush) {
+                conflictHit = true;
+                latestRef.current.onError(message.slice('CONFLICT:'.length).trim());
+              }
             } else if (attempts < 3) {
               await new Promise((resolve) => setTimeout(resolve, 500));
             } else {

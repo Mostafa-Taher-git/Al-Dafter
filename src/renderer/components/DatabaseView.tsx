@@ -286,30 +286,33 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const deleteBulkSelected = async (): Promise<void> => {
     const ids = [...bulkSelected];
     if (ids.length === 0) return;
+    setBulkSelected(new Set());
+    setBulkPropertyId('');
+    setBulkValue('');
     try {
       for (const id of ids) await api.databaseRows.delete(id);
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
       return;
     }
-    setBulkSelected(new Set());
-    setBulkPropertyId('');
-    setBulkValue('');
     await load(true);
+    await onChanged();
   };
   const duplicateBulkSelected = async (): Promise<void> => {
-    if (bulkSelected.size === 0) return;
+    const ids = new Set(bulkSelected);
+    if (ids.size === 0) return;
+    setBulkSelected(new Set());
     try {
       const latest = await api.databases.get(databaseId);
-      for (const row of latest.rows.filter((item) => bulkSelected.has(item.id))) {
+      for (const row of latest.rows.filter((item) => ids.has(item.id))) {
         await api.databaseRows.add(databaseId, row.cells, { icon: row.icon, cover: row.cover });
       }
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
       return;
     }
-    setBulkSelected(new Set());
     await load(true);
+    await onChanged();
   };
   const applyBulkEdit = async (): Promise<void> => {
     if (!bulkColumn || bulkSelected.size === 0) return;
@@ -1534,7 +1537,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 align="start"
               >
                 <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
-                <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onMouseEnter={() => setViewDisplayOpen(true)} onClick={() => setViewDisplayOpen((open) => !open)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
+                <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onMouseEnter={() => setViewDisplayOpen(true)} onClick={() => setViewDisplayOpen(true)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
                 {viewDisplayOpen && (
                   <div className="view-tab-submenu" role="menu" aria-label="Display as">
                     {types.map((type) => (
