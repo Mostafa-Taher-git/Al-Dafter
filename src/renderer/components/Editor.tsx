@@ -358,14 +358,17 @@ export function Editor({
       align="end"
       mobileSheet
     >
-      <div className="cover-menu-tabs" role="tablist" aria-label="Cover source">
-        {(['gallery', 'upload', 'link', 'album'] as const).map((tab) => (
-          <button key={tab} type="button" role="tab" aria-selected={coverTab === tab} className={coverTab === tab ? 'is-active' : ''} onClick={() => setCoverTab(tab)}>
-            {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : tab === 'link' ? 'Link' : 'Album'}
-          </button>
-        ))}
+      <div className="cover-menu-tabs">
+        <div className="cover-menu-tab-list" role="tablist" aria-label="Cover source">
+          {(['gallery', 'upload', 'link', 'album'] as const).map((tab) => (
+            <button key={tab} type="button" role="tab" aria-selected={coverTab === tab} className={coverTab === tab ? 'is-active' : ''} onClick={() => setCoverTab(tab)}>
+              {tab === 'gallery' ? 'Gallery' : tab === 'upload' ? 'Upload' : tab === 'link' ? 'Link' : 'Album'}
+            </button>
+          ))}
+        </div>
         <button type="button" className="cover-menu-remove" onClick={() => { void onCoverSave(null, null).then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>Remove</button>
       </div>
+      <div className="cover-menu-body">
       {coverTab === 'gallery' && (
         <>
           <div className="cover-gallery-heading">Color &amp; Gradient</div>
@@ -428,6 +431,7 @@ export function Editor({
       {coverTab === 'link' && (
         <div className="cover-link-form"><input value={coverLink} onChange={(event) => setCoverLink(event.target.value)} placeholder="Paste an image link…" aria-label="Cover image link" dir="ltr" onKeyDown={(event) => { if (event.key === 'Enter') applyCoverLink(); }} /><button type="button" className="primary-button" onClick={applyCoverLink}>Apply</button></div>
       )}
+      </div>
       <input ref={coverInputRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Upload cover image" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) uploadCover(file); }} />
     </NotionPopover>
   ) : null;
@@ -462,8 +466,19 @@ export function Editor({
 
   const handleCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 || database || detail.page.locked) return;
-    const target = event.target as HTMLElement;
-    if (target.closest('button, a, input, textarea, select, [contenteditable="true"], .bn-side-menu, .bn-drag-handle-menu, .bn-formatting-toolbar, .bn-suggestion-menu, .editor-header, .page-cover, .database-view, .page-comments, .subpages, .editor-save-indicator, .image-crop-stage, .whiteboard')) return;
+    const target = event.target as HTMLElement | null;
+    // Ignore React synthetic events bubbling out of portaled popovers, dialogs, or menus.
+    if (!target || !event.currentTarget.contains(target)) return;
+    // Never intercept clicks on a native scrollbar track or thumb.
+    if (target.scrollHeight > target.clientHeight || target.scrollWidth > target.clientWidth) {
+      const rect = target.getBoundingClientRect();
+      const scrollbarWidth = target.offsetWidth - target.clientWidth;
+      const isRtl = getComputedStyle(target).direction === 'rtl';
+      const onVerticalScrollbar = scrollbarWidth > 0 && (isRtl ? event.clientX <= rect.left + scrollbarWidth : event.clientX >= rect.left + target.clientWidth);
+      const onHorizontalScrollbar = target.offsetHeight - target.clientHeight > 0 && event.clientY >= rect.top + target.clientHeight;
+      if (onVerticalScrollbar || onHorizontalScrollbar) return;
+    }
+    if (target.closest('button, a, input, textarea, select, label, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], .bn-side-menu, .bn-drag-handle-menu, .bn-formatting-toolbar, .bn-suggestion-menu, .editor-header, .page-cover, .database-view, .page-comments, .subpages, .editor-save-indicator, .image-crop-stage, .whiteboard, .text-table-block, .code-block-wrap, .embed-block, .mermaid-block, .html-embed-block, .tabs-block, .equation-block, .callout-block, .toc-block, .breadcrumb-block, .inline-page-wrap, .page-outline-rail, .find-in-page-bar')) return;
     event.preventDefault();
     focusBlocks('end');
   };

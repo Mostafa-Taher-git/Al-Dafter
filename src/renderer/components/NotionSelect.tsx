@@ -71,6 +71,8 @@ export function NotionSelect({ value, onChange, children, className, style, id, 
           sideOffset={4}
           collisionPadding={8}
           aria-label={ariaLabel}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
           onEscapeKeyDown={(event) => {
             // Escape belongs to the dropdown only; never let it reach page/editor handlers.
             event.stopPropagation();

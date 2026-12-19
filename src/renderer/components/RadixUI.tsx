@@ -84,6 +84,8 @@ export function NotionDialog({
           style={contentStyle}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
           onEscapeKeyDown={onEscapeKeyDown as ((event: globalThis.KeyboardEvent) => void) | undefined}
           onOpenAutoFocus={(event) => {
             if (!initialFocusRef?.current) return;
@@ -122,7 +124,12 @@ export function NotionAlertDialog({
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!next) onCancel?.(); onOpenChange(next); }}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={`confirm-dialog-backdrop ${overlayClassName ?? ''}`} />
-        <AlertDialog.Content className={className ?? 'confirm-dialog'} aria-label={title}>
+        <AlertDialog.Content
+          className={className ?? 'confirm-dialog'}
+          aria-label={title}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           <AlertDialog.Title className="confirm-dialog-text">{title}</AlertDialog.Title>
           {children}
           <div className="confirm-dialog-actions">
@@ -204,6 +211,8 @@ export function NotionPopover({
             onCloseAutoFocus={onCloseAutoFocus}
             onEscapeKeyDown={onEscapeKeyDown}
             onKeyDown={onKeyDown}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <Dialog.Title className="visually-hidden">{ariaLabel ?? 'Menu'}</Dialog.Title>
             <ModalLayerContext.Provider value={sheetElement}>{children}</ModalLayerContext.Provider>
@@ -233,6 +242,8 @@ export function NotionPopover({
           onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={onEscapeKeyDown}
           onKeyDown={onKeyDown}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
           onFocusOutside={onFocusOutside}
           onPointerDownOutside={onPointerDownOutside}
         >
@@ -268,6 +279,8 @@ function NotionDropdownMenuRoot({ open, onOpenChange, children, trigger, classNa
           sideOffset={4}
           collisionPadding={8}
           style={contentStyle}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
         >
           {children}
         </DropdownMenu.Content>

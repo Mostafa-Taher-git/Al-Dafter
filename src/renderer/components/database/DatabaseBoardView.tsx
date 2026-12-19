@@ -113,7 +113,9 @@ function SortableBoardCard({
     data: { rowId: row.id, columnKey } satisfies DragCardData,
   });
   const handlePointerDown = (event: React.PointerEvent<HTMLElement>): void => {
-    if ((event.target as HTMLElement).closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
+    const target = event.target as HTMLElement | null;
+    if (!target || !event.currentTarget.contains(target)) return;
+    if (target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
     listeners?.onPointerDown?.(event);
   };
   return (
@@ -130,7 +132,9 @@ function SortableBoardCard({
       {...listeners}
       onPointerDown={handlePointerDown}
       onClick={(event) => {
-        if ((event.target as HTMLElement).closest('input, select, button')) return;
+        const target = event.target as HTMLElement | null;
+        if (!target || !event.currentTarget.contains(target)) return;
+        if (target.closest('input, select, button')) return;
         onClick();
       }}
       onContextMenu={onContextMenu}

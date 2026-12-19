@@ -143,22 +143,51 @@ test('editor family: cover, icon and block menus portal, flip on collision and c
     await page.getByRole('button', { name: 'New page' }).first().click();
     await expect(page.locator('.editor-title')).toBeVisible();
 
-    // Cover picker.
+    // Cover picker: clicking empty space or dragging the scrollbar must keep it open and scroll cleanly.
     await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add cover', exact: true }).click();
     const coverMenu = page.getByRole('dialog', { name: 'Page cover' });
     await expect(coverMenu).toBeVisible();
     await expect(portaled(page, '.cover-menu')).toBeVisible();
-    await page.keyboard.press('Escape');
+    const coverBody = coverMenu.locator('.cover-menu-body');
+    const coverBox = (await coverBody.boundingBox())!;
+    await page.mouse.click(coverBox.x + 140, coverBox.y + 10);
+    await expect(coverMenu).toBeVisible();
+    const coverSbX = coverBox.x + coverBox.width - 5;
+    await page.mouse.move(coverSbX, coverBox.y + 36);
+    await page.mouse.down();
+    await page.mouse.move(coverSbX, coverBox.y + 220, { steps: 10 });
+    await page.mouse.up();
+    await expect(coverMenu).toBeVisible();
+    expect(await coverBody.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+    const badCoverTabs = await coverMenu.evaluate((el) => (
+      Array.from(el.querySelectorAll('[role="tablist"]')).flatMap((list) => (
+        Array.from(list.children).filter((child) => child.getAttribute('role') !== 'tab').map((child) => child.outerHTML)
+      ))
+    ));
+    expect(badCoverTabs).toEqual([]);
+    await page.mouse.click(900, 500);
     await expect(coverMenu).toHaveCount(0);
 
-    // Icon picker.
+    // Icon picker: clicking empty space or dragging the Flags scrollbar must keep it open and scroll cleanly.
     await page.locator('.editor-title').hover();
     await page.getByRole('button', { name: 'Add icon', exact: true }).click();
     const iconPicker = page.getByRole('dialog', { name: 'Choose page icon' });
     await expect(iconPicker).toBeVisible();
     await expect(portaled(page, '.icon-picker')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await iconPicker.locator('.icon-picker-categories button[aria-label="Flags"]').click();
+    const iconScroll = iconPicker.locator('.icon-picker-scroll');
+    const iconBox = (await iconScroll.boundingBox())!;
+    await page.mouse.click(iconBox.x + 180, iconBox.y + 10);
+    await expect(iconPicker).toBeVisible();
+    const iconSbX = iconBox.x + iconBox.width - 5;
+    await page.mouse.move(iconSbX, iconBox.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(iconSbX, iconBox.y + 160, { steps: 10 });
+    await page.mouse.up();
+    await expect(iconPicker).toBeVisible();
+    expect(await iconScroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+    await page.mouse.click(900, 500);
     await expect(iconPicker).toHaveCount(0);
 
     // BlockNote's native side menu (block actions) opens and dismisses cleanly.

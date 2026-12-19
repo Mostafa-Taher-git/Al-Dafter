@@ -178,6 +178,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     const onPointer = (event: PointerEvent): void => {
       const target = event.target as Node | null;
       if (target && sectionRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-radix-popper-content-wrapper], [role="menu"], [role="dialog"], [role="listbox"]')) return;
       dismissComposer();
     };
     document.addEventListener('keydown', onKey);
