@@ -21,6 +21,7 @@ interface SeededIds {
   embedYt: string;
   embedWeb: string;
   file: string;
+  audio: string;
   pageBlock: string;
 }
 
@@ -43,6 +44,7 @@ async function seedFamilies(page: Page): Promise<SeededIds> {
       embedYt: await insert('embed', '', { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }),
       embedWeb: await insert('embed', '', { url: 'https://example.com/article' }),
       file: await insert('file', '', { url: 'https://example.com/report.pdf', name: 'report.pdf' }),
+      audio: await insert('audio', '', { url: 'https://example.com/clip.mp3', name: 'clip.mp3' }),
       pageBlock: await insert('page', '', { pageId: child.id }),
     };
   });
@@ -124,9 +126,10 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     expect(web).not.toContain('Color');
     await page.keyboard.press('Escape');
 
-    // File (PDF): Color, Replace, Download, Caption, Open in browser, Rename,
+    // File (PDF): Color (background only), Replace, Download, Caption, Open in browser, Rename,
     // then the standard items - no Full screen, no Turn into, no copy-original.
     await openBlockMenu(page, ids.file);
+    await expect(page.locator('.notion-block-menu input')).toHaveCount(0);
     labels = await menuLabels(page);
     const file = labels.join('|');
     expect(file).toContain('Color');
@@ -139,15 +142,35 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     expect(index('Caption')).toBeLessThan(index('Open in browser'));
     expect(index('Open in browser')).toBeLessThan(index('Rename'));
     expect(index('Rename')).toBeLessThan(index('Copy link to block'));
+    // Media blocks only support background color (never Text color).
+    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Color/ }).hover();
+    const fileColorMenu = page.locator('.notion-color-submenu');
+    await expect(fileColorMenu).toBeVisible();
+    await expect(fileColorMenu.getByText('Background color', { exact: true })).toBeVisible();
+    await expect(fileColorMenu.getByText('Text color', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
 
-    // Page block: the linked-page family, in Notion order.
+    // Audio block: omits unsupported Align and nonsensical Full screen.
+    await openBlockMenu(page, ids.audio);
+    labels = await menuLabels(page);
+    const audio = labels.join('|');
+    expect(audio).toContain('Replace');
+    expect(audio).toContain('Caption');
+    expect(audio).not.toContain('Turn into');
+    expect(audio).not.toContain('Align');
+    expect(audio).not.toContain('Full screen');
+    await page.keyboard.press('Escape');
+
+    // Page block: the linked-page family, in Notion order (never offers Turn into or unsupported Color).
     await openBlockMenu(page, ids.pageBlock);
     labels = await menuLabels(page);
     const pageBlock = labels.join('|');
-    for (const item of ['Turn into', 'Color', 'Edit icon', 'Add to Favorites', 'Rename', 'Open in new tab', 'Open in side peek', 'Copy link', 'Duplicate', 'Move to', 'Move to Trash']) {
+    for (const item of ['Edit icon', 'Add to Favorites', 'Rename', 'Open in new tab', 'Open in side peek', 'Copy link', 'Duplicate', 'Move to', 'Move to Trash']) {
       expect(pageBlock).toContain(item);
     }
+    expect(pageBlock).not.toContain('Turn into');
+    expect(pageBlock).not.toContain('Color');
     expect(pageBlock).not.toContain('Copy link to block');
     expect(index('Edit icon')).toBeLessThan(index('Add to Favorites'));
     expect(index('Rename')).toBeLessThan(index('Open in new tab'));

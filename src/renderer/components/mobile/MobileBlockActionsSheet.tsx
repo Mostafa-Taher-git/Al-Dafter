@@ -6,7 +6,7 @@ import { NotionPopover } from '../RadixUI';
 const MOBILE_NON_CONVERTIBLE = new Set([
   'divider', 'equation', 'whiteboard', 'table', 'textTable', 'bookmark',
   'embed', 'image', 'video', 'audio', 'file', 'toc', 'breadcrumb',
-  'columnList', 'htmlEmbed', 'mermaid', 'tabs',
+  'columnList', 'htmlEmbed', 'mermaid', 'tabs', 'inlinePage',
 ]);
 const MOBILE_NO_COLOR = new Set([...MOBILE_NON_CONVERTIBLE, 'codeBlock']);
 
@@ -36,7 +36,19 @@ export function MobileBlockActionsSheet({
   };
   const update = (patch: Record<string, unknown>): void => {
     if (!block) return;
-    try { editor.updateBlock(block.id, patch as never); } catch { /* unsupported target */ }
+    try {
+      if (patch.type === 'equation') {
+        const content = (block as { content?: unknown }).content;
+        const expression = Array.isArray(content)
+          ? content.map((item: { text?: string }) => item?.text ?? '').join('').trim()
+          : typeof content === 'string'
+            ? content.trim()
+            : '';
+        editor.updateBlock(block.id, { type: 'equation', props: { expression } } as never);
+        return;
+      }
+      editor.updateBlock(block.id, patch as never);
+    } catch { /* unsupported target */ }
   };
   const move = (direction: -1 | 1): void => {
     if (!block) return;

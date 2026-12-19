@@ -36,12 +36,8 @@ test('block handle menu opens with the full Notion action set and runs every act
     }
     await expect(menu.locator('.notion-block-menu-footer')).toContainText('Last edited');
 
-    // Search filters the visible actions (and submenu entries).
-    const search = menu.getByLabel('Search block actions');
-    await search.fill('Duplicate');
-    await expect(menu.getByText('Duplicate', { exact: true })).toBeVisible();
-    await expect(menu.getByText('Turn into', { exact: true })).toHaveCount(0);
-    await search.fill('');
+    // Block grip menu omits the redundant Search actions box.
+    await expect(menu.locator('.notion-block-menu-search, input')).toHaveCount(0);
 
     // Text and background colors apply and survive a reload.
     await menu.getByText('Color', { exact: true }).hover();
@@ -77,8 +73,40 @@ test('block handle menu opens with the full Notion action set and runs every act
     await menu.getByText('Turn into', { exact: true }).hover();
     const submenu = page.locator('.bn-drag-handle-submenu');
     await expect(submenu).toBeVisible();
+    // Every Turn into row shares an aligned checkmark slot (Page must not shift right).
+    const alignOffset = await submenu.getByRole('menuitem').evaluateAll((items) => {
+      const labelSpan = (label: string) => items
+        .map((item) => item.querySelectorAll('span')[1])
+        .find((span) => span?.textContent?.trim() === label);
+      const textSpan = labelSpan('Text');
+      const headingSpan = labelSpan('Heading 1');
+      const pageSpan = labelSpan('Page');
+      if (!textSpan || !headingSpan || !pageSpan) return 99;
+      return Math.max(
+        Math.abs(textSpan.getBoundingClientRect().left - pageSpan.getBoundingClientRect().left),
+        Math.abs(headingSpan.getBoundingClientRect().left - pageSpan.getBoundingClientRect().left),
+      );
+    });
+    expect(alignOffset).toBeLessThanOrEqual(1);
     await submenu.getByText('Heading 1', { exact: true }).click();
     await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
+
+    // Turn into -> Block equation preserves the block's text instead of wiping it blank.
+    await page.locator('h1.bn-inline-content').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('E = mc^2');
+    await openHandleMenu(page, 1);
+    await menu.getByText('Turn into', { exact: true }).hover();
+    await expect(submenu).toBeVisible();
+    await submenu.getByRole('menuitem', { name: 'Block equation', exact: true }).click();
+    await expect(page.locator('.equation-block .katex').first()).toBeVisible();
+    await expect(page.locator('.equation-block').first()).toContainText('mc');
+    // Remove the equation block so the rest of the test inspects block 0 cleanly.
+    await page.locator('.equation-block').first().hover({ position: { x: 10, y: 10 } });
+    await page.locator('.bn-side-menu button').filter({ has: page.locator('[data-test="dragHandle"]') }).first().click();
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: /Delete/ }).click();
 
     // Duplicate then Delete.
     const before = await page.locator('.bn-block-outer').count();

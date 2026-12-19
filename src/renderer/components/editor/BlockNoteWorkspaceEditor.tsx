@@ -30,8 +30,10 @@ import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
 import { useMobileViewport } from '../../viewport';
 import {
-  Bookmark, ChevronRight, Columns2, Columns3, Columns4, FileCode2, FilePlus, Globe, Heading4, Link, ListTree, Search,
-  MessageSquare, Milestone, PenTool, RefreshCw, Sigma, Table2, Workflow,
+  AlignLeft, ArrowLeftRight, ArrowUpRight, Baseline, Bookmark, ChevronRight, Columns2, Columns3, Columns4, Copy,
+  CornerUpRight, Download, FileCode2, FilePlus, Globe, Heading4, Link, Link2, List, ListTree, Maximize2,
+  MessageSquare, Milestone, PanelRight, Pencil, PenTool, RefreshCw, Search, Sigma, Smile, Star, Table2,
+  Trash2, Type, Workflow,
 } from 'lucide-react';
 import { NotionSlashMenu, type NotionSlashItem } from './SlashMenu';
 import { NotionFormattingToolbar } from './NotionFormattingToolbar';
@@ -678,15 +680,17 @@ const TEXT_COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'b
 const colorLabel = (color: string): string => color === 'default' ? 'Default' : `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
 
 // Structural / custom non-text blocks must never expose destructive "Turn into"
-// (which would wipe whiteboards, equations, tables, bookmarks, tabs, etc.).
+// (which would wipe whiteboards, equations, tables, bookmarks, tabs, linked pages, etc.).
 const NON_CONVERTIBLE_BLOCKS = new Set([
   'divider', 'equation', 'whiteboard', 'table', 'textTable', 'bookmark',
-  'toc', 'breadcrumb', 'columnList', 'htmlEmbed', 'mermaid', 'tabs',
+  'toc', 'breadcrumb', 'columnList', 'htmlEmbed', 'mermaid', 'tabs', 'inlinePage',
 ]);
 // Blocks whose schema does not define textColor / backgroundColor props.
 const NO_COLOR_BLOCKS = new Set([
   ...NON_CONVERTIBLE_BLOCKS, 'codeBlock',
 ]);
+// BlockNote media blocks only define backgroundColor (never textColor).
+const BACKGROUND_ONLY_COLOR_BLOCKS = new Set(['image', 'video', 'audio', 'file']);
 
 function CodeLanguageMenu({ editor }: { editor: AlDafterEditor }): React.ReactElement {
   const [state, setState] = useState<{ blockId: string; language: string; rect: DOMRect; button?: HTMLButtonElement } | null>(null);
@@ -826,12 +830,10 @@ function NotionBlockHandleMenu({
   const targetIds = multiBlocks.length > 1 ? multiBlocks.map((item) => item.id) : blockId ? [blockId] : [];
   const isMulti = multiBlocks.length > 1;
   const homogeneous = isMulti && multiBlocks.every((item) => item.type === multiBlocks[0]!.type);
-  const [query, setQuery] = useState('');
   const [moveQuery, setMoveQuery] = useState('');
   const [lastColor, setLastColor] = useState<string>(() => {
     try { return window.localStorage.getItem('al-dafter-last-block-color') ?? 'yellow'; } catch { return 'yellow'; }
   });
-  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handler = (event: MouseEvent): void => {
@@ -858,18 +860,11 @@ function NotionBlockHandleMenu({
       setAnchorRect(buttonRect);
       setFlyout(null);
       setBlockId(id);
-      setQuery('');
       setOpen(true);
     };
     document.addEventListener('click', handler, true);
     return () => document.removeEventListener('click', handler, true);
   }, [editor]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => searchRef.current?.focus(), 40);
-    return () => window.clearTimeout(timer);
-  }, [open]);
 
   // Notion tints the target block while its grip menu is open. Injecting a
   // scoped rule survives BlockNote re-rendering the block DOM.
@@ -892,15 +887,16 @@ function NotionBlockHandleMenu({
   const text = block ? inlinePlainText(block.content) : '';
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const characters = text.replace(/\u200B/g, '').length;
-  const matches = (label: string): boolean => !query.trim() || label.toLowerCase().includes(query.trim().toLowerCase());
   const isEmbed = block?.type === 'embed';
   const isBookmark = block?.type === 'bookmark';
   const isCodeBlock = block?.type === 'codeBlock';
   const bookmarkUrl = isBookmark && block ? String((block.props as Record<string, unknown>).url ?? '').trim() : '';
   const mediaType = block && ['file', 'image', 'video', 'audio'].includes(block.type) ? block.type : null;
+  const isVisualMedia = mediaType === 'image' || mediaType === 'video';
   const targetTypes = isMulti ? multiBlocks.map((item) => item.type) : block ? [block.type] : [];
   const canTurnInto = !isEmbed && !mediaType && (!isMulti || homogeneous) && targetTypes.length > 0 && targetTypes.every((type) => !NON_CONVERTIBLE_BLOCKS.has(type));
   const canColor = !isEmbed && targetTypes.length > 0 && targetTypes.every((type) => !NO_COLOR_BLOCKS.has(type));
+  const canTextColor = canColor && targetTypes.every((type) => !BACKGROUND_ONLY_COLOR_BLOCKS.has(type));
   // Notion's Page-block menu acts on the LINKED page, never on the block row.
   const pageTarget = block?.type === 'inlinePage'
     ? pages.find((item) => item.id === String((block.props as Record<string, unknown>).pageId ?? ''))
@@ -924,7 +920,7 @@ function NotionBlockHandleMenu({
   const [mediaField, setMediaField] = useState<{ field: 'caption' | 'name'; value: string } | null>(null);
   const [pageRename, setPageRename] = useState<{ value: string; rect: DOMRect } | null>(null);
   const [iconAnchorEl, setIconAnchorEl] = useState<HTMLElement | null>(null);
-  const [mediaFullscreen, setMediaFullscreen] = useState<{ url: string; kind: 'image' | 'video' | 'audio' } | null>(null);
+  const [mediaFullscreen, setMediaFullscreen] = useState<{ url: string; kind: 'image' | 'video' } | null>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const resolveMediaUrl = async (): Promise<string> => mediaUrl.startsWith('asset:') ? api.assets.resolve(mediaUrl.slice('asset:'.length)) : mediaUrl;
   const downloadMediaFile = async (): Promise<void> => {
@@ -995,10 +991,19 @@ function NotionBlockHandleMenu({
     setFlyout((current) => current?.id === id ? current : { id, rect });
   };
   const turnInto = (entry: { label: string; block: Record<string, unknown> }): void => {
-    if (!blockId) return;
+    if (targetIds.length === 0) return;
     run(() => {
-      try { editor.updateBlock(blockId, entry.block as never); }
-      catch { onError(`This block cannot be turned into ${entry.label}.`); }
+      for (const id of targetIds) {
+        try {
+          const current = editor.getBlock(id);
+          const patch = entry.block.type === 'equation'
+            ? { type: 'equation', props: { expression: inlinePlainText(current?.content).trim() } }
+            : entry.block;
+          editor.updateBlock(id, patch as never);
+        } catch {
+          onError(`This block cannot be turned into ${entry.label}.`);
+        }
+      }
     });
   };
   const applyColor = (kind: 'text' | 'background', color: string): void => {
@@ -1048,9 +1053,13 @@ function NotionBlockHandleMenu({
         close();
         return;
       }
-      // Page block: "Move to" reparents the LINKED page, never the block row.
+      // Page block: "Move to" reparents the LINKED page and relocates its inline link when moving to another page.
       run(async () => {
         await api.pages.move(pageTarget.id, targetPageId);
+        if (targetPageId !== ui.pageId && blockId) {
+          await api.blocks.insert(targetPageId, [{ kind: 'page', content: '', data: { pageId: pageTarget.id } }]);
+          editor.removeBlocks([blockId]);
+        }
         await onRefreshPages?.();
       });
       return;
@@ -1107,11 +1116,11 @@ function NotionBlockHandleMenu({
   const turnSequence: Array<{ id: string; label: string; entry?: { label: string; block: Record<string, unknown> } }> = [];
   for (const entry of BLOCK_TURN_INTO) {
     turnSequence.push({ id: `entry:${entry.label}`, label: entry.label, entry });
-    if (entry.label === 'Heading 4') {
+    if (!isMulti && entry.label === 'Heading 4') {
       turnSequence.push({ id: 'page', label: 'Page' });
       turnSequence.push({ id: 'pagein', label: 'Page in' });
     }
-    if (entry.label === 'Toggle heading 4') turnSequence.push({ id: 'columns', label: '2 columns' });
+    if (!isMulti && entry.label === 'Toggle heading 4') turnSequence.push({ id: 'columns', label: '2 columns' });
   }
 
   const pageInTargets = pages.filter((item) => !item.trashedAt && item.id !== ui.pageId && !ui.isPageLocked?.(item.id)
@@ -1136,7 +1145,7 @@ function NotionBlockHandleMenu({
     return blocked;
   })();
   const moveTargets = pages.filter((item) => !item.trashedAt && !pageTargetBlocked.has(item.id) && !ui.isPageLocked?.(item.id)
-    && (pageTarget || item.id !== stored?.pageId)
+    && (pageTarget ? !(pageTarget.parentId === ui.pageId && item.id === ui.pageId) : item.id !== stored?.pageId)
     && (!moveQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(moveQuery.trim().toLowerCase()))).slice(0, 50);
 
   return (
@@ -1153,56 +1162,52 @@ function NotionBlockHandleMenu({
         onFocusOutside={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => { if (flyout || pageIn || iconAnchorEl) event.preventDefault(); }}
       >
-        <div className="notion-block-menu-search">
-          <Search size={13} aria-hidden="true" />
-          <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search actions…" aria-label="Search block actions" />
-        </div>
         <div className="notion-block-menu-type">{isMulti ? `${targetIds.length} blocks` : block ? blockTypeLabel(block) : 'Block'}</div>
 
-        {canTurnInto && matches('Turn into') && (
+        {canTurnInto && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => openFlyout('turn', event)} onClick={(event) => openFlyout('turn', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">↻</span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+            <span className="notion-block-menu-glyph" aria-hidden="true"><RefreshCw size={13} /></span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {canColor && matches('Color') && (
+        {canColor && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'color'} onMouseEnter={(event) => openFlyout('color', event)} onClick={(event) => openFlyout('color', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">A</span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Baseline size={13} /></span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {isCodeBlock && matches('Copy code') && (
+        {isCodeBlock && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(text))}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Copy code</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Copy code</span>
           </button>
         )}
-        {isBookmark && /^https?:\/\//i.test(bookmarkUrl) && matches('Open in browser') && (
+        {isBookmark && /^https?:\/\//i.test(bookmarkUrl) && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(bookmarkUrl); close(); }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in browser</span>
           </button>
         )}
-        {isBookmark && bookmarkUrl && matches('Copy link to original') && (
+        {isBookmark && bookmarkUrl && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(bookmarkUrl))}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span>
           </button>
         )}
-        {block?.type === 'equation' && matches('Edit equation') && (
+        {block?.type === 'equation' && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:equation-edit'); close(); }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">∑</span><span>Edit equation</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Sigma size={13} /></span><span>Edit equation</span>
           </button>
         )}
-        {block?.type === 'textTable' && matches('Rename') && (
+        {block?.type === 'textTable' && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:text-table-rename'); close(); }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span>
           </button>
         )}
-        {(block?.type === 'htmlEmbed' || block?.type === 'mermaid') && matches((block.props as Record<string, unknown>).preview === false ? 'Show preview' : 'Edit source') && (
+        {(block?.type === 'htmlEmbed' || block?.type === 'mermaid') && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
             editor.updateBlock(block.id, { props: { preview: (block.props as Record<string, unknown>).preview === false } } as never);
             close();
           }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>{(block.props as Record<string, unknown>).preview === false ? 'Show preview' : 'Edit source'}</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>{(block.props as Record<string, unknown>).preview === false ? 'Show preview' : 'Edit source'}</span>
           </button>
         )}
-        {pageTarget && matches('Edit icon') && (
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => {
             const anchor = event.currentTarget;
             if (ui.onRequireUnlockPage?.(pageTarget.id, () => setIconAnchorEl(anchor), 'Enter the section password before editing this page icon.')) {
@@ -1211,10 +1216,10 @@ function NotionBlockHandleMenu({
             }
             setIconAnchorEl(anchor);
           }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span>
           </button>
         )}
-        {pageTarget && matches('Favorites') && (
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
             const toggleFav = (): void => {
               run(async () => {
@@ -1227,9 +1232,9 @@ function NotionBlockHandleMenu({
               return;
             }
             toggleFav();
-          }}><span className="notion-block-menu-glyph" aria-hidden="true">⭐</span><span>{pageTarget.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>
+          }}><span className="notion-block-menu-glyph" aria-hidden="true"><Star size={13} /></span><span>{pageTarget.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>
         )}
-        {pageTarget && matches('Rename') && (
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             if (ui.onRequireUnlockPage?.(pageTarget.id, () => setPageRename({ value: pageTarget.title || 'Untitled', rect }), 'Enter the section password before renaming this page.')) {
@@ -1238,58 +1243,58 @@ function NotionBlockHandleMenu({
             }
             setPageRename({ value: pageTarget.title || 'Untitled', rect });
           }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span><kbd>Ctrl+⇧+R</kbd>
           </button>
         )}
-        {pageTarget && matches('Open in new tab') && (
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); ui.onOpenPage(pageTarget.id); }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in new tab</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in new tab</span>
           </button>
         )}
-        {pageTarget && matches('Open in side peek') && (
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onOpenPeek?.(pageTarget.id, 'side'); }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">◫</span><span>Open in side peek</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><PanelRight size={13} /></span><span>Open in side peek</span>
           </button>
         )}
-        {pageTarget && matches('Copy link') && (
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#page=${pageTarget.id}`))}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link</span>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link</span>
           </button>
         )}
-        {block?.type === 'callout' && matches('Edit icon') && (
+        {block?.type === 'callout' && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'callout'} onMouseEnter={(event) => openFlyout('callout', event)} onClick={(event) => openFlyout('callout', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">☺</span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {mediaType && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
-        {mediaType === 'file' && matches('Download') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⤓</span><span>Download</span></button>}
-        {mediaType && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
-        {mediaType && mediaType !== 'file' && matches('Align') && (
+        {mediaType && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowLeftRight size={13} /></span><span>Replace</span></button>}
+        {mediaType === 'file' && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Download size={13} /></span><span>Download</span></button>}
+        {mediaType && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
+        {isVisualMedia && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+            <span className="notion-block-menu-glyph" aria-hidden="true"><AlignLeft size={13} /></span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {mediaType && mediaType !== 'file' && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : mediaType === 'video' ? 'video' : 'audio' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span></button>}
-        {mediaType && /^https?:\/\//i.test(mediaUrl) && matches('Open in browser') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span></button>}
-        {mediaType === 'file' && matches('Rename') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true">✎</span><span>Rename</span><kbd>Ctrl+⇧+R</kbd></button>}
-        {mediaType && mediaType !== 'file' && matches('Copy link to original') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void navigator.clipboard.writeText(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span></button>}
-        {isEmbed && matches('Replace') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-replace'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⇄</span><span>Replace</span></button>}
-        {isEmbed && matches('Caption') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">Aa</span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
-        {isEmbed && !isVideoEmbed && matches('Full screen') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">⛶</span><span>Full screen</span><kbd>Space</kbd></button>}
-        {isEmbed && isVideoEmbed && matches('Align') && (
+        {isVisualMedia && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : 'video' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span></button>}
+        {mediaType && /^https?:\/\//i.test(mediaUrl) && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in browser</span></button>}
+        {mediaType === 'file' && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span><kbd>Ctrl+⇧+R</kbd></button>}
+        {mediaType && mediaType !== 'file' && mediaUrl && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void navigator.clipboard.writeText(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span></button>}
+        {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-replace'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowLeftRight size={13} /></span><span>Replace</span></button>}
+        {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
+        {isEmbed && !isVideoEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span><kbd>Space</kbd></button>}
+        {isEmbed && isVideoEmbed && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+            <span className="notion-block-menu-glyph" aria-hidden="true"><AlignLeft size={13} /></span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {isEmbed && matches('Open in browser') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void api.openExternal(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">↗</span><span>Open in browser</span></button>}
-        {isEmbed && matches('Copy link to original') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void navigator.clipboard.writeText(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to original</span></button>}
-        {listFormatOptions.length > 0 && (!isMulti || homogeneous) && matches('List format') && (
+        {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void api.openExternal(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in browser</span></button>}
+        {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void navigator.clipboard.writeText(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span></button>}
+        {listFormatOptions.length > 0 && (!isMulti || homogeneous) && (
           <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'listformat'} onMouseEnter={(event) => openFlyout('listformat', event)} onClick={(event) => openFlyout('listformat', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">≡</span><span>List format</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+            <span className="notion-block-menu-glyph" aria-hidden="true"><List size={13} /></span><span>List format</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {!pageTarget && matches('Copy link to block') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true">🔗</span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
-        {pageTarget && matches('Duplicate') && (
+        {!pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
+        {pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
             const dup = (): void => {
               run(async () => {
@@ -1304,23 +1309,21 @@ function NotionBlockHandleMenu({
               return;
             }
             dup();
-          }}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+          }}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
         )}
-        {!pageTarget && matches('Duplicate') && onDuplicate && (
+        {!pageTarget && onDuplicate && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
             for (const id of targetIds) await onDuplicate(id);
-          })}><span className="notion-block-menu-glyph" aria-hidden="true">⧉</span><span>Duplicate{isMulti ? ' all' : ''}</span><kbd>Ctrl+D</kbd></button>
+          })}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate{isMulti ? ' all' : ''}</span><kbd>Ctrl+D</kbd></button>
         )}
-        {matches('Move to') && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => openFlyout('move', event)} onClick={(event) => openFlyout('move', event)}>
-            <span className="notion-block-menu-glyph" aria-hidden="true">↪</span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
-          </button>
-        )}
-        {!pageTarget && matches('Delete') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
+        <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => openFlyout('move', event)} onClick={(event) => openFlyout('move', event)}>
+          <span className="notion-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
+        </button>
+        {!pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
           if (isMulti) editor.removeBlocks(targetIds);
           else if (blockId) await onDelete(blockId);
-        })}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Delete{isMulti ? ' all' : ''}</span><kbd>Del</kbd></button>}
-        {pageTarget && matches('Move to Trash') && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => {
+        })}><span className="notion-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span><span>Delete{isMulti ? ' all' : ''}</span><kbd>Del</kbd></button>}
+        {pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => {
           const trashIt = (): void => {
             run(async () => {
               if (!blockId) return;
@@ -1336,8 +1339,8 @@ function NotionBlockHandleMenu({
             return;
           }
           trashIt();
-        }}><span className="notion-block-menu-glyph" aria-hidden="true">🗑</span><span>Move to Trash</span></button>}
-        {matches('Comment') && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true">💬</span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>}
+        }}><span className="notion-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span><span>Move to Trash</span></button>}
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><MessageSquare size={13} /></span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>
 
         {mediaField && (
           <div className="notion-media-field">
@@ -1449,26 +1452,35 @@ function NotionBlockHandleMenu({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => { if (pageIn) event.preventDefault(); }}
       >
-        {turnSequence.filter((item) => matches(item.label)).map((item) => {
+        {turnSequence.map((item) => {
           if (item.id.startsWith('entry:') && item.entry) {
             const entry = item.entry;
+            const active = Boolean(block && isCurrentBlockType(block, entry.block));
             return (
-              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" aria-current={block && isCurrentBlockType(block, entry.block) ? 'true' : undefined} onClick={() => turnInto(entry)}>
-                {block && isCurrentBlockType(block, entry.block) ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{entry.label}
+              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" aria-current={active ? 'true' : undefined} onClick={() => turnInto(entry)}>
+                <span className="notion-turn-check" aria-hidden="true">{active ? '✓' : ''}</span><span>{entry.label}</span>
               </button>
             );
           }
           if (item.id === 'page') {
-            return <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => convertToPage(null)}><span className="notion-turn-check" aria-hidden="true" />Page</button>;
+            return (
+              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => convertToPage(null)}>
+                <span className="notion-turn-check" aria-hidden="true" /><span>Page</span>
+              </button>
+            );
           }
           if (item.id === 'pagein') {
             return (
               <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" aria-expanded={Boolean(pageIn)} onMouseEnter={openPageIn} onClick={openPageIn}>
-                Page in <ChevronRight size={12} className="notion-block-menu-chevron" />
+                <span className="notion-turn-check" aria-hidden="true" /><span>Page in</span><ChevronRight size={12} className="notion-block-menu-chevron" />
               </button>
             );
           }
-          return <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={convertToTwoColumns}>2 columns</button>;
+          return (
+            <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={convertToTwoColumns}>
+              <span className="notion-turn-check" aria-hidden="true" /><span>2 columns</span>
+            </button>
+          );
         })}
       </NotionPopover>
 
@@ -1537,12 +1549,16 @@ function NotionBlockHandleMenu({
         <button type="button" role="menuitem" className="notion-color-row" onClick={() => applyColor('background', lastColor)}>
           <span className={`notion-color-swatch background-${lastColor}`} aria-hidden="true" />{colorLabel(lastColor)} background<span className="notion-color-shortcut">Ctrl+⇧+H</span>
         </button>
-        <div className="notion-color-heading">Text color</div>
-        {TEXT_COLORS.map((color) => (
-          <button type="button" role="menuitem" key={`text-${color}`} className="notion-color-row" onClick={() => applyColor('text', color)}>
-            <span className={`notion-color-swatch text-${color}`} aria-hidden="true">A</span>{colorLabel(color)} text
-          </button>
-        ))}
+        {canTextColor && (
+          <>
+            <div className="notion-color-heading">Text color</div>
+            {TEXT_COLORS.map((color) => (
+              <button type="button" role="menuitem" key={`text-${color}`} className="notion-color-row" onClick={() => applyColor('text', color)}>
+                <span className={`notion-color-swatch text-${color}`} aria-hidden="true">A</span>{colorLabel(color)} text
+              </button>
+            ))}
+          </>
+        )}
         <div className="notion-color-heading">Background color</div>
         {TEXT_COLORS.map((color) => (
           <button type="button" role="menuitem" key={`background-${color}`} className="notion-color-row" onClick={() => applyColor('background', color)}>
@@ -1594,7 +1610,7 @@ function NotionBlockHandleMenu({
       >
         {listFormatOptions.map((option) => (
           <button type="button" role="menuitem" key={option.value} className="notion-block-menu-item" aria-current={storedListFormat === option.value ? 'true' : undefined} onClick={() => applyListFormat(option.value)}>
-            {storedListFormat === option.value ? <span className="notion-turn-check" aria-hidden="true">✓</span> : null}{option.label}
+            <span className="notion-turn-check" aria-hidden="true">{storedListFormat === option.value ? '✓' : ''}</span><span>{option.label}</span>
           </button>
         ))}
       </NotionPopover>
@@ -1685,9 +1701,7 @@ function NotionBlockHandleMenu({
           <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" onClick={() => setMediaFullscreen(null)}>✕</button>
           {mediaFullscreen.kind === 'image'
             ? <img className="media-fullscreen-content" src={mediaFullscreen.url} alt="" onClick={(event) => event.stopPropagation()} />
-            : mediaFullscreen.kind === 'video'
-              ? <video className="media-fullscreen-content" controls autoPlay src={mediaFullscreen.url} onClick={(event) => event.stopPropagation()} />
-              : <audio className="media-fullscreen-audio" controls autoPlay src={mediaFullscreen.url} onClick={(event) => event.stopPropagation()} />}
+            : <video className="media-fullscreen-content" controls autoPlay src={mediaFullscreen.url} onClick={(event) => event.stopPropagation()} />}
         </div>
       )}
     </>
