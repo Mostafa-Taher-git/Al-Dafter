@@ -165,7 +165,7 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
    and the BlockNote side menu (+ / drag handle) is a desktop-only affordance.
    No :has() here - Chrome 83 WebView drops unsupported selectors. */
 @media (max-width: 760px) {
-  html[data-mobile='true'] .is-blank .get-started { position: fixed; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); left: 8px; z-index: 45; width: auto; max-width: none; margin: 0 auto; transform: none; }
+  html[data-mobile='true'] .is-blank .get-started { position: static; width: 100%; max-width: none; margin: auto auto 0; padding: 12px 0 max(16px, env(safe-area-inset-bottom)); transform: none; }
   html[data-mobile='true'] .blocknote-workspace .bn-side-menu { display: none !important; }
 }
 

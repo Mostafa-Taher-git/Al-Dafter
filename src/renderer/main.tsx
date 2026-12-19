@@ -54,6 +54,7 @@ async function bootstrap(): Promise<void> {
   await prepareRuntimeApi();
   installVisualViewportTracking();
   if (!Capacitor.isNativePlatform()) registerPwa();
+  (globalThis as { __AL_DAFTER_MOUNTED__?: boolean }).__AL_DAFTER_MOUNTED__ = true;
   root.render(
     <StrictMode>
       <WorkspaceErrorBoundary>
@@ -65,5 +66,6 @@ async function bootstrap(): Promise<void> {
 
 void bootstrap().catch((error) => {
   console.error('AL-Dafter failed to start.', error);
+  (globalThis as { __AL_DAFTER_MOUNTED__?: boolean }).__AL_DAFTER_MOUNTED__ = true;
   root.render(<main className="native-connect-screen"><p className="native-connect-error" role="alert">AL-Dafter could not start local storage.</p></main>);
 });
