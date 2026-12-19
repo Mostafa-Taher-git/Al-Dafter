@@ -1,5 +1,25 @@
 # AL-Dafter Changelog
 
+## [0.15.1] - 2026-12-19
+
+### P2P Sync & PeerJS Reliability, Popover Scrollbar Dragging, Database Query Correctness & Renderer Bundle Splitting
+- **P2P Sync & PeerJS Fallback Fixes:**
+  - Fixed `P2PSyncEngine` PeerJS fallback (`src/renderer/p2p-sync.ts`) marking peers green (`synced`) without publishing existing local state when `y-webrtc` signaling servers were unreachable; peers now immediately poll local state and publish the full encrypted snapshot (including password-locked sidebar sections) on PeerJS connect, reschedule fallback if `y-webrtc` peers drop to zero, batch chunked envelopes atomically, and sync/reconnect on mobile foreground resume (`visibilitychange`).
+  - Hardened `PeerJsRoomTransport` (`src/renderer/peerjs-transport.ts`) with STUN `iceServers`, `Blob`/`ArrayBufferView` decoding (preventing silent drops on Android WebView), retry on all client errors with a 12-second connect timeout, open-only peer counting, and backpressure-aware frame queuing for large snapshots.
+  - Added `coverAlbum` to desktop SQLite `getWorkspaceSnapshot()` and `applyWorkspaceSnapshot()` (`src/shared/data/vault.ts`) for full parity with IndexedDB, and scheduled retry in `App.tsx`'s `refreshSettings()` if a remote sync lands during an in-flight local settings save.
+- **Popover Scrollbar Dragging & Portal Event Isolation:**
+  - Stopped React synthetic `onPointerDown` bubbling across Radix portal boundaries (`RadixUI.tsx`, `NotionSelect.tsx`, `Editor.tsx`, `PageComments.tsx`, `DatabaseBoardView.tsx`), fixing scrollbar dragging and empty-space clicks inside Cover Gallery, Icon Picker, and other popovers so they never steal focus or dismiss unexpectedly.
+  - Pinned `.cover-menu-tabs` above `.cover-menu-body`, fixed ARIA `tablist` structure, and upgraded popover scrollbars to grab-friendly 10px tracks (`styles.css`).
+- **Database Query Engine Correctness (`src/shared/database-query.ts`):**
+  - Strictly parsed finite numbers in numeric comparisons (`greaterThan`, `lessThan`, `greaterOrEqual`, `lessOrEqual`) and numeric aggregations so `null`, blank, whitespace, boolean, and non-numeric cells are excluded while `0` remains valid.
+  - Returned `null` from `compareDates` for invalid/missing dates so inclusive date filters (`onOrBefore`, `onOrAfter`) never match undated rows while `isEmpty` stays intact.
+  - Replaced `Math.min(...values)` / `Math.max(...values)` spreads with single-pass O(N) bounds loops across numeric and date aggregations, eliminating call-stack overflows on 200,000+ rows.
+  - Made checkbox `is` and `isNot` filters strict logical complements across `true`, `false`, `null`, and `undefined`.
+  - Separated empty-value grouping from literal `'__empty__'` / `'empty'` cell text with a collision-free `EMPTY_GROUP_KEY`, unified whitespace-only cell emptiness (`isEmptyCell`) across filters, sorting, and aggregations, and fixed single-day `dateRange` pluralization (`1 day` vs `N days`).
+- **Renderer Bundle Splitting, Architecture & Test Stabilization:**
+  - Configured vendor chunk splitting in `electron.vite.config.ts` (while preserving lazy BlockNote locale chunks) and lazy-loaded `DatabaseView`, `LayoutEditor`, `LibraryView`, `GraphView`, `MeetingsView`, and `P2PSyncPanel`, cutting the main entry chunk by 82% (`6.79 MB` → `1.23 MB`).
+  - Extracted `useWorkspaceZoom` (`src/renderer/hooks/useWorkspaceZoom.ts`) from `App.tsx` and replaced fixed `waitForTimeout` sleeps in `tests/e2e/mobile-ime.spec.ts` with condition-based assertions plus an Arabic IME composition/reload persistence test.
+
 ## [0.15.0] - 2026-12-19
 
 ### Dedicated Sections & Password Locks, Slim Formatting Toolbar, O(1) Sync Engine & Full Desktop/Mobile Hardening
