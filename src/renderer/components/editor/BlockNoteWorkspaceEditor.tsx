@@ -331,18 +331,31 @@ function useBlockNotePersistence(options: {
     const incomingIds = [...incoming.keys()];
     const structural = baselineIds.length !== incomingIds.length
       || baselineIds.some((id, index) => incomingIds[index] !== id);
+    const dbToBn = new Map<string, string>();
+    for (const [bnId, dbId] of idMapRef.current) dbToBn.set(dbId, bnId);
+    const canPatchInPlace = !structural && changedIds.length > 0 && changedIds.every((id) => {
+      const targetId = dbToBn.get(id) ?? id;
+      try { return Boolean(editor.getBlock(targetId)); } catch { return false; }
+    });
+    let replacedDocument = false;
     reconcilingRef.current = true;
     try {
-      if (!structural && changedIds.length > 0) {
+      if (canPatchInPlace) {
         const byId = new Map(blocksRef.current.map((block) => [block.id, block]));
         for (const id of changedIds) {
           const record = byId.get(id);
           if (!record) continue;
+          const targetId = dbToBn.get(id) ?? id;
           const replacement = blocksToBlockNote([record]) as Array<Record<string, unknown>>;
-          if (replacement[0]) editor.updateBlock(id, replacement[0] as never);
+          if (replacement[0]) {
+            const patch = { ...replacement[0] };
+            delete patch.id;
+            editor.updateBlock(targetId, patch as never);
+          }
         }
       } else {
         editor.replaceBlocks(editor.document, blocksToBlockNote(blocksRef.current) as never);
+        replacedDocument = true;
       }
     } finally {
       reconcilingRef.current = false;
@@ -350,23 +363,27 @@ function useBlockNotePersistence(options: {
     // Adopt the editor's exact round-trip so reconciliation never writes back
     // normalization differences the user did not make. listFormat has no
     // BlockNote prop, so carry the stored format over from the baseline /
-    // incoming record instead of adopting its absence.
+    // incoming record instead of adopting its absence. When patching in place,
+    // keep idMapRef so locally inserted BlockNote IDs still resolve to their
+    // real database record IDs.
+    const activeIdMap = replacedDocument ? new Map<string, string>() : idMapRef.current;
     const adopted = new Map<string, BaselineEntry>();
     for (const entry of blockNoteToBlockRecordEntries(editor.document as never, pageIdRef.current)) {
+      const recordId = activeIdMap.get(entry.id) ?? entry.id;
       // Revisions are monotonic: never adopt a stale fetched revision over the
       // fresher one a save already returned, or the next save would conflict.
-      const revision = Math.max(incoming.get(entry.id)?.revision ?? 0, baseline.get(entry.id)?.revision ?? 0);
+      const revision = Math.max(incoming.get(recordId)?.revision ?? 0, baseline.get(recordId)?.revision ?? 0);
       const storedFormat = String(
-        baseline.get(entry.id)?.input.data?.listFormat
-        ?? incoming.get(entry.id)?.input.data?.listFormat
+        baseline.get(recordId)?.input.data?.listFormat
+        ?? incoming.get(recordId)?.input.data?.listFormat
         ?? '',
       );
       const data = { ...(entry.input.data ?? {}) };
       if (storedFormat && !data.listFormat) data.listFormat = storedFormat;
-      adopted.set(entry.id, { input: { ...entry.input, data }, revision });
+      adopted.set(recordId, { input: { ...entry.input, data }, revision });
     }
     baselineRef.current = adopted;
-    idMapRef.current = new Map();
+    if (replacedDocument) idMapRef.current = new Map();
     deletedRef.current = new Set();
     seededRef.current = true;
     pendingExternalRef.current = false;
@@ -471,10 +488,24 @@ function useBlockNotePersistence(options: {
           const created = await insert(afterId, input.kind, input.data);
           if (!created) { insertFailed = true; break; }
           idMapRef.current.set(entry.bnId, created);
-          if (input.content) await save(created, input.content, input.kind, input.checked, undefined, input.data);
-          baselineRef.current.set(created, { input, revision: 1 });
+          let revision = 1;
+          if (input.content) {
+            const savedRevision = await save(created, input.content, input.kind, input.checked, undefined, input.data);
+            if (savedRevision > 0) revision = savedRevision;
+          }
+          if (afterId && baselineRef.current.has(afterId)) {
+            const nextBaseline = new Map<string, BaselineEntry>();
+            for (const [key, value] of baselineRef.current) {
+              nextBaseline.set(key, value);
+              if (key === afterId) nextBaseline.set(created, { input, revision });
+            }
+            baselineRef.current = nextBaseline;
+          } else {
+            baselineRef.current.set(created, { input, revision });
+          }
         }
         if (insertFailed) break;
+        let conflictHit = false;
         for (const [id, change] of updates) {
           const baselineBefore = baselineRef.current.get(id);
           const input = normalizeColumnReference(change.input);
@@ -485,13 +516,17 @@ function useBlockNotePersistence(options: {
             const baselineMoved = current && baselineBefore
               && recordSignature(current.input) !== recordSignature(baselineBefore.input)
               && recordSignature(current.input) !== recordSignature(input);
-            if (!baselineMoved) baselineRef.current.set(id, { input, revision });
+            if (!baselineMoved) {
+              const nextRevision = revision > 0 ? revision : (baselineBefore?.revision ?? 1);
+              baselineRef.current.set(id, { input, revision: nextRevision });
+            }
             attemptsRef.current.delete(id);
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             const attempts = (attemptsRef.current.get(id) ?? 0) + 1;
             attemptsRef.current.set(id, attempts);
             if (message.startsWith('CONFLICT:')) {
+              conflictHit = true;
               latestRef.current.onError(message.slice('CONFLICT:'.length).trim());
               attemptsRef.current.delete(id);
             } else if (attempts < 3) {
@@ -504,6 +539,7 @@ function useBlockNotePersistence(options: {
             if (inFlightRef.current.get(id) === input) inFlightRef.current.delete(id);
           }
         }
+        if (conflictHit) break;
         // Persist drag-and-drop and menu reordering one move per pass, then adopt
         // the exact order the vault now stores so the loop cannot bounce the same
         // block forever or stop before the remaining moves land.

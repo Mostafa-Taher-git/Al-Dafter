@@ -54,7 +54,13 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
-    return () => observer.disconnect();
+    window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+    };
   }, [items.length]);
 
   const visible = items.slice(0, visibleCount);

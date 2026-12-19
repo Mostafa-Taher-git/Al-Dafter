@@ -178,3 +178,115 @@ test('Mobile Inbox: Mark all as read, Achieved all, per-item clear, and zero Arc
     removeTestDir(dataDir);
   }
 });
+
+test('Phase 2 Mobile QA regressions: Code/Equation/Whiteboard persist across reload with zero conflict toasts, Block actions opens without blur, Landscape Get Started & RTL cover pills fit cleanly', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-phase2-mobile-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir, { AL_DAFTER_PLATFORM: 'mobile' });
+    app = launched.app;
+    const page = launched.page;
+    const errors = collectPageErrors(page);
+    await page.setViewportSize({ width: 393, height: 851 });
+    await page.waitForSelector('.app-shell');
+
+    // Create a fresh blank page via mobile sidebar and check landscape Get Started centering (P2-1).
+    await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+    await page.locator('.sidebar-header-button[aria-label="New page"]').click();
+    await expect(page.locator('.get-started')).toBeVisible();
+
+    await page.setViewportSize({ width: 851, height: 393 });
+    await page.waitForTimeout(250);
+    const landscapeGs = await page.locator('.get-started').boundingBox();
+    expect(landscapeGs).toBeTruthy();
+    expect(landscapeGs!.x).toBeGreaterThanOrEqual(0);
+    expect(landscapeGs!.x + landscapeGs!.width).toBeLessThanOrEqual(852);
+    expect(landscapeGs!.y + landscapeGs!.height).toBeLessThanOrEqual(394);
+    await page.setViewportSize({ width: 393, height: 851 });
+    await page.waitForTimeout(200);
+
+    // Give the page a distinct title so we can reopen it cleanly after reload.
+    await page.locator('.editor-title').fill('Phase 2 Mobile Persist');
+    await page.locator('.editor-title').blur();
+
+    // Focus editor, type text, verify ••• Block actions opens cleanly without losing focus/hiding toolbar.
+    await page.locator('.bn-inline-content').first().click();
+    await page.keyboard.type('First mobile paragraph');
+    const toolbar = page.locator('[data-testid="mobile-editor-toolbar"]');
+    await expect(toolbar).toBeVisible();
+    await toolbar.getByRole('button', { name: 'Block actions' }).click();
+    await expect(page.locator('.mobile-block-actions')).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.mobile-block-actions')).toHaveCount(0);
+
+    // Insert Code, Equation, and Whiteboard from Mobile Insert sheet and edit all three.
+    await page.locator('.bn-inline-content').first().click();
+    await toolbar.getByRole('button', { name: 'Insert block' }).click();
+    await page.locator('.mobile-insert-menu').getByRole('button', { name: 'Code', exact: true }).click();
+    const codePre = page.locator('.bn-block-content[data-content-type="codeBlock"] pre').first();
+    await expect(codePre).toBeVisible();
+    await codePre.click();
+    await page.keyboard.type('const persisted = 42;');
+    await page.waitForTimeout(500);
+    await page.keyboard.type(' // extra');
+
+    await toolbar.getByRole('button', { name: 'Insert block' }).click();
+    await page.locator('.mobile-insert-menu').getByRole('button', { name: 'Equation', exact: true }).click();
+    const eqInput = page.locator('.equation-input').first();
+    await expect(eqInput).toBeVisible();
+    await eqInput.fill('a^2 + b^2 = c^2');
+    await eqInput.press('Enter');
+
+    await page.locator('.bn-inline-content').first().click();
+    await toolbar.getByRole('button', { name: 'Insert block' }).click();
+    await page.locator('.mobile-insert-menu').getByRole('button', { name: 'Whiteboard', exact: true }).click();
+    const wbCanvas = page.locator('.whiteboard-canvas').first();
+    await expect(wbCanvas).toBeVisible();
+    await page.locator('.whiteboard-toolbar').first().getByRole('button', { name: /Pen/i }).click();
+    const wbBox = await wbCanvas.boundingBox();
+    expect(wbBox).toBeTruthy();
+    await page.mouse.move(wbBox!.x + 40, wbBox!.y + 240);
+    await page.mouse.down();
+    await page.mouse.move(wbBox!.x + 180, wbBox!.y + 330, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.locator('.whiteboard-canvas path').first()).toBeAttached({ timeout: 5000 });
+    await page.waitForTimeout(700);
+
+    // Zero "changed in another window" conflict toasts or Inbox items!
+    await expect(page.locator('body')).not.toContainText(/changed in another window/i);
+    const conflictNotices = await page.evaluate(async () => {
+      const settings = (await window.alDafter.settings.get('app-settings')) as { inboxItems?: Array<{ text: string }> } | null;
+      return (settings?.inboxItems ?? []).filter((item) => /changed in another window/i.test(item.text));
+    });
+    expect(conflictNotices).toEqual([]);
+
+    // Reload, reopen the page from the sidebar, and verify ALL three blocks persisted their content/expression/stroke!
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+    await page.locator('.sidebar-row, .sidebar-page-row, .tree-page-link').filter({ hasText: 'Phase 2 Mobile Persist' }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('Phase 2 Mobile Persist');
+    await expect(page.locator('.bn-block-content[data-content-type="codeBlock"]').first()).toContainText('const persisted = 42; // extra', { timeout: 5000 });
+    await expect(page.locator('.equation-preview').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.whiteboard-canvas path').first()).toBeAttached({ timeout: 5000 });
+
+    // Apply cover + switch to RTL and verify .cover-actions stays strictly inside .page-cover bounds (P2-4).
+    await page.getByRole('button', { name: 'Add cover' }).first().click({ force: true });
+    await page.locator('.cover-menu .cover-grid button').first().click();
+    await expect(page.locator('.page-cover')).toBeVisible({ timeout: 5000 });
+    await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+    await page.waitForTimeout(150);
+    const coverRect = await page.locator('.page-cover').boundingBox();
+    const actionsRect = await page.locator('.cover-actions').boundingBox();
+    expect(coverRect && actionsRect).toBeTruthy();
+    expect(actionsRect!.y).toBeGreaterThanOrEqual(coverRect!.y);
+    expect(actionsRect!.y + actionsRect!.height).toBeLessThanOrEqual(coverRect!.y + coverRect!.height + 1);
+    expect(actionsRect!.x).toBeGreaterThanOrEqual(coverRect!.x);
+    expect(actionsRect!.x + actionsRect!.width).toBeLessThanOrEqual(coverRect!.x + coverRect!.width + 1);
+
+    expect(errors.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

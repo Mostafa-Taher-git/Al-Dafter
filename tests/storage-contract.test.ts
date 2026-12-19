@@ -253,8 +253,27 @@ for (const backend of BACKENDS) {
       const detail = await api.pages.get(page.id);
       expect(detail.blocks.map((b) => b.id)).toEqual([second!.id, first!.id]);
 
+      // Pure reorder must NOT bump revision (prevents false "changed in another window" conflicts on mobile/web).
+      const movedFirst = await api.blocks.get(first!.id);
+      expect(movedFirst.revision).toBe(updated.revision);
+
+      // Mid-page insert with afterId splices directly after the anchor, and move({ beforeId }) moves before target.
+      const [insertedMid] = await api.blocks.insert(page.id, [{ kind: 'code', content: '', afterId: second!.id }]);
+      expect((await api.pages.get(page.id)).blocks.map((b) => b.id)).toEqual([second!.id, insertedMid!.id, first!.id]);
+
+      await api.blocks.move(first!.id, null, { beforeId: second!.id });
+      expect((await api.pages.get(page.id)).blocks.map((b) => b.id)).toEqual([first!.id, second!.id, insertedMid!.id]);
+      expect((await api.blocks.get(first!.id)).revision).toBe(updated.revision);
+
+      // Moving WITH data DOES bump revision and enforces expectedRevision.
+      await expect(
+        api.blocks.move(first!.id, second!.id, { data: { indent: 1 }, expectedRevision: first!.revision }),
+      ).rejects.toThrow();
+      await api.blocks.move(first!.id, second!.id, { data: { indent: 1 }, expectedRevision: updated.revision });
+      expect((await api.blocks.get(first!.id)).revision).toBe(updated.revision + 1);
+
       await api.blocks.delete(second!.id);
-      expect((await api.pages.get(page.id)).blocks.map((b) => b.id)).toEqual([first!.id]);
+      expect((await api.pages.get(page.id)).blocks.map((b) => b.id)).toEqual([first!.id, insertedMid!.id]);
     });
 
     it('propagates synced-block updates across copies and promotes copies when root is deleted', async () => {

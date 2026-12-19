@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlignLeft, CheckSquare, Code2, EyeOff, List, ListOrdered, Plus, Redo2, Search, Undo2 } from 'lucide-react';
 import type { DatabaseViewType, PageRecord } from '../../../shared/types.js';
 import type { AlDafterEditor } from '../editor/schema.js';
@@ -118,6 +118,7 @@ export function MobileEditorToolbar({
   const [focused, setFocused] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
   const [insertQuery, setInsertQuery] = useState('');
+  const closingFromInsertRef = useRef(false);
   const allItems = useMemo(() => buildInsertItems(), []);
 
   useEffect(() => {
@@ -187,6 +188,7 @@ export function MobileEditorToolbar({
   const applyItem = (item: MobileInsertItem): void => {
     // Always dismiss the bottom sheet first so a block render or focus change
     // can never leave the sheet stuck open over the editor.
+    closingFromInsertRef.current = true;
     setInsertOpen(false);
     setInsertQuery('');
 
@@ -266,6 +268,12 @@ export function MobileEditorToolbar({
           role="menu"
           ariaLabel="Insert block"
           mobileSheet
+          onCloseAutoFocus={(event) => {
+            if (closingFromInsertRef.current) {
+              closingFromInsertRef.current = false;
+              event.preventDefault();
+            }
+          }}
           trigger={<button type="button" className="mobile-editor-tool" aria-label="Insert block" onMouseDown={keepFocus} onPointerDown={keepFocus}><Plus size={17} /></button>}
         >
           <div className="mobile-sheet-title">Insert block<span className="mobile-sheet-grip" aria-hidden="true" /></div>

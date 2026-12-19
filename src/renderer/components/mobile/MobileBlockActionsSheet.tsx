@@ -68,7 +68,14 @@ export function MobileBlockActionsSheet({
       ariaLabel="Block actions"
       mobileSheet
       trigger={(
-        <button type="button" className="mobile-editor-tool" aria-label="Block actions" onClick={openSheet}>•••</button>
+        <button
+          type="button"
+          className="mobile-editor-tool"
+          aria-label="Block actions"
+          onMouseDown={(event) => event.preventDefault()}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={openSheet}
+        >•••</button>
       )}
     >
       <div className="mobile-sheet-title">Actions<span className="mobile-sheet-grip" aria-hidden="true" /></div>

@@ -161,11 +161,16 @@ html[dir='rtl'] .mobile-home-hub { direction: rtl; }
 .mobile-sidebar-logo img { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; }
 .mobile-sidebar-logo:active { background: var(--hover); }
 
-/* Pass M QA: the blank-page get-started bar is always fully on-screen on mobile,
-   and the BlockNote side menu (+ / drag handle) is a desktop-only affordance.
+/* Pass M QA: the blank-page get-started bar is always centered and on-screen
+   on mobile (both portrait and landscape), cover action pills stay anchored
+   inside the cover's bottom corner away from the topbar (LTR + RTL), and the
+   BlockNote side menu (+ / drag handle) is a desktop-only affordance.
    No :has() here - Chrome 83 WebView drops unsupported selectors. */
+html[data-mobile='true'] .is-blank .get-started { position: static; width: 100%; max-width: 100%; min-width: 0; margin: auto auto 0; padding: 12px 8px max(16px, env(safe-area-inset-bottom)); box-sizing: border-box; transform: none; }
+html[data-mobile='true'] .is-blank .get-started-icons { max-width: 100%; }
+html[data-mobile='true'] .cover-actions { top: auto; bottom: 10px; right: 10px; left: auto; opacity: 1; }
+html[data-mobile='true'][dir='rtl'] .cover-actions { right: auto; left: 10px; }
 @media (max-width: 760px) {
-  html[data-mobile='true'] .is-blank .get-started { position: static; width: 100%; max-width: none; margin: auto auto 0; padding: 12px 0 max(16px, env(safe-area-inset-bottom)); transform: none; }
   html[data-mobile='true'] .blocknote-workspace .bn-side-menu { display: none !important; }
 }
 

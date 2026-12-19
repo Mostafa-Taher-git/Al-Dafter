@@ -330,11 +330,22 @@ function createPageInside(draft: LocalState, input: { title: string; icon?: stri
 function insertBlocksInside(draft: LocalState, pageId: string, inputs: NewBlockInput[]): BlockRecord[] {
   assertEditable(draft, pageId);
   const timestamp = now();
-  let position = draft.snapshot.blocks.filter((block) => block.pageId === pageId).reduce((max, block) => Math.max(max, block.position), -1) + 1;
   const created = inputs.map((input) => {
+    const siblings = draft.snapshot.blocks.filter((block) => block.pageId === pageId);
+    let position: number;
+    if (input.afterId) {
+      const after = siblings.find((candidate) => candidate.id === input.afterId);
+      if (!after) throw new Error('The block to insert after was not found.');
+      position = after.position + 1;
+      for (const sibling of siblings) {
+        if (sibling.position >= position) sibling.position += 1;
+      }
+    } else {
+      position = siblings.reduce((max, block) => Math.max(max, block.position), -1) + 1;
+    }
     const block: BlockRecord = {
       id: id(), pageId, kind: input.kind, content: sanitizeContent(input.content ?? ''), checked: Boolean(input.checked),
-      data: input.data ?? {}, position: input.afterId ? position : position++, revision: 1, createdAt: timestamp, updatedAt: timestamp,
+      data: input.data ?? {}, position, revision: 1, createdAt: timestamp, updatedAt: timestamp,
     };
     draft.snapshot.blocks.push(block);
     return block;
@@ -562,14 +573,32 @@ export const localApi: ALDafterApi = {
       const block = draft.snapshot.blocks.find((item) => item.id === blockId);
       if (!block) throw new Error('Block not found.');
       assertEditable(draft, block.pageId);
+      if (options.expectedRevision !== undefined && options.expectedRevision !== block.revision) {
+        throw new Error('This block changed in another window. Reload it before saving.');
+      }
+      if (afterId === blockId || options.beforeId === blockId) return;
       const siblings = draft.snapshot.blocks.filter((item) => item.pageId === block.pageId).sort((a, b) => a.position - b.position);
-      siblings.splice(siblings.indexOf(block), 1);
-      const index = afterId ? siblings.findIndex((item) => item.id === afterId) + 1 : siblings.length;
-      siblings.splice(index, 0, block);
-      siblings.forEach((item, position) => { item.position = position; });
-      if (options.data) block.data = options.data;
-      block.revision += 1;
-      block.updatedAt = now();
+      const remaining = siblings.filter((item) => item.id !== blockId);
+      let insertIndex: number;
+      if (options.beforeId) {
+        const beforeIndex = remaining.findIndex((item) => item.id === options.beforeId);
+        if (beforeIndex < 0) throw new Error('The target block was not found.');
+        insertIndex = beforeIndex;
+      } else if (afterId) {
+        const afterIndex = remaining.findIndex((item) => item.id === afterId);
+        if (afterIndex < 0) throw new Error('The target block was not found.');
+        insertIndex = afterIndex + 1;
+      } else {
+        insertIndex = remaining.length;
+      }
+      remaining.splice(insertIndex, 0, block);
+      const timestamp = now();
+      remaining.forEach((item, position) => { item.position = position; item.updatedAt = timestamp; });
+      if (options.data !== undefined) {
+        block.data = options.data;
+        block.revision += 1;
+      }
+      block.updatedAt = timestamp;
     }),
     delete: async (blockId) => mutate((draft) => {
       const block = draft.snapshot.blocks.find((item) => item.id === blockId);

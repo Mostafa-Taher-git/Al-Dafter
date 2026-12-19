@@ -548,7 +548,10 @@ function recordData(block: AnyBlock, depth: number): Json {
 
 function recordContent(block: AnyBlock): string {
   if (['whiteboard', 'equation', 'toc', 'breadcrumb', 'columnList', 'inlinePage', 'textTable', 'htmlEmbed', 'mermaid', 'tabs'].includes(block.type)) return '';
-  if (block.type === 'codeBlock') return `<p>${escapeHtml(plainContentText(block.content))}</p>`;
+  if (block.type === 'codeBlock') {
+    const text = plainContentText(block.content);
+    return text ? `<p>${escapeHtml(text)}</p>` : '';
+  }
   const inline = inlineToHtml(block.content);
   return inline ? sanitizeContent(`<p>${inline}</p>`) : '';
 }

@@ -1026,7 +1026,8 @@ export default function App(): React.ReactElement {
     const run = settingsMutationRef.current.then(async (): Promise<void> => {
       try {
         const current = settingsRef.current.inboxItems ?? [];
-        const next = [item, ...current].slice(0, 100);
+        const deduped = current.filter((existing) => existing.archived || existing.text !== item.text || existing.kind !== item.kind);
+        const next = [item, ...deduped].slice(0, 100);
         const saved = await api.settings.merge<AppSettings>('app-settings', { inboxItems: next }, DEFAULT_SETTINGS);
         const merged = { ...DEFAULT_SETTINGS, ...saved };
         settingsRef.current = merged;

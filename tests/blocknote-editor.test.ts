@@ -54,10 +54,12 @@ describe('BlockNote ↔ BlockRecord persistence', () => {
       makeBlock('callout', '<p>Note</p>', { icon: '🔥', color: 'red' }, false, 0),
       makeBlock('toggle', '<p>Header</p>', { collapsed: true }, false, 1),
       makeBlock('code', '<p>const x = 1;</p>', { language: 'javascript' }, false, 2),
+      makeBlock('code', '', { language: 'text' }, false, 3),
     ]);
     expect(records[0]).toMatchObject({ kind: 'callout', data: { icon: '🔥', color: 'red' } });
     expect(records[1]).toMatchObject({ kind: 'toggle', data: { collapsed: true } });
     expect(records[2]).toMatchObject({ kind: 'code', data: { language: 'javascript' } });
+    expect(records[3]).toMatchObject({ kind: 'code', content: '', data: { language: 'text' } });
   });
 
   it('round-trips equations and tables', () => {
