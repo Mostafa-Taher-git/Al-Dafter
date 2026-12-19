@@ -145,11 +145,12 @@ function settingsRows(): Array<{ key: string; value: unknown }> {
 
 function metaRows(): Array<{ key: string; value: unknown }> {
   const rows: Array<{ key: string; value: unknown }> = Object.entries(state.meta)
-    .filter(([key]) => key !== 'workspaceHome' && key !== 'workspaceCustomEmoji' && key !== 'workspaceCoverAlbum')
+    .filter(([key]) => key !== 'workspaceHome' && key !== 'workspaceCustomEmoji' && key !== 'workspaceCoverAlbum' && key !== 'workspaceSettings')
     .map(([key, value]) => ({ key, value }));
   if (state.snapshot.home) rows.push({ key: 'workspaceHome', value: state.snapshot.home });
   if (state.snapshot.customEmoji !== undefined) rows.push({ key: 'workspaceCustomEmoji', value: state.snapshot.customEmoji });
   if (state.snapshot.coverAlbum !== undefined) rows.push({ key: 'workspaceCoverAlbum', value: state.snapshot.coverAlbum });
+  if (state.snapshot.workspaceSettings) rows.push({ key: 'workspaceSettings', value: state.snapshot.workspaceSettings });
   return rows;
 }
 
@@ -228,15 +229,18 @@ export async function initializeLocalApi(): Promise<void> {
     const settingsCoverAlbum = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
       ? (appSettings as Record<string, unknown>).coverAlbum
       : undefined;
+    const settingsWorkspace = normalizeWorkspaceSettings(appSettings);
     const storedSnapshotMeta = normalizeWorkspaceSnapshot({
       ...emptyWorkspaceSnapshot(),
       home: settingsHome ?? state.meta.workspaceHome,
       customEmoji: settingsCustomEmoji ?? state.meta.workspaceCustomEmoji,
       coverAlbum: settingsCoverAlbum ?? state.meta.workspaceCoverAlbum,
+      workspaceSettings: settingsWorkspace ?? state.meta.workspaceSettings,
     });
     if (storedSnapshotMeta.home) state.snapshot.home = storedSnapshotMeta.home;
     if (storedSnapshotMeta.customEmoji !== undefined) state.snapshot.customEmoji = storedSnapshotMeta.customEmoji;
     if (storedSnapshotMeta.coverAlbum !== undefined) state.snapshot.coverAlbum = storedSnapshotMeta.coverAlbum;
+    if (storedSnapshotMeta.workspaceSettings) state.snapshot.workspaceSettings = storedSnapshotMeta.workspaceSettings;
     if (persisted.snapshot.assets?.length) state.snapshot.assets = persisted.snapshot.assets;
     else state.snapshot.assets = state.snapshot.assets ?? [];
     if (state.changeVersion > persisted.changeVersion) await persist();
@@ -859,6 +863,8 @@ export const localApi: ALDafterApi = {
     snapshot: async () => {
       await initializeLocalApi();
       const snapshot = clone(state.snapshot);
+      const workspaceSettings = normalizeWorkspaceSettings(state.settings['app-settings']) ?? snapshot.workspaceSettings;
+      if (workspaceSettings) snapshot.workspaceSettings = workspaceSettings;
       if (snapshot.assets) snapshot.assets = snapshot.assets.filter(isCompleteAsset);
       return snapshot;
     },

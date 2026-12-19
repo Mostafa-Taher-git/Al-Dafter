@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { IDBFactory } from 'fake-indexeddb';
 import * as Y from 'yjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   dedupeSidebarGroups,
   findSectionForPage,
@@ -219,6 +220,97 @@ describe('Section password lock cryptography & hierarchy resolution', () => {
         docA.destroy();
         docB.destroy();
       }
+    }
+  });
+
+  it('syncs new sections, page-to-section moves, nested subpages, and locks bidirectionally between Desktop SQLite and Mobile IndexedDB across restarts', async () => {
+    const dirDesktop = mkdtempSync(join(tmpdir(), 'al-dafter-desk-sec-'));
+    const desktopVault = new Vault(dirDesktop);
+    const docDesktop = new Y.Doc();
+    const docMobile = new Y.Doc();
+    const sharedIdb = new IDBFactory();
+    const sharedLocalStorage = new Map<string, string>();
+    const mountMobileRuntime = async () => {
+      vi.resetModules();
+      Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: sharedIdb });
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (key: string) => sharedLocalStorage.get(key) ?? null,
+          setItem: (key: string, value: string) => sharedLocalStorage.set(key, value),
+          removeItem: (key: string) => sharedLocalStorage.delete(key),
+        },
+      });
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: new EventTarget() });
+      const { prepareLocalApi } = await import('../src/renderer/local-api.js');
+      return prepareLocalApi();
+    };
+
+    try {
+      const mobileApi1 = await mountMobileRuntime();
+
+      // 1) Desktop creates new section "Projects", puts existing + new page + nested subpage inside it, and creates locked "Vault".
+      const p1 = desktopVault.createPage({ title: 'Roadmap', icon: '🗺️' }).page;
+      const p2 = desktopVault.createPage({ title: 'Sprint 1', icon: '⚡' }).page;
+      const p2Child = desktopVault.createPage({ title: 'Sprint 1 Notes', icon: '📝', parentId: p2.id }).page;
+      const secretPage = desktopVault.createPage({ title: 'Private Keys', icon: '🔐' }).page;
+      const vaultLock = await hashSectionPassword('MobileDesktop#77', 'Sync hint');
+      desktopVault.mergeSetting('app-settings', {
+        sidebarGroups: [
+          { id: 'private', name: 'Private', pageIds: [] },
+          { id: 'group-projects', name: 'Projects', pageIds: [p1.id, p2.id] },
+          { id: 'group-vault', name: 'Vault', pageIds: [secretPage.id], passwordLock: vaultLock },
+        ],
+      }, {});
+
+      // Sync Desktop -> Mobile.
+      applySnapshotToDoc(docDesktop, desktopVault.getWorkspaceSnapshot());
+      Y.applyUpdate(docMobile, Y.encodeStateAsUpdate(docDesktop), 'remote');
+      await mobileApi1.p2p.apply(snapshotFromDoc(docMobile));
+
+      const mobileSettings1 = await mobileApi1.settings.get<{ sidebarGroups?: SidebarGroup[] }>('app-settings', {});
+      const mobilePages1 = await mobileApi1.pages.list();
+      expect(mobileSettings1.sidebarGroups?.map((g) => g.name)).toEqual(['Private', 'Projects', 'Vault']);
+      expect(mobileSettings1.sidebarGroups?.find((g) => g.id === 'group-projects')?.pageIds).toEqual([p1.id, p2.id].sort());
+      expect(mobilePages1.find((p) => p.id === p2Child.id)?.parentId).toBe(p2.id);
+      const syncedLock = mobileSettings1.sidebarGroups?.find((g) => g.id === 'group-vault')?.passwordLock;
+      expect(syncedLock).toEqual(vaultLock);
+      await expect(verifySectionPassword('MobileDesktop#77', syncedLock!)).resolves.toBe(true);
+
+      // 2) Mobile creates a new section "Study", moves Roadmap (p1) from Projects -> Study, adds new mobile page under Study.
+      const mobilePage = (await mobileApi1.pages.create({ title: 'Mobile Study Guide', icon: '📘' })).page;
+      const updatedMobileGroups: SidebarGroup[] = [
+        { id: 'private', name: 'Private', pageIds: [] },
+        { id: 'group-projects', name: 'Projects', pageIds: [p2.id] },
+        { id: 'group-vault', name: 'Vault', pageIds: [secretPage.id], passwordLock: vaultLock },
+        { id: 'group-study', name: 'Study', pageIds: [p1.id, mobilePage.id] },
+      ];
+      await mobileApi1.settings.merge('app-settings', { sidebarGroups: updatedMobileGroups }, {});
+
+      // Simulate cold Mobile restart (re-hydrate fresh module from IndexedDB/localStorage) BEFORE syncing back!
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const mobileApiRestarted = await mountMobileRuntime();
+      const restartedMobileSnapshot = await mobileApiRestarted.p2p.snapshot();
+      expect(restartedMobileSnapshot.workspaceSettings?.sidebarGroups?.map((g) => g.name)).toEqual(['Private', 'Projects', 'Vault', 'Study']);
+
+      // Sync Mobile -> Desktop.
+      applySnapshotToDoc(docMobile, restartedMobileSnapshot);
+      Y.applyUpdate(docDesktop, Y.encodeStateAsUpdate(docMobile), 'remote');
+      desktopVault.applyWorkspaceSnapshot(snapshotFromDoc(docDesktop));
+
+      const desktopSettingsAfter = desktopVault.getSetting<{ sidebarGroups?: SidebarGroup[] }>('app-settings', {});
+      const desktopGroups = desktopSettingsAfter.sidebarGroups ?? [];
+      expect(desktopGroups.map((g) => g.name)).toEqual(['Private', 'Projects', 'Vault', 'Study']);
+      expect(desktopGroups.find((g) => g.id === 'group-projects')?.pageIds).toEqual([p2.id]);
+      expect(desktopGroups.find((g) => g.id === 'group-study')?.pageIds).toEqual([p1.id, mobilePage.id].sort());
+      expect(desktopGroups.find((g) => g.id === 'group-vault')?.passwordLock).toEqual(vaultLock);
+      expect(desktopVault.listPages().some((p) => p.id === mobilePage.id && p.title === 'Mobile Study Guide')).toBe(true);
+    } finally {
+      docDesktop.destroy();
+      docMobile.destroy();
+      desktopVault.close();
+      rmSync(dirDesktop, { recursive: true, force: true });
     }
   });
 });
