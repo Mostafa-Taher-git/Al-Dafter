@@ -214,6 +214,7 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     const notebookMenu = page.getByRole('menu', { name: 'Notebook menu' });
     await expect(notebookMenu).toBeVisible();
     await expect(notebookMenu.getByRole('menuitem', { name: 'Notebook settings', exact: true })).toBeFocused();
+    await expect(notebookMenu.getByRole('menuitem', { name: 'Updates', exact: true })).toHaveCount(0);
     await expect(notebookMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
     const notebookBox = await notebookMenu.boundingBox();
     const workspaceBox = await workspaceButton.boundingBox();

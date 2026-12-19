@@ -1,6 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, Download,
+  ArrowLeft, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Download,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
   Inbox, Lock, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
   SlidersHorizontal, Star, Trash2, Unlock, X, type LucideIcon,
@@ -364,7 +364,7 @@ function SidebarFooter({
             <FooterWorkspaceIcon icon={workspaceIcon} name={notebookName} />
             <span className="workspace-button-title" dir="auto">{notebookName}</span>
             <span className={`sidebar-sync-dot sync-${p2pStatus.state}`} title={p2pStatus.message ?? (p2pStatus.state === 'synced' ? `${p2pStatus.peers} peers online` : p2pStatus.state)} aria-hidden="true" />
-            <ChevronDown className="workspace-button-chevron" size={14} aria-hidden="true" />
+            <ChevronsUpDown className="workspace-button-chevron" size={14} aria-hidden="true" />
           </button>
         }
       >
@@ -375,7 +375,6 @@ function SidebarFooter({
         <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('general'); }}><Settings size={16} />Notebook settings</button>
         <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sidebar'); }}><SlidersHorizontal size={16} />Customize sidebar</button>
         <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sync'); }}><Network size={16} />Sync &amp; devices</button>
-        <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Download size={16} />Updates</button>
         <div className="sidebar-popover-note">Stored on this device · No account required</div>
       </NotionPopover>
 
