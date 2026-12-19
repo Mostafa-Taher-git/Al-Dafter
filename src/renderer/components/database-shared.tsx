@@ -216,7 +216,21 @@ export function normalizeViews(database: DatabaseDetail['database']): SavedDatab
     });
     if (views.length > 0) return views;
   }
-  return [{ id: 'default', name: viewLabel(database, database.viewType), type: database.viewType, config: normalizeSavedConfig(database, database.viewType, baseConfig) }];
+  const fallbackFilters = normalizeFilters(baseConfig.filters);
+  const fallbackFilterGroup = normalizeFilterGroup(baseConfig.filterGroup ?? { id: 'root', mode: 'and', rules: fallbackFilters, groups: [] });
+  const fallbackSorts = normalizeSorts(baseConfig.sorts);
+  delete baseConfig.filters;
+  delete baseConfig.filterGroup;
+  delete baseConfig.sorts;
+  return [{
+    id: 'default',
+    name: viewLabel(database, database.viewType),
+    type: database.viewType,
+    config: normalizeSavedConfig(database, database.viewType, baseConfig),
+    filters: flattenFilterRules(fallbackFilterGroup),
+    filterGroup: fallbackFilterGroup,
+    sorts: fallbackSorts,
+  }];
 }
 
 export function filterOperators(column: DatabaseColumn | undefined): FilterOperator[] {

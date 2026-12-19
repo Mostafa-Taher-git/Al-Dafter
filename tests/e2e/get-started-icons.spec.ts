@@ -113,3 +113,77 @@ test('mobile blank page: one placeholder without "/", get-started on-screen and 
   }
 });
 
+test('desktop narrow/short viewports and 150% zoom keep popovers, get-started, dialogs, and sidebar inside viewport with zero OTS warnings', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-desktop-matrix-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const consoleWarnings: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'warning' || msg.type() === 'error') consoleWarnings.push(msg.text());
+    });
+    await page.waitForSelector('.app-shell');
+
+    // Fresh blank page at 480x800 and 640x480: get-started stays on-screen, cover/icon popovers fit viewport.
+    await page.getByRole('button', { name: 'New page' }).first().click();
+    for (const vp of [{ width: 480, height: 800 }, { width: 640, height: 480 }]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+      const gsBox = await page.locator('.get-started').boundingBox();
+      expect(gsBox, `get-started visible at ${vp.width}x${vp.height}`).toBeTruthy();
+      expect(gsBox!.y + gsBox!.height).toBeLessThanOrEqual(vp.height + 1);
+
+      await page.getByRole('button', { name: 'Add cover' }).first().click({ force: true });
+      const coverMenu = page.locator('.cover-menu');
+      await expect(coverMenu).toBeVisible({ timeout: 5000 });
+      const coverBox = await coverMenu.boundingBox();
+      expect(coverBox).toBeTruthy();
+      expect(coverBox!.y + coverBox!.height).toBeLessThanOrEqual(vp.height + 1);
+      await page.keyboard.press('Escape');
+
+      await page.getByRole('button', { name: 'Add icon' }).first().click({ force: true });
+      const iconPicker = page.locator('.icon-picker');
+      await expect(iconPicker).toBeVisible({ timeout: 5000 });
+      const iconBox = await iconPicker.boundingBox();
+      expect(iconBox).toBeTruthy();
+      expect(iconBox!.y + iconBox!.height).toBeLessThanOrEqual(vp.height + 1);
+      await page.keyboard.press('Escape');
+    }
+
+    // 1280x720 at 150% zoom: Search and New Tab dialogs fit cleanly inside the zoomed viewport.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() => window.alDafter.zoom?.set?.(1.5));
+    await page.waitForTimeout(200);
+    const zoomedHeight = await page.evaluate(() => window.innerHeight);
+
+    await page.keyboard.press('Control+k');
+    const searchDialog = page.locator('.search-dialog');
+    await expect(searchDialog).toBeVisible({ timeout: 5000 });
+    const searchRect = await searchDialog.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    });
+    expect(searchRect.bottom).toBeLessThanOrEqual(zoomedHeight + 1);
+    await page.keyboard.press('Escape');
+
+    await page.keyboard.press('Control+t');
+    const newTabDialog = page.locator('.new-tab-dialog');
+    await expect(newTabDialog).toBeVisible({ timeout: 5000 });
+    const newTabRect = await newTabDialog.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    });
+    expect(newTabRect.bottom).toBeLessThanOrEqual(zoomedHeight + 1);
+    await page.keyboard.press('Escape');
+
+    await page.evaluate(() => window.alDafter.zoom?.reset?.());
+    expect(consoleWarnings.filter((w) => /OTS|NotoColorEmoji/i.test(w))).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+

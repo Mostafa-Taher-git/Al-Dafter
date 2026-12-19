@@ -1533,8 +1533,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 side="bottom"
                 align="start"
               >
-                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
-                <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onClick={() => setViewDisplayOpen((open) => !open)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
+                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
+                <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onMouseEnter={() => setViewDisplayOpen(true)} onClick={() => setViewDisplayOpen((open) => !open)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
                 {viewDisplayOpen && (
                   <div className="view-tab-submenu" role="menu" aria-label="Display as">
                     {types.map((type) => (
@@ -1544,12 +1544,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     ))}
                   </div>
                 )}
-                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void switchView(view.id).then(() => openViewSettings('main')); }}><SlidersHorizontal size={14} />Edit view</button>
-                <button type="button" role="menuitem" onClick={() => void updateView(view.id, { locked: !view.locked })}><Lock size={14} />{view.locked ? 'Unlock view' : 'Lock view'}</button>
-                <button type="button" role="menuitem" onClick={() => void duplicateView(view.id)}><Copy size={14} />Duplicate view</button>
-                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
-                {database.pageId && onOpenPage && <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
-                <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
+                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); void switchView(view.id).then(() => openViewSettings('main')); }}><SlidersHorizontal size={14} />Edit view</button>
+                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => void updateView(view.id, { locked: !view.locked })}><Lock size={14} />{view.locked ? 'Unlock view' : 'Lock view'}</button>
+                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => void duplicateView(view.id)}><Copy size={14} />Duplicate view</button>
+                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
+                {database.pageId && onOpenPage && <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
+                <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
               </NotionPopover>
             );
           })()}

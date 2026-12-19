@@ -129,10 +129,13 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(page.locator('body')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
     await expect(page.locator('.workspace-tab-list')).not.toContainText('Secret Subnote');
 
-    // 8. New Tab switcher (Ctrl+T) hides locked DB rows and redacts parentPath (P1-4)!
+    // 8. New Tab switcher (Ctrl+T) hides locked items from unfiltered default Recents, hides locked DB rows, and redacts parentPath (P1-4 / P2-4)!
     await page.keyboard.press('Control+t');
     const newTabInput = page.getByRole('combobox', { name: 'Open in new tab' });
     await expect(newTabInput).toBeVisible();
+    await expect(page.locator('.new-tab-results')).not.toContainText('Secret Dossier');
+    await expect(page.locator('.new-tab-results')).not.toContainText('Secret Subnote');
+    await expect(page.locator('.new-tab-results')).not.toContainText('Secret Tracker');
     await newTabInput.fill('SECRET_TASK_ROW_GAMMA');
     await page.waitForTimeout(200);
     await expect(page.locator('.new-tab-results')).not.toContainText('SECRET_TASK_ROW_GAMMA');
@@ -143,6 +146,18 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(page.locator('.new-tab-preview-card.is-locked')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.new-tab-dialog')).not.toContainText('TOP_SECRET_MARKER_ALPHA');
     await page.keyboard.press('Escape');
+
+    // 8b. Hash-only navigation to a locked page (#page=<id> without reload) prompts SectionUnlockDialog with zero leak (P3-5)!
+    const secretParentId = await page.evaluate(async () => {
+      const all = await window.alDafter.pages.list();
+      return all.find((p) => p.title === 'Secret Dossier')?.id ?? null;
+    });
+    expect(secretParentId).toBeTruthy();
+    await page.evaluate((id) => { window.location.hash = `page=${id}`; }, secretParentId);
+    await expect(page.locator('.section-lock-dialog')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('body')).not.toContainText('TOP_SECRET_MARKER_ALPHA');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.section-lock-dialog')).toHaveCount(0);
 
     // 9. Inline page block to locked Secret Dossier on Public Landing: not draggable, grip menu prompts instead of mutating (P0-1)!
     await page.locator('.tree-page-link').filter({ hasText: 'Public Landing' }).first().click();

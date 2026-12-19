@@ -82,8 +82,9 @@ export function NewTabDialog({
 
   const pageMatches = useCallback((page: PageRecord): boolean => {
     const lockedSection = getLockedSectionForPage(page.id, pages, groups, unlockedMap);
-    // Never expose hidden database row pages from locked sections in the switcher.
-    if (lockedSection && page.hiddenInTree) return false;
+    // Never expose hidden database row pages from locked sections, and omit locked
+    // pages from the unfiltered default Recents list (still findable by explicit title search).
+    if (lockedSection && (page.hiddenInTree || !needle)) return false;
     if (needle) {
       const inTitle = (page.title || 'Untitled').toLowerCase().includes(needle);
       const inPath = !titleOnly && !lockedSection && pageAncestors(page, pages).some((ancestor) => (ancestor.title || 'Untitled').toLowerCase().includes(needle));
@@ -102,7 +103,11 @@ export function NewTabDialog({
   const databaseItems = useMemo<SwitcherItem[]>(() => {
     if (typeFilter === 'pages' || typeFilter === 'favorites') return [];
     return databases
-      .filter((database) => !needle || database.name.toLowerCase().includes(needle))
+      .filter((database) => {
+        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
+        if (lockedSection && !needle) return false;
+        return !needle || database.name.toLowerCase().includes(needle);
+      })
       .map((database) => {
         const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
         return {

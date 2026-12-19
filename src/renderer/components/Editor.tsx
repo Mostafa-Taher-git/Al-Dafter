@@ -37,7 +37,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
     if (!container) return;
     const measure = (): void => {
       const available = container.clientWidth;
-      if (available <= 0) return;
+      if (available <= 0 && container.offsetParent === null) return;
       const circle = container.querySelector<HTMLElement>('.get-started-circle');
       const size = circle?.getBoundingClientRect().width || 34;
       const gap = Number.parseFloat(getComputedStyle(container).columnGap || '') || 8;

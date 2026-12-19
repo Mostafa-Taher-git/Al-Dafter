@@ -3,7 +3,8 @@ import {
   EMPTY_GROUP_KEY, aggregateRows, evaluateFilterGroup, filterGroupFromRules,
   groupDatabaseRows, isEmptyCell, normalizeFilterGroup, sortDatabaseRows,
 } from '../src/shared/database-query.js';
-import type { DatabaseColumn, DatabaseRowRecord } from '../src/shared/types.js';
+import type { DatabaseColumn, DatabaseDetail, DatabaseRowRecord } from '../src/shared/types.js';
+import { normalizeViews } from '../src/renderer/components/database-shared.js';
 
 const columns: DatabaseColumn[] = [
   { id: 'title', name: 'Name', type: 'text' },
@@ -194,5 +195,45 @@ describe('database query engine', () => {
     expect(aggregateRows(hugeRows, columns[3], 'dateRange')).toBe('10 days');
     expect(aggregateRows(hugeRows, columns[3], 'earliest')).not.toBe('—');
     expect(aggregateRows(hugeRows, columns[3], 'latest')).not.toBe('—');
+  });
+
+  it('preserves top-level filterGroup, filters, and sorts in normalizeViews when views[] is absent', () => {
+    const baseDb = (viewConfig: Record<string, unknown>): DatabaseDetail => ({
+      id: 'db-1',
+      name: 'Tasks',
+      description: '',
+      icon: null,
+      pageId: null,
+      viewType: 'table',
+      viewConfig,
+      schema: columns,
+      rows,
+      revision: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    const fromGroup = normalizeViews(baseDb({
+      filterGroup: {
+        id: 'root',
+        mode: 'and',
+        rules: [{ id: 'f1', columnId: 'status', operator: 'is', value: 'Done' }],
+        groups: [],
+      },
+      sorts: [{ id: 's1', columnId: 'score', direction: 'desc' }],
+    }));
+    expect(fromGroup).toHaveLength(1);
+    expect(fromGroup[0]?.filterGroup?.rules).toHaveLength(1);
+    expect(fromGroup[0]?.filterGroup?.rules[0]?.value).toBe('Done');
+    expect(fromGroup[0]?.filters).toHaveLength(1);
+    expect(fromGroup[0]?.sorts).toEqual([{ id: 's1', columnId: 'score', direction: 'desc' }]);
+    expect(fromGroup[0]?.config.filterGroup).toBeUndefined();
+    expect(fromGroup[0]?.config.sorts).toBeUndefined();
+
+    const fromLegacyFilters = normalizeViews(baseDb({
+      filters: [{ id: 'f2', columnId: 'title', operator: 'contains', value: 'Beta' }],
+    }));
+    expect(fromLegacyFilters[0]?.filters).toHaveLength(1);
+    expect(fromLegacyFilters[0]?.filterGroup?.rules[0]?.value).toBe('Beta');
   });
 });

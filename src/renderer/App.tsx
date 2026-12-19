@@ -955,6 +955,24 @@ export default function App(): React.ReactElement {
   }, [openPage, recordHistory, showError]);
 
   useEffect(() => {
+    const onHashChange = (): void => {
+      const params = new URLSearchParams(window.location.hash.slice(1));
+      const linkedPageId = params.get('page');
+      if (linkedPageId) {
+        const target = pagesRef.current.find((page) => page.id === linkedPageId);
+        if (target) { void openPage(target.id); return; }
+      }
+      const linkedDbId = params.get('db');
+      if (linkedDbId) {
+        const targetDb = databasesRef.current.find((database) => database.id === linkedDbId);
+        if (targetDb) openDatabase(targetDb.id);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [openDatabase, openPage]);
+
+  useEffect(() => {
     syncSettingsSnapshot(settings);
   }, [settings]);
 
