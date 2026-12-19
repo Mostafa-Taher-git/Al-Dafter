@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 
-const mock = vi.hoisted(() => ({ rooms: new Map<string, Set<any>>(), providers: [] as any[] }));
+const mock = vi.hoisted(() => ({
+  rooms: new Map<string, Set<any>>(),
+  providers: [] as any[],
+  webrtcOnline: true,
+  peerJsInstances: [] as any[],
+}));
 
 vi.mock('y-webrtc', () => {
   class MockWebrtcProvider {
@@ -15,15 +20,17 @@ vi.mock('y-webrtc', () => {
       peers.add(this);
       mock.rooms.set(room, peers);
       doc.on('update', this.updateHandler);
-      queueMicrotask(() => {
-        for (const peer of existing) Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(peer.doc), 'mock-transport');
-        const all = Array.from(peers);
-        for (const peer of all) {
-          const others = all.filter((candidate) => candidate !== peer).map((_, index) => `peer-${index}`);
-          peer.emit('peers', { added: others, removed: [], webrtcPeers: others, bcPeers: [] });
-        }
-        this.emit('status', { connected: true });
-      });
+      if (mock.webrtcOnline) {
+        queueMicrotask(() => {
+          for (const peer of existing) Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(peer.doc), 'mock-transport');
+          const all = Array.from(peers);
+          for (const peer of all) {
+            const others = all.filter((candidate) => candidate !== peer).map((_, index) => `peer-${index}`);
+            peer.emit('peers', { added: others, removed: [], webrtcPeers: others, bcPeers: [] });
+          }
+          this.emit('status', { connected: true });
+        });
+      }
     }
 
     on(event: string, handler: (value: any) => void): this {
@@ -55,8 +62,18 @@ vi.mock('y-webrtc', () => {
 
 vi.mock('../src/renderer/peerjs-transport.js', () => ({
   PeerJsRoomTransport: class {
-    start(): void {}
-    stop(): void {}
+    constructor(public options: { roomId: string; doc: Y.Doc; onPeers: (peers: number) => void; onError: (message: string) => void }) {
+      mock.peerJsInstances.push(this);
+    }
+    start(): void {
+      const peers = mock.peerJsInstances.filter((item) => item.options.roomId === this.options.roomId);
+      if (peers.length > 1) {
+        for (const peer of peers) peer.options.onPeers(peers.length - 1);
+      }
+    }
+    stop(): void {
+      mock.peerJsInstances = mock.peerJsInstances.filter((item) => item !== this);
+    }
   },
 }));
 
@@ -91,6 +108,8 @@ function workspace(content = '<p>Hello</p>'): WorkspaceSnapshot {
 beforeEach(() => {
   mock.rooms.clear();
   mock.providers = [];
+  mock.webrtcOnline = true;
+  mock.peerJsInstances = [];
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible' } });
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
@@ -99,6 +118,8 @@ beforeEach(() => {
 afterEach(() => {
   mock.rooms.clear();
   mock.providers = [];
+  mock.webrtcOnline = true;
+  mock.peerJsInstances = [];
 });
 
 describe('P2P sync engine', () => {
@@ -407,6 +428,47 @@ describe('P2P sync engine', () => {
       expect(snapshotCalls).toBe(callsAfterInit + 1);
     } finally {
       engine.dispose();
+    }
+  });
+
+  it('publishes existing local state including locked sidebar sections when PeerJS fallback connects without y-webrtc signaling', async () => {
+    mock.webrtcOnline = false;
+    const room = generateP2PRoom();
+    const lock = {
+      salt: 'a'.repeat(32),
+      hash: 'b'.repeat(64),
+      iterations: 100_000,
+      updatedAt: 1_750_000_000_000,
+    };
+    const desktopState = workspace('<p>Desktop secret</p>');
+    desktopState.workspaceSettings = {
+      sidebarGroups: [{ id: 'private', name: 'Private', pageIds: ['page-1'], passwordLock: lock }],
+    };
+    const mobileState = workspace('<p>Desktop secret</p>');
+    mobileState.workspaceSettings = {
+      sidebarGroups: [{ id: 'private', name: 'Private', pageIds: ['page-1'] }],
+    };
+
+    const desktopStore = new MemoryStore(desktopState);
+    const mobileStore = new MemoryStore(mobileState);
+    const desktop = new P2PSyncEngine(desktopStore);
+    const mobile = new P2PSyncEngine(mobileStore);
+    try {
+      await Promise.all([desktop.configure(room), mobile.configure(room)]);
+      // Trigger the 2s PeerJS fallback on both peers when y-webrtc signaling is unreachable.
+      await vi.waitFor(() => {
+        expect(mock.peerJsInstances.length).toBe(2);
+      }, { timeout: 4000 });
+      // Relay wire updates between the two PeerJS transport docs.
+      await vi.waitFor(() => {
+        const [a, b] = mock.peerJsInstances;
+        Y.applyUpdate(b.options.doc, Y.encodeStateAsUpdate(a.options.doc), 'peerjs');
+        Y.applyUpdate(a.options.doc, Y.encodeStateAsUpdate(b.options.doc), 'peerjs');
+        expect(mobileStore.state.workspaceSettings?.sidebarGroups?.[0]?.passwordLock).toEqual(lock);
+      }, { timeout: 4000 });
+    } finally {
+      desktop.dispose();
+      mobile.dispose();
     }
   });
 });

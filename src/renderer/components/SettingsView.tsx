@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bell, BookOpen, Check, ChevronRight, Copy, Database, DatabaseBackup,
   Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, HardDrive, Home, Image as ImageIcon, KeyRound, Languages,
@@ -20,7 +20,7 @@ import type {
   PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
 import { dedupeSidebarGroups, isSectionUnlocked } from '../../shared/section-lock.js';
-import { P2PSyncPanel } from './P2PSyncPanel.js';
+const P2PSyncPanel = lazy(() => import('./P2PSyncPanel.js').then((mod) => ({ default: mod.P2PSyncPanel })));
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { SectionPasswordDialog, type SectionPasswordDialogMode } from './SectionLockDialogs';
@@ -866,7 +866,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
       case 'album':
         return <WorkspaceAlbumPanel onError={onError} />;
       case 'sync':
-        return <P2PSyncPanel settings={settings} status={p2pStatus} onSettings={onSettings} onReconnect={onP2PReconnect} onForceSync={onP2PForceSync} onNotice={onNotice} onError={onError} />;
+        return <Suspense fallback={<div className="view-loading">Loading sync settings…</div>}><P2PSyncPanel settings={settings} status={p2pStatus} onSettings={onSettings} onReconnect={onP2PReconnect} onForceSync={onP2PForceSync} onNotice={onNotice} onError={onError} /></Suspense>;
       case 'updates':
         return <UpdatesPanel onError={onError} onNotice={onNotice} />;
     }

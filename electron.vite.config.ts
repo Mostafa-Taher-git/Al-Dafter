@@ -47,8 +47,63 @@ export default defineConfig({
     plugins: [react()],
     build: {
       target: 'chrome83',
+      chunkSizeWarningLimit: 1200,
       rollupOptions: {
         input: pathFromRoot('src/renderer/index.html'),
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            const normalized = id.replaceAll('\\', '/');
+            if (normalized.includes('/node_modules/react/') || normalized.includes('/node_modules/react-dom/') || normalized.includes('/node_modules/scheduler/')) {
+              return 'vendor-react';
+            }
+            if (
+              normalized.includes('/node_modules/@blocknote/') &&
+              !/\/node_modules\/@blocknote\/core\/dist\/[a-z]{2}(?:-[a-z]+)?-[A-Za-z0-9_-]+\.js$/.test(normalized)
+            ) {
+              return 'vendor-editor';
+            }
+            if (
+              normalized.includes('/node_modules/@tiptap/') ||
+              normalized.includes('/node_modules/prosemirror-') ||
+              normalized.includes('/node_modules/y-prosemirror/') ||
+              normalized.includes('/node_modules/shiki/') ||
+              normalized.includes('/node_modules/@shikijs/') ||
+              normalized.includes('/node_modules/lowlight/') ||
+              normalized.includes('/node_modules/highlight.js/')
+            ) {
+              return 'vendor-editor';
+            }
+            if (normalized.includes('/node_modules/@radix-ui/') || normalized.includes('/node_modules/@ariakit/') || normalized.includes('/node_modules/@floating-ui/')) {
+              return 'vendor-ui';
+            }
+            if (normalized.includes('/node_modules/@tanstack/') || normalized.includes('/node_modules/@dnd-kit/')) {
+              return 'vendor-database';
+            }
+            if (
+              normalized.includes('/node_modules/yjs/') ||
+              normalized.includes('/node_modules/y-webrtc/') ||
+              normalized.includes('/node_modules/peerjs/') ||
+              normalized.includes('/node_modules/lib0/') ||
+              normalized.includes('/node_modules/simple-peer/')
+            ) {
+              return 'vendor-sync';
+            }
+            if (normalized.includes('/node_modules/katex/')) {
+              return 'vendor-math';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            if (normalized.includes('/node_modules/jsqr/') || normalized.includes('/node_modules/qrcode/')) {
+              return 'vendor-qr';
+            }
+            if (normalized.includes('/node_modules/marked/') || normalized.includes('/node_modules/sanitize-html/') || normalized.includes('/node_modules/html-to-text/')) {
+              return 'vendor-markdown';
+            }
+            return undefined;
+          },
+        },
       },
     },
   },

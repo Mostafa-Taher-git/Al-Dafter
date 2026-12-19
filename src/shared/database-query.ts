@@ -62,7 +62,7 @@ function evaluateRule(row: DatabaseRowRecord, column: DatabaseColumn | undefined
   const expected = rule.value.trim();
   const normalized = value.toLocaleLowerCase();
   const target = expected.toLocaleLowerCase();
-  const empty = raw === null || raw === undefined || value.trim() === '';
+  const empty = isEmptyCell(raw);
   switch (rule.operator) {
     case 'isEmpty': return empty;
     case 'isNotEmpty': return !empty;
@@ -70,18 +70,53 @@ function evaluateRule(row: DatabaseRowRecord, column: DatabaseColumn | undefined
     case 'doesNotContain': return !normalized.includes(target);
     case 'startsWith': return normalized.startsWith(target);
     case 'endsWith': return normalized.endsWith(target);
-    case 'isNot': return normalized !== target;
-    case 'is': return column?.type === 'checkbox' ? String(Boolean(raw)) === target : normalized === target;
-    case 'before': return compareDates(raw, expected) < 0;
-    case 'after': return compareDates(raw, expected) > 0;
-    case 'onOrBefore': return compareDates(raw, expected) <= 0;
-    case 'onOrAfter': return compareDates(raw, expected) >= 0;
-    case 'greaterThan': return compareNumbers(raw, expected) > 0;
-    case 'lessThan': return compareNumbers(raw, expected) < 0;
-    case 'greaterOrEqual': return compareNumbers(raw, expected) >= 0;
-    case 'lessOrEqual': return compareNumbers(raw, expected) <= 0;
+    case 'isNot': return !matchesEquals(raw, column, normalized, target);
+    case 'is': return matchesEquals(raw, column, normalized, target);
+    case 'before': {
+      const cmp = compareDates(raw, expected);
+      return cmp !== null && cmp < 0;
+    }
+    case 'after': {
+      const cmp = compareDates(raw, expected);
+      return cmp !== null && cmp > 0;
+    }
+    case 'onOrBefore': {
+      const cmp = compareDates(raw, expected);
+      return cmp !== null && cmp <= 0;
+    }
+    case 'onOrAfter': {
+      const cmp = compareDates(raw, expected);
+      return cmp !== null && cmp >= 0;
+    }
+    case 'greaterThan': {
+      const cmp = compareNumbers(raw, expected);
+      return cmp !== null && cmp > 0;
+    }
+    case 'lessThan': {
+      const cmp = compareNumbers(raw, expected);
+      return cmp !== null && cmp < 0;
+    }
+    case 'greaterOrEqual': {
+      const cmp = compareNumbers(raw, expected);
+      return cmp !== null && cmp >= 0;
+    }
+    case 'lessOrEqual': {
+      const cmp = compareNumbers(raw, expected);
+      return cmp !== null && cmp <= 0;
+    }
     default: return true;
   }
+}
+
+function matchesEquals(raw: CellValue | undefined, column: DatabaseColumn | undefined, normalized: string, target: string): boolean {
+  if (column?.type === 'checkbox') return String(Boolean(raw)) === target;
+  return normalized === target;
+}
+
+export function isEmptyCell(value: CellValue | undefined): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  return false;
 }
 
 export function normalizeSorts(value: unknown): DatabaseSort[] {
@@ -105,9 +140,10 @@ export function sortDatabaseRows(rows: DatabaseRowRecord[], columns: DatabaseCol
       const column = columnMap.get(sort.columnId);
       const firstValue = first.cells[sort.columnId];
       const secondValue = second.cells[sort.columnId];
-      const firstEmpty = firstValue === null || firstValue === undefined || firstValue === '';
-      const secondEmpty = secondValue === null || secondValue === undefined || secondValue === '';
+      const firstEmpty = isEmptyCell(firstValue);
+      const secondEmpty = isEmptyCell(secondValue);
       if (firstEmpty !== secondEmpty) return firstEmpty ? 1 : -1;
+      if (firstEmpty && secondEmpty) continue;
       const result = compareValues(firstValue, secondValue, column);
       if (result !== 0) return sort.direction === 'desc' ? -result : result;
     }
@@ -116,17 +152,25 @@ export function sortDatabaseRows(rows: DatabaseRowRecord[], columns: DatabaseCol
 }
 
 function compareValues(first: CellValue | undefined, second: CellValue | undefined, column?: DatabaseColumn): number {
-  const firstEmpty = first === null || first === undefined || first === '';
-  const secondEmpty = second === null || second === undefined || second === '';
+  const firstEmpty = isEmptyCell(first);
+  const secondEmpty = isEmptyCell(second);
   if (firstEmpty && secondEmpty) return 0;
   if (firstEmpty) return 1;
   if (secondEmpty) return -1;
-  if (column?.type === 'number') return Number(first) - Number(second);
+  if (column?.type === 'number') {
+    const firstNum = parseFiniteNumber(first);
+    const secondNum = parseFiniteNumber(second);
+    if (firstNum !== null && secondNum !== null) return firstNum - secondNum;
+    if (firstNum !== null) return -1;
+    if (secondNum !== null) return 1;
+  }
   if (column?.type === 'checkbox') return Number(Boolean(first)) - Number(Boolean(second));
   if (column?.type === 'date') {
     const firstTime = parseDateStart(first);
     const secondTime = parseDateStart(second);
     if (firstTime !== null && secondTime !== null) return firstTime - secondTime;
+    if (firstTime !== null) return -1;
+    if (secondTime !== null) return 1;
   }
   if ((column?.type === 'select' || column?.type === 'status' || column?.type === 'multiSelect') && column.options) {
     const firstIndex = column.options.indexOf(String(first));
@@ -142,32 +186,45 @@ export interface DatabaseRowGroup {
   rows: DatabaseRowRecord[];
 }
 
+export const EMPTY_GROUP_KEY = '\u0000__empty__';
+
 export function groupDatabaseRows(rows: DatabaseRowRecord[], column: DatabaseColumn | undefined, optionOrder?: string[]): DatabaseRowGroup[] {
   if (!column) return [{ key: '', label: 'Ungrouped', rows }];
   const groups = new Map<string, DatabaseRowRecord[]>();
+  const emptyRows: DatabaseRowRecord[] = [];
   for (const row of rows) {
-    const value = cellText(row.cells[column.id]).trim();
-    const key = value || '__empty__';
-    const list = groups.get(key) ?? [];
+    const raw = row.cells[column.id];
+    if (isEmptyCell(raw)) {
+      emptyRows.push(row);
+      continue;
+    }
+    const value = cellText(raw).trim();
+    const list = groups.get(value) ?? [];
     list.push(row);
-    groups.set(key, list);
+    groups.set(value, list);
   }
   const keys = Array.from(groups.keys());
   const ordered = optionOrder
     ? [...optionOrder.filter((key) => groups.has(key)), ...keys.filter((key) => !optionOrder.includes(key))]
     : keys;
-  return ordered.map((key) => ({ key, label: key === '__empty__' ? 'No value' : key, rows: groups.get(key) ?? [] }));
+  const result: DatabaseRowGroup[] = ordered.map((key) => ({ key, label: key, rows: groups.get(key) ?? [] }));
+  if (emptyRows.length > 0) {
+    let emptyKey = EMPTY_GROUP_KEY;
+    while (groups.has(emptyKey)) emptyKey += '_';
+    result.push({ key: emptyKey, label: 'No value', rows: emptyRows });
+  }
+  return result;
 }
 
 export function aggregateRows(rows: DatabaseRowRecord[], column: DatabaseColumn, aggregation: DatabaseAggregation): string {
   const values = rows.map((row) => row.cells[column.id])
-    .filter((value): value is CellValue => value !== null && value !== undefined && value !== '');
+    .filter((value): value is CellValue => !isEmptyCell(value));
   const count = rows.length;
   const formatPercent = (part: number): string => `${count === 0 ? 0 : Math.round(part / count * 100)}%`;
   switch (aggregation) {
     case 'countAll': return String(count);
     case 'countValues': return String(values.length);
-    case 'countUnique': return String(new Set(values.map(cellText)).size);
+    case 'countUnique': return String(new Set(values.map((value) => cellText(value).trim())).size);
     case 'countEmpty': return String(count - values.length);
     case 'countNotEmpty': return String(values.length);
     case 'percentEmpty': return formatPercent(count - values.length);
@@ -176,20 +233,43 @@ export function aggregateRows(rows: DatabaseRowRecord[], column: DatabaseColumn,
     case 'latest': return formatDateBound(values, false);
     case 'dateRange': {
       const dates = values.map(parseDateStart).filter((value): value is number => value !== null);
-      if (dates.length === 0) return '—';
-      return `${Math.max(1, Math.round((Math.max(...dates) - Math.min(...dates)) / 86_400_000))} days`;
+      const bounds = numberBounds(dates);
+      if (!bounds) return '—';
+      const days = Math.max(1, Math.round((bounds.max - bounds.min) / 86_400_000));
+      return `${days} ${days === 1 ? 'day' : 'days'}`;
     }
-    case 'sum': return formatNumber(values.reduce<number>((total, value) => total + Number(value ?? 0), 0));
-    case 'average': return values.length ? formatNumber(values.reduce<number>((total, value) => total + Number(value ?? 0), 0) / values.length) : '—';
+    case 'sum': {
+      const numbers = extractFiniteNumbers(values);
+      let total = 0;
+      for (const value of numbers) total += value;
+      return formatNumber(total);
+    }
+    case 'average': {
+      const numbers = extractFiniteNumbers(values);
+      if (numbers.length === 0) return '—';
+      let total = 0;
+      for (const value of numbers) total += value;
+      return formatNumber(total / numbers.length);
+    }
     case 'median': {
-      if (values.length === 0) return '—';
-      const sorted = values.map(Number).sort((a, b) => a - b);
+      const numbers = extractFiniteNumbers(values);
+      if (numbers.length === 0) return '—';
+      const sorted = numbers.slice().sort((a, b) => a - b);
       const middle = Math.floor(sorted.length / 2);
       return formatNumber(sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2);
     }
-    case 'min': return values.length ? formatNumber(Math.min(...values.map(Number))) : '—';
-    case 'max': return values.length ? formatNumber(Math.max(...values.map(Number))) : '—';
-    case 'range': return values.length ? formatNumber(Math.max(...values.map(Number)) - Math.min(...values.map(Number))) : '—';
+    case 'min': {
+      const bounds = numberBounds(extractFiniteNumbers(values));
+      return bounds ? formatNumber(bounds.min) : '—';
+    }
+    case 'max': {
+      const bounds = numberBounds(extractFiniteNumbers(values));
+      return bounds ? formatNumber(bounds.max) : '—';
+    }
+    case 'range': {
+      const bounds = numberBounds(extractFiniteNumbers(values));
+      return bounds ? formatNumber(bounds.max - bounds.min) : '—';
+    }
     default: return '—';
   }
 }
@@ -197,8 +277,9 @@ export function aggregateRows(rows: DatabaseRowRecord[], column: DatabaseColumn,
 export function dateRange(value: CellValue | undefined): { start: number; end: number } | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const parts = value.split(',').map((part) => parseDateStart(part.trim())).filter((part): part is number => part !== null);
-  if (parts.length === 0) return null;
-  return { start: Math.min(...parts), end: Math.max(...parts) };
+  const bounds = numberBounds(parts);
+  if (!bounds) return null;
+  return { start: bounds.min, end: bounds.max };
 }
 
 function cellText(value: CellValue | undefined): string {
@@ -207,17 +288,49 @@ function cellText(value: CellValue | undefined): string {
   return String(value);
 }
 
-function compareNumbers(first: CellValue | undefined, second: string): number {
-  const left = Number(first);
-  const right = Number(second);
-  if (!Number.isFinite(left) || !Number.isFinite(right)) return 0;
+function parseFiniteNumber(value: CellValue | undefined): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function extractFiniteNumbers(values: CellValue[]): number[] {
+  const result: number[] = [];
+  for (const value of values) {
+    const parsed = parseFiniteNumber(value);
+    if (parsed !== null) result.push(parsed);
+  }
+  return result;
+}
+
+function numberBounds(values: number[]): { min: number; max: number } | null {
+  if (values.length === 0) return null;
+  let min = values[0]!;
+  let max = values[0]!;
+  for (let index = 1; index < values.length; index += 1) {
+    const value = values[index]!;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return { min, max };
+}
+
+function compareNumbers(first: CellValue | undefined, second: string): number | null {
+  const left = parseFiniteNumber(first);
+  const right = parseFiniteNumber(second);
+  if (left === null || right === null) return null;
   return left - right;
 }
 
-function compareDates(first: CellValue | undefined, second: string): number {
+function compareDates(first: CellValue | undefined, second: string): number | null {
   const left = parseDateStart(first);
   const right = parseDateStart(second);
-  if (left === null || right === null) return 0;
+  if (left === null || right === null) return null;
   return left - right;
 }
 
@@ -230,8 +343,9 @@ function parseDateStart(value: CellValue | undefined): number | null {
 
 function formatDateBound(values: CellValue[], earliest: boolean): string {
   const dates = values.map(parseDateStart).filter((value): value is number => value !== null);
-  if (dates.length === 0) return '—';
-  const value = earliest ? Math.min(...dates) : Math.max(...dates);
+  const bounds = numberBounds(dates);
+  if (!bounds) return '—';
+  const value = earliest ? bounds.min : bounds.max;
   return new Date(value).toLocaleDateString();
 }
 

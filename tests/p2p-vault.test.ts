@@ -140,8 +140,14 @@ describe('P2P SQLite bridge', () => {
     const comment = source.addComment(page.id, '<p>Looks great!</p>', null, { blockId: inserted[1]!.id, text: 'highlighted anchor' });
     source.toggleCommentReaction(comment.id, `asset:${emojiAssetId}`, 'Mostafa');
 
-    const sidebarGroups = [{ id: 'work', name: 'Work', pageIds: [page.id] }];
+    const sidebarGroups = [{
+      id: 'work',
+      name: 'Work',
+      pageIds: [page.id],
+      passwordLock: { salt: '1'.repeat(32), hash: '2'.repeat(64), iterations: 100_000, hint: 'work pin', updatedAt: 1_750_000_000_000 },
+    }];
     const customEmoji = [{ name: 'spark', icon: `asset:${emojiAssetId}`, addedAt: 1_750_000_000_000 }];
+    const coverAlbum = [{ id: 'album-1', name: 'Hero cover', cover: `asset:${coverAssetId}`, source: 'upload' as const, addedAt: 1_750_000_000_000 }];
     source.mergeSetting('app-settings', {
       workspaceName: 'Mostafa Workspace',
       workspaceIcon: '🚀',
@@ -149,6 +155,7 @@ describe('P2P SQLite bridge', () => {
       profileAvatar: `asset:${emojiAssetId}`,
       sidebarGroups,
       customEmoji,
+      coverAlbum,
     }, {});
 
     // Sync through Yjs CRDT
@@ -189,7 +196,7 @@ describe('P2P SQLite bridge', () => {
     expect(syncedComments[0]?.anchor).toEqual({ blockId: inserted[1]!.id, text: 'highlighted anchor' });
     expect(syncedComments[0]?.reactions).toEqual([{ emoji: `asset:${emojiAssetId}`, users: ['Mostafa'] }]);
 
-    // Verify workspace settings + sidebarGroups + customEmoji
+    // Verify workspace settings + sidebarGroups (with passwordLock) + customEmoji + coverAlbum
     const syncedSettings = target.getSetting<Record<string, unknown>>('app-settings', {});
     expect(syncedSettings).toMatchObject({
       workspaceName: 'Mostafa Workspace',
@@ -198,6 +205,7 @@ describe('P2P SQLite bridge', () => {
       profileAvatar: `asset:${emojiAssetId}`,
       sidebarGroups,
       customEmoji,
+      coverAlbum,
     });
   });
 });

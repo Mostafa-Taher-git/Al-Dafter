@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Copy, LayoutTemplate, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
@@ -9,17 +9,18 @@ import type {
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { NewTabDialog } from './components/NewTabDialog';
-import { LibraryView } from './components/LibraryView';
 import { MobileTopPills } from './components/mobile/MobileTopPills.js';
 import { computeImeMetrics, isMobilePlatform, useMobilePlatform } from './viewport';
 import { Editor } from './components/Editor';
-import { LayoutEditor } from './components/LayoutEditor';
-import { DatabaseView } from './components/DatabaseView';
 import { SettingsView } from './components/SettingsView';
 import { SectionUnlockDialog } from './components/SectionLockDialogs';
 import { dedupeSidebarGroups, getLockedSectionForDatabase, getLockedSectionForPage, isSectionUnlocked } from '../shared/section-lock.js';
-import { GraphView } from './components/GraphView';
-import { MeetingsView } from './components/MeetingsView';
+
+const LibraryView = lazy(() => import('./components/LibraryView').then((mod) => ({ default: mod.LibraryView })));
+const LayoutEditor = lazy(() => import('./components/LayoutEditor').then((mod) => ({ default: mod.LayoutEditor })));
+const DatabaseView = lazy(() => import('./components/DatabaseView').then((mod) => ({ default: mod.DatabaseView })));
+const GraphView = lazy(() => import('./components/GraphView').then((mod) => ({ default: mod.GraphView })));
+const MeetingsView = lazy(() => import('./components/MeetingsView').then((mod) => ({ default: mod.MeetingsView })));
 import { OperationHistory, type HistoryOperation } from './history';
 import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
 import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
@@ -29,7 +30,7 @@ import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
 import { resolvedTheme, syncSettingsSnapshot } from './settings-snapshot';
-import { clampZoom, zoomPercent } from './zoom';
+import { useWorkspaceZoom } from './hooks/useWorkspaceZoom';
 import { isDescendantOf } from './workspace-helpers';
 import type { PageDragPayload } from './page-drag';
 // BlockNote's own UI stylesheet must load before our theme so the Notion
@@ -388,11 +389,19 @@ export default function App(): React.ReactElement {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [redoOperation, undoOperation]);
 
+  const pendingSettingsRefreshRef = useRef(false);
   const refreshSettings = useCallback(async (): Promise<boolean> => {
-    if (settingsSaveDepthRef.current > 0) return false;
+    if (settingsSaveDepthRef.current > 0) {
+      pendingSettingsRefreshRef.current = true;
+      return false;
+    }
     const mutationVersion = settingsMutationVersionRef.current;
     const next = await api.settings.get<AppSettings>('app-settings', DEFAULT_SETTINGS);
-    if (mutationVersion !== settingsMutationVersionRef.current) return false;
+    if (mutationVersion !== settingsMutationVersionRef.current) {
+      pendingSettingsRefreshRef.current = true;
+      return false;
+    }
+    pendingSettingsRefreshRef.current = false;
     const merged = {
       ...DEFAULT_SETTINGS,
       ...next,
@@ -1043,44 +1052,23 @@ export default function App(): React.ReactElement {
       return await run;
     } finally {
       settingsSaveDepthRef.current = Math.max(0, settingsSaveDepthRef.current - 1);
+      if (settingsSaveDepthRef.current === 0 && pendingSettingsRefreshRef.current) {
+        pendingSettingsRefreshRef.current = false;
+        void refreshSettings();
+      }
     }
-  }, [showError]);
+  }, [refreshSettings, showError]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)): Promise<boolean> => updateSettingsValue((current) => typeof patch === 'function' ? patch(current) : patch), [updateSettingsValue]);
 
-  // Notion/Obsidian-style app zoom: Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+Wheel,
-  // persisted in settings so the next launch restores the same factor.
-  const [zoomIndicator, setZoomIndicator] = useState<string | null>(null);
-  const zoomIndicatorTimerRef = useRef<number | null>(null);
-  const showZoomIndicator = useCallback((factor: number): void => {
-    setZoomIndicator(zoomPercent(factor));
-    if (zoomIndicatorTimerRef.current) window.clearTimeout(zoomIndicatorTimerRef.current);
-    zoomIndicatorTimerRef.current = window.setTimeout(() => setZoomIndicator(null), 1200);
-  }, []);
-  const persistZoom = useCallback((factor: number): void => {
-    const next = clampZoom(factor);
-    showZoomIndicator(next);
-    void updateSettings({ zoomFactor: next });
-  }, [showZoomIndicator, updateSettings]);
-  // Restore the persisted zoom exactly once, after the vault settings load.
-  // Re-applying it on every settings change would let a slow save response
-  // overwrite a newer keypress (the preload factor is the live source of truth).
-  const zoomRestoredRef = useRef(false);
-  useEffect(() => {
-    if (zoomRestoredRef.current || loading) return;
-    zoomRestoredRef.current = true;
-    api.zoom.set(settings.zoomFactor ?? 1);
-  }, [loading, settings.zoomFactor]);
-  useEffect(() => () => { if (zoomIndicatorTimerRef.current) window.clearTimeout(zoomIndicatorTimerRef.current); }, []);
-  useEffect(() => {
-    const onWheel = (event: WheelEvent): void => {
-      if (!event.ctrlKey) return;
-      event.preventDefault();
-      persistZoom(event.deltaY < 0 ? api.zoom.in() : api.zoom.out());
-    };
-    window.addEventListener('wheel', onWheel, { passive: false });
-    return () => window.removeEventListener('wheel', onWheel);
-  }, [persistZoom]);
+  const saveZoomFactor = useCallback((zoomFactor: number): void => {
+    void updateSettings({ zoomFactor });
+  }, [updateSettings]);
+  const { zoomIndicator, persistZoom } = useWorkspaceZoom({
+    loading,
+    zoomFactor: settings.zoomFactor,
+    onPersistZoom: saveZoomFactor,
+  });
   const updateSidebarTabs = useCallback((updater: (tabs: string[]) => string[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarTabs: updater(current.sidebarTabs) })), [updateSettingsValue]);
   const updateSidebarGroups = useCallback((updater: (groups: SidebarGroup[]) => SidebarGroup[]): Promise<boolean> => updateSettingsValue((current) => ({ sidebarGroups: dedupeSidebarGroups(updater(current.sidebarGroups)) })), [updateSettingsValue]);
 
@@ -2227,24 +2215,38 @@ export default function App(): React.ReactElement {
     }
     if (view?.kind === 'page') return <div className="view-loading">Opening page…</div>;
     if (view?.kind === 'database' && currentDatabase) {
-      return <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} profileName={settings.profileName}
-        onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />;
+      return (
+        <Suspense fallback={<div className="view-loading">Loading database…</div>}>
+          <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} profileName={settings.profileName}
+            onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />
+        </Suspense>
+      );
     }
     if (view?.kind === 'graph') {
-      return <GraphView pages={unlockedPages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />;
+      return (
+        <Suspense fallback={<div className="view-loading">Loading graph…</div>}>
+          <GraphView pages={unlockedPages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />
+        </Suspense>
+      );
     }
     if (view?.kind === 'meetings') {
-      return <MeetingsView pages={unlockedPages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />;
+      return (
+        <Suspense fallback={<div className="view-loading">Loading meetings…</div>}>
+          <MeetingsView pages={unlockedPages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />
+        </Suspense>
+      );
     }
     if (view?.kind === 'library') {
       return (
-        <LibraryView
-          pages={unlockedPages} databases={unlockedDatabases} groups={settings.sidebarGroups}
-          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
-          onCreatePage={() => void createPage('', null)}
-          onTrashPages={trashPages} onToggleFavorite={toggleFavoritePage}
-          onMoveToSection={movePagesToSection} onNotice={showNotice}
-        />
+        <Suspense fallback={<div className="view-loading">Loading library…</div>}>
+          <LibraryView
+            pages={unlockedPages} databases={unlockedDatabases} groups={settings.sidebarGroups}
+            onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
+            onCreatePage={() => void createPage('', null)}
+            onTrashPages={trashPages} onToggleFavorite={toggleFavoritePage}
+            onMoveToSection={movePagesToSection} onNotice={showNotice}
+          />
+        </Suspense>
       );
     }
     if (view?.kind === 'favorites' || view?.kind === 'trash') {
@@ -2508,16 +2510,18 @@ export default function App(): React.ReactElement {
         const targetDatabase = databases.find((item) => item.pageId === target.page.id)
           ?? (view?.kind === 'database' ? currentDatabase ?? null : null);
         return (
-          <LayoutEditor
-            page={target.page} database={targetDatabase} pages={pages}
-            onCancel={() => setCustomizeLayoutFor(null)}
-            onApply={async (patch, viewConfig) => {
-              await applyLayoutPatch(target.page.id, patch);
-              if (targetDatabase && viewConfig) await saveDatabaseLayout(targetDatabase.id, viewConfig);
-              setCustomizeLayoutFor(null);
-            }}
-            onError={showError}
-          />
+          <Suspense fallback={null}>
+            <LayoutEditor
+              page={target.page} database={targetDatabase} pages={pages}
+              onCancel={() => setCustomizeLayoutFor(null)}
+              onApply={async (patch, viewConfig) => {
+                await applyLayoutPatch(target.page.id, patch);
+                if (targetDatabase && viewConfig) await saveDatabaseLayout(targetDatabase.id, viewConfig);
+                setCustomizeLayoutFor(null);
+              }}
+              onError={showError}
+            />
+          </Suspense>
         );
       })()}
 

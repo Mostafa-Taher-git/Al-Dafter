@@ -133,6 +133,9 @@ export class P2PSyncEngine {
     window.addEventListener('offline', this.handleOffline);
     window.addEventListener('online', this.handleOnline);
     window.addEventListener('al-dafter:local-mutation', this.handleLocalMutation);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
   }
 
   getStatus(): P2PSyncStatus {
@@ -350,6 +353,7 @@ export class P2PSyncEngine {
     }
     const batchId = randomBatchId();
     const partCount = Math.ceil(update.byteLength / MAX_ENVELOPE_BYTES);
+    const batch: ChunkedEncryptedUpdate[] = [];
     for (let partIndex = 0; partIndex < partCount; partIndex += 1) {
       const start = partIndex * MAX_ENVELOPE_BYTES;
       const slice = update.subarray(start, Math.min(update.byteLength, start + MAX_ENVELOPE_BYTES));
@@ -357,8 +361,11 @@ export class P2PSyncEngine {
       if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
       const envelope: ChunkedEncryptedUpdate = { ...base, batchId, partIndex, partCount };
       this.seen.add(envelope.id);
-      envelopes.push([envelope]);
+      batch.push(envelope);
     }
+    this.wire.transact(() => {
+      envelopes.push(batch);
+    });
   }
 
   private async publishSnapshot(force = false): Promise<void> {
@@ -401,8 +408,11 @@ export class P2PSyncEngine {
         this.peerJsTimer = null;
       }
       this.setStatus({ state: peers > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline', peers, lastSyncedAt: peers > 0 ? this.status.lastSyncedAt ?? Date.now() : this.status.lastSyncedAt, message: null });
-      if (added.length > 0) void this.publishSnapshot();
-      if (removed.length > 0 && peers === 0) this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
+      if (added.length > 0) void this.pollLocal(false).then(() => this.publishSnapshot(true));
+      if (removed.length > 0 && peers === 0) {
+        this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
+        if (!this.peerJs && !this.peerJsTimer) this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2000);
+      }
     });
     this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2000);
   }
@@ -413,9 +423,20 @@ export class P2PSyncEngine {
     this.peerJs = new PeerJsRoomTransport({
       roomId: this.credentials.roomId,
       doc: this.wire,
+      iceServers: STUN_SERVERS.map((urls) => ({ urls })),
       onPeers: (peers) => {
+        const previous = this.peerJsPeers;
         this.peerJsPeers = peers;
-        this.setStatus({ state: peers > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline', peers: Math.max(peers, this.yWebrtcPeers), message: null });
+        const total = Math.max(peers, this.yWebrtcPeers);
+        this.setStatus({
+          state: total > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline',
+          peers: total,
+          lastSyncedAt: total > 0 ? this.status.lastSyncedAt ?? Date.now() : this.status.lastSyncedAt,
+          message: null,
+        });
+        if (peers > previous) {
+          void this.pollLocal(true).then(() => this.publishSnapshot(true));
+        }
       },
       onError: (message) => this.setStatus({ state: 'error', message }),
     });
@@ -561,6 +582,17 @@ export class P2PSyncEngine {
     else this.setStatus({ state: this.credentials ? 'waiting' : 'offline', message: null });
   };
 
+  private readonly handleVisibilityChange = (): void => {
+    if (this.disposed || !this.credentials || document.visibilityState !== 'visible') return;
+    if (!navigator.onLine) return;
+    const activePeers = Math.max(this.yWebrtcPeers, this.peerJsPeers);
+    if (activePeers > 0) {
+      void this.pollLocal(false).then(() => this.publishSnapshot());
+    } else if (this.provider) {
+      this.reconnect();
+    }
+  };
+
   private setStatus(patch: Partial<P2PSyncStatus>): void {
     if (this.decryptionError && patch.state !== 'error') return;
     this.status = { ...this.status, ...patch };
@@ -578,5 +610,8 @@ export class P2PSyncEngine {
     window.removeEventListener('offline', this.handleOffline);
     window.removeEventListener('online', this.handleOnline);
     window.removeEventListener('al-dafter:local-mutation', this.handleLocalMutation);
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
   }
 }

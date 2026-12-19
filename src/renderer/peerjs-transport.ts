@@ -12,14 +12,25 @@ function randomId(): string {
 interface PeerJsRoomOptions {
   roomId: string;
   doc: Y.Doc;
+  iceServers?: RTCIceServer[];
   onPeers: (peers: number) => void;
   onError: (message: string) => void;
 }
 
 const MAX_FRAME_BYTES = 32_768;
+const MAX_BUFFERED_AMOUNT = 256 * 1024;
+const CLIENT_CONNECT_TIMEOUT_MS = 12_000;
 const FRAME_MAGIC_0 = 0xAD;
 const FRAME_MAGIC_1 = 0x01;
 const FRAME_HEADER_BYTES = 14;
+
+async function toUint8Array(data: unknown): Promise<Uint8Array | null> {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (typeof Blob !== 'undefined' && data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+  return null;
+}
 
 function splitFrames(payload: Uint8Array): Uint8Array[] {
   if (payload.byteLength <= MAX_FRAME_BYTES) return [payload];
@@ -46,8 +57,10 @@ function splitFrames(payload: Uint8Array): Uint8Array[] {
 export class PeerJsRoomTransport {
   private peer: Peer | null = null;
   private readonly connections = new Set<DataConnection>();
+  private readonly sendQueues = new WeakMap<DataConnection, Promise<void>>();
   private readonly incomingFrames = new Map<string, { partCount: number; parts: Map<number, Uint8Array> }>();
   private hostConnection: DataConnection | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private isHost = false;
   private stopped = true;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,14 +87,29 @@ export class PeerJsRoomTransport {
     this.claimHost();
   }
 
+  private peerOptions(): { debug: number; config?: { iceServers: RTCIceServer[] } } {
+    return this.options.iceServers && this.options.iceServers.length > 0
+      ? { debug: 0, config: { iceServers: this.options.iceServers } }
+      : { debug: 0 };
+  }
+
+  private openPeerCount(): number {
+    if (this.isHost) {
+      let count = 0;
+      for (const connection of this.connections) if (connection.open) count += 1;
+      return count;
+    }
+    return this.hostConnection?.open ? 1 : 0;
+  }
+
   private claimHost(): void {
     if (this.stopped) return;
-    const peer = new Peer(this.hostId, { debug: 0 });
+    const peer = new Peer(this.hostId, this.peerOptions());
     this.peer = peer;
     peer.on('open', () => {
       if (this.stopped || this.peer !== peer) return;
       this.isHost = true;
-      this.options.onPeers(this.connections.size);
+      this.options.onPeers(this.openPeerCount());
     });
     peer.on('connection', (connection) => this.attachConnection(connection));
     peer.on('error', (error) => {
@@ -101,21 +129,26 @@ export class PeerJsRoomTransport {
   private connectAsClient(): void {
     if (this.stopped) return;
     this.isHost = false;
-    const peer = new Peer(this.clientId, { debug: 0 });
+    const peer = new Peer(this.clientId, this.peerOptions());
     this.peer = peer;
     peer.on('open', () => {
       if (this.stopped || this.peer !== peer) return;
       const connection = peer.connect(this.hostId, { reliable: true, serialization: 'binary' });
-      this.attachConnection(connection);
       this.hostConnection = connection;
-    });
-    peer.on('error', (error) => {
-      if (this.stopped || this.peer !== peer) return;
-      if (error.type === 'peer-unavailable') {
-        peer.destroy();
-        if (this.peer === peer) this.peer = null;
+      this.attachConnection(connection);
+      if (this.connectTimer) clearTimeout(this.connectTimer);
+      this.connectTimer = setTimeout(() => {
+        this.connectTimer = null;
+        if (this.stopped || this.hostConnection !== connection || connection.open) return;
+        try { connection.close(); } catch { /* ignore */ }
         this.scheduleRetry();
-      }
+      }, CLIENT_CONNECT_TIMEOUT_MS);
+    });
+    peer.on('error', () => {
+      if (this.stopped || this.peer !== peer) return;
+      peer.destroy();
+      if (this.peer === peer) this.peer = null;
+      this.scheduleRetry();
     });
     peer.on('disconnected', () => {
       if (this.stopped || this.peer !== peer) return;
@@ -127,7 +160,11 @@ export class PeerJsRoomTransport {
     this.connections.add(connection);
     connection.on('open', () => {
       if (this.stopped) return;
-      this.options.onPeers(this.isHost ? this.connections.size : 1);
+      if (this.hostConnection === connection && this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
+      this.options.onPeers(this.openPeerCount());
       try {
         this.sendPayload(connection, Y.encodeStateAsUpdate(this.options.doc));
       } catch {
@@ -136,35 +173,73 @@ export class PeerJsRoomTransport {
     });
     connection.on('data', (data) => {
       if (this.stopped) return;
-      try {
-        const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : null;
-        if (!bytes) return;
-        const payload = this.reassembleFrame(bytes);
-        if (!payload) return;
-        Y.applyUpdate(this.options.doc, payload, 'peerjs');
-        if (this.isHost) this.broadcast(payload, connection);
-      } catch {
-        this.options.onError('A peer sent an invalid encrypted sync envelope.');
-      }
+      void toUint8Array(data).then((bytes) => {
+        if (this.stopped || !bytes) return;
+        try {
+          const payload = this.reassembleFrame(bytes);
+          if (!payload) return;
+          Y.applyUpdate(this.options.doc, payload, 'peerjs');
+          if (this.isHost) this.broadcast(payload, connection);
+        } catch {
+          this.options.onError('A peer sent an invalid encrypted sync envelope.');
+        }
+      });
     });
     connection.on('close', () => {
       this.connections.delete(connection);
       if (this.hostConnection === connection) {
+        if (this.connectTimer) {
+          clearTimeout(this.connectTimer);
+          this.connectTimer = null;
+        }
         this.hostConnection = null;
         if (!this.isHost) this.scheduleRetry();
       }
-      this.options.onPeers(this.isHost ? this.connections.size : 0);
+      this.options.onPeers(this.openPeerCount());
     });
     connection.on('error', () => {
       this.connections.delete(connection);
-      this.options.onPeers(this.isHost ? this.connections.size : 0);
+      if (this.hostConnection === connection) {
+        if (this.connectTimer) {
+          clearTimeout(this.connectTimer);
+          this.connectTimer = null;
+        }
+        this.hostConnection = null;
+        if (!this.isHost) this.scheduleRetry();
+      }
+      this.options.onPeers(this.openPeerCount());
     });
   }
 
   private sendPayload(connection: DataConnection, payload: Uint8Array): void {
-    for (const frame of splitFrames(payload)) {
-      try { connection.send(frame); } catch { /* A closed peer is removed by its close event. */ break; }
-    }
+    const frames = splitFrames(payload);
+    const previous = this.sendQueues.get(connection) ?? Promise.resolve();
+    const next = previous.then(async () => {
+      for (const frame of frames) {
+        if (this.stopped || !connection.open) break;
+        const channel = (connection as unknown as { dataChannel?: RTCDataChannel }).dataChannel;
+        if (channel && channel.bufferedAmount > MAX_BUFFERED_AMOUNT) {
+          await new Promise<void>((resolve) => {
+            const timeout = setTimeout(resolve, 150);
+            const onLow = (): void => {
+              clearTimeout(timeout);
+              channel.removeEventListener('bufferedamountlow', onLow);
+              resolve();
+            };
+            try {
+              channel.bufferedAmountLowThreshold = MAX_BUFFERED_AMOUNT / 2;
+              channel.addEventListener('bufferedamountlow', onLow, { once: true });
+            } catch {
+              clearTimeout(timeout);
+              setTimeout(resolve, 25);
+            }
+          });
+        }
+        if (this.stopped || !connection.open) break;
+        try { connection.send(frame); } catch { break; }
+      }
+    });
+    this.sendQueues.set(connection, next);
   }
 
   private reassembleFrame(bytes: Uint8Array): Uint8Array | null {
@@ -224,7 +299,9 @@ export class PeerJsRoomTransport {
   stop(): void {
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.connectTimer) clearTimeout(this.connectTimer);
     this.retryTimer = null;
+    this.connectTimer = null;
     this.options.doc.off('update', this.updateHandler);
     for (const connection of this.connections) connection.close();
     this.connections.clear();
