@@ -1,5 +1,20 @@
 # AL-Dafter Changelog
 
+## [0.15.2] - 2026-12-19
+
+### Android 11 WebView Boot Fix, Mobile Block Persistence & Revision Parity, Block Menu Cleanup & Desktop/Mobile QA Hardening
+- **Android 11 / Chrome 83 WebView Boot Fix (`src/renderer/public/polyfills.js`):**
+  - Moved runtime polyfills (`Object.hasOwn`, `Object.groupBy`, `Array`/`String`/`TypedArray.prototype.at`, `String.prototype.replaceAll`, `Array.prototype.findLast`/`findLastIndex`/`toReversed`/`toSorted`/`toSpliced`/`with`, `WeakRef`, `replaceChildren`, `crypto.randomUUID`, cycle-safe `structuredClone`, `Promise.withResolvers`, `Promise.any`) into a pure-ES5 synchronous classic script loaded in `<head>` strictly before ES module chunks, fixing cold-launch black screens on Android 11 / Chrome 83 WebViews after vendor chunk splitting.
+  - Added a CSP-safe 12-second startup boot watchdog so module boot failures show an actionable recovery card with Reload instead of a silent black screen.
+- **Mobile Block Persistence, IndexedDB Parity & Conflict-Loop Fix:**
+  - Brought `src/renderer/local-api.ts` into full parity with desktop SQLite `vault.ts`: `insertBlocksInside` honors `afterId` splicing, and `blocks.move` supports `beforeId` and `expectedRevision` without bumping `revision` on pure position reorders.
+  - Fixed `BlockNoteWorkspaceEditor.tsx` to preserve the returned revision after insert+save, splice newly inserted blocks into `baselineRef` at their real `afterId` position, stop the 20-pass loop immediately on `CONFLICT:`, preserve `idMapRef` across in-place reconciles so locally inserted Code, Equation, and Whiteboard blocks never save against temporary BlockNote IDs, and serialize empty code blocks as `''`.
+  - Deduplicated repeated unarchived Inbox notifications in `App.tsx`, prevented `MobileBlockActionsSheet` (`•••`) from blurring the focused editor on tap, and prevented `MobileEditorToolbar`'s Insert sheet from stealing focus away from newly inserted Equation/Code blocks.
+- **Block Grip Menu, Sidebar Footer & Desktop/Mobile QA Polish:**
+  - Removed the `Search actions…` box from the block grip menu, disabled `Turn into` and `Color` on `inlinePage` blocks, restricted media block color pickers to background colors only, removed broken `Align`/`Full screen` actions from `audio` blocks, fixed multi-block and equation `Turn into`, fixed `Turn into` checkmark alignment, and standardized block menu icons to uniform `lucide-react` SVGs.
+  - Removed `Updates` from the sidebar footer's workspace menu (`Notebook menu`) and replaced the workspace footer chevron with `ChevronsUpDown`.
+  - Fixed Desktop multi-resolution & zoom QA issues: preserved top-level `filterGroup`/`filters`/`sorts` in `normalizeViews` fallback, capped `.cover-menu`/`.icon-picker` heights against `--radix-popover-content-available-height` at narrow/short viewports, fixed `.get-started` positioning across desktop narrow and mobile landscape/IME viewports, hid locked items from unfiltered `Ctrl+T` Recents, added `hashchange` section-lock routing, fixed `Search`/`New Tab` modal bounds at 150% zoom, added hover submenu parity on Database view tabs, anchored mobile cover actions inside the bottom corner (LTR + RTL), and removed the corrupted `NotoColorEmoji.ttf` stub to eliminate OTS font warnings.
+
 ## [0.15.1] - 2026-12-19
 
 ### P2P Sync & PeerJS Reliability, Popover Scrollbar Dragging, Database Query Correctness & Renderer Bundle Splitting

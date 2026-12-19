@@ -102,7 +102,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.15.1 (2026-12-19). The sidebar has no Recents section; the four
+Current release: v0.15.2 (2026-12-19). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -220,8 +220,7 @@ rules below.
   `Apply` persists to SQLite, `Cancel` discards the draft.
 - `layout.propertyIcons`, `layout.inlineComments` and `layout.databaseTemplates` are wired to
   real UI (table property icons, selection-toolbar Comment, row-template menu items).
-- Emoji use the bundled `src/renderer/assets/NotoColorEmoji.ttf` through `--font-emoji`, so
-  page icons, callouts, reactions and the icon picker render consistently on every platform.
+- Emoji use system color emoji fonts (`"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`) through `--font-emoji` (the broken HTML `NotoColorEmoji.ttf` stub was removed in `v0.15.2`, eliminating Chromium OTS warnings).
 
 ### Editor and live-sync truth pass (Phase 4)
 
