@@ -28,7 +28,7 @@ interface SidebarDragApi {
   end: () => void;
   hover: (pageId: string, zone: PageDropZone) => void;
   leave: (pageId: string) => void;
-  drop: (pageId: string, zone: PageDropZone) => void;
+  drop: (pageId: string, zone: PageDropZone, sectionKey: string) => void;
   hoverSection: (groupId: string) => void;
   leaveSection: (groupId: string) => void;
   dropSection: (groupId: string) => void;
@@ -80,7 +80,7 @@ interface Props {
   onTrashPage: (id: string) => void;
   onDuplicatePage: (id: string) => Promise<void>;
   onMovePage: (id: string, parentId: string | null, position?: number | null) => Promise<void>;
-  onMovePageToSection: (id: string, groupId: string) => Promise<void>;
+  onMovePageToSection: (id: string, groupId: string, position?: number | null) => Promise<void>;
   onEditorPageDrop: (payload: PageDragPayload, parentId: string | null, position?: number | null, groupId?: string | null) => Promise<void>;
   onRenamePage: (id: string) => Promise<void>;
   onToggleFavorite: (id: string) => Promise<void>;
@@ -165,7 +165,7 @@ function PageTreeBase({
                 if (!hasPageDrag(event)) return;
                 event.preventDefault();
                 event.stopPropagation();
-                drag?.drop(page.id, dropZone(event));
+                drag?.drop(page.id, dropZone(event), sectionKey ?? '');
               }}
             >
               <button
@@ -686,15 +686,18 @@ function SidebarBase({
     return zone === 'before' ? Math.max(0, index) : Math.max(0, index) + 1;
   };
 
-  const applyDrop = (target: PageRecord, zone: PageDropZone): void => {
+  const applyDrop = (target: PageRecord, zone: PageDropZone, sectionKey: string): void => {
     const payload = getActivePageDrag();
     setDropTarget(null);
     if (!payload) return;
     if (payload.pageId === target.id || isDescendantOf(target.id, payload.pageId, visiblePages)) return;
+    const dropGroupId = zone !== 'inside' && target.parentId === null
+      ? (sectionKey.startsWith('group:') ? sectionKey.slice(6) : sectionKey === 'other' ? '__other' : null)
+      : null;
     if (payload.source === 'editor') {
       const parentId = zone === 'inside' ? target.id : target.parentId;
       const position = zone === 'inside' ? null : positionForTarget(target, zone, payload.pageId);
-      void onEditorPageDrop(payload, parentId, position).catch(() => undefined);
+      void onEditorPageDrop(payload, parentId, position, dropGroupId).catch(() => undefined);
       if (zone === 'inside') setExpanded((current) => new Set(current).add(target.id));
       return;
     }
@@ -702,7 +705,16 @@ function SidebarBase({
       void onMovePage(payload.pageId, target.id).catch(() => undefined);
       setExpanded((current) => new Set(current).add(target.id));
     } else {
-      void onMovePage(payload.pageId, target.parentId, positionForTarget(target, zone, payload.pageId)).catch(() => undefined);
+      const position = positionForTarget(target, zone, payload.pageId);
+      if (dropGroupId) {
+        const currentOwner = sidebarGroups.find((group) => group.pageIds.includes(payload.pageId))?.id ?? '__other';
+        const draggedPage = pageById.get(payload.pageId);
+        if (currentOwner !== dropGroupId || draggedPage?.parentId !== null) {
+          void onMovePageToSection(payload.pageId, dropGroupId, position).catch(() => undefined);
+          return;
+        }
+      }
+      void onMovePage(payload.pageId, target.parentId, position).catch(() => undefined);
     }
   };
 
@@ -711,10 +723,11 @@ function SidebarBase({
     setDropTarget(null);
     if (!payload) return;
     if (payload.source === 'editor') {
-      void onEditorPageDrop(payload, null, null, groupId.startsWith('__') ? null : groupId).catch(() => undefined);
+      void onEditorPageDrop(payload, null, null, groupId === '__other' ? '__other' : groupId.startsWith('__') ? null : groupId).catch(() => undefined);
       return;
     }
-    if (groupId.startsWith('__')) void onMovePage(payload.pageId, null).catch(() => undefined);
+    if (groupId === '__other') void onMovePageToSection(payload.pageId, '__other').catch(() => undefined);
+    else if (groupId.startsWith('__')) void onMovePage(payload.pageId, null).catch(() => undefined);
     else void onMovePageToSection(payload.pageId, groupId).catch(() => undefined);
   };
 
@@ -725,9 +738,9 @@ function SidebarBase({
     end: () => { setDraggingId(null); setDropTarget(null); },
     hover: (pageId, zone) => setDropTarget((current) => current?.pageId === pageId && current.zone === zone ? current : { pageId, zone }),
     leave: (pageId) => setDropTarget((current) => current?.pageId === pageId ? null : current),
-    drop: (pageId, zone) => {
+    drop: (pageId, zone, sectionKey) => {
       const target = visiblePages.find((page) => page.id === pageId);
-      if (target) applyDrop(target, zone);
+      if (target) applyDrop(target, zone, sectionKey);
     },
     hoverSection: (groupId) => setDropTarget((current) => current?.groupId === groupId ? current : { groupId, zone: 'section' }),
     leaveSection: (groupId) => setDropTarget((current) => current?.groupId === groupId ? null : current),

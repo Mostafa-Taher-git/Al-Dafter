@@ -19,7 +19,7 @@ import type {
   AgentAccessConfig, AppSettings, BackupResult, CellValue, DatabaseColumn,
   PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
-import { dedupeSidebarGroups, isSectionUnlocked } from '../../shared/section-lock.js';
+import { dedupeSidebarGroups, getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
 const P2PSyncPanel = lazy(() => import('./P2PSyncPanel.js').then((mod) => ({ default: mod.P2PSyncPanel })));
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
@@ -390,6 +390,15 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   const sidebarTabs = (Array.isArray(settings.sidebarTabs) ? settings.sidebarTabs : []) as SidebarTabId[];
   const sidebarGroups = Array.isArray(settings.sidebarGroups) ? settings.sidebarGroups : [];
   const groupPages = pages.filter((page) => !page.hiddenInTree && !page.parentId);
+  const ownerByPageId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const group of sidebarGroups) {
+      for (const pageId of group.pageIds) {
+        if (!map.has(pageId)) map.set(pageId, group.id);
+      }
+    }
+    return map;
+  }, [sidebarGroups]);
   const config = agent ? JSON.stringify({ mcpServers: { 'al-dafter': { command: agent.command, args: agent.args, env: agent.env } } }, null, 2) : '';
 
   const saveProfile = async (): Promise<void> => {
@@ -699,7 +708,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 </SettingRow>
               </SettingsGroup>
               <SettingsGroup title="Custom landing page" description="Choose the first page you see when AL-Dafter opens.">
-                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</NotionSelect><small>Used when no page link is open.</small></label>
+                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</NotionSelect><small>Used when no page link is open.</small></label>
                 <div className="settings-info-card"><BookOpen size={18} /><div><strong>Start where you left off</strong><p>Pick a page, or keep Home as your default.</p></div></div>
               </SettingsGroup>
             </div>
@@ -734,7 +743,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
       case 'sections':
         return (
           <>
-            <SettingsGroup title="Sections" description="Create sections like Private or Work, assign top-level pages, and optionally lock any section with a password. Sections and password locks sync to all paired devices.">
+            <SettingsGroup title="Sections" description="Create sections like Private or Work, assign unassigned top-level pages, or uncheck a page to remove it from a section. You can also drag pages between sections in the sidebar. Sections and password locks sync to all paired devices.">
               <form className="sidebar-group-add-form" onSubmit={addGroup}>
                 <label htmlFor="new-sidebar-group">New section<input id="new-sidebar-group" value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder="e.g. Research" maxLength={40} /></label>
                 <button type="submit" className="secondary-button"><Plus size={15} />Add section</button>
@@ -745,6 +754,12 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                     const hasPassword = Boolean(group.passwordLock);
                     const unlocked = isSectionUnlocked(group, unlockedMap);
                     const isLockedNow = hasPassword && !unlocked;
+                    const visibleSectionPages = isLockedNow
+                      ? []
+                      : [
+                        ...groupPages.filter((page) => group.pageIds.includes(page.id)),
+                        ...groupPages.filter((page) => !ownerByPageId.has(page.id)),
+                      ];
                     return (
                       <section className={`sidebar-group-setting${isLockedNow ? ' is-locked' : ''}`} key={group.id} data-section-id={group.id}>
                         <div className="sidebar-group-setting-header">
@@ -800,18 +815,16 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                           </div>
                         ) : (
                           <div className="sidebar-group-page-list">
-                            {groupPages.map((page) => {
+                            {visibleSectionPages.length === 0 ? (
+                              <div className="section-pages-empty">No unassigned pages available. Uncheck a page from another section or drag pages in the sidebar to move them here.</div>
+                            ) : visibleSectionPages.map((page) => {
                               const checked = group.pageIds.includes(page.id);
-                              const otherOwner = sidebarGroups.find((other) => other.id !== group.id && other.pageIds.includes(page.id));
-                              const lockedElsewhere = Boolean(otherOwner?.passwordLock && !isSectionUnlocked(otherOwner, unlockedMap));
                               return (
-                                <label key={page.id} className={lockedElsewhere ? 'is-locked-elsewhere' : ''}>
+                                <label key={page.id}>
                                   <input type="checkbox" checked={checked} onChange={() => toggleGroupPage(group.id, page.id)} />
-                                  {lockedElsewhere ? <Lock size={12} className="section-inline-lock" /> : <span>{page.icon}</span>}
-                                  <span dir="auto">{page.title || 'Untitled'}</span>
-                                  {!checked && otherOwner && (
-                                    <span className="section-owner-hint" dir="auto">In {otherOwner.name}</span>
-                                  )}
+                                  <PageIcon name={page.icon} size={15} />
+                                  <span className="section-page-title" dir="auto">{page.title || 'Untitled'}</span>
+                                  {!checked && <span className="section-owner-hint">Unassigned</span>}
                                 </label>
                               );
                             })}

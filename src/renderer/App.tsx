@@ -2010,7 +2010,9 @@ export default function App(): React.ReactElement {
   const assignPagesToSection = async (ids: string[], groupId: string): Promise<void> => {
     await updateSidebarGroups((groups) => groups.map((group) => {
       const pageIds = group.pageIds.filter((id) => !ids.includes(id));
-      return group.id === groupId ? { ...group, pageIds: [...new Set([...pageIds, ...ids])] } : { ...group, pageIds };
+      return groupId !== '__other' && group.id === groupId
+        ? { ...group, pageIds: [...new Set([...pageIds, ...ids])] }
+        : { ...group, pageIds };
     }));
   };
 
@@ -2044,22 +2046,22 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const movePagesToSection = async (ids: string[], groupId: string): Promise<void> => {
+  const movePagesToSection = async (ids: string[], groupId: string, position?: number | null): Promise<void> => {
     if (ids.length === 0) return;
     const lockedSource = ids.map((id) => getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current)).find(Boolean);
     if (lockedSource) {
-      requestUnlockSection(lockedSource, () => { void movePagesToSection(ids, groupId); }, `Unlock "${lockedSource.name}" before moving its pages.`);
+      requestUnlockSection(lockedSource, () => { void movePagesToSection(ids, groupId, position); }, `Unlock "${lockedSource.name}" before moving its pages.`);
       return;
     }
-    const targetGroup = settingsRef.current.sidebarGroups.find((item) => item.id === groupId);
+    const targetGroup = groupId === '__other' ? undefined : settingsRef.current.sidebarGroups.find((item) => item.id === groupId);
     if (targetGroup?.passwordLock && unlockedSectionsRef.current.get(targetGroup.id) !== targetGroup.passwordLock.updatedAt) {
-      requestUnlockSection(targetGroup, () => { void movePagesToSection(ids, groupId); }, `Unlock "${targetGroup.name}" before moving pages into it.`);
+      requestUnlockSection(targetGroup, () => { void movePagesToSection(ids, groupId, position); }, `Unlock "${targetGroup.name}" before moving pages into it.`);
       return;
     }
     try {
-      for (const id of ids) await performPageMove(id, null);
+      for (const id of ids) await performPageMove(id, null, position);
       await assignPagesToSection(ids, groupId);
-      showNotice('Pages moved to section.');
+      showNotice(groupId === '__other' ? 'Page removed from section.' : 'Pages moved to section.');
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -2482,7 +2484,7 @@ export default function App(): React.ReactElement {
         onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
         onDuplicatePage={async (id) => { await duplicatePage(id); }} onMovePage={movePage} onRenamePage={renamePage}
-        onMovePageToSection={(id, groupId) => movePagesToSection([id], groupId)}
+        onMovePageToSection={(id, groupId, position) => movePagesToSection([id], groupId, position)}
         onEditorPageDrop={relocateEditorPage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}
         inboxItems={settings.inboxItems ?? []}

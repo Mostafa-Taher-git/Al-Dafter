@@ -501,8 +501,14 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await page.locator('#new-sidebar-group').fill('Research');
     await page.getByRole('button', { name: 'Add section', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Section name Research' })).toBeVisible();
+    const privateCard = page.locator('.sidebar-group-setting').filter({ has: page.getByRole('textbox', { name: 'Section name Private' }) });
     const research = page.locator('.sidebar-group-setting').filter({ has: page.getByRole('textbox', { name: 'Section name Research' }) });
+    // Ideas is already inside Private, so it is hidden from Research until removed from Private.
+    await expect(research.locator('label').filter({ hasText: 'Ideas' })).toHaveCount(0);
+    await privateCard.getByText('Ideas', { exact: true }).click();
     await research.getByText('Ideas', { exact: true }).click();
+    await expect(research.locator('label').filter({ hasText: 'Ideas' }).locator('input[type="checkbox"]')).toBeChecked();
+    await expect(privateCard.locator('label').filter({ hasText: 'Ideas' })).toHaveCount(0);
     await page.locator('#new-sidebar-group').fill('Work');
     await page.getByRole('button', { name: 'Add section', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Section name Work' })).toBeVisible();

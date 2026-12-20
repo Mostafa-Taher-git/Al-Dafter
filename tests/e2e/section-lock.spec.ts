@@ -50,11 +50,19 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     const vaultCard = page.locator('.sidebar-group-setting').filter({ has: page.getByRole('textbox', { name: 'Section name Vault' }) });
     await expect(vaultCard).toBeVisible();
 
-    // Single-section exclusivity: checking Secret Dossier in Vault automatically removes it from Private!
+    // Single-section exclusivity: unassigned pages appear in unlocked sections; once assigned to Vault,
+    // Secret Dossier disappears completely from Private (and every other section card), never leaking its title!
     await vaultCard.getByText('Secret Dossier', { exact: true }).click();
     await expect(vaultCard.locator('label').filter({ hasText: 'Secret Dossier' }).locator('input[type="checkbox"]')).toBeChecked();
-    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' }).locator('input[type="checkbox"]')).not.toBeChecked();
-    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' })).toContainText('In Vault');
+    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' })).toHaveCount(0);
+
+    // Unchecking a page removes it from its section so it returns as unassigned in other sections; re-check into Vault.
+    await vaultCard.getByText('Secret Dossier', { exact: true }).click();
+    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' })).toHaveCount(1);
+    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' })).toContainText('Unassigned');
+    await vaultCard.getByText('Secret Dossier', { exact: true }).click();
+    await expect(vaultCard.locator('label').filter({ hasText: 'Secret Dossier' }).locator('input[type="checkbox"]')).toBeChecked();
+    await expect(privateCard.locator('label').filter({ hasText: 'Secret Dossier' })).toHaveCount(0);
 
     // 2. Lock the Vault section with a password + hint.
     await vaultCard.getByRole('button', { name: 'Set password' }).click();
@@ -66,9 +74,10 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await lockDialog.getByRole('button', { name: 'Lock section' }).click();
     await expect(lockDialog).toHaveCount(0);
 
-    // Locked card hides page checkboxes so nobody can uncheck pages to bypass the lock.
+    // Locked card hides page checkboxes AND other sections (like Private) still do NOT leak Secret Dossier!
     await expect(vaultCard.locator('.section-locked-body')).toBeVisible();
     await expect(vaultCard.locator('input[type="checkbox"]')).toHaveCount(0);
+    await expect(privateCard).not.toContainText('Secret Dossier');
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
     // 3. Sidebar hides locked pages behind a "Locked · Enter password" row AND hides them from Favorites (P1-1)!
