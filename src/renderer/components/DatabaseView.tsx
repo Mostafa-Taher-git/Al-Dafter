@@ -15,6 +15,7 @@ import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
 import { useCustomEmoji } from '../custom-emoji-context';
 import { NotionAlertDialog, NotionPopover, NotionTooltip } from './RadixUI';
+import { useSubmenuIntent } from './submenu-intent';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor, PropertyEditor } from './database-filters';
@@ -90,6 +91,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const titleMenuSearchRef = useRef<HTMLInputElement>(null);
   const duplicateMenuButtonRef = useRef<HTMLButtonElement>(null);
   const moveMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const duplicateFlyoutRef = useRef<HTMLDivElement | null>(null);
+  const moveFlyoutRef = useRef<HTMLDivElement | null>(null);
+  const viewDisplaySubmenuRef = useRef<HTMLDivElement | null>(null);
   const csvMergeInputRef = useRef<HTMLInputElement>(null);
   const newCaretRef = useRef<HTMLButtonElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -716,6 +720,37 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     })();
   }, [detail, galleryPreviewKey, galleryPreviewMode, rows]);
 
+  const openMoveMenu = (): void => {
+    setMoveMenuOpen(true);
+    setDuplicateMenuOpen(false);
+    if (!detail?.database.pageId) return;
+    void api.pages.list(false)
+      .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId && page.parentId === null).slice(0, 50)))
+      .catch(() => setMoveTargets([]));
+  };
+  const titleFlyoutIntent = useSubmenuIntent<'duplicate' | 'move'>({
+    activeId: duplicateMenuOpen ? 'duplicate' : moveMenuOpen ? 'move' : null,
+    getSubmenuElement: () => (duplicateMenuOpen ? duplicateFlyoutRef.current : moveMenuOpen ? moveFlyoutRef.current : null),
+    onOpen: (id) => {
+      if (id === 'duplicate') {
+        setDuplicateMenuOpen(true);
+        setMoveMenuOpen(false);
+      } else {
+        openMoveMenu();
+      }
+    },
+    onClose: () => {
+      setDuplicateMenuOpen(false);
+      setMoveMenuOpen(false);
+    },
+  });
+  const viewDisplayIntent = useSubmenuIntent<'display'>({
+    activeId: viewDisplayOpen ? 'display' : null,
+    getSubmenuElement: () => viewDisplaySubmenuRef.current,
+    onOpen: () => setViewDisplayOpen(true),
+    onClose: () => setViewDisplayOpen(false),
+  });
+
   if (loading && !detail) return <div className="view-loading">Loading database…</div>;
   if (!detail) return <div className="empty-state"><h2>Database not found</h2><p>This view may have been removed.</p></div>;
 
@@ -1182,14 +1217,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     });
     await onChanged();
   });
-  const openMoveMenu = (): void => {
-    setMoveMenuOpen((open) => !open);
-    setDuplicateMenuOpen(false);
-    if (!detail?.database.pageId) return;
-    void api.pages.list(false)
-      .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId && page.parentId === null).slice(0, 50)))
-      .catch(() => setMoveTargets([]));
-  };
   const moveHostPageTo = (parentId: string | null): void => runTitleMenuAction(async () => {
     if (!detail?.database.pageId) return;
     await api.pages.move(detail.database.pageId, parentId, null);
@@ -1308,7 +1335,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         role="menu"
         ariaLabel="Database title menu"
         anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
-        onPointerDownOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
+        onMouseMove={titleFlyoutIntent.onMenuMouseMove}
+        onMouseLeave={titleFlyoutIntent.onMenuMouseLeave}
+        onPointerDownOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('.database-title-flyout')) event.preventDefault();
+        }}
         onFocusOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
       >
         <div className="database-title-menu-search">
@@ -1328,10 +1360,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         {database.pageId && onOpenPeek && titleMenuMatches('Open in side peek') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><PanelRightOpen size={14} />Open in side peek</button>}
         {titleMenuMatches('Copy link') && <button type="button" role="menuitem" onClick={copyDatabaseLink}><Link2 size={14} />Copy link</button>}
         {titleMenuMatches('Duplicate') && (
-          <button ref={duplicateMenuButtonRef} type="button" role="menuitem" aria-expanded={duplicateMenuOpen} onClick={() => { setDuplicateMenuOpen((open) => !open); setMoveMenuOpen(false); }}><Copy size={14} />Duplicate<ChevronRight size={13} /></button>
+          <button ref={duplicateMenuButtonRef} type="button" role="menuitem" data-submenu-trigger="duplicate" aria-expanded={duplicateMenuOpen} onMouseEnter={(event) => titleFlyoutIntent.handleTriggerEnter('duplicate', event)} onClick={(event) => titleFlyoutIntent.openImmediately('duplicate', event.currentTarget)}><Copy size={14} />Duplicate<ChevronRight size={13} /></button>
         )}
         {database.pageId && titleMenuMatches('Move to') && (
-          <button ref={moveMenuButtonRef} type="button" role="menuitem" aria-expanded={moveMenuOpen} onClick={openMoveMenu}><CornerDownRight size={14} />Move to<ChevronRight size={13} /></button>
+          <button ref={moveMenuButtonRef} type="button" role="menuitem" data-submenu-trigger="move" aria-expanded={moveMenuOpen} onMouseEnter={(event) => titleFlyoutIntent.handleTriggerEnter('move', event)} onClick={(event) => titleFlyoutIntent.openImmediately('move', event.currentTarget)}><CornerDownRight size={14} />Move to<ChevronRight size={13} /></button>
         )}
         {titleMenuMatches('Edit title') && <button type="button" role="menuitem" onClick={startTitleRename}><FileText size={14} />Edit title</button>}
         {titleMenuMatches('Move to Trash') && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><Trash2 size={14} />Move to Trash</button>}
@@ -1345,12 +1377,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       <NotionPopover
         open={duplicateMenuOpen}
         onOpenChange={(next) => setDuplicateMenuOpen(next)}
+        contentRef={duplicateFlyoutRef}
         className="database-popover database-title-flyout"
         role="menu"
         ariaLabel="Duplicate database"
         anchor={duplicateMenuButtonRef.current ?? undefined}
         side="right"
         align="start"
+        onMouseEnter={titleFlyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={titleFlyoutIntent.onSubmenuMouseLeave}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onFocusOutside={(event) => event.preventDefault()}
       >
         <button type="button" role="menuitem" onClick={() => duplicateDatabase(true)}><Copy size={14} />Duplicate with rows</button>
         <button type="button" role="menuitem" onClick={() => duplicateDatabase(false)}><Copy size={14} />Duplicate structure only</button>
@@ -1358,12 +1395,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       <NotionPopover
         open={moveMenuOpen}
         onOpenChange={(next) => setMoveMenuOpen(next)}
+        contentRef={moveFlyoutRef}
         className="database-popover database-title-flyout"
         role="menu"
         ariaLabel="Move database page to"
         anchor={moveMenuButtonRef.current ?? undefined}
         side="right"
         align="start"
+        onMouseEnter={titleFlyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={titleFlyoutIntent.onSubmenuMouseLeave}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onFocusOutside={(event) => event.preventDefault()}
       >
         <button type="button" role="menuitem" onClick={() => moveHostPageTo(null)}><CornerDownRight size={14} />Top level</button>
         {moveTargets.map((page) => (
@@ -1535,11 +1577,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 ariaLabel={`${view.name} view actions`}
                 side="bottom"
                 align="start"
+                onMouseMove={viewDisplayIntent.onMenuMouseMove}
+                onMouseLeave={viewDisplayIntent.onMenuMouseLeave}
               >
-                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
-                <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onMouseEnter={() => setViewDisplayOpen(true)} onClick={() => setViewDisplayOpen(true)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
+                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); setViewNameDraft(view.name); setViewRenameId(view.id); }}><FileText size={14} />Rename</button>
+                <button type="button" role="menuitem" data-submenu-trigger="display" aria-haspopup="menu" aria-expanded={viewDisplayOpen} onMouseEnter={(event) => viewDisplayIntent.handleTriggerEnter('display', event)} onClick={(event) => viewDisplayIntent.openImmediately('display', event.currentTarget)}><Columns3 size={14} />Display as<ChevronRight size={13} className="view-tab-menu-chevron" /></button>
                 {viewDisplayOpen && (
-                  <div className="view-tab-submenu" role="menu" aria-label="Display as">
+                  <div ref={viewDisplaySubmenuRef} className="view-tab-submenu" role="menu" aria-label="Display as" onMouseEnter={viewDisplayIntent.onSubmenuMouseEnter} onMouseLeave={viewDisplayIntent.onSubmenuMouseLeave}>
                     {types.map((type) => (
                       <button key={type} type="button" role="menuitemradio" aria-checked={view.type === type} className={view.type === type ? 'is-selected' : ''} onClick={() => void updateView(view.id, { type })}>
                         {VIEW_ICONS[type]}<span>{type === 'table' ? 'Table' : type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Feed'}</span>{view.type === type && <Check size={12} />}
@@ -1547,12 +1591,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     ))}
                   </div>
                 )}
-                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); void switchView(view.id).then(() => openViewSettings('main')); }}><SlidersHorizontal size={14} />Edit view</button>
-                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => void updateView(view.id, { locked: !view.locked })}><Lock size={14} />{view.locked ? 'Unlock view' : 'Lock view'}</button>
-                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => void duplicateView(view.id)}><Copy size={14} />Duplicate view</button>
-                <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
-                {database.pageId && onOpenPage && <button type="button" role="menuitem" onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
-                <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onMouseEnter={() => setViewDisplayOpen(false)} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
+                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void switchView(view.id).then(() => openViewSettings('main')); }}><SlidersHorizontal size={14} />Edit view</button>
+                <button type="button" role="menuitem" onClick={() => void updateView(view.id, { locked: !view.locked })}><Lock size={14} />{view.locked ? 'Unlock view' : 'Lock view'}</button>
+                <button type="button" role="menuitem" onClick={() => void duplicateView(view.id)}><Copy size={14} />Duplicate view</button>
+                <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
+                {database.pageId && onOpenPage && <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
+                <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
               </NotionPopover>
             );
           })()}

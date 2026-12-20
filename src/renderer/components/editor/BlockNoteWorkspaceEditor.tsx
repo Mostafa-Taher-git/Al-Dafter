@@ -21,6 +21,7 @@ import type { BlockNoteRecordEntry } from './blocknote-persistence.js';
 import { BLOCK_TURN_INTO, isCurrentBlockType, toListLetters, toListRoman } from './block-transforms.js';
 import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { NotionDialog, NotionPopover } from '../RadixUI';
+import { useSubmenuIntent } from '../submenu-intent';
 import { IconPicker } from '../IconPicker';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
@@ -1012,6 +1013,18 @@ function NotionBlockHandleMenu({
   // Owner's Notion reference: video embeds expose Align, web embeds Full screen.
   const isVideoEmbed = isEmbed && Boolean(embedUrlValue) && (Boolean(parseYouTubeId(embedUrlValue)) || /vimeo\.com|loom\.com/i.test(embedUrlValue));
   const embedEvent = (name: string): void => { if (block) document.dispatchEvent(new CustomEvent(name, { detail: { blockId: block.id } })); };
+  const flyoutNodesRef = useRef(new Map<string, HTMLDivElement | null>());
+  const pageInNodeRef = useRef<HTMLDivElement | null>(null);
+  const flyoutRefCallbacks = useMemo(() => {
+    const ids = ['turn', 'color', 'move', 'callout', 'align', 'listformat'] as const;
+    return Object.fromEntries(ids.map((id) => [
+      id,
+      (node: HTMLDivElement | null) => {
+        if (node) flyoutNodesRef.current.set(id, node);
+        else flyoutNodesRef.current.delete(id);
+      },
+    ])) as Record<(typeof ids)[number], (node: HTMLDivElement | null) => void>;
+  }, []);
   const close = (): void => { setOpen(false); setFlyout(null); setPageIn(null); };
   const run = (action: () => void | Promise<void>): void => {
     try {
@@ -1022,17 +1035,29 @@ function NotionBlockHandleMenu({
     }
     close();
   };
+  const flyoutIntent = useSubmenuIntent<'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat'>({
+    activeId: flyout?.id ?? null,
+    getSubmenuElement: () => (flyout ? flyoutNodesRef.current.get(flyout.id) ?? null : null),
+    onOpen: (id, triggerEl) => {
+      const rect = triggerEl.getBoundingClientRect();
+      if (id !== 'turn') setPageIn(null);
+      setFlyout((current) => current?.id === id ? current : { id, rect });
+    },
+    onClose: () => { setFlyout(null); setPageIn(null); },
+  });
   /** Page-in anchors just outside the Turn flyout, top-aligned with its item. */
-  const openPageIn = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    const itemRect = event.currentTarget.getBoundingClientRect();
-    const parentRect = event.currentTarget.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect();
-    const left = Math.max(itemRect.right, parentRect?.right ?? itemRect.right);
-    setPageIn({ rect: new DOMRect(left, itemRect.top, 0, itemRect.height) });
-  };
-  const openFlyout = (id: 'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat', event: React.MouseEvent<HTMLButtonElement>): void => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setFlyout((current) => current?.id === id ? current : { id, rect });
-  };
+  const pageInIntent = useSubmenuIntent<'pagein'>({
+    activeId: pageIn ? 'pagein' : null,
+    getSubmenuElement: () => pageInNodeRef.current,
+    onOpen: (_id, triggerEl) => {
+      const itemRect = triggerEl.getBoundingClientRect();
+      const parentRect = triggerEl.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect();
+      const left = Math.max(itemRect.right, parentRect?.right ?? itemRect.right);
+      setPageIn({ rect: new DOMRect(left, itemRect.top, 0, itemRect.height) });
+    },
+    onClose: () => setPageIn(null),
+    onKeepParentOpen: flyoutIntent.cancel,
+  });
   const turnInto = (entry: { label: string; block: Record<string, unknown> }): void => {
     if (targetIds.length === 0) return;
     run(() => {
@@ -1195,25 +1220,34 @@ function NotionBlockHandleMenu({
     <>
       <NotionPopover
         open={open}
-        onOpenChange={(next) => { setOpen(next); if (!next) setFlyout(null); }}
+        onOpenChange={(next) => { setOpen(next); if (!next) { setFlyout(null); setPageIn(null); } }}
         anchor={anchorRect ? rectAnchor(anchorRect) : null}
         className="bn-drag-handle-menu notion-block-menu"
         role="menu"
         ariaLabel="Block actions"
         side={menuSide}
         align="start"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+        }}
+        onMouseMove={flyoutIntent.onMenuMouseMove}
+        onMouseLeave={flyoutIntent.onMenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => { if (flyout || pageIn || iconAnchorEl) event.preventDefault(); }}
+        onPointerDownOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (iconAnchorEl || target?.closest('.notion-block-flyout, .icon-picker')) event.preventDefault();
+        }}
       >
         <div className="notion-block-menu-type">{isMulti ? `${targetIds.length} blocks` : block ? blockTypeLabel(block) : 'Block'}</div>
 
         {canTurnInto && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => openFlyout('turn', event)} onClick={(event) => openFlyout('turn', event)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="turn" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('turn', event)} onClick={(event) => flyoutIntent.openImmediately('turn', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><RefreshCw size={13} /></span><span>Turn into</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
         {canColor && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'color'} onMouseEnter={(event) => openFlyout('color', event)} onClick={(event) => openFlyout('color', event)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="color" aria-expanded={flyout?.id === 'color'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('color', event)} onClick={(event) => flyoutIntent.openImmediately('color', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Baseline size={13} /></span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
@@ -1305,7 +1339,7 @@ function NotionBlockHandleMenu({
           </button>
         )}
         {block?.type === 'callout' && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'callout'} onMouseEnter={(event) => openFlyout('callout', event)} onClick={(event) => openFlyout('callout', event)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="callout" aria-expanded={flyout?.id === 'callout'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('callout', event)} onClick={(event) => flyoutIntent.openImmediately('callout', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
@@ -1313,7 +1347,7 @@ function NotionBlockHandleMenu({
         {mediaType === 'file' && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Download size={13} /></span><span>Download</span></button>}
         {mediaType && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
         {isVisualMedia && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="align" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('align', event)} onClick={(event) => flyoutIntent.openImmediately('align', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><AlignLeft size={13} /></span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
@@ -1325,14 +1359,14 @@ function NotionBlockHandleMenu({
         {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
         {isEmbed && !isVideoEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span><kbd>Space</kbd></button>}
         {isEmbed && isVideoEmbed && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => openFlyout('align', event)} onClick={(event) => openFlyout('align', event)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="align" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('align', event)} onClick={(event) => flyoutIntent.openImmediately('align', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><AlignLeft size={13} /></span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
         {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void api.openExternal(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in browser</span></button>}
         {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { if (embedUrlValue) void navigator.clipboard.writeText(embedUrlValue); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span></button>}
         {listFormatOptions.length > 0 && (!isMulti || homogeneous) && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'listformat'} onMouseEnter={(event) => openFlyout('listformat', event)} onClick={(event) => openFlyout('listformat', event)}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="listformat" aria-expanded={flyout?.id === 'listformat'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('listformat', event)} onClick={(event) => flyoutIntent.openImmediately('listformat', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><List size={13} /></span><span>List format</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
@@ -1359,7 +1393,7 @@ function NotionBlockHandleMenu({
             for (const id of targetIds) await onDuplicate(id);
           })}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate{isMulti ? ' all' : ''}</span><kbd>Ctrl+D</kbd></button>
         )}
-        <button type="button" role="menuitem" className="notion-block-menu-item" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => openFlyout('move', event)} onClick={(event) => openFlyout('move', event)}>
+        <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="move" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('move', event)} onClick={(event) => flyoutIntent.openImmediately('move', event.currentTarget)}>
           <span className="notion-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
         </button>
         {!pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
@@ -1482,8 +1516,9 @@ function NotionBlockHandleMenu({
 
       <NotionPopover
         open={flyout?.id === 'turn'}
-        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'turn' ? null : current); }}
+        onOpenChange={(next) => { if (!next) { setPageIn(null); setFlyout((current) => current?.id === 'turn' ? null : current); } }}
         anchor={flyout?.id === 'turn' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.turn}
         className="bn-drag-handle-submenu notion-block-flyout"
         role="group"
         ariaLabel="Turn into"
@@ -1491,9 +1526,19 @@ function NotionBlockHandleMenu({
         align="start"
         avoidCollisions={false}
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseMove={pageInIntent.onMenuMouseMove}
+        onMouseLeave={(event) => {
+          pageInIntent.onMenuMouseLeave(event);
+          const related = event.relatedTarget as Node | null;
+          if (!related || !pageInNodeRef.current?.contains(related)) flyoutIntent.onSubmenuMouseLeave(event);
+        }}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => { if (pageIn) event.preventDefault(); }}
+        onPointerDownOutside={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('.notion-pagein-flyout, .notion-block-menu')) event.preventDefault();
+        }}
       >
         {turnSequence.map((item) => {
           if (item.id.startsWith('entry:') && item.entry) {
@@ -1514,7 +1559,7 @@ function NotionBlockHandleMenu({
           }
           if (item.id === 'pagein') {
             return (
-              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" aria-expanded={Boolean(pageIn)} onMouseEnter={openPageIn} onClick={openPageIn}>
+              <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" data-submenu-trigger="pagein" aria-expanded={Boolean(pageIn)} onMouseEnter={(event) => pageInIntent.handleTriggerEnter('pagein', event)} onClick={(event) => pageInIntent.openImmediately('pagein', event.currentTarget)}>
                 <span className="notion-turn-check" aria-hidden="true" /><span>Page in</span><ChevronRight size={12} className="notion-block-menu-chevron" />
               </button>
             );
@@ -1531,6 +1576,7 @@ function NotionBlockHandleMenu({
         open={Boolean(pageIn)}
         onOpenChange={(next) => { if (!next) setPageIn((current) => current ? null : current); }}
         anchor={pageIn ? rectAnchor(pageIn.rect) : null}
+        contentRef={pageInNodeRef}
         className="bn-drag-handle-submenu notion-block-flyout notion-pagein-flyout"
         role="group"
         ariaLabel="Page in"
@@ -1538,6 +1584,12 @@ function NotionBlockHandleMenu({
         align="start"
         avoidCollisions={false}
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(pageIn?.rect.top ?? 0)}px - 8px)` }}
+        onMouseEnter={pageInIntent.onSubmenuMouseEnter}
+        onMouseLeave={(event) => {
+          pageInIntent.onSubmenuMouseLeave(event);
+          const related = event.relatedTarget as Node | null;
+          if (!related || !flyoutNodesRef.current.get('turn')?.contains(related)) flyoutIntent.onSubmenuMouseLeave(event);
+        }}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
@@ -1554,14 +1606,17 @@ function NotionBlockHandleMenu({
 
       <NotionPopover
         open={flyout?.id === 'align'}
-        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'align' ? null : current); }}
         anchor={flyout?.id === 'align' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.align}
         className="bn-drag-handle-submenu notion-block-flyout notion-align-flyout"
         role="group"
         ariaLabel="Align"
         side="right"
         align="start"
         avoidCollisions={false}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
@@ -1576,8 +1631,9 @@ function NotionBlockHandleMenu({
       </NotionPopover>
       <NotionPopover
         open={flyout?.id === 'color'}
-        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'color' ? null : current); }}
         anchor={flyout?.id === 'color' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.color}
         className="bn-drag-handle-submenu notion-block-flyout notion-color-submenu"
         role="group"
         ariaLabel="Color"
@@ -1585,6 +1641,8 @@ function NotionBlockHandleMenu({
         align="start"
         avoidCollisions={false}
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
@@ -1612,8 +1670,9 @@ function NotionBlockHandleMenu({
 
       <NotionPopover
         open={flyout?.id === 'callout'}
-        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'callout' ? null : current); }}
         anchor={flyout?.id === 'callout' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.callout}
         className="bn-drag-handle-submenu notion-block-flyout notion-callout-flyout"
         role="group"
         ariaLabel="Edit icon"
@@ -1621,6 +1680,8 @@ function NotionBlockHandleMenu({
         align="start"
         avoidCollisions={false}
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
@@ -1640,14 +1701,17 @@ function NotionBlockHandleMenu({
 
       <NotionPopover
         open={flyout?.id === 'listformat'}
-        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'listformat' ? null : current); }}
         anchor={flyout?.id === 'listformat' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.listformat}
         className="bn-drag-handle-submenu notion-block-flyout notion-listformat-flyout"
         role="group"
         ariaLabel="List format"
         side="right"
         align="start"
         avoidCollisions={false}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
@@ -1660,8 +1724,9 @@ function NotionBlockHandleMenu({
 
       <NotionPopover
         open={flyout?.id === 'move'}
-        onOpenChange={(next) => { if (!next) setFlyout(null); }}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'move' ? null : current); }}
         anchor={flyout?.id === 'move' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.move}
         className="bn-drag-handle-submenu notion-block-flyout notion-move-submenu"
         role="group"
         ariaLabel="Move to"
@@ -1669,6 +1734,8 @@ function NotionBlockHandleMenu({
         align="start"
         avoidCollisions={false}
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >

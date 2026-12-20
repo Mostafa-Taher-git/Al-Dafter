@@ -3,9 +3,9 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { isMobilePlatform } from '../viewport';
-import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, Ref, RefObject } from 'react';
 
 /**
  * Shared Radix UI shells. Everything is portaled to document.body, collision-aware and
@@ -159,9 +159,12 @@ export interface NotionPopoverProps {
   onCloseAutoFocus?: (event: Event) => void;
   onEscapeKeyDown?: (event: globalThis.KeyboardEvent) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onMouseEnter?: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onMouseLeave?: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onMouseMove?: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onFocusOutside?: (event: Event) => void;
   onPointerDownOutside?: (event: Event) => void;
-  contentRef?: RefObject<HTMLDivElement | null>;
+  contentRef?: Ref<HTMLDivElement>;
   /** Override the portal target; defaults to the nearest modal dialog when there is one. */
   portalContainer?: HTMLElement | null;
   /** Render as a true viewport-anchored bottom sheet on the mobile runtime. */
@@ -180,12 +183,17 @@ function useIsMobileViewport(enabled: boolean): boolean {
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onMouseEnter, onMouseLeave, onMouseMove, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true,
 }: NotionPopoverProps): ReactElement {
   const virtualRef = anchor ? { current: anchor } : undefined;
   const modalHost = useContext(ModalLayerContext);
   const asSheet = useIsMobileViewport(mobileSheet);
   const [sheetElement, setSheetElement] = useState<HTMLDivElement | null>(null);
+  const assignContentRef = useCallback((node: HTMLDivElement | null): void => {
+    if (!contentRef) return;
+    if (typeof contentRef === 'function') contentRef(node);
+    else (contentRef as { current: HTMLDivElement | null }).current = node;
+  }, [contentRef]);
 
   if (asSheet) {
     return (
@@ -196,7 +204,7 @@ export function NotionPopover({
           <Dialog.Content
             ref={(node) => {
               setSheetElement(node);
-              if (contentRef) (contentRef as { current: HTMLDivElement | null }).current = node;
+              assignContentRef(node);
             }}
             className={`${className ?? ''} is-mobile-sheet`.trim()}
             role={role}
@@ -242,6 +250,9 @@ export function NotionPopover({
           onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={onEscapeKeyDown}
           onKeyDown={onKeyDown}
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          onMouseMove={onMouseMove}
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
           onFocusOutside={onFocusOutside}

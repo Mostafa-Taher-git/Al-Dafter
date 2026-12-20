@@ -490,3 +490,68 @@ test('multi-block selection: header count, homogeneous gate, duplicate and delet
   }
 });
 
+test('hovering away from submenu triggers onto non-submenu items closes open flyouts cleanly while diagonal aim keeps them open', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-submenu-intent-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForSelector('.app-shell');
+    const firstBlock = page.locator('.bn-inline-content').first();
+    await firstBlock.click();
+    await page.keyboard.type('Submenu hover intent test');
+    await page.waitForTimeout(250);
+
+    await openHandleMenu(page, 0);
+    const menu = page.locator('.notion-block-menu');
+    await expect(menu).toBeVisible();
+
+    // Opening the menu by click must not leave a stuck focus ring on the first item.
+    const firstItemFocused = await menu.getByRole('menuitem').first().evaluate((el) => el === document.activeElement);
+    expect(firstItemFocused).toBe(false);
+
+    // Hover Color -> opens Color flyout; hover Delete -> closes Color flyout cleanly.
+    await menu.getByRole('menuitem', { name: /Color/ }).hover();
+    await expect(page.locator('.notion-color-submenu')).toBeVisible();
+    await menu.getByRole('menuitem', { name: /Delete/ }).hover();
+    await expect(page.locator('.notion-color-submenu')).toHaveCount(0);
+
+    // Hover Move to -> opens Move to flyout; hover Comment -> closes Move to flyout cleanly.
+    await menu.getByRole('menuitem', { name: /Move to/ }).hover();
+    await expect(page.locator('.notion-move-submenu')).toBeVisible();
+    await menu.getByRole('menuitem', { name: /Comment/ }).hover();
+    await expect(page.locator('.notion-move-submenu')).toHaveCount(0);
+
+    // Hover Turn into -> Page in -> hover Heading 1 closes Page in while keeping Turn into open -> hover Duplicate closes Turn into.
+    await menu.getByRole('menuitem', { name: /Turn into/ }).hover();
+    const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
+    await expect(turnFlyout).toBeVisible();
+    await turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true }).hover();
+    await expect(page.locator('.notion-pagein-flyout')).toBeVisible();
+    await turnFlyout.getByRole('menuitem', { name: 'Heading 1', exact: true }).hover();
+    await expect(page.locator('.notion-pagein-flyout')).toHaveCount(0);
+    await expect(turnFlyout).toBeVisible();
+    await menu.getByRole('menuitem', { name: /Duplicate/ }).hover();
+    await expect(page.locator('.bn-drag-handle-submenu')).toHaveCount(0);
+
+    // Diagonal movement from Color toward a lower swatch across sibling items keeps Color open.
+    const colorTrigger = menu.getByRole('menuitem', { name: /Color/ });
+    await colorTrigger.hover();
+    const colorFlyout = page.locator('.notion-color-submenu');
+    await expect(colorFlyout).toBeVisible();
+    const triggerBox = (await colorTrigger.boundingBox())!;
+    const greenRow = colorFlyout.getByRole('menuitem', { name: /Green background/ });
+    const greenBox = (await greenRow.boundingBox())!;
+    await page.mouse.move(triggerBox.x + triggerBox.width * 0.5, triggerBox.y + triggerBox.height * 0.5);
+    await page.mouse.move(greenBox.x + 24, greenBox.y + greenBox.height * 0.5, { steps: 10 });
+    await expect(colorFlyout).toBeVisible();
+    await greenRow.click();
+    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
