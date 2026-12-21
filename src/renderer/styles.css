@@ -410,10 +410,6 @@ img { max-width: 100%; }
 .sidebar-popover-title { display: flex; align-items: center; gap: 7px; padding: 6px 8px 8px; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 18px; }
 .sidebar-popover-note { margin-top: 4px; padding: 8px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; line-height: 16px; }
 .sidebar-menu-separator { height: 1px; margin: 4px 8px; background: var(--line); }
-.sidebar-shortcut-list { padding: 0 8px; }
-.sidebar-shortcut-list > div { display: flex; align-items: center; justify-content: space-between; min-height: 28px; color: var(--text); font-size: 13px; line-height: 20px; }
-.sidebar-shortcut-list > div > span:last-child { display: inline-flex; gap: 3px; }
-.sidebar-shortcut-list kbd { height: 18px; min-width: 18px; border-color: var(--line); background: transparent; color: var(--muted); font-size: 9px; }
 .sidebar-update-status { display: flex; align-items: flex-start; gap: 8px; margin: 4px 8px; padding: 8px; border-radius: 6px; background: var(--hover); color: var(--muted); }
 .sidebar-update-status > svg { flex: 0 0 auto; margin-top: 2px; }
 .sidebar-update-status > div { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
@@ -2421,6 +2417,7 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .settings-shortcut-list { display: flex; flex-direction: column; gap: 6px; }
 .settings-shortcut-list > div { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 0 6px; border-radius: 5px; color: var(--text); font-size: 12px; }
 .settings-shortcut-list > div:nth-child(odd) { background: var(--hover); }
+.settings-shortcut-keys { display: inline-flex; align-items: center; gap: 4px; }
 .settings-shortcut-list kbd { padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel-raised); color: var(--muted); font-size: 10px; }
 .board-card-pill-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .board-card-pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 3px; background: var(--hover); color: var(--muted); font-size: 10px; }

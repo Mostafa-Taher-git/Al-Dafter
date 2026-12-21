@@ -70,7 +70,7 @@ interface Props {
   onOpenPage: (id: string) => void;
   onOpenDatabase: (id: string) => void;
   onDeleteDatabase: (id: string) => Promise<void>;
-  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
+  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications' | 'help') => void;
   onOpenTrash: () => void;
   onExport: () => void;
   onUseTemplate: (template: SidebarTemplate) => Promise<void>;
@@ -278,7 +278,7 @@ function SidebarFooter({
   workspaceIcon: string;
   p2pStatus: P2PSyncStatus;
   trashActive: boolean;
-  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications') => void;
+  onOpenSettings: (section: 'general' | 'sidebar' | 'import' | 'sync' | 'updates' | 'notifications' | 'help') => void;
   onOpenTrash: () => void;
   onExport: () => void;
   onUseTemplate: (template: SidebarTemplate) => Promise<void>;
@@ -400,26 +400,12 @@ function SidebarFooter({
           ><CircleHelp size={20} /></button>
         }
       >
-        <div className="sidebar-popover-title"><Keyboard size={15} />Help &amp; shortcuts</div>
-          <div className="sidebar-shortcut-list">
-            <div><span>Search</span><span><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
-            <div><span>Find in page</span><span><kbd>Ctrl</kbd><kbd>F</kbd></span></div>
-            <div><span>New page</span><span><kbd>Ctrl</kbd><kbd>N</kbd></span></div>
-            <div><span>Copy page link</span><span><kbd>Ctrl</kbd><kbd>L</kbd></span></div>
-            <div><span>Back / forward</span><span><kbd>Ctrl</kbd><kbd>[</kbd><kbd>]</kbd></span></div>
-            <div><span>Dark or light mode</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>L</kbd></span></div>
-            <div><span>Comment</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span></div>
-            <div><span>Duplicate block</span><span><kbd>Ctrl</kbd><kbd>D</kbd></span></div>
-            <div><span>Up one level</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>U</kbd></span></div>
-            <div><span>Toggle sidebar</span><span><kbd>Ctrl</kbd><kbd>\</kbd></span></div>
-            <div><span>Block commands</span><kbd>/</kbd></div>
-          </div>
-          <div className="sidebar-menu-separator" />
           <div className="sidebar-update-status" role="status" aria-live="polite">
             {updateStatus?.downloaded ? <Check size={15} /> : <RefreshCw size={15} className={checkingUpdates ? 'is-spinning' : ''} />}
             <div><strong>AL-Dafter {updateStatus?.currentVersion || 'local build'}</strong><span>{updateSummary}</span></div>
           </div>
           <button type="button" role="menuitem" disabled={checkingUpdates} onClick={() => void checkUpdates()}><RefreshCw size={16} />{checkingUpdates ? 'Checking…' : 'Check for updates'}</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('help'); }}><Keyboard size={16} />Help &amp; shortcuts</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Settings size={16} />Update settings</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export &amp; backup</button>
       </NotionPopover>

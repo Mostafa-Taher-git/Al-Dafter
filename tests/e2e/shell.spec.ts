@@ -226,15 +226,20 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     await helpButton.click();
     const helpMenu = page.getByRole('menu', { name: 'Help and shortcuts' });
     await expect(helpMenu).toBeVisible();
-    await expect(helpMenu.getByText('Help & shortcuts', { exact: true })).toBeVisible();
+    await expect(helpMenu.locator('.sidebar-shortcut-list')).toHaveCount(0);
     await expect(helpMenu.locator('.sidebar-update-status')).toContainText('AL-Dafter');
     await expect(helpMenu.getByRole('menuitem', { name: 'Check for updates', exact: true })).toBeVisible();
+    await expect(helpMenu.getByRole('menuitem', { name: 'Help & shortcuts', exact: true })).toBeVisible();
+    await expect(helpMenu.getByRole('menuitem', { name: 'Update settings', exact: true })).toBeVisible();
     await expect(helpMenu.getByText(/Sign in|Sign up|Log out|Add account|account switching|Notion AI/i)).toHaveCount(0);
     const helpMenuBox = await helpMenu.boundingBox();
     const helpBox = await helpButton.boundingBox();
     expect(helpMenuBox?.width).toBe(260);
     expect((helpMenuBox?.y ?? 0) + (helpMenuBox?.height ?? 0)).toBeLessThanOrEqual(helpBox?.y ?? 0);
-    await page.keyboard.press('Escape');
+    await helpMenu.getByRole('menuitem', { name: 'Help & shortcuts', exact: true }).click();
+    await expect(page.locator('.settings-content-header h2')).toHaveText('Help & shortcuts');
+    await expect(page.locator('.settings-shortcut-list')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
     await quickButton.click();
     const quickMenu = page.getByRole('menu', { name: 'Quick actions' });

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
-  Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Languages,
+  Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Keyboard, Languages,
   Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, Search,
   Settings2, ShieldCheck, ShieldOff, Smile, SquarePen, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
   Wrench, X, type LucideIcon,
@@ -47,7 +47,7 @@ interface Props {
   onP2PForceSync: () => Promise<void>;
 }
 
-type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
+type SectionId = 'profile' | 'preferences' | 'notifications' | 'help' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases';
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
@@ -64,6 +64,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'profile', label: 'Profile & local', description: 'Your local display name and workspace identity.', group: 'Local', icon: UserRound, keywords: 'profile name local user' },
   { id: 'preferences', label: 'Preferences', description: 'Make AL-Dafter look and feel right for you.', group: 'Local', icon: Settings2, keywords: 'preferences appearance theme language light dark' },
   { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
+  { id: 'help', label: 'Help & shortcuts', description: 'Keyboard shortcuts and offline workspace guide.', group: 'Local', icon: Keyboard, keywords: 'help shortcuts keyboard hotkeys commands search find zoom copy duplicate sidebar dark light' },
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
   { id: 'sidebar', label: 'Sidebar', description: 'Choose what appears in your sidebar and how it behaves.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation pages locked favorites databases collapse preview' },
   { id: 'sections', label: 'Sections', description: 'Organize top-level pages into synced sections and protect them with a password.', group: 'Workspace', icon: FolderLock, keywords: 'sections groups private work password lock protect sync' },
@@ -781,15 +782,6 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 <ToggleSwitch checked={settings.weekStartsOnMonday === true} onChange={() => void onSettings({ weekStartsOnMonday: !(settings.weekStartsOnMonday === true) })} label="Start week on Monday" />
               </SettingRow>
             </SettingsGroup>
-            <SettingsGroup title="Keyboard shortcuts" description="Local editor shortcuts — no account or cloud settings are involved.">
-              <div className="settings-shortcut-list">
-                <div><span>Quick search</span><kbd>Ctrl/⌘ + K</kbd></div>
-                <div><span>New page</span><kbd>Ctrl/⌘ + N</kbd></div>
-                <div><span>Toggle sidebar</span><kbd>Ctrl/⌘ + \</kbd></div>
-                <div><span>Comment on selection</span><kbd>Ctrl/⌘ + Shift + M</kbd></div>
-                <div><span>Expand all toggles</span><kbd>Ctrl/⌘ + Alt + T</kbd></div>
-              </div>
-            </SettingsGroup>
           </>
         );
       case 'notifications':
@@ -800,6 +792,48 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
             </SettingRow>
             <div className="settings-info-card"><Bell size={18} /><div><strong>Quiet when you need it</strong><p>Turning notifications off hides success messages, but never hides save failures or pairing errors.</p></div></div>
           </SettingsGroup>
+        );
+      case 'help':
+        return (
+          <>
+            <SettingsGroup title="Navigation" description="Jump between pages, tabs, and views quickly from the keyboard.">
+              <div className="settings-shortcut-list">
+                <div><span>Search</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+                <div><span>Find in page</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>F</kbd></span></div>
+                <div><span>New page</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>N</kbd></span></div>
+                <div><span>Open in new tab</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>T</kbd></span></div>
+                <div><span>Copy page link</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>L</kbd></span></div>
+                <div><span>Back / forward</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>[</kbd><kbd>]</kbd></span></div>
+                <div><span>Up one level</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>U</kbd></span></div>
+                <div><span>Toggle sidebar</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>\</kbd></span></div>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="Editing & blocks" description="Local editor commands and formatting shortcuts.">
+              <div className="settings-shortcut-list">
+                <div><span>Block commands</span><span className="settings-shortcut-keys"><kbd>/</kbd></span></div>
+                <div><span>Comment on selection</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span></div>
+                <div><span>Duplicate block</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>D</kbd></span></div>
+                <div><span>Repeat last color</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd></span></div>
+                <div><span>Expand all toggles</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span></div>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="Appearance & view">
+              <div className="settings-shortcut-list">
+                <div><span>Dark or light mode</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>L</kbd></span></div>
+                <div><span>Zoom in / out</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>=</kbd><kbd>-</kbd></span></div>
+                <div><span>Reset zoom</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>0</kbd></span></div>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="Offline workspace">
+              <div className="settings-info-card">
+                <CircleHelp size={18} />
+                <div>
+                  <strong>Everything stays local</strong>
+                  <p>AL-Dafter works completely offline with no account or cloud workspace. Create local backups in General, manage password-locked sections in Sections, or pair devices directly in Sync &amp; devices.</p>
+                </div>
+              </div>
+            </SettingsGroup>
+          </>
         );
       case 'general':
         return (

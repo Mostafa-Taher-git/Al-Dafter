@@ -112,7 +112,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications'>('general');
+  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -478,7 +478,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
 
-  const openSettings = useCallback((section: 'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' = 'general'): void => {
+  const openSettings = useCallback((section: 'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' = 'general'): void => {
     setSettingsSection(section);
     setSettingsOpen(true);
     closeMobileSidebar();

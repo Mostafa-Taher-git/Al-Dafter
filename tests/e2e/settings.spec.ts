@@ -10,7 +10,7 @@ test('opens every Settings section and keeps mobile navigation accessible', asyn
     const page = launched.page;
     await openSettings(page);
     await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
-    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'General', 'Sidebar', 'Import', 'Emoji', 'Album', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
+    for (const section of ['Profile & local', 'Preferences', 'Notifications', 'Help & shortcuts', 'General', 'Sidebar', 'Import', 'Emoji', 'Album', 'AL-Dafter MCP', 'Sync & devices', 'Updates']) {
       await page.getByRole('button', { name: section, exact: true }).click();
       await expect(page.locator('.settings-content-header h2')).toHaveText(section);
     }
