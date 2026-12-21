@@ -2464,8 +2464,8 @@ export default function App(): React.ReactElement {
       data-sidebar-graph={settings.sidebarTabs.includes('graph')}
       data-sidebar-favorites={settings.sidebarTabs.includes('favorites')}
       data-sidebar-private={settings.sidebarTabs.includes('private')}
+      data-sidebar-locked={settings.sidebarShowLocked !== false}
       data-sidebar-databases={settings.sidebarTabs.includes('databases')}
-      data-sidebar-trash={settings.sidebarTabs.includes('trash')}
     >
       <Sidebar
         pages={pages} databases={databases.filter((database) => !database.pageId)}

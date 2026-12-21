@@ -456,6 +456,8 @@ export interface AppSettings {
   workspaceIcon: string;
   landingPageId: string | null;
   sidebarTabs: string[];
+  /** Show password-locked sections in the sidebar (defaults to true when unset). */
+  sidebarShowLocked?: boolean;
   sidebarGroups: SidebarGroup[];
   customEmoji: CustomEmojiEntry[];
   coverAlbum: CoverAlbumEntry[];

@@ -1,9 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Bell, BookOpen, Check, ChevronRight, Copy, Database, DatabaseBackup,
-  Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, HardDrive, Home, Image as ImageIcon, KeyRound, Languages,
-  Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, Plus, RefreshCw, Search,
-  Settings2, ShieldCheck, ShieldOff, Smile, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
+  ArrowLeft, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
+  Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Languages,
+  Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, Search,
+  Settings2, ShieldCheck, ShieldOff, Smile, SquarePen, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
   Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
@@ -48,7 +48,7 @@ interface Props {
 }
 
 type SectionId = 'profile' | 'preferences' | 'notifications' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
-type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases' | 'trash';
+type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases';
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
 interface SectionDefinition {
@@ -65,7 +65,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'preferences', label: 'Preferences', description: 'Make AL-Dafter look and feel right for you.', group: 'Local', icon: Settings2, keywords: 'preferences appearance theme language light dark' },
   { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
-  { id: 'sidebar', label: 'Sidebar', description: 'Choose the tabs and navigation shown in your workspace.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation presets collapse preview' },
+  { id: 'sidebar', label: 'Sidebar', description: 'Choose what appears in your sidebar and how it behaves.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation pages locked favorites databases collapse preview' },
   { id: 'sections', label: 'Sections', description: 'Organize top-level pages into synced sections and protect them with a password.', group: 'Workspace', icon: FolderLock, keywords: 'sections groups private work password lock protect sync' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
@@ -75,19 +75,12 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
 ];
 
-const SIDEBAR_TABS: Array<{ id: SidebarTabId; label: string; icon: LucideIcon }> = [
+const SIDEBAR_TABS: Array<{ id: SidebarTabId; label: string; description?: string; icon: LucideIcon }> = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'graph', label: 'Graph', icon: Network },
   { id: 'favorites', label: 'Favorites', icon: Star },
-  { id: 'private', label: 'Private pages', icon: BookOpen },
+  { id: 'private', label: 'Pages', description: 'Show your page sections in the sidebar.', icon: FileText },
   { id: 'databases', label: 'Databases', icon: Database },
-  { id: 'trash', label: 'Trash', icon: Trash2 },
-];
-
-const SIDEBAR_PRESETS: Array<{ id: string; label: string; tabs: SidebarTabId[] }> = [
-  { id: 'all', label: 'All tabs', tabs: ['home', 'graph', 'favorites', 'private', 'databases', 'trash'] },
-  { id: 'notion', label: 'Notion', tabs: ['home', 'graph', 'favorites', 'private', 'trash'] },
-  { id: 'focused', label: 'Focused', tabs: ['home', 'graph', 'private'] },
 ];
 
 const MCP_CLIENTS = ['Claude', 'Codex', 'Cursor', 'Gemini', 'Devin', 'Figma'];
@@ -243,21 +236,143 @@ function WorkspaceGlyph({ icon, size = 22 }: { icon: string; size?: number }): R
   return <span className="workspace-glyph" style={{ width: size, height: size }}><PageIcon name={icon} size={size} /></span>;
 }
 
-function SidebarPreview({ tabs, name, icon, groups }: { tabs: SidebarTabId[]; name: string; icon: string; groups: SidebarGroup[] }): React.ReactElement {
+function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
+  tabs: SidebarTabId[];
+  showLocked: boolean;
+  name: string;
+  icon: string;
+  groups: SidebarGroup[];
+  pages: PageRecord[];
+}): React.ReactElement {
+  const showHome = tabs.includes('home');
+  const showGraph = tabs.includes('graph');
+  const showFavorites = tabs.includes('favorites');
+  const showPages = tabs.includes('private');
+  const showDatabases = tabs.includes('databases');
+  const pageById = useMemo(() => new Map(pages.map((page) => [page.id, page])), [pages]);
+  const unlockedGroups = groups.filter((group) => !group.passwordLock);
+  const lockedGroups = groups.filter((group) => Boolean(group.passwordLock));
+  const favoritePages = pages.filter((page) => page.favorite && !page.hiddenInTree && !lockedGroups.some((group) => group.pageIds.includes(page.id))).slice(0, 2);
+  const previewUnlockedGroups = unlockedGroups.length > 0
+    ? unlockedGroups.slice(0, 2)
+    : (groups.length === 0 ? [{ id: 'preview-default', name: 'Workspace', pageIds: [] as string[] }] : []);
+  const previewLockedGroups = lockedGroups.length > 0
+    ? lockedGroups.slice(0, 2)
+    : [{ id: 'preview-locked', name: 'Private', pageIds: [] as string[] }];
+
   return (
-    <div className="sidebar-preview" aria-label={`Sidebar preview for ${name}`}>
-      <div className="sidebar-preview-workspace"><WorkspaceGlyph icon={icon} /><strong dir="auto">{name}</strong></div>
-      <div className="sidebar-preview-search"><Search size={11} /><span>Search</span></div>
-      <div className="sidebar-preview-body">
-        {SIDEBAR_TABS.filter((tab) => tabs.includes(tab.id)).map((tab) => {
-          const Icon = tab.icon;
-          return <div className="sidebar-preview-row" key={tab.id}><Icon size={12} /><span>{tab.label}</span></div>;
-        })}
-        {tabs.includes('private') && <div className="sidebar-preview-pages"><span>📄 Project notes</span><span>📚 Reading list</span></div>}
-        {groups.map((group) => <div className="sidebar-preview-pages" key={group.id}><span>📁 {group.name}</span></div>)}
-        {tabs.length === 0 && <span className="sidebar-preview-empty">No tabs selected</span>}
+    <div className="sidebar-preview-shell" aria-label={`Sidebar preview for ${name}`}>
+      <div className="sidebar-preview">
+        <div className="sidebar-preview-header">
+          <img className="sidebar-preview-logo" src={logo} alt="" width={15} height={15} />
+          <PanelLeftClose size={12} aria-hidden="true" />
+          <span className="sidebar-preview-spacer" />
+          <Inbox size={12} aria-hidden="true" />
+          <SquarePen size={12} aria-hidden="true" />
+        </div>
+
+        <div className="sidebar-preview-search">
+          <Search size={11} aria-hidden="true" />
+          <span>Search</span>
+          <kbd>Ctrl K</kbd>
+        </div>
+
+        <div className="sidebar-preview-nav">
+          {showHome && <span className="sidebar-preview-nav-item"><Home size={11} aria-hidden="true" /><span>Home</span></span>}
+          {showGraph && <span className="sidebar-preview-nav-item"><Network size={11} aria-hidden="true" /><span>Graph</span></span>}
+          <span className="sidebar-preview-nav-item"><BookOpen size={11} aria-hidden="true" /><span>Library</span></span>
+          <span className="sidebar-preview-nav-item"><CalendarDays size={11} aria-hidden="true" /><span>Meetings</span></span>
+        </div>
+
+        <div className="sidebar-preview-body">
+          {showFavorites && (
+            <div className="sidebar-preview-section">
+              <div className="sidebar-preview-section-title">Favorites</div>
+              {favoritePages.length > 0 ? favoritePages.map((page) => (
+                <div className="sidebar-preview-row" key={page.id}>
+                  <PageIcon name={page.icon} size={11} />
+                  <span dir="auto">{page.title || 'Untitled'}</span>
+                </div>
+              )) : (
+                <div className="sidebar-preview-row">
+                  <Star size={11} aria-hidden="true" />
+                  <span>Pinned page</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {showPages && (
+            <>
+              {showLocked && previewLockedGroups.map((group) => (
+                <div className="sidebar-preview-section" key={group.id}>
+                  <div className="sidebar-preview-section-title is-locked">
+                    <ChevronDown size={10} aria-hidden="true" />
+                    <Lock size={10} aria-hidden="true" />
+                    <span dir="auto">{group.name}</span>
+                  </div>
+                  <div className="sidebar-preview-locked-pill">
+                    <Lock size={10} aria-hidden="true" />
+                    <span>Locked · Enter password</span>
+                  </div>
+                </div>
+              ))}
+
+              {previewUnlockedGroups.map((group) => {
+                const items = group.pageIds
+                  .map((id) => pageById.get(id))
+                  .filter((item): item is PageRecord => Boolean(item && !item.hiddenInTree))
+                  .slice(0, 2);
+                return (
+                  <div className="sidebar-preview-section" key={group.id}>
+                    <div className="sidebar-preview-section-title">
+                      <ChevronDown size={10} aria-hidden="true" />
+                      <span dir="auto">{group.name}</span>
+                    </div>
+                    {items.length > 0 ? items.map((page) => (
+                      <div className="sidebar-preview-row" key={page.id}>
+                        <PageIcon name={page.icon} size={11} />
+                        <span dir="auto">{page.title || 'Untitled'}</span>
+                      </div>
+                    )) : (
+                      <div className="sidebar-preview-row">
+                        <FileText size={11} aria-hidden="true" />
+                        <span>Project notes</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
+
+          {showDatabases && (
+            <div className="sidebar-preview-section">
+              <div className="sidebar-preview-row">
+                <Database size={11} aria-hidden="true" />
+                <span>Databases</span>
+              </div>
+            </div>
+          )}
+
+          {!showFavorites && !showPages && !showDatabases && (
+            <span className="sidebar-preview-empty">All page sections hidden</span>
+          )}
+        </div>
+
+        <div className="sidebar-preview-footer">
+          <div className="sidebar-preview-workspace-btn">
+            <WorkspaceGlyph icon={icon} size={14} />
+            <span dir="auto">{name}</span>
+            <ChevronsUpDown size={10} aria-hidden="true" />
+          </div>
+          <div className="sidebar-preview-footer-icons">
+            <CircleHelp size={12} aria-hidden="true" />
+            <Grid2X2 size={12} aria-hidden="true" />
+          </div>
+        </div>
       </div>
-      <div className="sidebar-preview-footer"><ProfileAvatar size="tiny" letter={initials(name)} /><span>Local profile</span><Settings2 size={11} /></div>
+      <div className="sidebar-preview-badge">Preview</div>
     </div>
   );
 }
@@ -722,24 +837,76 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
             </SettingsGroup>
           </>
         );
-      case 'sidebar':
+      case 'sidebar': {
+        const showLockedInSidebar = settings.sidebarShowLocked !== false;
         return (
-          <>
-            <SettingsGroup title="Sidebar tabs" description="Pick a preset or show only the navigation you use.">
-              <div className="sidebar-presets">{SIDEBAR_PRESETS.map((preset) => {
-                const active = preset.tabs.length === sidebarTabs.length && preset.tabs.every((tab) => sidebarTabs.includes(tab));
-                return <button type="button" key={preset.id} className={active ? 'is-active' : ''} onClick={() => setTabs(() => preset.tabs)}>{preset.label}{active && <Check size={13} />}</button>;
-              })}</div>
-              <div className="sidebar-tab-settings">{SIDEBAR_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const checked = sidebarTabs.includes(tab.id);
-                return <SettingRow key={tab.id} title={tab.label}><ToggleSwitch checked={checked} onChange={() => setTabs((current) => checked ? current.filter((id) => id !== tab.id) : [...current, tab.id])} label={`Show ${tab.label} in sidebar`} /></SettingRow>;
-              })}</div>
-              <SettingRow title="Collapse sidebar" description="Keep more room for your pages."><ToggleSwitch checked={settings.sidebarCollapsed} onChange={() => void onSettings({ sidebarCollapsed: !settings.sidebarCollapsed })} label="Collapse sidebar" /></SettingRow>
-            </SettingsGroup>
-            <SettingsGroup title="Preview" description="This is how your sidebar navigation will be arranged."><SidebarPreview tabs={sidebarTabs} name={settings.workspaceName} icon={settings.workspaceIcon} groups={sidebarGroups} /></SettingsGroup>
-          </>
+          <SettingsGroup title="Sidebar visibility" description="Show or hide items in your sidebar. Changes appear immediately in the preview.">
+            <div className="sidebar-settings-layout">
+              <div className="sidebar-settings-controls">
+                <div className="sidebar-tab-settings">
+                  {SIDEBAR_TABS.map((tab) => {
+                    const Icon = tab.icon;
+                    const checked = sidebarTabs.includes(tab.id);
+                    const row = (
+                      <SettingRow key={tab.id} title={tab.label} description={tab.description}>
+                        <ToggleSwitch
+                          checked={checked}
+                          onChange={() => setTabs((current) => checked ? current.filter((id) => id !== tab.id) : [...current, tab.id])}
+                          label={`Show ${tab.label} in sidebar`}
+                        />
+                      </SettingRow>
+                    );
+                    if (tab.id !== 'private') {
+                      return (
+                        <div className="sidebar-setting-item" key={tab.id}>
+                          <span className="sidebar-setting-item-icon" aria-hidden="true"><Icon size={15} /></span>
+                          {row}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={tab.id}>
+                        <div className="sidebar-setting-item">
+                          <span className="sidebar-setting-item-icon" aria-hidden="true"><Icon size={15} /></span>
+                          {row}
+                        </div>
+                        <div className="sidebar-setting-item">
+                          <span className="sidebar-setting-item-icon" aria-hidden="true"><Lock size={15} /></span>
+                          <SettingRow title="Locked pages" description="Show password-locked sections in the sidebar.">
+                            <ToggleSwitch
+                              checked={showLockedInSidebar}
+                              onChange={() => void onSettings({ sidebarShowLocked: !showLockedInSidebar })}
+                              label="Show Locked pages in sidebar"
+                            />
+                          </SettingRow>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="sidebar-setting-item is-collapse">
+                  <span className="sidebar-setting-item-icon" aria-hidden="true"><PanelLeftClose size={15} /></span>
+                  <SettingRow title="Collapse sidebar" description="Keep more room for your pages.">
+                    <ToggleSwitch
+                      checked={settings.sidebarCollapsed}
+                      onChange={() => void onSettings({ sidebarCollapsed: !settings.sidebarCollapsed })}
+                      label="Collapse sidebar"
+                    />
+                  </SettingRow>
+                </div>
+              </div>
+              <SidebarPreview
+                tabs={sidebarTabs}
+                showLocked={showLockedInSidebar}
+                name={settings.workspaceName}
+                icon={settings.workspaceIcon}
+                groups={sidebarGroups}
+                pages={pages}
+              />
+            </div>
+          </SettingsGroup>
         );
+      }
       case 'sections':
         return (
           <>

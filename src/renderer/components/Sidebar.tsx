@@ -916,7 +916,7 @@ function SidebarBase({
             const unlocked = isSectionUnlocked(group, unlockedSections ?? new Map());
             const isLockedNow = hasPassword && !unlocked;
             return (
-              <section className={`sidebar-group${isLockedNow ? ' is-locked' : ''}`} key={group.id} aria-label={`${group.name} pages`}>
+              <section className={`sidebar-group${isLockedNow ? ' is-locked' : ''}${hasPassword ? ' has-password-lock' : ''}`} key={group.id} aria-label={`${group.name} pages`}>
                 <div className={`sidebar-section-heading${dropTarget?.groupId === group.id ? ' is-drop-target' : ''}`} {...sectionDropProps(group.id)}>
                   <button type="button" className="sidebar-group-toggle" onClick={() => toggleGroup(group.id)} aria-expanded={!collapsedGroup}>
                     <ChevronDown size={13} className={collapsedGroup ? 'is-collapsed' : ''} />

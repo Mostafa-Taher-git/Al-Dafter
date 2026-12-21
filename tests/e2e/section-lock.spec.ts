@@ -78,6 +78,39 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(vaultCard.locator('.section-locked-body')).toBeVisible();
     await expect(vaultCard.locator('input[type="checkbox"]')).toHaveCount(0);
     await expect(privateCard).not.toContainText('Secret Dossier');
+
+    // 2b. Settings -> Sidebar: no presets (All tabs/Notion/Focused), no Trash/Private pages,
+    // side-by-side modern Preview, and Locked pages toggle hides password-locked sections in both Preview and Sidebar.
+    await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'All tabs', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Notion', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Focused', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Show Trash in sidebar' })).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Show Private pages in sidebar' })).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Show Pages in sidebar' })).toBeChecked();
+    const lockedToggle = page.getByRole('switch', { name: 'Show Locked pages in sidebar' });
+    await expect(lockedToggle).toBeChecked();
+
+    // Preview sits side-by-side next to the controls on desktop width.
+    const controlsBox = (await page.locator('.sidebar-settings-controls').boundingBox())!;
+    const previewBox = (await page.locator('.sidebar-preview-shell').boundingBox())!;
+    expect(previewBox.x).toBeGreaterThanOrEqual(controlsBox.x + controlsBox.width - 2);
+    expect(Math.abs(previewBox.y - controlsBox.y)).toBeLessThan(24);
+    await expect(page.locator('.sidebar-preview')).toContainText('Vault');
+
+    // Toggle Locked pages OFF -> hides Vault in both Preview and real Sidebar while keeping Private visible.
+    await lockedToggle.click();
+    await expect(lockedToggle).not.toBeChecked();
+    await expect(page.locator('.sidebar-preview')).not.toContainText('Vault');
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Vault pages' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Private pages' })).toBeVisible();
+
+    // Toggle Locked pages back ON -> Vault returns in Sidebar.
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+    await page.getByRole('switch', { name: 'Show Locked pages in sidebar' }).click();
+    await expect(page.locator('.sidebar-preview')).toContainText('Vault');
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
     // 3. Sidebar hides locked pages behind a "Locked · Enter password" row AND hides them from Favorites (P1-1)!
