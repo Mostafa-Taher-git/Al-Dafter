@@ -14,6 +14,21 @@ const REGISTRATIONS: ReadonlyArray<DocumentViewerRegistration> = [
     load: () => import('./PdfDocumentViewer'),
   },
   {
+    id: 'word',
+    families: ['word'],
+    load: () => import('./WordDocumentViewer'),
+  },
+  {
+    id: 'excel',
+    families: ['excel'],
+    load: () => import('./SpreadsheetDocumentViewer'),
+  },
+  {
+    id: 'powerpoint',
+    families: ['powerpoint'],
+    load: () => import('./PresentationDocumentViewer'),
+  },
+  {
     id: 'svg',
     families: ['svg'],
     load: () => import('./SafeSvgViewer'),

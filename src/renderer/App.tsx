@@ -445,7 +445,11 @@ export default function App(): React.ReactElement {
       if (pageId && !editorDirtyRef.current) void refreshActiveDetail(pageId);
     };
     window.addEventListener('al-dafter:p2p-synced', refresh);
-    return () => window.removeEventListener('al-dafter:p2p-synced', refresh);
+    window.addEventListener('al-dafter:workspace-changed', refresh);
+    return () => {
+      window.removeEventListener('al-dafter:p2p-synced', refresh);
+      window.removeEventListener('al-dafter:workspace-changed', refresh);
+    };
   }, [refreshActiveDetail, refreshWorkspaceData]);
 
   const forceP2PSync = useCallback(async (): Promise<void> => {
