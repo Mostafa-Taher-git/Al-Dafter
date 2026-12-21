@@ -806,6 +806,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 <div><span>Back / forward</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>[</kbd><kbd>]</kbd></span></div>
                 <div><span>Up one level</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>U</kbd></span></div>
                 <div><span>Toggle sidebar</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>\</kbd></span></div>
+                <div><span>Toggle discussions panel</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>\</kbd></span></div>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Editing & blocks" description="Local editor commands and formatting shortcuts.">

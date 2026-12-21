@@ -92,14 +92,17 @@ test('topbar Comments always opens the composer, even with discussions off or an
     await page.locator('.page-tree-row').filter({ hasText: 'No discussions page' }).locator('.tree-page-link').click();
     await expect(page.locator('.editor-title')).toHaveValue('No discussions page');
     await page.getByRole('button', { name: 'Comments', exact: true }).click();
-    await expect(page.locator('.page-comments-composer textarea')).toBeFocused();
-    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Discussions' })).toContainText("You're all caught up");
+    await page.getByRole('dialog', { name: 'Discussions' }).getByRole('button', { name: 'See all', exact: true }).click();
+    await expect(page.getByRole('complementary', { name: 'Discussions' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close panel', exact: true }).click();
 
     await page.locator('.page-tree-row').filter({ hasText: 'Database host page' }).locator('.tree-page-link').click();
     await expect(page.locator('.editor-title')).toHaveValue('Database host page');
     await expect(page.locator('.database-view')).toBeVisible();
     await page.getByRole('button', { name: 'Comments', exact: true }).click();
-    await expect(page.locator('.page-comments-composer textarea')).toBeFocused();
+    await expect(page.getByRole('dialog', { name: 'Discussions' })).toBeVisible();
+    await page.keyboard.press('Escape');
   } finally {
     await launched.app?.close();
     removeTestDir(dataDir);
@@ -160,18 +163,43 @@ test('comment ••• menu opens, composer closes even with existing comments,
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
 
-    // 2) Opening composer on Page A exposes a close (×) button that hides the composer while keeping the thread.
+    // 2) Topbar Comments icon ALWAYS opens the Discussions popover, Resolve clears the badge & shows "You're all caught up",
+    //    and "See all" opens the right-hand Discussions sidebar with Type/Status filters and Reopen/Resolve!
     await page.getByRole('button', { name: 'Comments, 1', exact: true }).click();
+    const popA = page.getByRole('dialog', { name: 'Discussions' });
+    await expect(popA).toContainText('Existing comment thread');
+    await popA.getByRole('button', { name: 'See all', exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Discussions' });
+    await expect(panel).toBeVisible();
+    const card = panel.locator('.discussion-card').filter({ hasText: 'Existing comment thread' }).first();
+    await card.hover();
+    await card.getByRole('button', { name: 'Resolve discussion', exact: true }).click();
+
+    // Resolving immediately clears the blue badge on the topbar Comments icon!
+    await expect(page.getByRole('button', { name: 'Comments', exact: true })).toBeVisible();
+    await expect(page.locator('.comments-count')).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Close panel', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+
+    // Clicking the Comments icon again now shows the empty caught-up Discussions popover with See all.
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Discussions' })).toContainText("You're all caught up");
+    await page.keyboard.press('Escape');
+
+    // 3) Inline Add comment on Page A exposes a close (×) button that hides the composer while keeping the thread.
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Add comment', exact: true }).click();
     const composerA = page.locator('.page-comments-composer');
     await expect(composerA).toBeVisible();
     await composerA.getByRole('button', { name: 'Close comment composer' }).click();
     await expect(page.locator('.page-comments-composer')).toHaveCount(0);
     await expect(thread).toBeVisible();
 
-    // 3) Page B has 0 comments: open via topbar Comments, dismiss with ×, switch to A and back to B -> stays dismissed!
+    // 4) Page B has 0 comments: open inline Add comment, dismiss with ×, switch to A and back to B -> stays dismissed!
     await page.locator('.page-tree-row').filter({ hasText: 'Comments Page B' }).locator('.tree-page-link').click();
     await expect(page.locator('.editor-title')).toHaveValue('Comments Page B');
-    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await page.locator('.editor-header').hover();
+    await page.getByRole('button', { name: 'Add comment', exact: true }).click();
     await expect(page.locator('.page-comments-composer')).toBeVisible();
     await page.locator('.page-comments-composer').getByRole('button', { name: 'Dismiss empty comment' }).click();
     await expect(page.locator('.page-comments')).toHaveCount(0);

@@ -4,6 +4,7 @@ import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
 import { CommentReactions } from './Reactions';
+import { COMMENTS_CHANGED_EVENT, countOpenComments, emitCommentsChanged } from './CommentsPanel';
 import { NotionPopover } from './RadixUI';
 
 // A→Z inline comments (help/comments-mentions-and-reminders#comments): a
@@ -95,7 +96,16 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [load]);
-  useEffect(() => { onCountChange(comments.length); }, [comments.length, onCountChange]);
+  useEffect(() => { onCountChange(countOpenComments(comments)); }, [comments, onCountChange]);
+
+  useEffect(() => {
+    const onChanged = (event: Event): void => {
+      const detail = (event as CustomEvent<{ pageId?: string }>).detail;
+      if (!detail?.pageId || detail.pageId === pageId) void load();
+    };
+    window.addEventListener(COMMENTS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(COMMENTS_CHANGED_EVENT, onChanged);
+  }, [load, pageId]);
 
   // Paint anchored (unresolved) comments over their quoted text. Re-paints on
   // comment loads and whenever the editor rewrites block HTML (local mutations).
@@ -206,6 +216,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       const anchor = parentId ? null : pendingAnchor ?? null;
       const comment = await api.comments.add(pageId, normalized, parentId, anchor);
       setComments((current) => [...current, comment]);
+      emitCommentsChanged(pageId);
       if (parentId) { setReplyDraft(''); setReplyTo(null); }
       else {
         setDraft('');
@@ -223,6 +234,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       const updated = await api.comments.update(comment.id, content);
       setComments((current) => current.map((item) => item.id === updated.id ? updated : item));
       setEditingId(null);
+      emitCommentsChanged(pageId);
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };
 
@@ -231,6 +243,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
       const updated = await api.comments.resolve(comment.id, !comment.resolved);
       setComments((current) => current.map((item) => item.id === updated.id ? updated : item));
       setMenuId(null);
+      emitCommentsChanged(pageId);
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };
 
@@ -238,6 +251,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     try {
       const updated = await api.comments.toggleReaction(commentId, emoji, profileName);
       setComments((current) => current.map((item) => item.id === updated.id ? updated : item));
+      emitCommentsChanged(pageId);
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };
 
@@ -251,6 +265,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
         return next;
       });
       setMenuId(null);
+      emitCommentsChanged(pageId);
       if (remainingCount === 0) onDismiss?.();
     } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
   };

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock, MessageSquare,
+  Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock,
   LayoutTemplate, MoreHorizontal, Network, Palette, PanelLeftOpen, Plus, Redo2, Search, Share2, Star, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord, SidebarGroup } from '../../shared/types.js';
@@ -9,6 +9,7 @@ import { PageIcon } from './PageIcon';
 import { MobileSidebarToggle } from './mobile/MobileSidebarToggle.js';
 import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
+import { DiscussionsPopover } from './CommentsPanel';
 import { NotionPopover } from './RadixUI';
 import { editedLabel } from '../edited-label.js';
 import { useMobilePlatform } from '../viewport';
@@ -25,6 +26,8 @@ interface PageBarProps {
   editedAt: number;
   favorite: boolean;
   commentCount: number;
+  profileName: string;
+  discussionsOpen: boolean;
   wordCount: number;
   canUndo: boolean;
   canRedo: boolean;
@@ -41,7 +44,7 @@ interface PageBarProps {
   onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
   onToggleLock: () => Promise<void>;
   onOpenGraph: () => void;
-  onComments: () => void;
+  onOpenDiscussionsSidebar: (focusCommentId?: string) => void;
   onTrash: () => void;
   onImport: () => void;
   onError: (message: string) => void;
@@ -298,11 +301,11 @@ interface Props extends PageBarProps, TabsProps {
 }
 
 function TopbarBase({
-  title, page, pages, groups, viewKind, saving, editedAt, favorite, commentCount, wordCount,
+  title, page, pages, groups, viewKind, saving, editedAt, favorite, commentCount, profileName, discussionsOpen, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, tabs, onSelectTab, onCloseTab, onNewTab,
   onBack, onForward, onUndo, onRedo,
   onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onHome, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
-  onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onComments, onTrash, onImport, onError,
+  onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onOpenDiscussionsSidebar, onTrash, onImport, onError,
   row = 'both',
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -449,9 +452,14 @@ function TopbarBase({
               <button type="button" className={`icon-button optional-action ${favorite ? 'is-favorite' : ''}`} onClick={onFavorite} aria-label={favorite ? 'Remove from Favorites' : 'Add to Favorites'} title={favorite ? 'Remove from Favorites' : 'Add to Favorites'}>
                 <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
               </button>
-              <button type="button" className="icon-button comments-button" onClick={onComments} aria-label={commentCount > 0 ? `Comments, ${commentCount}` : 'Comments'} title="Comments">
-                <MessageSquare size={17} />{commentCount > 0 && <span className="comments-count">{commentCount}</span>}
-              </button>
+              <DiscussionsPopover
+                pageId={page.id}
+                profileName={profileName}
+                commentCount={commentCount}
+                sidebarOpen={discussionsOpen}
+                onSeeAll={onOpenDiscussionsSidebar}
+                onError={onError}
+              />
             </>
           )}
           {isPage && (

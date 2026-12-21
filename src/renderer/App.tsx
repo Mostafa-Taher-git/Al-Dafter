@@ -12,6 +12,7 @@ import { NewTabDialog } from './components/NewTabDialog';
 import { MobileTopPills } from './components/mobile/MobileTopPills.js';
 import { computeImeMetrics, isMobilePlatform, useMobilePlatform } from './viewport';
 import { Editor } from './components/Editor';
+import { CommentsPanel, COMMENTS_CHANGED_EVENT, countOpenComments } from './components/CommentsPanel';
 import { SettingsView } from './components/SettingsView';
 import { SectionUnlockDialog } from './components/SectionLockDialogs';
 import { dedupeSidebarGroups, getLockedSectionForDatabase, getLockedSectionForPage, isSectionUnlocked } from '../shared/section-lock.js';
@@ -125,6 +126,8 @@ export default function App(): React.ReactElement {
   const [newTabOpen, setNewTabOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
+  const [discussionsSidebarOpen, setDiscussionsSidebarOpen] = useState(false);
+  const [focusDiscussionId, setFocusDiscussionId] = useState<string | null>(null);
   const [commentsRequest, setCommentsRequest] = useState<{ pageId: string; token: number } | null>(null);
   const consumeCommentsRequest = useCallback((): void => setCommentsRequest(null), []);
   const [saving, setSaving] = useState(false);
@@ -459,7 +462,34 @@ export default function App(): React.ReactElement {
 
   const closeMobileSidebar = useCallback((): void => setMobileSidebarOpen(false), []);
 
-  useEffect(() => { setCommentCount(0); }, [view]);
+  useEffect(() => {
+    if (view?.kind !== 'page') {
+      setCommentCount(0);
+      setDiscussionsSidebarOpen(false);
+      setFocusDiscussionId(null);
+      return;
+    }
+    const pageId = view.id;
+    let cancelled = false;
+    const refreshCount = async (): Promise<void> => {
+      try {
+        const list = await api.comments.list(pageId);
+        if (!cancelled) setCommentCount(countOpenComments(list));
+      } catch { /* non-fatal */ }
+    };
+    void refreshCount();
+    const onChanged = (event: Event): void => {
+      const changedPageId = (event as CustomEvent<{ pageId?: string }>).detail?.pageId;
+      if (!changedPageId || changedPageId === pageId) void refreshCount();
+    };
+    window.addEventListener(COMMENTS_CHANGED_EVENT, onChanged);
+    window.addEventListener('al-dafter:p2p-synced', onChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(COMMENTS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('al-dafter:p2p-synced', onChanged);
+    };
+  }, [view]);
 
   useEffect(() => {
     let frame = 0;
@@ -1243,7 +1273,12 @@ export default function App(): React.ReactElement {
         const current = settingsRef.current.theme === 'system' ? resolvedTheme('system') : settingsRef.current.theme;
         void updateSettings({ theme: current === 'dark' ? 'light' : 'dark' });
       }
-      if ((event.ctrlKey || event.metaKey) && event.key === '\\') {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === '\\' || event.key === '|')) {
+        event.preventDefault();
+        if (activePageIdRef.current) setDiscussionsSidebarOpen((open) => !open);
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === '\\') {
         event.preventDefault();
         toggleSidebar();
       }
@@ -1847,11 +1882,10 @@ export default function App(): React.ReactElement {
   });
 
   // The topbar 💬 button must always open the inline comment bar, even when
-  // Page discussions is off or the page hosts an embedded database. The
-  // Editor force-shows the discussions section for this request.
-  const focusPageComments = useCallback((): void => {
+  const openDiscussionsSidebar = useCallback((focusId?: string): void => {
     if (!detail) return;
-    setCommentsRequest({ pageId: detail.page.id, token: Date.now() });
+    setFocusDiscussionId(focusId ?? null);
+    setDiscussionsSidebarOpen(true);
   }, [detail]);
 
   const copyPageLinkById = async (pageId: string): Promise<void> => {
@@ -2399,7 +2433,7 @@ export default function App(): React.ReactElement {
             onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
             {...bindEditorHandlers(peekDetail)}
             onRecordEdit={recordBlockEdit}
-            commentsRequest={null} onCommentCountChange={setCommentCount}
+            commentsRequest={null} onCommentCountChange={() => undefined}
             onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
             onRefreshPages={async () => { await refreshPages(false); }}
             onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
@@ -2436,7 +2470,7 @@ export default function App(): React.ReactElement {
   const topbarProps: React.ComponentProps<typeof Topbar> = {
     title: currentTitle, page: view?.kind === 'page' ? detail?.page ?? null : null, pages, groups: settings.sidebarGroups,
     viewKind: view?.kind ?? 'home', saving, editedAt: detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0,
-    favorite: detail?.page.favorite ?? false, commentCount, wordCount: currentWordCount,
+    favorite: detail?.page.favorite ?? false, commentCount, profileName: settings.profileName, discussionsOpen: discussionsSidebarOpen, wordCount: currentWordCount,
     canGoBack: navigationHistory.index > 0, canGoForward: navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1,
     canUndo: historyVersion >= 0 && operationHistoryRef.current.canUndo, canRedo: historyVersion >= 0 && operationHistoryRef.current.canRedo,
     sidebarCollapsed, mobileSidebarOpen,
@@ -2449,7 +2483,7 @@ export default function App(): React.ReactElement {
     onDuplicate: () => void duplicateCurrentPage(), onMove: moveCurrentPage,
     onAppearanceChange: updatePageAppearance, onToggleLock: togglePageLock,
     onCustomizeLayout: detail ? (anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor }) : undefined,
-    onOpenGraph: () => openSpecial('graph'), onHome: () => openSpecial('home'), onComments: focusPageComments, onError: showError,
+    onOpenGraph: () => openSpecial('graph'), onHome: () => openSpecial('home'), onOpenDiscussionsSidebar: openDiscussionsSidebar, onError: showError,
     onTrash: () => void trashCurrentPage(), onImport: () => openSettings('import'),
   };
 
@@ -2508,6 +2542,16 @@ export default function App(): React.ReactElement {
             <Topbar row="page" {...topbarProps} />
             <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
           </main>
+
+          {discussionsSidebarOpen && view?.kind === 'page' && detail && (
+            <CommentsPanel
+              pageId={detail.page.id}
+              profileName={settings.profileName}
+              focusCommentId={focusDiscussionId}
+              onClose={() => { setDiscussionsSidebarOpen(false); setFocusDiscussionId(null); }}
+              onError={showError}
+            />
+          )}
 
           {peek?.mode === 'side' && peekPanel}
         </div>

@@ -247,10 +247,16 @@ test('duplicates and moves pages and opens comments from the top bar', async () 
 
     await expect(page.getByLabel('Add a comment', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Comments', exact: true }).click();
-    await expect(page.getByLabel('Add a comment', { exact: true })).toBeFocused();
-    await page.getByLabel('Add a comment', { exact: true }).fill('A local comment');
-    await page.getByRole('button', { name: 'Send comment', exact: true }).click();
+    const discussionsPopover = page.getByRole('dialog', { name: 'Discussions' });
+    await expect(discussionsPopover).toContainText("You're all caught up");
+    await discussionsPopover.getByRole('button', { name: 'See all', exact: true }).click();
+    const discussionsSidebar = page.getByRole('complementary', { name: 'Discussions' });
+    await expect(discussionsSidebar).toBeVisible();
+    await discussionsSidebar.getByLabel('Add a discussion comment', { exact: true }).fill('A local comment');
+    await discussionsSidebar.getByRole('button', { name: 'Send discussion comment', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Comments, 1', exact: true })).toBeVisible();
+    await discussionsSidebar.getByRole('button', { name: 'Close panel', exact: true }).click();
+    await expect(discussionsSidebar).toHaveCount(0);
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
