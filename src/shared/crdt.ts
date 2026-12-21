@@ -622,7 +622,7 @@ function assetFromMap(doc: Y.Doc, id: string, value: YMap): WorkspaceAsset | nul
     if (legacy instanceof Y.Map) for (const [key, chunk] of (legacy as YMap).entries()) entries.push([String(key), chunk]);
   }
   if (entries.length > ASSET_CHUNK_LIMIT) return null;
-  if (entries.some(([key, chunk]) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) > ASSET_CHUNK_LIMIT - 1 || typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
+  if (entries.some(([key, chunk]) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) > ASSET_CHUNK_LIMIT - 1 || typeof chunk !== 'string' || chunk.length > ASSET_CHUNK_BASE64_MAX || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
   const normalizedIndexes = new Set(entries.map(([key]) => Number(key)));
   if (normalizedIndexes.size !== entries.length) return null;
   if (size === 0) return entries.length === 0 ? { id, mime, size, chunks: [] } : null;

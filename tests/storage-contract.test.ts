@@ -21,7 +21,7 @@ interface Harness {
 
 function createVaultHarness(): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'al-dafter-contract-'));
-  const vault = new Vault(dir);
+  const vault = Vault.open(dir);
   const api: StorageContractApi = {
     pages: {
       list: async (includeTrashed = false) => vault.listPages(includeTrashed),
@@ -84,6 +84,7 @@ function createVaultHarness(): Harness {
     assets: {
       putChunk: async (input) => vault.putAssetChunk(input),
       get: async (id) => vault.getAsset(id),
+      getBytes: async (id) => vault.getAssetBinary(id),
       resolve: async (id) => vault.resolveAsset(id),
       delete: async (id) => vault.deleteAsset(id),
     },
@@ -95,8 +96,8 @@ function createVaultHarness(): Harness {
       saveState: async (roomId, state) => vault.setSyncState(roomId, new Uint8Array(Buffer.from(state, 'base64'))),
       snapshot: async () => vault.getWorkspaceSnapshot(),
       apply: async (snapshot) => vault.applyWorkspaceSnapshot(snapshot),
-      isInitialized: async (roomId) => vault.getAppMeta<boolean>(`p2pInitialized:${roomId}`, false),
-      markInitialized: async (roomId) => vault.setAppMeta(`p2pInitialized:${roomId}`, true),
+      isInitialized: async (roomId) => vault.isP2PInitialized(roomId),
+      markInitialized: async (roomId) => vault.markP2PInitialized(roomId),
       changeToken: async () => vault.getSyncToken(),
     },
   };
@@ -424,8 +425,8 @@ for (const backend of BACKENDS) {
 describe('SQLite Vault sync-token external writer (MCP) & bulk snapshot integrity', () => {
   it('detects external SQLite connection writes via PRAGMA data_version without COUNT(*) scans', () => {
     const dir = mkdtempSync(join(tmpdir(), 'al-dafter-mcp-token-'));
-    const desktopVault = new Vault(dir);
-    const mcpVault = new Vault(dir);
+    const desktopVault = Vault.open(dir);
+    const mcpVault = Vault.open(dir);
     try {
       const initialVersion = desktopVault.getChangeVersion();
       const initialToken = desktopVault.getSyncToken();

@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import { ASSET_CHUNK_BYTES, MAX_ATTACHMENT_SIZE, MAX_AUTO_SYNC_SIZE } from '../src/shared/asset-limits.js';
 import { detectFileFormat, inspectFileSignature, isSafeOpenInAppExtension } from '../src/shared/file-signatures.js';
-import { emptyWorkspaceSnapshot } from '../src/shared/crdt.js';
+import { applySnapshotToDoc, emptyWorkspaceSnapshot, snapshotFromDoc } from '../src/shared/crdt.js';
 import { Vault } from '../src/shared/data/vault.js';
 
 function sha256Hex(bytes: Buffer): string {
@@ -75,7 +76,7 @@ describe('File signature inspection & safe Open-in-App allowlist', () => {
 describe('SQLite v13 Binary BLOB Asset Storage & Sync Limits', () => {
   it('stores binary Uint8Array chunks in asset_chunks, verifies SHA-256, and preserves oversized (>16MB) local attachments across P2P snapshot apply', () => {
     const dir = mkdtempSync(join(tmpdir(), 'al-dafter-bin-assets-'));
-    const vault = new Vault(dir);
+    const vault = Vault.open(dir);
     try {
       // 1) Normal binary asset (<= 16 MB) written as raw Uint8Array chunks -> synced in snapshot.
       const smallBytes = Buffer.alloc(ASSET_CHUNK_BYTES + 1234, 0x42);
@@ -85,7 +86,17 @@ describe('SQLite v13 Binary BLOB Asset Storage & Sync Limits', () => {
 
       const readSmall = vault.getAssetBinary(smallId);
       expect(readSmall?.bytes.equals(smallBytes)).toBe(true);
-      expect(vault.getWorkspaceSnapshot().assets?.some((a) => a.id === smallId)).toBe(true);
+      const smallSnap = vault.getWorkspaceSnapshot();
+      expect(smallSnap.assets?.some((a) => a.id === smallId)).toBe(true);
+
+      // Verify 64 KiB binary chunks round-trip cleanly through Yjs CRDT without hitting the old 32,768-char cap.
+      const doc = new Y.Doc();
+      applySnapshotToDoc(doc, smallSnap);
+      const synced = snapshotFromDoc(doc);
+      const syncedAsset = synced.assets?.find((a) => a.id === smallId);
+      expect(syncedAsset).toBeDefined();
+      expect(syncedAsset?.chunks.length).toBe(2);
+      expect(Buffer.concat(syncedAsset!.chunks.map((c) => Buffer.from(c, 'base64'))).equals(smallBytes)).toBe(true);
 
       // 2) Oversized local attachment (17 MiB > MAX_AUTO_SYNC_SIZE, <= MAX_ATTACHMENT_SIZE)
       const largeSize = MAX_AUTO_SYNC_SIZE + ASSET_CHUNK_BYTES;
