@@ -9,6 +9,7 @@ import { textTableSpec } from './TextTableBlock.js';
 import { dateReminderSpec, inlineEquationSpec, mentionSpec, pageLinkSpec, webMentionSpec } from './inline-content.js';
 import { whiteboardSpec } from './WhiteboardBlock.js';
 import { codeBlockSpec } from './code-block.js';
+import { documentFileSpec } from './DocumentFileBlock.js';
 
 /**
  * AL-Dafter's clean-slate BlockNote schema.
@@ -22,6 +23,7 @@ import { codeBlockSpec } from './code-block.js';
 export const alDafterSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    file: documentFileSpec,
     codeBlock: codeBlockSpec,
     whiteboard: whiteboardSpec,
     callout: calloutSpec,

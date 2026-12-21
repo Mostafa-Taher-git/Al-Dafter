@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { ASSET_CHUNK_BASE64_MAX, MAX_AUTO_SYNC_SIZE, MAX_SYNC_CHUNKS } from './asset-limits.js';
 import { isBlockedEmoji } from './emoji-filter.js';
 import { sanitizeContent } from './content.js';
 import { dedupeSidebarGroups, normalizeSectionPasswordLock } from './section-lock.js';
@@ -10,8 +11,8 @@ import { normalizePageLayout } from './types.js';
 
 type YMap = Y.Map<unknown>;
 
-const ASSET_CHUNK_LIMIT = 1024;
-const ASSET_SIZE_LIMIT = 16 * 1024 * 1024;
+const ASSET_CHUNK_LIMIT = MAX_SYNC_CHUNKS;
+const ASSET_SIZE_LIMIT = MAX_AUTO_SYNC_SIZE;
 const HOME_WIDGET_TYPES = new Set<HomeWidgetConfig['type']>(['recent', 'tasks', 'quickNote', 'favorites']);
 
 const BLOCK_KINDS = new Set([
@@ -243,7 +244,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
       if (item.chunks.some((chunk) => chunk !== '')) return [];
       return [{ id: item.id, mime: item.mime.slice(0, 120), size: 0, chunks: item.chunks.length ? [''] : [] } satisfies WorkspaceAsset];
     }
-    if (item.chunks.length === 0 || item.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return [];
+    if (item.chunks.length === 0 || item.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > ASSET_CHUNK_BASE64_MAX || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return [];
     return [{
       id: item.id,
       mime: item.mime.slice(0, 120),

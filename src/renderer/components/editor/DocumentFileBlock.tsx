@@ -1,0 +1,629 @@
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createReactBlockSpec } from '@blocknote/react';
+import {
+  Check, ChevronDown, Download, ExternalLink, Eye, FileUp, LayoutGrid, Link2,
+  Maximize2, Minimize2, Rows3, Upload, X,
+} from 'lucide-react';
+import { MAX_AUTO_SYNC_SIZE } from '../../../shared/asset-limits.js';
+import { detectFileFormat, formatFileSize, inspectFileSignature } from '../../../shared/file-signatures.js';
+import { api } from '../../api';
+import { AssetImage, loadAssetBytes, uploadAsset, uploadBytesAsset } from '../../assets';
+import { useMobilePlatform } from '../../viewport';
+import { NotionPopover } from '../RadixUI';
+import { useEditorUI } from './editor-context';
+import { getLazyDocumentViewer, hasRegisteredViewer } from './viewers/registry';
+import type { DocumentMeta, FileDisplayMode } from './viewers/types';
+
+type AnyEditor = { updateBlock: (...args: never[]) => unknown };
+
+function updateFileProps(editor: AnyEditor, blockId: string, props: Record<string, unknown>): void {
+  editor.updateBlock(blockId as never, { props } as never);
+}
+
+function parseMeta(raw: string): DocumentMeta {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed as DocumentMeta : {};
+  } catch {
+    return {};
+  }
+}
+
+function metaSummaryChips(meta: DocumentMeta, size: number, family: string): string[] {
+  const chips: string[] = [];
+  if (meta.pageCount) chips.push(`${meta.pageCount} ${family === 'illustrator' ? 'artboard' : 'page'}${meta.pageCount === 1 ? '' : 's'}`);
+  if (meta.slideCount) chips.push(`${meta.slideCount} slide${meta.slideCount === 1 ? '' : 's'}`);
+  if (meta.sheetCount) chips.push(`${meta.sheetCount} sheet${meta.sheetCount === 1 ? '' : 's'}`);
+  if (meta.width && meta.height) chips.push(`${meta.width}×${meta.height}${meta.colorMode ? ` ${meta.colorMode}` : ''}`);
+  if (!chips.length && meta.summary) chips.push(meta.summary);
+  const sizeLabel = formatFileSize(size);
+  if (sizeLabel) chips.push(sizeLabel);
+  if (size > MAX_AUTO_SYNC_SIZE) chips.push('Local only');
+  return chips;
+}
+
+const DISPLAY_MODES: Array<{ id: FileDisplayMode; label: string; description: string }> = [
+  { id: 'compact', label: 'Compact', description: 'Single-line file row' },
+  { id: 'card', label: 'Card', description: 'Cached thumbnail preview' },
+  { id: 'inline', label: 'Inline View', description: 'Interactive in-page viewer' },
+];
+
+const FILE_ACCEPT = [
+  '.pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.csv,.tsv,.txt,.md,.rtf',
+  '.psd,.psb,.ai,.indd,.xd,.eps,.aep,.prproj,.svg,.zip',
+  'application/pdf,image/*,audio/*,video/*,text/*',
+].join(',');
+
+export const documentFileSpec = createReactBlockSpec(
+  {
+    type: 'file',
+    content: 'none',
+    propSchema: {
+      url: { default: '' },
+      name: { default: '' },
+      caption: { default: '' },
+      displayMode: { default: '' },
+      height: { default: 520 },
+      lastPage: { default: 1 },
+      fileSize: { default: 0 },
+      fileMime: { default: '' },
+      previewAssetId: { default: '' },
+      metaJson: { default: '' },
+    },
+  },
+  {
+    render: ({ block, editor }) => {
+      const ui = useEditorUI();
+      const isMobile = useMobilePlatform();
+      const url = String(block.props.url ?? '');
+      const name = String(block.props.name ?? '');
+      const caption = String(block.props.caption ?? '');
+      const storedMode = String(block.props.displayMode ?? '') as '' | FileDisplayMode;
+      const height = Math.max(240, Math.min(1200, Number(block.props.height ?? 520) || 520));
+      const lastPage = Math.max(1, Number(block.props.lastPage ?? 1) || 1);
+      const fileSize = Math.max(0, Number(block.props.fileSize ?? 0) || 0);
+      const fileMime = String(block.props.fileMime ?? '');
+      const previewAssetId = String(block.props.previewAssetId ?? '');
+      const meta = useMemo(() => parseMeta(String(block.props.metaJson ?? '')), [block.props.metaJson]);
+
+      const [uploading, setUploading] = useState(false);
+      const [uploadProgress, setUploadProgress] = useState(0);
+      const [uploadTab, setUploadTab] = useState<'upload' | 'link'>('upload');
+      const [linkDraft, setLinkDraft] = useState('');
+      const [dragging, setDragging] = useState(false);
+      const [fullscreen, setFullscreen] = useState(false);
+      const [modeMenuOpen, setModeMenuOpen] = useState(false);
+      const [liveHeight, setLiveHeight] = useState<number | null>(null);
+      const [inViewport, setInViewport] = useState(false);
+      const [notice, setNotice] = useState<string | null>(null);
+      const [headerBytes, setHeaderBytes] = useState<Uint8Array | null>(null);
+
+      const containerRef = useRef<HTMLDivElement>(null);
+      const fileInputRef = useRef<HTMLInputElement>(null);
+      const liveHeightRef = useRef<number | null>(null);
+      const metaRef = useRef<DocumentMeta>(meta);
+      metaRef.current = meta;
+      const metaJsonRef = useRef(String(block.props.metaJson ?? ''));
+      metaJsonRef.current = String(block.props.metaJson ?? '');
+      const lastPageRef = useRef(lastPage);
+      lastPageRef.current = lastPage;
+      const previewRef = useRef(previewAssetId);
+      previewRef.current = previewAssetId;
+
+      // Viewport-gate Inline View so opening a page with 10 PDFs never boots 10 engines at once.
+      useEffect(() => {
+        const el = containerRef.current;
+        if (!el || inViewport) return;
+        if (typeof IntersectionObserver === 'undefined') { setInViewport(true); return; }
+        const observer = new IntersectionObserver((entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            setInViewport(true);
+            observer.disconnect();
+          }
+        }, { rootMargin: '200px' });
+        observer.observe(el);
+        return () => observer.disconnect();
+      }, [inViewport, url]);
+
+      // Inspect leading magic bytes lazily whenever the local asset reference changes.
+      useEffect(() => {
+        if (!url.startsWith('asset:')) {
+          setHeaderBytes(null);
+          return;
+        }
+        let cancelled = false;
+        void loadAssetBytes(url).then((res) => {
+          if (!cancelled && res) setHeaderBytes(res.bytes.subarray(0, 64));
+        }).catch(() => undefined);
+        return () => { cancelled = true; };
+      }, [url]);
+
+      // Close fullscreen cleanly on Escape.
+      useEffect(() => {
+        if (!fullscreen) return;
+        const onKey = (event: KeyboardEvent): void => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setFullscreen(false);
+          }
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+      }, [fullscreen]);
+
+      const format = useMemo(
+        () => detectFileFormat(name || url, fileMime, headerBytes),
+        [name, url, fileMime, headerBytes],
+      );
+      const isLocalAsset = url.startsWith('asset:') || url.startsWith('data:');
+      const LazyViewer = getLazyDocumentViewer(format.family);
+      const canInlineView = Boolean(LazyViewer) && isLocalAsset && (!fileSize || fileSize <= format.maxPreviewBytes);
+
+      const effectiveMode: FileDisplayMode = useMemo(() => {
+        if (storedMode === 'compact' || storedMode === 'card' || storedMode === 'inline') {
+          if (storedMode === 'inline' && !canInlineView) return isLocalAsset ? 'card' : 'compact';
+          return storedMode;
+        }
+        if (!isLocalAsset) return 'compact';
+        if (isMobile) return format.defaultMobileMode;
+        if (format.defaultDesktopMode === 'inline' && canInlineView) return 'inline';
+        return format.defaultDesktopMode === 'inline' ? 'card' : format.defaultDesktopMode;
+      }, [storedMode, canInlineView, isLocalAsset, isMobile, format.defaultDesktopMode, format.defaultMobileMode]);
+
+      const setMode = (next: FileDisplayMode): void => {
+        setModeMenuOpen(false);
+        updateFileProps(editor, block.id, { displayMode: next });
+      };
+
+      const showBriefNotice = useCallback((message: string): void => {
+        setNotice(message);
+        window.setTimeout(() => setNotice((curr) => curr === message ? null : curr), 3200);
+      }, []);
+
+      const handleFileUpload = async (file: File): Promise<void> => {
+        if (uploading) return;
+        setUploading(true);
+        setUploadProgress(0);
+        try {
+          const headBuf = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+          setHeaderBytes(headBuf);
+          const detected = detectFileFormat(file.name, file.type, headBuf);
+          const sig = inspectFileSignature(headBuf);
+          const initialMeta: DocumentMeta = sig.psdHeader
+            ? {
+              width: sig.psdHeader.width,
+              height: sig.psdHeader.height,
+              colorMode: sig.psdHeader.colorMode,
+              depth: sig.psdHeader.depth,
+            }
+            : {};
+          const assetRef = await uploadAsset(file, {
+            onProgress: (loaded, total) => setUploadProgress(Math.round((loaded / Math.max(1, total)) * 100)),
+          });
+          const defaultMode: FileDisplayMode = isMobile
+            ? detected.defaultMobileMode
+            : (detected.defaultDesktopMode === 'inline' && hasRegisteredViewer(detected.family) ? 'inline' : detected.defaultDesktopMode === 'inline' ? 'card' : detected.defaultDesktopMode);
+          updateFileProps(editor, block.id, {
+            url: assetRef,
+            name: file.name,
+            fileSize: file.size,
+            fileMime: file.type || '',
+            displayMode: defaultMode,
+            lastPage: 1,
+            previewAssetId: '',
+            metaJson: Object.keys(initialMeta).length > 0 ? JSON.stringify(initialMeta) : '',
+          });
+        } catch (error) {
+          ui.onError?.(error instanceof Error ? error.message : String(error));
+        } finally {
+          setUploading(false);
+          setUploadProgress(0);
+        }
+      };
+
+      const handleLinkSubmit = (event: React.FormEvent): void => {
+        event.preventDefault();
+        const trimmed = linkDraft.trim();
+        if (!/^https?:\/\//i.test(trimmed)) {
+          ui.onError?.('Enter a valid http:// or https:// file link.');
+          return;
+        }
+        const inferredName = trimmed.split(/[?#]/)[0]?.split('/').pop() || 'Linked file';
+        updateFileProps(editor, block.id, {
+          url: trimmed,
+          name: decodeURIComponent(inferredName),
+          fileSize: 0,
+          fileMime: '',
+          displayMode: 'compact',
+          previewAssetId: '',
+          metaJson: '',
+        });
+      };
+
+      const handleDownload = async (): Promise<void> => {
+        try {
+          const filename = name.trim() || 'download';
+          if (url.startsWith('asset:')) {
+            const binary = await loadAssetBytes(url);
+            if (!binary) throw new Error('The file is not available on this device yet.');
+            const copy = new Uint8Array(binary.bytes.byteLength);
+            copy.set(binary.bytes);
+            const blobUrl = URL.createObjectURL(new Blob([copy], { type: binary.mime || 'application/octet-stream' }));
+            const anchor = document.createElement('a');
+            anchor.href = blobUrl;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+            return;
+          }
+          if (/^https?:\/\//i.test(url)) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
+            const blobUrl = URL.createObjectURL(await response.blob());
+            const anchor = document.createElement('a');
+            anchor.href = blobUrl;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+          }
+        } catch (error) {
+          ui.onError?.(error instanceof Error ? error.message : String(error));
+        }
+      };
+
+      const canOpenInApp = Boolean(
+        url.startsWith('asset:')
+        && typeof api.assets.openInApp === 'function'
+        && format.safeToOpenInApp,
+      );
+
+      const handleOpenInApp = async (): Promise<void> => {
+        if (!canOpenInApp || !api.assets.openInApp) return;
+        try {
+          const assetId = url.slice('asset:'.length);
+          await api.assets.openInApp(assetId, name || `file.${format.extension || 'bin'}`);
+          showBriefNotice('Opened read-only preview copy in your system app.');
+        } catch (error) {
+          ui.onError?.(error instanceof Error ? error.message : String(error));
+        }
+      };
+
+      const handleMetaUpdate = useCallback((next: DocumentMeta): void => {
+        const merged = { ...metaRef.current, ...next };
+        const serialized = JSON.stringify(merged);
+        if (serialized === metaJsonRef.current) return;
+        metaJsonRef.current = serialized;
+        updateFileProps(editor, block.id, { metaJson: serialized });
+      }, [block.id, editor]);
+
+      const handlePageChange = useCallback((page: number): void => {
+        if (page === lastPageRef.current) return;
+        lastPageRef.current = page;
+        updateFileProps(editor, block.id, { lastPage: page });
+      }, [block.id, editor]);
+
+      const handleViewerError = useCallback((message: string): void => {
+        setNotice(message);
+      }, []);
+
+      const handleThumbnail = useCallback((blob: Blob): void => {
+        if (previewRef.current) return;
+        void blob.arrayBuffer().then((buf) => uploadBytesAsset(new Uint8Array(buf), blob.type || 'image/webp'))
+          .then((assetRef) => {
+            if (!previewRef.current) updateFileProps(editor, block.id, { previewAssetId: assetRef });
+          })
+          .catch(() => undefined);
+      }, [block.id, editor]);
+
+      const startResizeHeight = (event: React.PointerEvent<HTMLDivElement>): void => {
+        event.preventDefault();
+        event.stopPropagation();
+        const startY = event.clientY;
+        const startH = liveHeight ?? height;
+        const move = (moveEvent: PointerEvent): void => {
+          const next = Math.max(260, Math.min(1100, Math.round(startH + (moveEvent.clientY - startY))));
+          liveHeightRef.current = next;
+          setLiveHeight(next);
+        };
+        const finish = (): void => {
+          window.removeEventListener('pointermove', move, true);
+          window.removeEventListener('pointerup', finish, true);
+          if (liveHeightRef.current) updateFileProps(editor, block.id, { height: liveHeightRef.current });
+          liveHeightRef.current = null;
+          setLiveHeight(null);
+        };
+        window.addEventListener('pointermove', move, true);
+        window.addEventListener('pointerup', finish, true);
+      };
+
+      const chips = metaSummaryChips(meta, fileSize, format.family);
+      const displayName = name || (url.startsWith('http') ? url : 'Untitled file');
+      const activeHeight = liveHeight ?? height;
+
+      // Empty upload state (when no file is attached yet).
+      if (!url) {
+        return (
+          <div
+            ref={containerRef}
+            className={`doc-file-empty${dragging ? ' is-dragging' : ''}`}
+            contentEditable={false}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void handleFileUpload(file);
+            }}
+          >
+            <div className="doc-file-empty-tabs" role="tablist" aria-label="Attach file source">
+              <button type="button" role="tab" aria-selected={uploadTab === 'upload'} className={uploadTab === 'upload' ? 'is-active' : ''} onClick={() => setUploadTab('upload')}>
+                <Upload size={13} />Upload file
+              </button>
+              <button type="button" role="tab" aria-selected={uploadTab === 'link'} className={uploadTab === 'link' ? 'is-active' : ''} onClick={() => setUploadTab('link')}>
+                <Link2 size={13} />Embed link
+              </button>
+            </div>
+            {uploadTab === 'upload' ? (
+              <div className="doc-file-empty-body">
+                <FileUp size={20} aria-hidden="true" />
+                <div>
+                  <strong>{uploading ? `Uploading… ${uploadProgress}%` : 'Drop a PDF, Office, Adobe, or any file'}</strong>
+                  <span>Stored locally inside your vault (up to 100 MB) · Offline ready</span>
+                </div>
+                <button type="button" className="secondary-button small" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
+                  Choose file
+                </button>
+              </div>
+            ) : (
+              <form className="doc-file-link-form" onSubmit={handleLinkSubmit}>
+                <input
+                  value={linkDraft}
+                  onChange={(e) => setLinkDraft(e.target.value)}
+                  placeholder="Paste file link (https://…)"
+                  aria-label="File link URL"
+                  dir="ltr"
+                />
+                <button type="submit" className="secondary-button small">Attach</button>
+              </form>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={FILE_ACCEPT}
+              className="visually-hidden"
+              aria-label="Choose document or file"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void handleFileUpload(file);
+              }}
+            />
+          </div>
+        );
+      }
+
+      const modeSwitcher = (
+        <NotionPopover
+          open={modeMenuOpen}
+          onOpenChange={setModeMenuOpen}
+          className="doc-mode-menu"
+          role="menu"
+          ariaLabel="Display mode"
+          side="bottom"
+          align="end"
+          trigger={
+            <button type="button" className="doc-mode-trigger" aria-label="Change display mode" aria-expanded={modeMenuOpen}>
+              {effectiveMode === 'compact' ? <Rows3 size={13} /> : effectiveMode === 'card' ? <LayoutGrid size={13} /> : <Eye size={13} />}
+              <span>{DISPLAY_MODES.find((item) => item.id === effectiveMode)?.label}</span>
+              <ChevronDown size={12} />
+            </button>
+          }
+        >
+          {DISPLAY_MODES.map((mode) => {
+            const disabled = mode.id === 'inline' && !canInlineView;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={effectiveMode === mode.id}
+                disabled={disabled}
+                className={`doc-mode-option${effectiveMode === mode.id ? ' is-selected' : ''}`}
+                onClick={() => setMode(mode.id)}
+              >
+                <div>
+                  <strong>{mode.label}</strong>
+                  <span>{disabled ? 'Preview available in Card or system app' : mode.description}</span>
+                </div>
+                {effectiveMode === mode.id && <Check size={13} />}
+              </button>
+            );
+          })}
+        </NotionPopover>
+      );
+
+      const viewerBody = (isFull: boolean): React.ReactElement | null => {
+        if (!LazyViewer) return null;
+        return (
+          <Suspense fallback={<div className="doc-viewer-status">Loading {format.label} viewer…</div>}>
+            <LazyViewer
+              assetUrl={url}
+              name={displayName}
+              mime={fileMime}
+              format={format}
+              size={fileSize}
+              height={activeHeight}
+              initialPage={lastPage}
+              fullscreen={isFull}
+              onPageChange={handlePageChange}
+              onMeta={handleMetaUpdate}
+              onThumbnail={handleThumbnail}
+              onError={handleViewerError}
+            />
+          </Suspense>
+        );
+      };
+
+      return (
+        <div ref={containerRef} className={`doc-file-block is-${effectiveMode}`} data-file-family={format.family} contentEditable={false}>
+          {effectiveMode === 'compact' && (
+            <div className="doc-file-compact" onMouseDown={(e) => e.stopPropagation()}>
+              <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
+              <div className="doc-file-compact-main" onClick={() => canInlineView ? setFullscreen(true) : void handleDownload()}>
+                <strong dir="auto">{displayName}</strong>
+                {chips.length > 0 && <span className="doc-file-chips">{chips.join(' · ')}</span>}
+              </div>
+              <div className="doc-file-compact-actions">
+                {modeSwitcher}
+                {canInlineView && (
+                  <button type="button" className="icon-button small" aria-label="Open full screen" title="Full screen" onClick={() => setFullscreen(true)}>
+                    <Maximize2 size={14} />
+                  </button>
+                )}
+                {canOpenInApp && (
+                  <button type="button" className="icon-button small" aria-label="Open in system app" title="Open in system app (read-only copy)" onClick={() => void handleOpenInApp()}>
+                    <ExternalLink size={14} />
+                  </button>
+                )}
+                <button type="button" className="icon-button small" aria-label="Download file" title="Download" onClick={() => void handleDownload()}>
+                  <Download size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {effectiveMode === 'card' && (
+            <div className="doc-file-card">
+              <button
+                type="button"
+                className="doc-file-card-preview"
+                onClick={() => canInlineView ? setFullscreen(true) : (canOpenInApp ? void handleOpenInApp() : void handleDownload())}
+                aria-label={`Open ${displayName}`}
+              >
+                {previewAssetId ? (
+                  <AssetImage reference={previewAssetId} className="doc-file-card-thumb" alt={displayName} />
+                ) : (
+                  <div className="doc-file-card-poster">
+                    <span className="doc-format-badge is-large" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
+                    <span className="doc-file-card-label">{format.label}</span>
+                  </div>
+                )}
+                <span className="doc-file-card-pill">
+                  <span className="doc-format-dot" style={{ background: format.accent }} />
+                  {format.badge}{chips.length > 0 ? ` · ${chips[0]}` : ''}
+                </span>
+              </button>
+              <div className="doc-file-card-footer" onMouseDown={(e) => e.stopPropagation()}>
+                <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
+                <div className="doc-file-card-info">
+                  <strong dir="auto">{displayName}</strong>
+                  <span>{chips.length > 0 ? chips.join(' · ') : format.label}</span>
+                </div>
+                <div className="doc-file-card-actions">
+                  {canInlineView && (
+                    <button type="button" className="doc-pill-btn" onClick={() => setFullscreen(true)}>
+                      <Maximize2 size={12} /><span>Open</span>
+                    </button>
+                  )}
+                  {modeSwitcher}
+                  {canOpenInApp && (
+                    <button type="button" className="icon-button small" aria-label="Open in system app" title="Open in system app (read-only copy)" onClick={() => void handleOpenInApp()}>
+                      <ExternalLink size={14} />
+                    </button>
+                  )}
+                  <button type="button" className="icon-button small" aria-label="Download file" title="Download" onClick={() => void handleDownload()}>
+                    <Download size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {effectiveMode === 'inline' && (
+            <div className="doc-file-inline">
+              <div className="doc-file-inline-header" onMouseDown={(e) => e.stopPropagation()}>
+                <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
+                <div className="doc-file-inline-title">
+                  <strong dir="auto">{displayName}</strong>
+                  {chips.length > 0 && <span>{chips.join(' · ')}</span>}
+                </div>
+                <div className="doc-file-inline-actions">
+                  {modeSwitcher}
+                  <button type="button" className="icon-button small" aria-label="Open full screen" title="Full screen" onClick={() => setFullscreen(true)}>
+                    <Maximize2 size={14} />
+                  </button>
+                  {canOpenInApp && (
+                    <button type="button" className="icon-button small" aria-label="Open in system app" title="Open in system app (read-only copy)" onClick={() => void handleOpenInApp()}>
+                      <ExternalLink size={14} />
+                    </button>
+                  )}
+                  <button type="button" className="icon-button small" aria-label="Download file" title="Download" onClick={() => void handleDownload()}>
+                    <Download size={14} />
+                  </button>
+                </div>
+              </div>
+              <div className="doc-file-inline-stage">
+                {inViewport ? viewerBody(false) : (
+                  <div className="doc-viewer-status" style={{ height: `${Math.max(240, activeHeight - 42)}px` }}>
+                    Scroll into view to load {format.label}…
+                  </div>
+                )}
+              </div>
+              <div
+                className="doc-resize-handle"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Resize document preview height"
+                title="Drag to resize height"
+                onPointerDown={startResizeHeight}
+              >
+                <span />
+              </div>
+            </div>
+          )}
+
+          {notice && <div className="doc-file-notice" role="status">{notice}</div>}
+          {caption && <div className="doc-file-caption" dir="auto">{caption}</div>}
+
+          {fullscreen && createPortal(
+            <div className="doc-fullscreen-backdrop" role="dialog" aria-modal="true" aria-label={displayName}>
+              <div className="doc-fullscreen-modal">
+                <header className="doc-fullscreen-header">
+                  <div className="doc-fullscreen-title">
+                    <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
+                    <strong dir="auto">{displayName}</strong>
+                    {chips.length > 0 && <span className="doc-file-chips">{chips.join(' · ')}</span>}
+                  </div>
+                  <div className="doc-fullscreen-actions">
+                    {canOpenInApp && (
+                      <button type="button" className="doc-pill-btn" onClick={() => void handleOpenInApp()}>
+                        <ExternalLink size={13} /><span>Open in app</span>
+                      </button>
+                    )}
+                    <button type="button" className="doc-pill-btn" onClick={() => void handleDownload()}>
+                      <Download size={13} /><span>Download</span>
+                    </button>
+                    <button type="button" className="icon-button" aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={() => setFullscreen(false)}>
+                      {isMobile ? <X size={18} /> : <Minimize2 size={17} />}
+                    </button>
+                  </div>
+                </header>
+                <div className="doc-fullscreen-body">
+                  {viewerBody(true)}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )}
+        </div>
+      );
+    },
+  },
+)();

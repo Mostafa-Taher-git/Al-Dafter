@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { ASSET_CHUNK_BASE64_MAX, MAX_ATTACHMENT_CHUNKS, MAX_ATTACHMENT_SIZE } from '../asset-limits.js';
 import { htmlToPlainText, normalizeSearch, sanitizeContent } from '../content.js';
 import type {
   BlockKind,
@@ -27,7 +28,7 @@ import type {
 import { normalizePageLayout } from '../types.js';
 import { normalizeWorkspaceSnapshot } from '../crdt.js';
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 export const BLOCK_KINDS = new Set<BlockKind>([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
@@ -42,7 +43,7 @@ export const DATABASE_COLUMN_TYPES = new Set<DatabaseColumnType>([
 ]);
 
 export function completeAssetBytes(asset: WorkspaceAsset): Buffer | null {
-  if (!Array.isArray(asset.chunks) || asset.chunks.length > 1024 || asset.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
+  if (!Array.isArray(asset.chunks) || asset.chunks.length > MAX_ATTACHMENT_CHUNKS || asset.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > ASSET_CHUNK_BASE64_MAX || !/^[A-Za-z0-9+/]*={0,2}$/.test(chunk))) return null;
   if (asset.size === 0) return asset.chunks.every((chunk) => chunk === '') ? Buffer.alloc(0) : null;
   if (asset.chunks.some((chunk) => !chunk)) return null;
   const parts = asset.chunks.map((chunk) => Buffer.from(chunk, 'base64'));
@@ -52,6 +53,13 @@ export function completeAssetBytes(asset: WorkspaceAsset): Buffer | null {
 
 export function isCompleteAsset(asset: WorkspaceAsset): boolean {
   return completeAssetBytes(asset) !== null;
+}
+
+export function assertBinaryAssetHash(id: string, size: number, bytes: Buffer): void {
+  if (bytes.byteLength !== size) throw new VaultError('validation', 'The asset chunks are invalid.');
+  if (createHash('sha256').update(bytes).digest('hex') !== id) {
+    throw new VaultError('validation', 'The asset checksum does not match its content.');
+  }
 }
 
 export function assertAssetHash(asset: WorkspaceAsset): void {
@@ -444,7 +452,30 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
       }
       result.fileData = source.fileData.slice(0, source.fileData.startsWith('asset:') ? 128 : 1_500_000);
     }
-    if (typeof source.size === 'number' && Number.isFinite(source.size)) result.size = Math.max(0, Math.min(1_500_000, source.size));
+    if (typeof source.size === 'number' && Number.isFinite(source.size)) result.size = Math.max(0, Math.min(MAX_ATTACHMENT_SIZE, source.size));
+    if (kind === 'file') {
+      if (source.displayMode === 'compact' || source.displayMode === 'card' || source.displayMode === 'inline') {
+        result.displayMode = source.displayMode;
+      }
+      if (typeof source.height === 'number' && Number.isFinite(source.height)) {
+        result.height = Math.max(240, Math.min(1200, Math.round(source.height)));
+      }
+      if (typeof source.lastPage === 'number' && Number.isFinite(source.lastPage)) {
+        result.lastPage = Math.max(1, Math.min(100_000, Math.round(source.lastPage)));
+      }
+      if (typeof source.fileSize === 'number' && Number.isFinite(source.fileSize)) {
+        result.fileSize = Math.max(0, Math.min(MAX_ATTACHMENT_SIZE, Math.round(source.fileSize)));
+      }
+      if (typeof source.fileMime === 'string' && source.fileMime) {
+        result.fileMime = source.fileMime.slice(0, 200);
+      }
+      if (typeof source.previewAssetId === 'string' && /^asset:[a-f0-9]{64}$/i.test(source.previewAssetId)) {
+        result.previewAssetId = source.previewAssetId;
+      }
+      if (typeof source.metaJson === 'string' && source.metaJson) {
+        result.metaJson = source.metaJson.slice(0, 16_000);
+      }
+    }
   }
   if (source.expression !== undefined || kind === 'equation') {
     if (source.expression !== undefined && typeof source.expression !== 'string') { if (strict) throw new VaultError('validation', 'Equation must be text.'); }

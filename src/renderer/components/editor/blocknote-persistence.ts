@@ -392,7 +392,22 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
     case 'image': return { ...base, type: 'image', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), name: String(data.name ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left', ...(typeof data.width === 'number' ? { previewWidth: data.width } : {}) } };
     case 'video': return { ...base, type: 'video', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left' } };
     case 'audio': return { ...base, type: 'audio', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left' } };
-    case 'file': return { ...base, type: 'file', props: { url: String(data.fileData || data.url || ''), caption: String(data.caption ?? ''), name: String(data.name ?? '') } };
+    case 'file': return {
+      ...base,
+      type: 'file',
+      props: {
+        url: String(data.fileData || data.url || ''),
+        caption: String(data.caption ?? ''),
+        name: String(data.name ?? ''),
+        displayMode: data.displayMode === 'compact' || data.displayMode === 'card' || data.displayMode === 'inline' ? data.displayMode : '',
+        height: Number(data.height) > 0 ? Number(data.height) : 520,
+        lastPage: Number(data.lastPage) > 0 ? Number(data.lastPage) : 1,
+        fileSize: Number(data.fileSize) > 0 ? Number(data.fileSize) : 0,
+        fileMime: String(data.fileMime ?? ''),
+        previewAssetId: String(data.previewAssetId ?? ''),
+        metaJson: typeof data.metaJson === 'string' ? data.metaJson : '',
+      },
+    };
     case 'table': {
       const tableContent = typeof data.tableJson === 'string' ? (() => { try { return JSON.parse(data.tableJson) as unknown; } catch { return null; } })() : null;
       return { ...base, type: 'table', content: tableContent ?? tableContentFromRows(Array.isArray(data.rows) ? data.rows as unknown[][] : []) };
@@ -519,7 +534,24 @@ function recordData(block: AnyBlock, depth: number): Json {
       data.caption = String(props.caption ?? '');
       if (props.textAlignment && props.textAlignment !== 'left') data.align = String(props.textAlignment);
       break;
-    case 'file': data.fileData = String(props.url ?? ''); data.caption = String(props.caption ?? ''); data.name = String(props.name ?? ''); break;
+    case 'file': {
+      const rawUrl = String(props.url ?? '');
+      if (/^https?:\/\//i.test(rawUrl)) {
+        data.url = rawUrl;
+      } else {
+        data.fileData = rawUrl;
+      }
+      data.caption = String(props.caption ?? '');
+      data.name = String(props.name ?? '');
+      if (props.displayMode === 'compact' || props.displayMode === 'card' || props.displayMode === 'inline') data.displayMode = props.displayMode;
+      if (Number(props.height) > 0 && Number(props.height) !== 520) data.height = Number(props.height);
+      if (Number(props.lastPage) > 1) data.lastPage = Number(props.lastPage);
+      if (Number(props.fileSize) > 0) data.fileSize = Number(props.fileSize);
+      if (props.fileMime) data.fileMime = String(props.fileMime);
+      if (props.previewAssetId) data.previewAssetId = String(props.previewAssetId);
+      if (props.metaJson) data.metaJson = String(props.metaJson);
+      break;
+    }
     case 'table': data.rows = rowsFromTableContent(block.content); data.tableJson = JSON.stringify(block.content); break;
     case 'bookmark': data.url = String(props.url ?? ''); data.title = String(props.title ?? ''); data.description = String(props.description ?? ''); data.image = String(props.image ?? ''); break;
     case 'embed':

@@ -1,3 +1,6 @@
+import {
+  ASSET_CHUNK_BASE64_MAX, ASSET_CHUNK_BYTES, MAX_ATTACHMENT_CHUNKS, MAX_ATTACHMENT_SIZE, MAX_AUTO_SYNC_SIZE,
+} from '../shared/asset-limits.js';
 import { sanitizeContent } from '../shared/content.js';
 import { isBlockedEmoji, sanitizeIconValue } from '../shared/emoji-filter.js';
 import { fallbackLinkPreview } from '../shared/link-preview.js';
@@ -14,7 +17,21 @@ import { defaultPageLayout } from '../shared/types.js';
 
 const DB_NAME = 'al-dafter-local-v1';
 const BACKUP_KEY = 'al-dafter-local-backup-v1';
-type StoreName = 'pages' | 'blocks' | 'databases' | 'databaseRows' | 'comments' | 'settings' | 'meta' | 'syncDocs' | 'backups' | 'assets';
+type StoreName = 'pages' | 'blocks' | 'databases' | 'databaseRows' | 'comments' | 'settings' | 'meta' | 'syncDocs' | 'backups' | 'assets' | 'assetMeta' | 'assetChunks';
+
+interface BinaryAssetMeta {
+  id: string;
+  mime: string;
+  size: number;
+  chunkCount: number;
+}
+
+interface BinaryAssetChunkRow {
+  key: string;
+  assetId: string;
+  index: number;
+  data: Uint8Array;
+}
 
 interface LocalState {
   snapshot: WorkspaceSnapshot;
@@ -111,10 +128,28 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+function bytesToBase64Local(bytes: Uint8Array): string {
+  let binary = '';
+  const step = 0x8000;
+  for (let index = 0; index < bytes.byteLength; index += step) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + step));
+  }
+  return btoa(binary);
+}
+
+async function assertBinaryHash(idValue: string, size: number, bytes: Uint8Array): Promise<void> {
+  if (bytes.byteLength !== size) throw new Error('The asset chunks are invalid.');
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+  const hash = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('');
+  if (hash !== idValue) throw new Error('The asset checksum does not match its content.');
+}
+
 async function openDatabase(): Promise<IDBDatabase> {
   if (database) return database;
   const opened = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 3);
+    const request = indexedDB.open(DB_NAME, 4);
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of ['pages', 'blocks', 'databases', 'databaseRows', 'comments'] as StoreName[]) {
@@ -125,6 +160,11 @@ async function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('backups')) db.createObjectStore('backups', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('assets')) db.createObjectStore('assets', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('assetMeta')) db.createObjectStore('assetMeta', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('assetChunks')) {
+        const chunkStore = db.createObjectStore('assetChunks', { keyPath: 'key' });
+        chunkStore.createIndex('byAsset', 'assetId', { unique: false });
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Could not open local storage.'));
@@ -368,6 +408,101 @@ function databaseDetail(draft: LocalState, databaseId: string): DatabaseDetail {
 
 function snippetFor(draft: LocalState, pageId: string): string {
   return draft.snapshot.blocks.filter((block) => block.pageId === pageId).map((block) => block.content.replace(/<[^>]+>/g, ' ')).join(' ').trim().slice(0, 180);
+}
+
+async function readBinaryAsset(assetId: string): Promise<{ mime: string; size: number; bytes: Uint8Array } | null> {
+  const db = await openDatabase();
+  const tx = db.transaction(['assetMeta', 'assetChunks'], 'readonly');
+  const meta = await requestResult<BinaryAssetMeta | undefined>(tx.objectStore('assetMeta').get(assetId));
+  if (meta) {
+    if (meta.size === 0) {
+      const empty = new Uint8Array(0);
+      await assertBinaryHash(assetId, 0, empty);
+      return { mime: meta.mime, size: 0, bytes: empty };
+    }
+    const index = tx.objectStore('assetChunks').index('byAsset');
+    const rows = await requestResult<BinaryAssetChunkRow[]>(index.getAll(assetId));
+    rows.sort((a, b) => a.index - b.index);
+    for (let i = 0; i < rows.length; i += 1) {
+      if (rows[i]!.index !== i) throw new Error('The asset is still transferring.');
+    }
+    const total = rows.reduce((sum, row) => sum + row.data.byteLength, 0);
+    if (total < meta.size) throw new Error('The asset is still transferring.');
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const row of rows) {
+      const view = row.data instanceof Uint8Array ? row.data : new Uint8Array(row.data);
+      bytes.set(view, offset);
+      offset += view.byteLength;
+    }
+    await assertBinaryHash(assetId, meta.size, bytes);
+    return { mime: meta.mime, size: meta.size, bytes };
+  }
+  const legacy = state.snapshot.assets?.find((item) => item.id === assetId);
+  if (!legacy) return null;
+  await assertAssetHash(legacy);
+  const bytes = completeAssetBytes(legacy);
+  if (!bytes) throw new Error('The asset is still transferring.');
+  return { mime: legacy.mime, size: legacy.size, bytes };
+}
+
+async function listSyncedAssetsFromIdb(): Promise<WorkspaceAsset[]> {
+  const db = await openDatabase();
+  const tx = db.transaction(['assetMeta', 'assetChunks'], 'readonly');
+  const metas = await requestResult<BinaryAssetMeta[]>(tx.objectStore('assetMeta').getAll());
+  const byId = new Map<string, WorkspaceAsset>();
+  for (const legacy of state.snapshot.assets ?? []) {
+    if (legacy.size <= MAX_AUTO_SYNC_SIZE && isCompleteAsset(legacy)) byId.set(legacy.id, legacy);
+  }
+  const chunkIndex = tx.objectStore('assetChunks').index('byAsset');
+  for (const meta of metas) {
+    if (meta.size > MAX_AUTO_SYNC_SIZE) continue;
+    if (meta.size === 0) {
+      byId.set(meta.id, { id: meta.id, mime: meta.mime, size: 0, chunks: [''] });
+      continue;
+    }
+    const rows = await requestResult<BinaryAssetChunkRow[]>(chunkIndex.getAll(meta.id));
+    rows.sort((a, b) => a.index - b.index);
+    let complete = rows.length > 0;
+    let total = 0;
+    const chunks: string[] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      if (rows[i]!.index !== i) { complete = false; break; }
+      const view = rows[i]!.data instanceof Uint8Array ? rows[i]!.data : new Uint8Array(rows[i]!.data);
+      total += view.byteLength;
+      chunks.push(bytesToBase64Local(view));
+    }
+    if (complete && total === meta.size) {
+      byId.set(meta.id, { id: meta.id, mime: meta.mime, size: meta.size, chunks });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+async function writeSyncedAssetsToIdb(assets: WorkspaceAsset[]): Promise<void> {
+  const db = await openDatabase();
+  const tx = db.transaction(['assetMeta', 'assetChunks'], 'readwrite');
+  const metaStore = tx.objectStore('assetMeta');
+  const chunkStore = tx.objectStore('assetChunks');
+  const chunkIndex = chunkStore.index('byAsset');
+  const existingMetas = await requestResult<BinaryAssetMeta[]>(metaStore.getAll());
+  const syncedIds = new Set(assets.map((asset) => asset.id));
+
+  for (const asset of assets) {
+    metaStore.put({ id: asset.id, mime: asset.mime, size: asset.size, chunkCount: asset.chunks.length } satisfies BinaryAssetMeta);
+    asset.chunks.forEach((chunk, index) => {
+      const data = chunk ? decodedChunk(chunk) : new Uint8Array(0);
+      chunkStore.put({ key: `${asset.id}:${index}`, assetId: asset.id, index, data } satisfies BinaryAssetChunkRow);
+    });
+  }
+  for (const existing of existingMetas) {
+    if (existing.size <= MAX_AUTO_SYNC_SIZE && !syncedIds.has(existing.id)) {
+      metaStore.delete(existing.id);
+      const keys = await requestResult<IDBValidKey[]>(chunkIndex.getAllKeys(existing.id));
+      for (const key of keys) chunkStore.delete(key);
+    }
+  }
+  await transactionDone(tx);
 }
 
 export const localApi: ALDafterApi = {
@@ -828,34 +963,77 @@ export const localApi: ALDafterApi = {
     ackFlushRequest: () => undefined,
   },
   assets: {
-    putChunk: async (input) => mutate((draft) => {
+    putChunk: async (input) => {
+      await initializeLocalApi();
       if (!/^[a-f0-9]{64}$/.test(input.id)) throw new Error('The asset ID is invalid.');
       if (!/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i.test(input.mime)) throw new Error('The asset MIME type is invalid.');
-      if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > 16 * 1024 * 1024) throw new Error('Assets must be 16 MB or smaller.');
-      if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1023) throw new Error('The asset chunk index is invalid.');
-      if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk) || (!input.chunk && input.size !== 0)) throw new Error('The asset chunk is invalid.');
-      const assets = draft.snapshot.assets ?? [];
-      let asset = assets.find((item) => item.id === input.id);
-      if (asset && (asset.mime !== input.mime || asset.size !== input.size)) throw new Error('The asset metadata does not match the existing upload.');
-      if (!asset) {
-        asset = { id: input.id, mime: input.mime, size: input.size, chunks: [] };
-        assets.push(asset);
-        draft.snapshot.assets = assets;
+      if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > MAX_ATTACHMENT_SIZE) {
+        throw new Error(`Assets must be ${Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024))} MB or smaller.`);
       }
-      while (asset.chunks.length <= input.index) asset.chunks.push('');
-      asset.chunks[input.index] = input.chunk;
-    }),
-    get: async (id) => { await initializeLocalApi(); return clone(state.snapshot.assets?.find((asset) => asset.id === id) ?? null); },
-    resolve: async (id) => {
-      await initializeLocalApi();
-      const asset = state.snapshot.assets?.find((item) => item.id === id);
-      if (!asset) throw new Error('The asset is not available on this device yet.');
-      await assertAssetHash(asset);
-      if (asset.size === 0) return `data:${asset.mime};base64,`;
-      if (asset.chunks.some((chunk) => !chunk)) throw new Error('The asset is still transferring.');
-      return `data:${asset.mime};base64,${asset.chunks.join('')}`;
+      if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index >= MAX_ATTACHMENT_CHUNKS) {
+        throw new Error('The asset chunk index is invalid.');
+      }
+      let data: Uint8Array;
+      if (input.chunk instanceof Uint8Array) {
+        if (input.chunk.byteLength > ASSET_CHUNK_BYTES || (input.chunk.byteLength === 0 && input.size !== 0)) {
+          throw new Error('The asset chunk is invalid.');
+        }
+        data = input.chunk;
+      } else if (typeof input.chunk === 'string') {
+        if (input.chunk.length > ASSET_CHUNK_BASE64_MAX || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk) || (!input.chunk && input.size !== 0)) {
+          throw new Error('The asset chunk is invalid.');
+        }
+        data = input.chunk ? decodedChunk(input.chunk) : new Uint8Array(0);
+      } else {
+        throw new Error('The asset chunk is invalid.');
+      }
+      const db = await openDatabase();
+      const tx = db.transaction(['assetMeta', 'assetChunks'], 'readwrite');
+      const metaStore = tx.objectStore('assetMeta');
+      const existing = await requestResult<BinaryAssetMeta | undefined>(metaStore.get(input.id));
+      if (existing && (existing.mime !== input.mime || existing.size !== input.size)) {
+        throw new Error('The asset metadata does not match the existing upload.');
+      }
+      const nextCount = Math.max(existing?.chunkCount ?? 0, input.index + 1);
+      metaStore.put({ id: input.id, mime: input.mime, size: input.size, chunkCount: nextCount } satisfies BinaryAssetMeta);
+      tx.objectStore('assetChunks').put({ key: `${input.id}:${input.index}`, assetId: input.id, index: input.index, data } satisfies BinaryAssetChunkRow);
+      await transactionDone(tx);
+      if (input.size <= MAX_AUTO_SYNC_SIZE) syncWriteSeq += 1;
     },
-    delete: async (id) => mutate((draft) => { draft.snapshot.assets = (draft.snapshot.assets ?? []).filter((asset) => asset.id !== id); }),
+    get: async (assetId) => {
+      await initializeLocalApi();
+      const binary = await readBinaryAsset(assetId).catch(() => null);
+      if (!binary) return clone(state.snapshot.assets?.find((asset) => asset.id === assetId) ?? null);
+      const chunks: string[] = [];
+      if (binary.size === 0) chunks.push('');
+      else {
+        for (let offset = 0; offset < binary.bytes.byteLength; offset += ASSET_CHUNK_BYTES) {
+          chunks.push(bytesToBase64Local(binary.bytes.subarray(offset, Math.min(binary.bytes.byteLength, offset + ASSET_CHUNK_BYTES))));
+        }
+      }
+      return { id: assetId, mime: binary.mime, size: binary.size, chunks };
+    },
+    getBytes: async (assetId) => {
+      await initializeLocalApi();
+      return readBinaryAsset(assetId);
+    },
+    resolve: async (assetId) => {
+      await initializeLocalApi();
+      const binary = await readBinaryAsset(assetId);
+      if (!binary) throw new Error('The asset is not available on this device yet.');
+      if (binary.size === 0) return `data:${binary.mime};base64,`;
+      return `data:${binary.mime};base64,${bytesToBase64Local(binary.bytes)}`;
+    },
+    delete: async (assetId) => {
+      await initializeLocalApi();
+      const db = await openDatabase();
+      const tx = db.transaction(['assetMeta', 'assetChunks'], 'readwrite');
+      tx.objectStore('assetMeta').delete(assetId);
+      const keys = await requestResult<IDBValidKey[]>(tx.objectStore('assetChunks').index('byAsset').getAllKeys(assetId));
+      for (const key of keys) tx.objectStore('assetChunks').delete(key);
+      await transactionDone(tx);
+      await mutate((draft) => { draft.snapshot.assets = (draft.snapshot.assets ?? []).filter((asset) => asset.id !== assetId); });
+    },
   },
   p2p: {
     loadState: async (roomId) => { await initializeLocalApi(); return state.syncDocs[roomId] ?? null; },
@@ -865,13 +1043,14 @@ export const localApi: ALDafterApi = {
       const snapshot = clone(state.snapshot);
       const workspaceSettings = normalizeWorkspaceSettings(state.settings['app-settings']) ?? snapshot.workspaceSettings;
       if (workspaceSettings) snapshot.workspaceSettings = workspaceSettings;
-      if (snapshot.assets) snapshot.assets = snapshot.assets.filter(isCompleteAsset);
+      snapshot.assets = await listSyncedAssetsFromIdb();
       return snapshot;
     },
     apply: async (snapshot) => { await mutate(async (draft) => {
       const normalized = normalizeWorkspaceSnapshot(snapshot);
       for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
-      draft.snapshot = normalized;
+      await writeSyncedAssetsToIdb(normalized.assets ?? []);
+      draft.snapshot = { ...normalized, assets: [] };
       if (normalized.home || normalized.customEmoji !== undefined || normalized.coverAlbum !== undefined || normalized.workspaceSettings) {
         draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji, normalized.coverAlbum, normalized.workspaceSettings);
       }

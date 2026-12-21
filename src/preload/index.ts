@@ -113,7 +113,9 @@ const api: ALDafterApi = {
   assets: {
     putChunk: (input) => ipcRenderer.invoke('assets:put-chunk', input),
     get: (id) => ipcRenderer.invoke('assets:get', id),
+    getBytes: (id) => ipcRenderer.invoke('assets:get-bytes', id),
     resolve: (id) => ipcRenderer.invoke('assets:resolve', id),
+    openInApp: (id, filename) => ipcRenderer.invoke('assets:open-in-app', { id, filename }),
     delete: (id) => ipcRenderer.invoke('assets:delete', id),
   },
   p2p: {

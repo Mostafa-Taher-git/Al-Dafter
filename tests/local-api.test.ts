@@ -26,7 +26,7 @@ describe('Android IndexedDB storage adapter', () => {
     expect(backup.createdAt).toBeGreaterThan(0);
     expect(backup.path).toContain('IndexedDB backup');
     const count = await new Promise<number>((resolve, reject) => {
-      const request = indexedDB.open('al-dafter-local-v1', 3);
+      const request = indexedDB.open('al-dafter-local-v1', 4);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;

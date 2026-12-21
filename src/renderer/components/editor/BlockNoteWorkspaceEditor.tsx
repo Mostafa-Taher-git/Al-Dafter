@@ -1801,8 +1801,12 @@ function NotionBlockHandleMenu({
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file || !block) return;
-          void uploadAsset(file, file.type.startsWith('image/') ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 } : { mime: file.type || 'application/octet-stream' })
-            .then((reference) => editor.updateBlock(block.id, { props: { url: reference, name: file.name } } as never))
+          void uploadAsset(file, file.type.startsWith('image/') && file.type !== 'image/svg+xml' ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 } : {})
+            .then((reference) => editor.updateBlock(block.id, {
+              props: block.type === 'file'
+                ? { url: reference, name: file.name, fileSize: file.size, fileMime: file.type || '', previewAssetId: '', metaJson: '', lastPage: 1 }
+                : { url: reference, name: file.name },
+            } as never))
             .catch((error) => onError(error instanceof Error ? error.message : String(error)));
         }}
       />
@@ -2342,7 +2346,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       item('Video', 'Media', glyph('▶'), () => insert({ type: 'video', props: { url: '' } }), { aliases: ['movie', 'clip'], caption: 'Upload or embed a video.' }),
       item('Audio', 'Media', glyph('♫'), () => insert({ type: 'audio', props: { url: '' } }), { aliases: ['sound', 'music'], caption: 'Upload or embed audio.' }),
       item('Code', 'Media', glyph('</>'), () => replace({ type: 'codeBlock' }), { aliases: ['snippet', 'code block'], shortcut: '```', caption: 'Capture a code snippet with syntax colors.' }),
-      item('File', 'Media', glyph('📎'), () => insert({ type: 'file', props: { url: '' } }), { aliases: ['attachment', 'upload'], caption: 'Upload any file and download it later.' }),
+      item('File', 'Media', glyph('📎'), () => insert({ type: 'file', props: { url: '' } }), { aliases: ['attachment', 'upload', 'pdf', 'document', 'word', 'docx', 'excel', 'xlsx', 'powerpoint', 'pptx', 'psd', 'photoshop', 'ai', 'illustrator', 'adobe'], caption: 'Attach & preview PDF, Office, Adobe, or any local file.' }),
+      item('PDF', 'Media', glyph('📕'), () => insert({ type: 'file', props: { url: '' } }), { aliases: ['pdf', 'book', 'document', 'reader'], caption: 'Embed and read a local PDF with search and text selection.' }),
       item('Web bookmark', 'Media', <Bookmark size={16} />, () => insert({ type: 'bookmark' }), { aliases: ['bookmark', 'link preview'], caption: 'Save a link as a visual bookmark.' }),
     ];
 

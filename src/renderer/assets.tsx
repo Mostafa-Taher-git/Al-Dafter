@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'react';
+import {
+  ALLOWED_ASSET_MIME, ASSET_CHUNK_BYTES, MAX_ATTACHMENT_SIZE, OPEN_IN_APP_ALLOWLIST,
+} from '../shared/asset-limits.js';
+import { fileExtension } from '../shared/file-signatures.js';
 import { api } from './api';
-
-const CHUNK_SIZE = 24 * 1024;
-const MAX_ASSET_SIZE = 16 * 1024 * 1024;
-const ALLOWED_MIME = new Set([
-  'image/png', 'image/jpeg', 'image/gif', 'image/webp',
-  'audio/mpeg', 'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/webm',
-  'video/mp4', 'video/webm', 'video/ogg',
-  'application/pdf', 'text/plain', 'text/markdown', 'text/csv',
-  'application/zip', 'application/octet-stream',
-]);
 
 export interface UploadAssetOptions {
   maxDimension?: number;
@@ -18,13 +12,39 @@ export interface UploadAssetOptions {
   onProgress?: (loaded: number, total: number) => void;
 }
 
-function bytesToBase64(bytes: Uint8Array<ArrayBuffer>): string {
-  let binary = '';
-  const chunk = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+const EXTENSION_MIME_FALLBACK: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ppt: 'application/vnd.ms-powerpoint',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  rtf: 'application/rtf',
+  psd: 'image/vnd.adobe.photoshop',
+  psb: 'image/vnd.adobe.photoshop',
+  ai: 'application/illustrator',
+  indd: 'application/x-indesign',
+  xd: 'application/octet-stream',
+  eps: 'application/postscript',
+  aep: 'application/octet-stream',
+  prproj: 'application/octet-stream',
+  svg: 'image/svg+xml',
+  zip: 'application/zip',
+};
+
+function resolveUploadMime(file: File): string | null {
+  if (file.type && ALLOWED_ASSET_MIME.has(file.type)) return file.type;
+  const ext = fileExtension(file.name);
+  if (ext && OPEN_IN_APP_ALLOWLIST.has(ext)) {
+    return EXTENSION_MIME_FALLBACK[ext] ?? (file.type || 'application/octet-stream');
   }
-  return btoa(binary);
+  return null;
 }
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
@@ -51,12 +71,32 @@ async function downscaleImage(file: File, maxDimension: number, mime: string, qu
   }
 }
 
+export async function uploadBytesAsset(bytes: Uint8Array<ArrayBuffer>, mime: string, onProgress?: (loaded: number, total: number) => void): Promise<string> {
+  if (bytes.byteLength > MAX_ATTACHMENT_SIZE) {
+    throw new Error(`Attachments must be ${Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024))} MB or smaller.`);
+  }
+  const id = await sha256(bytes);
+  const total = Math.max(1, Math.ceil(bytes.byteLength / ASSET_CHUNK_BYTES));
+  for (let index = 0; index < total; index += 1) {
+    const part = bytes.subarray(index * ASSET_CHUNK_BYTES, Math.min(bytes.byteLength, (index + 1) * ASSET_CHUNK_BYTES));
+    await api.assets.putChunk({ id, mime, size: bytes.byteLength, index, chunk: part });
+    onProgress?.(index + 1, total);
+  }
+  return `asset:${id}`;
+}
+
 export async function uploadAsset(file: File, options: UploadAssetOptions = {}): Promise<string> {
-  if (!ALLOWED_MIME.has(file.type)) throw new Error('This file type is not supported. Choose an image, audio, video, PDF, text, or ZIP file.');
-  if (file.size > MAX_ASSET_SIZE * 2) throw new Error('The source file is too large. Choose a file smaller than 32 MB.');
+  const resolvedMime = resolveUploadMime(file);
+  if (!resolvedMime) {
+    throw new Error('This file type is not supported. Choose a PDF, Office, Adobe, image, audio, video, text, or ZIP file.');
+  }
+  const maxSource = options.maxDimension ? MAX_ATTACHMENT_SIZE * 2 : MAX_ATTACHMENT_SIZE;
+  if (file.size > maxSource) {
+    throw new Error(`The source file is too large. Choose a file smaller than ${Math.round(maxSource / (1024 * 1024))} MB.`);
+  }
   let bytes = new Uint8Array(await file.arrayBuffer());
-  let mime = file.type;
-  if (file.type.startsWith('image/') && options.maxDimension) {
+  let mime = resolvedMime;
+  if (mime.startsWith('image/') && mime !== 'image/svg+xml' && mime !== 'image/vnd.adobe.photoshop' && options.maxDimension) {
     try {
       const processed = await downscaleImage(file, options.maxDimension, options.mime ?? 'image/webp', options.quality ?? 0.86);
       bytes = processed.bytes;
@@ -65,15 +105,7 @@ export async function uploadAsset(file: File, options: UploadAssetOptions = {}):
       // Keep the original bytes when a platform cannot decode/downscale the image.
     }
   }
-  if (bytes.byteLength > MAX_ASSET_SIZE) throw new Error('The processed asset is larger than 16 MB.');
-  const id = await sha256(bytes);
-  const total = Math.max(1, Math.ceil(bytes.byteLength / CHUNK_SIZE));
-  for (let index = 0; index < total; index += 1) {
-    const part = bytes.subarray(index * CHUNK_SIZE, Math.min(bytes.byteLength, (index + 1) * CHUNK_SIZE));
-    await api.assets.putChunk({ id, mime, size: bytes.byteLength, index, chunk: bytesToBase64(part) });
-    options.onProgress?.(index + 1, total);
-  }
-  return `asset:${id}`;
+  return uploadBytesAsset(bytes, mime, options.onProgress);
 }
 
 function normalizeAssetReference(reference: string): string {
@@ -81,16 +113,51 @@ function normalizeAssetReference(reference: string): string {
   try { return new URL(reference.slice(1), document.baseURI).toString(); } catch { return reference; }
 }
 
+export async function loadAssetBytes(reference: string): Promise<{ mime: string; size: number; bytes: Uint8Array } | null> {
+  if (!reference) return null;
+  if (reference.startsWith('asset:')) {
+    const id = reference.slice('asset:'.length);
+    if (typeof api.assets.getBytes === 'function') {
+      const result = await api.assets.getBytes(id);
+      if (result) return result;
+    }
+    const dataUrl = await api.assets.resolve(id);
+    const response = await fetch(dataUrl);
+    const buffer = await response.arrayBuffer();
+    return { mime: response.headers.get('content-type') || 'application/octet-stream', size: buffer.byteLength, bytes: new Uint8Array(buffer) };
+  }
+  if (reference.startsWith('data:') || reference.startsWith('blob:')) {
+    const response = await fetch(reference);
+    const buffer = await response.arrayBuffer();
+    return { mime: response.headers.get('content-type') || 'application/octet-stream', size: buffer.byteLength, bytes: new Uint8Array(buffer) };
+  }
+  return null;
+}
+
 export function useAssetUrl(reference: string | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(reference && !reference.startsWith('asset:') ? normalizeAssetReference(reference) : null);
   useEffect(() => {
     let cancelled = false;
+    let createdBlobUrl: string | null = null;
     if (!reference?.startsWith('asset:')) {
       setUrl(reference ? normalizeAssetReference(reference) : null);
       return;
     }
     const resolve = (): void => {
-      void api.assets.resolve(reference.slice('asset:'.length)).then((next) => {
+      const id = reference.slice('asset:'.length);
+      const loadPromise = typeof api.assets.getBytes === 'function'
+        ? api.assets.getBytes(id).then((binary) => {
+          if (!binary) return null;
+          const copy = new Uint8Array(binary.bytes.byteLength);
+          copy.set(binary.bytes);
+          const nextUrl = URL.createObjectURL(new Blob([copy], { type: binary.mime || 'application/octet-stream' }));
+          if (cancelled) { URL.revokeObjectURL(nextUrl); return null; }
+          if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+          createdBlobUrl = nextUrl;
+          return nextUrl;
+        })
+        : api.assets.resolve(id);
+      void loadPromise.then((next) => {
         if (!cancelled) setUrl(next);
       }).catch(() => { if (!cancelled) setUrl(null); });
     };
@@ -99,6 +166,7 @@ export function useAssetUrl(reference: string | null | undefined): string | null
     window.addEventListener('al-dafter:local-mutation', resolve);
     return () => {
       cancelled = true;
+      if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
       window.removeEventListener('al-dafter:p2p-synced', resolve);
       window.removeEventListener('al-dafter:local-mutation', resolve);
     };

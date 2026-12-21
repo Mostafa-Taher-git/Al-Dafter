@@ -1,10 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell, type WebContents } from 'electron';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getDataDir } from '../shared/data/paths.js';
 import { Vault } from '../shared/data/vault.js';
 import { sanitizeContent } from '../shared/content.js';
+import { isSafeOpenInAppExtension } from '../shared/file-signatures.js';
 import type { AgentAccessConfig, BlockKind, WorkspaceSnapshot } from '../shared/types.js';
 import type { UpdateManager } from './update-manager.js';
 import { fetchLinkPreview } from './link-preview.js';
@@ -397,7 +400,32 @@ function registerIpc(): void {
   ipcMain.handle('agent:config', () => agentConfig());
   ipcMain.handle('assets:put-chunk', (_event, input: Parameters<Vault['putAssetChunk']>[0]) => requireVault().putAssetChunk(input));
   ipcMain.handle('assets:get', (_event, id: string) => requireVault().getAsset(id));
+  ipcMain.handle('assets:get-bytes', (_event, id: string) => {
+    const result = requireVault().getAssetBinary(id);
+    return result ? { mime: result.mime, size: result.size, bytes: new Uint8Array(result.bytes) } : null;
+  });
   ipcMain.handle('assets:resolve', (_event, id: string) => requireVault().resolveAsset(id));
+  ipcMain.handle('assets:open-in-app', async (_event, payload: { id: string; filename: string }) => {
+    const id = typeof payload?.id === 'string' ? payload.id : '';
+    const rawName = typeof payload?.filename === 'string' ? payload.filename : '';
+    const cleanName = basename(rawName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+    if (!cleanName || !isSafeOpenInAppExtension(cleanName)) {
+      throw new Error('This file type cannot be opened directly in an external app for security reasons. Download it instead.');
+    }
+    const binary = requireVault().getAssetBinary(id);
+    if (!binary) throw new Error('The file is not available on this device yet.');
+    const previewDir = join(tmpdir(), 'al-dafter-preview', id.slice(0, 16));
+    mkdirSync(previewDir, { recursive: true });
+    const filePath = join(previewDir, cleanName);
+    if (existsSync(filePath)) {
+      try { chmodSync(filePath, 0o600); } catch { /* ignore */ }
+    }
+    writeFileSync(filePath, binary.bytes);
+    try { chmodSync(filePath, 0o444); } catch { /* best-effort read-only preview */ }
+    const err = await shell.openPath(filePath);
+    if (err) throw new Error(err);
+    return { path: filePath, readOnly: true };
+  });
   ipcMain.handle('assets:delete', (_event, id: string) => requireVault().deleteAsset(id));
   ipcMain.handle('p2p:load-state', (_event, roomId: string) => {
     const state = requireVault().getSyncState(roomId);

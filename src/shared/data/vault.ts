@@ -33,8 +33,11 @@ import { normalizePageLayout } from '../types.js';
 import { normalizeWorkspaceSnapshot, normalizeWorkspaceSettings } from '../crdt.js';
 import { getDataDir, getDatabasePath } from './paths.js';
 import { seedReferenceWorkspace } from './seed.js';
+import {
+  ASSET_CHUNK_BASE64_MAX, ASSET_CHUNK_BYTES, MAX_ATTACHMENT_CHUNKS, MAX_ATTACHMENT_SIZE, MAX_AUTO_SYNC_SIZE,
+} from '../asset-limits.js';
 import { runVaultMigration } from './vault-migrate.js';
-import { SCHEMA_VERSION, BLOCK_KINDS, DATABASE_VIEW_TYPES, assertAssetHash, isCompleteAsset, DatabaseRowAppearance, VaultError, AssetRow, PageRow, BlockRow, DatabaseRow, DataRow, CommentRow, mapPage, mapBlock, mapDatabase, mapDataRow, mapComment,
+import { SCHEMA_VERSION, BLOCK_KINDS, DATABASE_VIEW_TYPES, assertAssetHash, assertBinaryAssetHash, isCompleteAsset, DatabaseRowAppearance, VaultError, AssetRow, PageRow, BlockRow, DatabaseRow, DataRow, CommentRow, mapPage, mapBlock, mapDatabase, mapDataRow, mapComment,
   optionalText, jsonObject, normalizeBlockData, normalizeDatabaseColumns, normalizeDatabaseCells, reconcileDatabaseOptions, rowTitle, normalizeViewConfig, commentContent, asRow, readAppMeta, writeAppMeta, readVaultStatus, readSetting, writeSetting, mergeSettingValues } from './vault-helpers.js';
 export { SCHEMA_VERSION, VaultError };
 export type { DatabaseRowAppearance };
@@ -1062,10 +1065,10 @@ export class Vault {
       .map((row) => mapDataRow(asRow<DataRow>(row)))
       .filter((row) => databaseIds.has(row.databaseId));
     const comments = this.db.prepare('SELECT * FROM comments ORDER BY created_at').all().map((row) => mapComment(asRow<CommentRow>(row)));
-    const assets = this.db.prepare('SELECT * FROM assets ORDER BY created_at').all().map((row) => {
-      const asset = asRow<AssetRow>(row);
-      return { id: asset.id, mime: asset.mime, size: asset.size, chunks: JSON.parse(asset.chunks_json) as string[] };
-    }).filter(isCompleteAsset);
+    const assets = this.db.prepare('SELECT * FROM assets WHERE size <= ? ORDER BY created_at')
+      .all(MAX_AUTO_SYNC_SIZE)
+      .map((row) => this.materializeAssetRecord(asRow<AssetRow>(row)))
+      .filter(isCompleteAsset);
     const settings = this.getSetting<Record<string, unknown>>('app-settings', {});
     const home = settings.home as HomeSettings | undefined;
     const customEmoji = Array.isArray(settings.customEmoji) ? settings.customEmoji as WorkspaceSnapshot['customEmoji'] : undefined;
@@ -1178,21 +1181,37 @@ export class Vault {
 
       const upsertAsset = this.db.prepare(`
         INSERT INTO assets (id, mime, size, chunks_json, created_at)
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, '[]', ?)
         ON CONFLICT(id) DO UPDATE SET
-          mime = excluded.mime, size = excluded.size, chunks_json = excluded.chunks_json
+          mime = excluded.mime, size = excluded.size, chunks_json = '[]'
+      `);
+      const deleteChunks = this.db.prepare('DELETE FROM asset_chunks WHERE asset_id = ?');
+      const insertChunk = this.db.prepare(`
+        INSERT INTO asset_chunks (asset_id, chunk_index, data) VALUES (?, ?, ?)
+        ON CONFLICT(asset_id, chunk_index) DO UPDATE SET data = excluded.data
       `);
       for (const asset of snapshot.assets ?? []) {
-        upsertAsset.run(asset.id, asset.mime, asset.size, JSON.stringify(asset.chunks), Date.now());
+        upsertAsset.run(asset.id, asset.mime, asset.size, Date.now());
+        deleteChunks.run(asset.id);
+        asset.chunks.forEach((chunk, index) => {
+          insertChunk.run(asset.id, index, Buffer.from(chunk, 'base64'));
+        });
       }
 
-      const deleteMissing = (table: 'comments' | 'database_rows' | 'databases' | 'blocks' | 'pages' | 'assets', ids: Set<string>): void => {
+      const deleteMissing = (table: 'comments' | 'database_rows' | 'databases' | 'blocks' | 'pages', ids: Set<string>): void => {
         const existing = this.db.prepare(`SELECT id FROM ${table}`).all().map((row) => asRow<{ id: string }>(row).id);
         const statement = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
         for (const id of existing) if (!ids.has(id)) statement.run(id);
       };
       deleteMissing('comments', commentIds);
-      deleteMissing('assets', new Set((snapshot.assets ?? []).map((asset) => asset.id)));
+      // Only garbage-collect synced-tier assets; preserve local oversized attachments (> MAX_AUTO_SYNC_SIZE).
+      const syncedAssetIds = new Set((snapshot.assets ?? []).map((asset) => asset.id));
+      const existingAssets = this.db.prepare('SELECT id, size FROM assets').all()
+        .map((row) => asRow<{ id: string; size: number }>(row));
+      const deleteAssetStmt = this.db.prepare('DELETE FROM assets WHERE id = ?');
+      for (const row of existingAssets) {
+        if (row.size <= MAX_AUTO_SYNC_SIZE && !syncedAssetIds.has(row.id)) deleteAssetStmt.run(row.id);
+      }
       deleteMissing('database_rows', new Set(snapshot.databaseRows.map((row) => row.id)));
       deleteMissing('databases', databaseIds);
       deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
@@ -1211,38 +1230,110 @@ export class Vault {
     });
   }
 
-  putAssetChunk(input: { id: string; mime: string; size: number; index: number; chunk: string }): void {
+  private materializeAssetRecord(row: AssetRow): { id: string; mime: string; size: number; chunks: string[] } {
+    const binRows = this.db.prepare('SELECT chunk_index, data FROM asset_chunks WHERE asset_id = ? ORDER BY chunk_index')
+      .all(row.id)
+      .map((entry) => asRow<{ chunk_index: number; data: Uint8Array }>(entry));
+    if (binRows.length > 0) {
+      const chunks: string[] = [];
+      for (const entry of binRows) {
+        while (chunks.length <= entry.chunk_index) chunks.push('');
+        chunks[entry.chunk_index] = Buffer.from(entry.data).toString('base64');
+      }
+      return { id: row.id, mime: row.mime, size: row.size, chunks };
+    }
+    return { id: row.id, mime: row.mime, size: row.size, chunks: JSON.parse(row.chunks_json) as string[] };
+  }
+
+  putAssetChunk(input: { id: string; mime: string; size: number; index: number; chunk: string | Uint8Array }): void {
     if (!/^[a-f0-9]{64}$/.test(input.id)) throw new VaultError('validation', 'The asset ID is invalid.');
     if (!/^[a-z0-9][a-z0-9.+-]+\/[a-z0-9][a-z0-9.+-]*$/i.test(input.mime)) throw new VaultError('validation', 'The asset MIME type is invalid.');
-    if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > 16 * 1024 * 1024) throw new VaultError('validation', 'Assets must be 16 MB or smaller.');
-    if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index > 1023) throw new VaultError('validation', 'The asset chunk index is invalid.');
-    if (typeof input.chunk !== 'string' || input.chunk.length > 32_768 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk) || (!input.chunk && input.size !== 0)) throw new VaultError('validation', 'The asset chunk is invalid.');
+    if (!Number.isSafeInteger(input.size) || input.size < 0 || input.size > MAX_ATTACHMENT_SIZE) {
+      throw new VaultError('validation', `Assets must be ${Math.round(MAX_ATTACHMENT_SIZE / (1024 * 1024))} MB or smaller.`);
+    }
+    if (!Number.isSafeInteger(input.index) || input.index < 0 || input.index >= MAX_ATTACHMENT_CHUNKS) {
+      throw new VaultError('validation', 'The asset chunk index is invalid.');
+    }
+    let binary: Buffer;
+    if (input.chunk instanceof Uint8Array) {
+      if (input.chunk.byteLength > ASSET_CHUNK_BYTES || (input.chunk.byteLength === 0 && input.size !== 0)) {
+        throw new VaultError('validation', 'The asset chunk is invalid.');
+      }
+      binary = Buffer.from(input.chunk);
+    } else if (typeof input.chunk === 'string') {
+      if (input.chunk.length > ASSET_CHUNK_BASE64_MAX || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.chunk) || (!input.chunk && input.size !== 0)) {
+        throw new VaultError('validation', 'The asset chunk is invalid.');
+      }
+      binary = Buffer.from(input.chunk, 'base64');
+    } else {
+      throw new VaultError('validation', 'The asset chunk is invalid.');
+    }
     this.transaction(() => {
       const existing = this.db.prepare('SELECT * FROM assets WHERE id = ?').get(input.id) as AssetRow | undefined;
-      const chunks = existing ? JSON.parse(existing.chunks_json) as string[] : [];
-      if (existing && (existing.mime !== input.mime || existing.size !== input.size)) throw new VaultError('validation', 'The asset metadata does not match the existing upload.');
-      while (chunks.length <= input.index) chunks.push('');
-      chunks[input.index] = input.chunk;
+      if (existing && (existing.mime !== input.mime || existing.size !== input.size)) {
+        throw new VaultError('validation', 'The asset metadata does not match the existing upload.');
+      }
+      if (!existing) {
+        this.db.prepare(`
+          INSERT INTO assets (id, mime, size, chunks_json, created_at) VALUES (?, ?, ?, '[]', ?)
+        `).run(input.id, input.mime, input.size, Date.now());
+      } else if (existing.chunks_json !== '[]') {
+        // Transparently promote legacy v12 Base64 chunks into binary BLOB rows on first update.
+        const legacy = JSON.parse(existing.chunks_json) as string[];
+        const migrateStmt = this.db.prepare(`
+          INSERT OR IGNORE INTO asset_chunks (asset_id, chunk_index, data) VALUES (?, ?, ?)
+        `);
+        legacy.forEach((b64, idx) => {
+          if (b64 || existing.size === 0) migrateStmt.run(input.id, idx, Buffer.from(b64, 'base64'));
+        });
+        this.db.prepare("UPDATE assets SET chunks_json = '[]' WHERE id = ?").run(input.id);
+      }
       this.db.prepare(`
-        INSERT INTO assets (id, mime, size, chunks_json, created_at) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET mime = excluded.mime, size = excluded.size, chunks_json = excluded.chunks_json
-      `).run(input.id, input.mime, input.size, JSON.stringify(chunks), existing?.created_at ?? Date.now());
+        INSERT INTO asset_chunks (asset_id, chunk_index, data) VALUES (?, ?, ?)
+        ON CONFLICT(asset_id, chunk_index) DO UPDATE SET data = excluded.data
+      `).run(input.id, input.index, binary);
     });
   }
 
   getAsset(id: string): { id: string; mime: string; size: number; chunks: string[] } | null {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new VaultError('validation', 'The asset ID is invalid.');
     const row = this.db.prepare('SELECT * FROM assets WHERE id = ?').get(id) as AssetRow | undefined;
-    return row ? { id: row.id, mime: row.mime, size: row.size, chunks: JSON.parse(row.chunks_json) as string[] } : null;
+    return row ? this.materializeAssetRecord(row) : null;
+  }
+
+  getAssetBinary(id: string): { id: string; mime: string; size: number; bytes: Buffer } | null {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw new VaultError('validation', 'The asset ID is invalid.');
+    const row = this.db.prepare('SELECT * FROM assets WHERE id = ?').get(id) as AssetRow | undefined;
+    if (!row) return null;
+    if (row.size === 0) {
+      const empty = Buffer.alloc(0);
+      assertBinaryAssetHash(row.id, 0, empty);
+      return { id: row.id, mime: row.mime, size: 0, bytes: empty };
+    }
+    const binRows = this.db.prepare('SELECT chunk_index, data FROM asset_chunks WHERE asset_id = ? ORDER BY chunk_index')
+      .all(row.id)
+      .map((entry) => asRow<{ chunk_index: number; data: Uint8Array }>(entry));
+    let bytes: Buffer;
+    if (binRows.length > 0) {
+      for (let i = 0; i < binRows.length; i += 1) {
+        if (binRows[i]!.chunk_index !== i) throw new VaultError('not_found', 'The asset is still transferring.');
+      }
+      bytes = Buffer.concat(binRows.map((entry) => Buffer.from(entry.data)));
+    } else {
+      const legacy = JSON.parse(row.chunks_json) as string[];
+      if (legacy.some((chunk) => !chunk)) throw new VaultError('not_found', 'The asset is still transferring.');
+      bytes = Buffer.concat(legacy.map((chunk) => Buffer.from(chunk, 'base64')));
+    }
+    if (bytes.byteLength < row.size) throw new VaultError('not_found', 'The asset is still transferring.');
+    assertBinaryAssetHash(row.id, row.size, bytes);
+    return { id: row.id, mime: row.mime, size: row.size, bytes };
   }
 
   resolveAsset(id: string): string {
-    const asset = this.getAsset(id);
-    if (!asset) throw new VaultError('not_found', 'The asset is not available on this device yet.');
-    assertAssetHash(asset);
-    if (asset.size === 0) return `data:${asset.mime};base64,`;
-    if (asset.chunks.some((chunk) => !chunk)) throw new VaultError('not_found', 'The asset is still transferring.');
-    return `data:${asset.mime};base64,${asset.chunks.join('')}`;
+    const binary = this.getAssetBinary(id);
+    if (!binary) throw new VaultError('not_found', 'The asset is not available on this device yet.');
+    if (binary.size === 0) return `data:${binary.mime};base64,`;
+    return `data:${binary.mime};base64,${binary.bytes.toString('base64')}`;
   }
 
   deleteAsset(id: string): void {

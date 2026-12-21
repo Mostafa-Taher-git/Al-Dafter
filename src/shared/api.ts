@@ -103,9 +103,11 @@ export interface ALDafterApi {
     ackFlushRequest(error?: string): void;
   };
   assets: {
-    putChunk(input: { id: string; mime: string; size: number; index: number; chunk: string }): Promise<void>;
+    putChunk(input: { id: string; mime: string; size: number; index: number; chunk: string | Uint8Array }): Promise<void>;
     get(id: string): Promise<WorkspaceAsset | null>;
+    getBytes(id: string): Promise<{ mime: string; size: number; bytes: Uint8Array } | null>;
     resolve(id: string): Promise<string>;
+    openInApp?(id: string, filename: string): Promise<{ path: string; readOnly: boolean }>;
     delete(id: string): Promise<void>;
   };
   p2p: {
