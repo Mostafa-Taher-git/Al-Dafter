@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
+  decodeXmlEntities,
   docxToEditableBlocks,
   inferSheetDatabaseSchema,
   parseDocxDocument,
@@ -198,5 +199,16 @@ describe('Phase 2 Offline Microsoft Office Parsers & Security Guards', () => {
     const bombZip = zipSync({ 'xl/worksheets/sheet1.xml': huge }, { level: 9 });
     expect(bombZip.byteLength).toBeLessThan(512 * 1024);
     expect(() => safeUnzipOoxml(bombZip)).toThrow(/safety limit/i);
+  });
+
+  it('guards out-of-range XML numeric entities, rejects non-ZIP .xlsx, and reports DB row truncation', () => {
+    expect(decodeXmlEntities('ok &#x110000; &#99999999; &#x41;')).toBe('ok \uFFFD \uFFFD A');
+    expect(() => parseSpreadsheetDocument(strToU8('not,a,zip,workbook'), 'broken.xlsx')).toThrow(/not a valid Excel/i);
+
+    const rows = [['Name', 'Value'], ...Array.from({ length: 505 }, (_, i) => [`Row ${i + 1}`, String(i + 1)])];
+    const schema = inferSheetDatabaseSchema({ name: 'Big', rows, totalRows: 506, totalCols: 2, truncated: false }, 500);
+    expect(schema.rows).toHaveLength(500);
+    expect(schema.totalDataRows).toBe(505);
+    expect(schema.truncatedRows).toBe(5);
   });
 });

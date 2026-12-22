@@ -999,8 +999,9 @@ export default function App(): React.ReactElement {
   }, [openPage, recordHistory, showError]);
 
   useEffect(() => {
-    const onHashChange = (): void => {
-      const params = new URLSearchParams(window.location.hash.slice(1));
+    const navigateHash = (rawHash: string): boolean => {
+      const clean = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+      const params = new URLSearchParams(clean);
       const linkedPageId = params.get('page');
       const linkedBlockId = params.get('block');
       const linkedPdfPage = Number(params.get('pdfPage') ?? '');
@@ -1018,17 +1019,37 @@ export default function App(): React.ReactElement {
           } else {
             void openPage(target.id).then(() => window.setTimeout(dispatchJump, 180));
           }
-          return;
+          return true;
         }
       }
       const linkedDbId = params.get('db');
       if (linkedDbId) {
         const targetDb = databasesRef.current.find((database) => database.id === linkedDbId);
-        if (targetDb) openDatabase(targetDb.id);
+        if (targetDb) {
+          openDatabase(targetDb.id);
+          return true;
+        }
       }
+      return false;
+    };
+    const onHashChange = (): void => { navigateHash(window.location.hash); };
+    // Intercept internal `#page=...` / `#db=...` links inside BlockNote (which default to target="_blank" and get blocked by Electron main).
+    const onInternalHashLinkClick = (event: MouseEvent): void => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') ?? '';
+      if (!/^#(?:page|db)=/i.test(href)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      navigateHash(href);
     };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    document.addEventListener('click', onInternalHashLinkClick, true);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      document.removeEventListener('click', onInternalHashLinkClick, true);
+    };
   }, [openDatabase, openPage]);
 
   useEffect(() => {

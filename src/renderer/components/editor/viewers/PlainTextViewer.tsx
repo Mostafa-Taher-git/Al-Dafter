@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Search, X } from 'lucide-react';
+import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { loadAssetBytes } from '../../../assets';
 import type { DocumentViewerProps } from './types';
 
 export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, onError }: DocumentViewerProps): React.ReactElement {
   const [text, setText] = useState('');
+  const [partialNote, setPartialNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [copied, setCopied] = useState(false);
@@ -14,12 +16,16 @@ export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setPartialNote(null);
     void loadAssetBytes(assetUrl).then((result) => {
       if (cancelled || !result) return;
+      if (result.partial) {
+        setPartialNote(`Large linked file (${formatFileSize(result.size)}) — showing first 4 MB preview.`);
+      }
       const decoded = new TextDecoder('utf-8', { fatal: false }).decode(result.bytes);
       setText(decoded);
       const lines = decoded.split(/\r?\n/).length;
-      callbacksRef.current.onMeta({ summary: `${lines} line${lines === 1 ? '' : 's'}` });
+      callbacksRef.current.onMeta({ summary: `${lines} line${lines === 1 ? '' : 's'}${result.partial ? ' (preview)' : ''}` });
     }).catch((err) => {
       if (!cancelled) callbacksRef.current.onError(err instanceof Error ? err.message : String(err));
     }).finally(() => {
@@ -58,6 +64,7 @@ export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, 
           {copied ? <Check size={13} /> : <Copy size={13} />}<span>{copied ? 'Copied' : 'Copy text'}</span>
         </button>
       </div>
+      {partialNote && <div className="doc-psd-guard-banner" role="status">{partialNote}</div>}
       <pre className="doc-text-stage" dir="auto" style={fullscreen ? undefined : { height: `${Math.max(200, height - 42)}px` }}>
         {loading ? 'Loading text…' : text || '(Empty file)'}
       </pre>

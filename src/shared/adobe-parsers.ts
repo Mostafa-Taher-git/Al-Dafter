@@ -140,7 +140,7 @@ export function extractXmpThumbnail(bytes: Uint8Array, maxScanBytes = 3 * 1024 *
  * Extracts preview thumbnail and artboard manifest from an Adobe XD (.xd) archive.
  */
 export function extractXdPreview(bytes: Uint8Array): ParsedXdSummary {
-  const files = safeUnzipOoxml(bytes);
+  const files = safeUnzipOoxml(bytes, 'Adobe XD (.xd)');
   const previewBytes = files.get('preview.png') ?? files.get('thumbnail.png') ?? null;
   const preview: ExtractedPreviewImage | null = previewBytes
     ? { mime: 'image/png', bytes: previewBytes, source: 'xd-zip' }

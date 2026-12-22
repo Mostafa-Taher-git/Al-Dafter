@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Database, Search, Table2, X } from 'lucide-react';
+import { formatFileSize } from '../../../../shared/file-signatures.js';
 import {
   indexToColumnLetters, inferSheetDatabaseSchema, parseSpreadsheetDocument, type ParsedSpreadsheet,
 } from '../../../../shared/office-parsers.js';
@@ -39,6 +40,9 @@ export default function SpreadsheetDocumentViewer({
         if (!asset || asset.bytes.byteLength === 0) {
           throw new Error('This spreadsheet is not available on this device yet.');
         }
+        if (asset.partial) {
+          throw new Error(`This linked spreadsheet (${formatFileSize(asset.size)}) is too large for inline preview. Click "Open in app" to open it in Excel.`);
+        }
         const parsed = parseSpreadsheetDocument(asset.bytes, name);
         if (cancelled) return;
         setWorkbook(parsed);
@@ -75,7 +79,7 @@ export default function SpreadsheetDocumentViewer({
     if (!activeSheet || converting) return;
     setConverting(true);
     try {
-      const { columns, rows } = inferSheetDatabaseSchema(activeSheet);
+      const { columns, rows, totalDataRows, truncatedRows } = inferSheetDatabaseSchema(activeSheet);
       const dbTitle = `${name.replace(/\.(xlsx|csv|tsv)$/i, '')}${workbook && workbook.sheets.length > 1 ? ` — ${activeSheet.name}` : ''}`.slice(0, 120) || 'Imported Table';
       const created = await api.pages.create({
         title: dbTitle,
@@ -93,6 +97,9 @@ export default function SpreadsheetDocumentViewer({
       });
       for (const extraRow of rows.slice(100)) {
         await api.databaseRows.add(db.id, extraRow);
+      }
+      if (truncatedRows > 0) {
+        callbacksRef.current.onError(`Imported the first ${rows.length} of ${totalDataRows} rows into "${dbTitle}" (500-row database import limit).`);
       }
       window.dispatchEvent(new Event('al-dafter:workspace-changed'));
       ui.onOpenPage(newPageId);

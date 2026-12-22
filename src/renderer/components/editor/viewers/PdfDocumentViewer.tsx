@@ -5,6 +5,7 @@ import {
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
+import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { loadAssetBytes } from '../../../assets';
 import { useMobilePlatform } from '../../../viewport';
 import type { DocumentViewerProps, PdfAnnotation, PdfHighlightColor } from './types';
@@ -18,9 +19,9 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ id: PdfHighlightColor; label: string; sw
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-interface SearchMatch {
+interface SearchOccurrence {
   page: number;
-  count: number;
+  indexOnPage: number;
 }
 
 function PdfThumb({ doc, pageNumber, active, onSelect }: {
@@ -104,7 +105,7 @@ export default function PdfDocumentViewer({
   const [highlightColor, setHighlightColor] = useState<PdfHighlightColor>('yellow');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [matches, setMatches] = useState<SearchMatch[]>([]);
+  const [occurrences, setOccurrences] = useState<SearchOccurrence[]>([]);
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
 
   const annotations: PdfAnnotation[] = Array.isArray(meta.annotations) ? meta.annotations : [];
@@ -151,6 +152,9 @@ export default function PdfDocumentViewer({
         if (!asset || asset.bytes.byteLength === 0) {
           throw new Error('This document is not available on this device yet.');
         }
+        if (asset.partial) {
+          throw new Error(`This linked file (${formatFileSize(asset.size)}) is too large for inline preview. Click "Open in app" to open it in your native PDF reader.`);
+        }
         loadingTask = pdfjsLib.getDocument({
           data: asset.bytes.slice(),
           useSystemFonts: true,
@@ -187,11 +191,12 @@ export default function PdfDocumentViewer({
   const goToPage = useCallback((next: number): void => {
     if (numPages <= 0) return;
     const clamped = Math.max(1, Math.min(numPages, Math.round(next)));
-    setPageNumber(clamped);
     setPageInput(String(clamped));
+    if (clamped === pageNumber) return;
+    setPageNumber(clamped);
     setSelectedText('');
     callbacksRef.current.onPageChange(clamped);
-  }, [numPages]);
+  }, [numPages, pageNumber]);
 
   // Honor external deep-link jumps (`#page=<id>&block=<id>&pdfPage=<N>`).
   useEffect(() => {
@@ -312,11 +317,21 @@ export default function PdfDocumentViewer({
             await textLayerInstance.render();
             if (!cancelled) {
               const needle = searchQuery.trim().toLowerCase();
+              const activeOcc = occurrences[activeMatchIdx];
               const pageAnns = annotations.filter((item) => item.page === pageNumber && item.quote.trim().length >= 3);
+              let seenOnPage = 0;
               for (const span of Array.from(textLayerEl.querySelectorAll('span'))) {
                 const raw = (span.textContent ?? '').toLowerCase();
                 if (needle && raw.includes(needle)) {
                   span.classList.add('is-pdf-match');
+                  if (activeOcc && activeOcc.page === pageNumber) {
+                    let at = 0;
+                    while ((at = raw.indexOf(needle, at)) >= 0) {
+                      if (seenOnPage === activeOcc.indexOnPage) span.classList.add('is-pdf-match-active');
+                      seenOnPage += 1;
+                      at += needle.length;
+                    }
+                  }
                 }
                 const hit = pageAnns.find((ann) => {
                   const q = ann.quote.toLowerCase();
@@ -337,19 +352,19 @@ export default function PdfDocumentViewer({
       try { renderTask?.cancel(); } catch { /* ignore */ }
       try { textLayerInstance?.cancel(); } catch { /* ignore */ }
     };
-  }, [pdfDoc, pageNumber, zoom, rotation, stageWidth, isMobile, searchQuery, annotations]);
+  }, [pdfDoc, pageNumber, zoom, rotation, stageWidth, isMobile, searchQuery, occurrences, activeMatchIdx, annotations]);
 
-  // Cancellable multi-page text search across the PDF.
+  // Cancellable multi-page text search across the PDF (tracks every occurrence across pages).
   useEffect(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!pdfDoc || !q) {
-      setMatches([]);
+      setOccurrences([]);
       setActiveMatchIdx(0);
       return;
     }
     let cancelled = false;
     void (async () => {
-      const found: SearchMatch[] = [];
+      const found: SearchOccurrence[] = [];
       for (let p = 1; p <= pdfDoc.numPages; p += 1) {
         if (cancelled) return;
         try {
@@ -359,14 +374,17 @@ export default function PdfDocumentViewer({
             .map((item) => ('str' in item && typeof item.str === 'string' ? item.str : ''))
             .join(' ')
             .toLowerCase();
-          let count = 0;
+          let indexOnPage = 0;
           let at = 0;
-          while ((at = joined.indexOf(q, at)) >= 0) { count += 1; at += q.length; }
-          if (count > 0) found.push({ page: p, count });
+          while ((at = joined.indexOf(q, at)) >= 0) {
+            found.push({ page: p, indexOnPage });
+            indexOnPage += 1;
+            at += q.length;
+          }
         } catch { /* skip unreadable page */ }
       }
       if (!cancelled) {
-        setMatches(found);
+        setOccurrences(found);
         setActiveMatchIdx(0);
         if (found[0]) goToPage(found[0].page);
       }
@@ -378,7 +396,8 @@ export default function PdfDocumentViewer({
   useEffect(() => {
     if (!fullscreen) return;
     const onKey = (event: KeyboardEvent): void => {
-      const tag = (event.target as HTMLElement | null)?.tagName;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         event.stopPropagation();
@@ -386,7 +405,7 @@ export default function PdfDocumentViewer({
         window.requestAnimationFrame(() => searchInputRef.current?.focus());
         return;
       }
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       if (event.key === 'ArrowRight' || event.key === 'PageDown') { event.preventDefault(); goToPage(pageNumber + 1); }
       else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); goToPage(pageNumber - 1); }
       else if (event.key === '+' || event.key === '=') { event.preventDefault(); setZoom((z) => Math.min(3, +((z === 'fit' ? 1 : z) + 0.25).toFixed(2))); }
@@ -397,18 +416,28 @@ export default function PdfDocumentViewer({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [fullscreen, goToPage, pageNumber]);
 
-  const totalMatchCount = matches.reduce((sum, item) => sum + item.count, 0);
+  const totalMatchCount = occurrences.length;
   const stepMatch = (delta: 1 | -1): void => {
-    if (matches.length === 0) return;
-    const next = (activeMatchIdx + delta + matches.length) % matches.length;
+    if (occurrences.length === 0) return;
+    const next = (activeMatchIdx + delta + occurrences.length) % occurrences.length;
     setActiveMatchIdx(next);
-    if (matches[next]) goToPage(matches[next]!.page);
+    if (occurrences[next]) goToPage(occurrences[next]!.page);
   };
 
   const unitLabel = format.family === 'illustrator' ? 'Artboard' : 'Page';
 
   return (
-    <div className={`doc-viewer doc-pdf-viewer${fullscreen ? ' is-fullscreen' : ''}`}>
+    <div
+      className={`doc-viewer doc-pdf-viewer${fullscreen ? ' is-fullscreen' : ''}`}
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+          event.preventDefault();
+          event.stopPropagation();
+          setSearchOpen(true);
+          window.requestAnimationFrame(() => searchInputRef.current?.focus());
+        }
+      }}
+    >
       <div className="doc-viewer-subbar" onMouseDown={(e) => e.stopPropagation()}>
         <div className="doc-viewer-controls">
           {fullscreen && !isMobile && numPages > 1 && (
@@ -433,7 +462,11 @@ export default function PdfDocumentViewer({
               value={pageInput}
               aria-label={`${unitLabel} number`}
               onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
-              onBlur={() => goToPage(Number(pageInput) || pageNumber)}
+              onBlur={() => {
+                const parsed = Number(pageInput);
+                if (parsed && parsed !== pageNumber) goToPage(parsed);
+                else setPageInput(String(pageNumber));
+              }}
             />
             <span>/ {numPages || '–'}</span>
           </form>
@@ -533,16 +566,22 @@ export default function PdfDocumentViewer({
             aria-label="Find in PDF"
             onKeyDown={(e) => {
               if (e.key === 'Enter') { e.preventDefault(); stepMatch(e.shiftKey ? -1 : 1); }
-              else if (e.key === 'Escape') { setSearchOpen(false); setSearchQuery(''); }
+              else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                setSearchOpen(false);
+                setSearchQuery('');
+              }
             }}
           />
           {searchQuery.trim() && (
             <span className="doc-search-count">
-              {totalMatchCount > 0 ? `${activeMatchIdx + 1}/${matches.length} pg (${totalMatchCount})` : '0 matches'}
+              {totalMatchCount > 0 ? `${activeMatchIdx + 1}/${totalMatchCount} (p.${occurrences[activeMatchIdx]?.page ?? 1})` : '0 matches'}
             </span>
           )}
-          <button type="button" className="icon-button small" disabled={matches.length === 0} aria-label="Previous match" onClick={() => stepMatch(-1)}><ChevronLeft size={13} /></button>
-          <button type="button" className="icon-button small" disabled={matches.length === 0} aria-label="Next match" onClick={() => stepMatch(1)}><ChevronRight size={13} /></button>
+          <button type="button" className="icon-button small" disabled={occurrences.length === 0} aria-label="Previous match" onClick={() => stepMatch(-1)}><ChevronLeft size={13} /></button>
+          <button type="button" className="icon-button small" disabled={occurrences.length === 0} aria-label="Next match" onClick={() => stepMatch(1)}><ChevronRight size={13} /></button>
           <button type="button" className="icon-button small" aria-label="Close PDF search" onClick={() => { setSearchOpen(false); setSearchQuery(''); }}><X size={13} /></button>
         </div>
       )}

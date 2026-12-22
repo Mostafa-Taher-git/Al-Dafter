@@ -95,5 +95,6 @@ describe('Phase 3 Adobe Creative Parsers & RAM Safety Guards', () => {
       { name: 'Home Screen', width: 1440, height: 900 },
       { name: 'Mobile Checkout', width: 390, height: 844 },
     ]);
+    expect(() => extractXdPreview(new Uint8Array([1, 2, 3, 4]))).toThrow(/Adobe XD/i);
   });
 });

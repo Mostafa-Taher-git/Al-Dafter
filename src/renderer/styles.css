@@ -4373,6 +4373,7 @@ html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
 .pdf-text-layer span { position: absolute; color: transparent; white-space: pre; transform-origin: 0% 0%; cursor: text; }
 .pdf-text-layer span::selection { background: color-mix(in srgb, var(--blue) 36%, transparent); }
 .pdf-text-layer span.is-pdf-match { background: rgb(250 204 21 / 48%); border-radius: 2px; }
+.pdf-text-layer span.is-pdf-match-active { background: rgb(249 115 22 / 58%); outline: 1px solid rgb(234 88 12 / 85%); border-radius: 2px; }
 
 .doc-svg-stage { display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
 .doc-svg-stage.has-checker { background-image: linear-gradient(45deg, color-mix(in srgb, var(--text) 7%, transparent) 25%, transparent 25%), linear-gradient(-45deg, color-mix(in srgb, var(--text) 7%, transparent) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--text) 7%, transparent) 75%), linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--text) 7%, transparent) 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
@@ -4387,10 +4388,10 @@ html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
 .doc-viewer.is-fullscreen .doc-word-stage { flex: 1; }
 .doc-word-paper { max-width: 740px; margin: 0 auto; padding: 28px 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); line-height: 1.65; box-shadow: 0 4px 16px rgb(0 0 0 / 16%); }
 .doc-word-paper p { margin: 0 0 10px; }
-.doc-word-h1 { margin: 0 0 12px; font-size: 1.55em; font-weight: 700; color: var(--text-strong); line-height: 1.3; }
-.doc-word-h2 { margin: 16px 0 8px; font-size: 1.3em; font-weight: 600; color: var(--text-strong); line-height: 1.35; }
-.doc-word-h3 { margin: 14px 0 6px; font-size: 1.12em; font-weight: 600; color: var(--text-strong); }
-.doc-word-h4 { margin: 12px 0 4px; font-size: 1em; font-weight: 600; color: var(--text-strong); }
+.doc-word-paper h1.doc-word-h1, .blocknote-workspace .doc-word-paper h1.doc-word-h1 { margin: 0 0 12px; font-size: 1.65em; font-weight: 700; color: var(--text-strong); line-height: 1.3; }
+.doc-word-paper h2.doc-word-h2, .blocknote-workspace .doc-word-paper h2.doc-word-h2 { margin: 18px 0 8px; font-size: 1.38em; font-weight: 600; color: var(--text-strong); line-height: 1.35; }
+.doc-word-paper h3.doc-word-h3, .blocknote-workspace .doc-word-paper h3.doc-word-h3 { margin: 14px 0 6px; font-size: 1.16em; font-weight: 600; color: var(--text-strong); line-height: 1.4; }
+.doc-word-paper h4.doc-word-h4, .blocknote-workspace .doc-word-paper h4.doc-word-h4 { margin: 12px 0 4px; font-size: 1.04em; font-weight: 600; color: var(--text-strong); line-height: 1.45; }
 .doc-word-list-item { display: flex; gap: 8px; margin-bottom: 5px; }
 .doc-word-bullet { color: var(--muted); flex: 0 0 auto; }
 .doc-word-table-wrap { overflow-x: auto; margin: 12px 0; }
@@ -4408,8 +4409,8 @@ html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
 .doc-sheet-grid { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
 .doc-sheet-grid th, .doc-sheet-grid td { max-width: 280px; padding: 5px 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 .doc-sheet-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--panel-raised); color: var(--muted); font-size: 11px; font-weight: 600; text-align: center; }
-.doc-sheet-grid .doc-sheet-corner { left: 0; z-index: 3; width: 42px; min-width: 42px; }
-.doc-sheet-grid .doc-sheet-rownum { position: sticky; left: 0; z-index: 1; width: 42px; min-width: 42px; background: var(--panel); color: var(--muted); font-size: 11px; text-align: center; }
+.doc-sheet-grid .doc-sheet-corner { inset-inline-start: 0; z-index: 3; width: 42px; min-width: 42px; }
+.doc-sheet-grid .doc-sheet-rownum { position: sticky; inset-inline-start: 0; z-index: 1; width: 42px; min-width: 42px; background: var(--panel); color: var(--muted); font-size: 11px; text-align: center; }
 .doc-sheet-grid tr.is-header-row td:not(.doc-sheet-rownum) { background: color-mix(in srgb, var(--hover) 55%, var(--bg)); color: var(--text-strong); font-weight: 600; }
 .doc-sheet-grid tr:hover td:not(.doc-sheet-rownum) { background: color-mix(in srgb, var(--hover) 40%, transparent); }
 .doc-sheet-empty { padding: 24px; color: var(--muted); text-align: center !important; }

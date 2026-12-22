@@ -110,6 +110,8 @@ export const documentFileSpec = createReactBlockSpec(
 
       const containerRef = useRef<HTMLDivElement>(null);
       const fileInputRef = useRef<HTMLInputElement>(null);
+      const fullscreenModalRef = useRef<HTMLDivElement>(null);
+      const previousFocusRef = useRef<HTMLElement | null>(null);
       const liveHeightRef = useRef<number | null>(null);
       const metaRef = useRef<DocumentMeta>(meta);
       metaRef.current = meta;
@@ -161,18 +163,81 @@ export const documentFileSpec = createReactBlockSpec(
         return () => { cancelled = true; };
       }, [effectiveAssetRef, localPath]);
 
-      // Close fullscreen cleanly on Escape.
+      const openFullscreen = useCallback((): void => {
+        previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setFullscreen(true);
+      }, []);
+
+      const closeFullscreen = useCallback((): void => {
+        setFullscreen(false);
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        window.requestAnimationFrame(() => {
+          if (prev && prev.isConnected) prev.focus();
+          else containerRef.current?.focus();
+        });
+      }, []);
+
+      // Accessible modal behavior: make `.app-shell` inert, focus inside modal, trap Tab, and close cleanly on Escape.
       useEffect(() => {
         if (!fullscreen) return;
+        const appShell = document.querySelector('.app-shell') as (HTMLElement & { inert?: boolean }) | null;
+        if (appShell) {
+          appShell.setAttribute('inert', '');
+          appShell.inert = true;
+        }
+        const focusTimer = window.requestAnimationFrame(() => {
+          const modalEl = fullscreenModalRef.current;
+          if (!modalEl) return;
+          const exitBtn = modalEl.querySelector<HTMLElement>('button[aria-label="Exit full screen"]');
+          (exitBtn ?? modalEl).focus();
+        });
         const onKey = (event: KeyboardEvent): void => {
           if (event.key === 'Escape') {
+            if (event.defaultPrevented) return;
+            const active = document.activeElement as HTMLElement | null;
+            if (active?.closest('.doc-pdf-searchbar')) return;
             event.preventDefault();
-            setFullscreen(false);
+            closeFullscreen();
+            return;
+          }
+          if (event.key === 'Tab') {
+            const modalEl = fullscreenModalRef.current;
+            if (!modalEl) return;
+            const focusables = Array.from(
+              modalEl.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+              ),
+            ).filter((el) => el.offsetParent !== null);
+            if (focusables.length === 0) {
+              event.preventDefault();
+              modalEl.focus();
+              return;
+            }
+            const first = focusables[0]!;
+            const last = focusables[focusables.length - 1]!;
+            const current = document.activeElement as HTMLElement | null;
+            if (event.shiftKey) {
+              if (!current || current === first || !modalEl.contains(current)) {
+                event.preventDefault();
+                last.focus();
+              }
+            } else if (!current || current === last || !modalEl.contains(current)) {
+              event.preventDefault();
+              first.focus();
+            }
           }
         };
         document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-      }, [fullscreen]);
+        return () => {
+          window.cancelAnimationFrame(focusTimer);
+          document.removeEventListener('keydown', onKey);
+          if (appShell) {
+            appShell.removeAttribute('inert');
+            appShell.inert = false;
+          }
+        };
+      }, [closeFullscreen, fullscreen]);
 
       const format = useMemo(
         () => detectFileFormat(name || localPath || url, fileMime, headerBytes),
@@ -320,16 +385,12 @@ export const documentFileSpec = createReactBlockSpec(
             return;
           }
           if (/^https?:\/\//i.test(url)) {
-            const response = await fetch(url);
-            if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
-            const blobUrl = URL.createObjectURL(await response.blob());
-            const anchor = document.createElement('a');
-            anchor.href = blobUrl;
-            anchor.download = filename;
-            document.body.appendChild(anchor);
-            anchor.click();
-            anchor.remove();
-            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+            if (typeof api.openExternal === 'function') {
+              await api.openExternal(url);
+            } else {
+              window.open(url, '_blank', 'noopener,noreferrer');
+            }
+            return;
           }
         } catch (error) {
           ui.onError?.(error instanceof Error ? error.message : String(error));
@@ -424,7 +485,7 @@ export const documentFileSpec = createReactBlockSpec(
           updateFileProps(editor, block.id, { lastPage: targetPage });
           containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           if (effectiveMode !== 'inline') {
-            if (canInlineView) setFullscreen(true);
+            if (canInlineView) openFullscreen();
           }
           const win = window as unknown as { __alDafterPendingDocJump?: { blockId?: string } };
           if (win.__alDafterPendingDocJump?.blockId === block.id) delete win.__alDafterPendingDocJump;
@@ -471,10 +532,11 @@ export const documentFileSpec = createReactBlockSpec(
             className={`doc-file-empty${dragging ? ' is-dragging' : ''}`}
             contentEditable={false}
             onMouseDown={(e) => e.stopPropagation()}
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
               e.preventDefault();
+              e.stopPropagation();
               setDragging(false);
               const file = e.dataTransfer.files?.[0];
               if (file) void handleFileUpload(file);
@@ -543,6 +605,25 @@ export const documentFileSpec = createReactBlockSpec(
         );
       }
 
+      const handleModeMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not([disabled])'));
+        if (items.length === 0) return;
+        const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          items[(idx + 1 + items.length) % items.length]?.focus();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          items[(idx - 1 + items.length) % items.length]?.focus();
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          items[0]?.focus();
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          items[items.length - 1]?.focus();
+        }
+      };
+
       const modeSwitcher = (
         <NotionPopover
           open={modeMenuOpen}
@@ -560,26 +641,28 @@ export const documentFileSpec = createReactBlockSpec(
             </button>
           }
         >
-          {DISPLAY_MODES.map((mode) => {
-            const disabled = mode.id === 'inline' && !canInlineView;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={effectiveMode === mode.id}
-                disabled={disabled}
-                className={`doc-mode-option${effectiveMode === mode.id ? ' is-selected' : ''}`}
-                onClick={() => setMode(mode.id)}
-              >
-                <div>
-                  <strong>{mode.label}</strong>
-                  <span>{disabled ? 'Preview available in Card or system app' : mode.description}</span>
-                </div>
-                {effectiveMode === mode.id && <Check size={13} />}
-              </button>
-            );
-          })}
+          <div onKeyDown={handleModeMenuKeyDown}>
+            {DISPLAY_MODES.map((mode) => {
+              const disabled = mode.id === 'inline' && !canInlineView;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={effectiveMode === mode.id}
+                  disabled={disabled}
+                  className={`doc-mode-option${effectiveMode === mode.id ? ' is-selected' : ''}`}
+                  onClick={() => setMode(mode.id)}
+                >
+                  <div>
+                    <strong>{mode.label}</strong>
+                    <span>{disabled ? 'Preview available in Card or system app' : mode.description}</span>
+                  </div>
+                  {effectiveMode === mode.id && <Check size={13} />}
+                </button>
+              );
+            })}
+          </div>
         </NotionPopover>
       );
 
@@ -610,19 +693,21 @@ export const documentFileSpec = createReactBlockSpec(
         );
       };
 
+      const isRemoteLink = /^https?:\/\//i.test(url) && !localPath;
+
       return (
-        <div ref={containerRef} className={`doc-file-block is-${effectiveMode}`} data-file-family={format.family} data-block-id={block.id} contentEditable={false}>
+        <div ref={containerRef} tabIndex={-1} className={`doc-file-block is-${effectiveMode}`} data-file-family={format.family} data-block-id={block.id} contentEditable={false}>
           {effectiveMode === 'compact' && (
             <div className="doc-file-compact" onMouseDown={(e) => e.stopPropagation()}>
               <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
-              <div className="doc-file-compact-main" onClick={() => canInlineView ? setFullscreen(true) : void handleDownload()}>
+              <div className="doc-file-compact-main" onClick={() => canInlineView ? openFullscreen() : void handleDownload()}>
                 <strong dir="auto">{displayName}</strong>
                 {chips.length > 0 && <span className="doc-file-chips">{chips.join(' · ')}</span>}
               </div>
               <div className="doc-file-compact-actions">
                 {modeSwitcher}
                 {canInlineView && (
-                  <button type="button" className="icon-button small" aria-label="Open full screen" title="Full screen" onClick={() => setFullscreen(true)}>
+                  <button type="button" className="icon-button small" aria-label="Open full screen" title="Full screen" onClick={openFullscreen}>
                     <Maximize2 size={14} />
                   </button>
                 )}
@@ -631,8 +716,14 @@ export const documentFileSpec = createReactBlockSpec(
                     <ExternalLink size={14} />
                   </button>
                 )}
-                <button type="button" className="icon-button small" aria-label="Download file" title="Download" onClick={() => void handleDownload()}>
-                  <Download size={14} />
+                <button
+                  type="button"
+                  className="icon-button small"
+                  aria-label={isRemoteLink ? 'Open external link' : 'Download file'}
+                  title={isRemoteLink ? 'Open link in browser' : 'Download'}
+                  onClick={() => void handleDownload()}
+                >
+                  {isRemoteLink ? <ExternalLink size={14} /> : <Download size={14} />}
                 </button>
               </div>
             </div>
@@ -643,7 +734,7 @@ export const documentFileSpec = createReactBlockSpec(
               <button
                 type="button"
                 className="doc-file-card-preview"
-                onClick={() => canInlineView ? setFullscreen(true) : (canOpenInApp ? void handleOpenInApp() : void handleDownload())}
+                onClick={() => canInlineView ? openFullscreen() : (canOpenInApp ? void handleOpenInApp() : void handleDownload())}
                 aria-label={`Open ${displayName}`}
               >
                 {previewAssetId ? (
@@ -667,7 +758,7 @@ export const documentFileSpec = createReactBlockSpec(
                 </div>
                 <div className="doc-file-card-actions">
                   {canInlineView && (
-                    <button type="button" className="doc-pill-btn" onClick={() => setFullscreen(true)}>
+                    <button type="button" className="doc-pill-btn" onClick={openFullscreen}>
                       <Maximize2 size={12} /><span>Open</span>
                     </button>
                   )}
@@ -677,8 +768,14 @@ export const documentFileSpec = createReactBlockSpec(
                       <ExternalLink size={14} />
                     </button>
                   )}
-                  <button type="button" className="icon-button small" aria-label="Download file" title="Download" onClick={() => void handleDownload()}>
-                    <Download size={14} />
+                  <button
+                    type="button"
+                    className="icon-button small"
+                    aria-label={isRemoteLink ? 'Open external link' : 'Download file'}
+                    title={isRemoteLink ? 'Open link in browser' : 'Download'}
+                    onClick={() => void handleDownload()}
+                  >
+                    {isRemoteLink ? <ExternalLink size={14} /> : <Download size={14} />}
                   </button>
                 </div>
               </div>
@@ -695,7 +792,7 @@ export const documentFileSpec = createReactBlockSpec(
                 </div>
                 <div className="doc-file-inline-actions">
                   {modeSwitcher}
-                  <button type="button" className="icon-button small" aria-label="Open full screen" title="Full screen" onClick={() => setFullscreen(true)}>
+                  <button type="button" className="icon-button small" aria-label="Open full screen" title="Full screen" onClick={openFullscreen}>
                     <Maximize2 size={14} />
                   </button>
                   {canOpenInApp && (
@@ -703,8 +800,14 @@ export const documentFileSpec = createReactBlockSpec(
                       <ExternalLink size={14} />
                     </button>
                   )}
-                  <button type="button" className="icon-button small" aria-label="Download file" title="Download" onClick={() => void handleDownload()}>
-                    <Download size={14} />
+                  <button
+                    type="button"
+                    className="icon-button small"
+                    aria-label={isRemoteLink ? 'Open external link' : 'Download file'}
+                    title={isRemoteLink ? 'Open link in browser' : 'Download'}
+                    onClick={() => void handleDownload()}
+                  >
+                    {isRemoteLink ? <ExternalLink size={14} /> : <Download size={14} />}
                   </button>
                 </div>
               </div>
@@ -744,7 +847,7 @@ export const documentFileSpec = createReactBlockSpec(
 
           {fullscreen && createPortal(
             <div className="doc-fullscreen-backdrop" role="dialog" aria-modal="true" aria-label={displayName}>
-              <div className="doc-fullscreen-modal">
+              <div ref={fullscreenModalRef} tabIndex={-1} className="doc-fullscreen-modal">
                 <header className="doc-fullscreen-header">
                   <div className="doc-fullscreen-title">
                     <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
@@ -758,9 +861,10 @@ export const documentFileSpec = createReactBlockSpec(
                       </button>
                     )}
                     <button type="button" className="doc-pill-btn" onClick={() => void handleDownload()}>
-                      <Download size={13} /><span>Download</span>
+                      {isRemoteLink ? <ExternalLink size={13} /> : <Download size={13} />}
+                      <span>{isRemoteLink ? 'Open link' : 'Download'}</span>
                     </button>
-                    <button type="button" className="icon-button" aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={() => setFullscreen(false)}>
+                    <button type="button" className="icon-button" aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={closeFullscreen}>
                       {isMobile ? <X size={18} /> : <Minimize2 size={17} />}
                     </button>
                   </div>

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell, type WebContents } from 'electron';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, normalize } from 'node:path';
@@ -16,6 +16,39 @@ const dirname = fileURLToPath(new URL('.', import.meta.url));
 const rendererRoot = join(dirname, '../renderer');
 let vault: Vault | null = null;
 let updateManager: UpdateManager | null = null;
+const PREVIEW_TEMP_ROOT = join(tmpdir(), 'al-dafter-preview');
+const createdPreviewFiles = new Set<string>();
+
+function cleanupTempPreviews(olderThanMs = 0): void {
+  try {
+    if (!existsSync(PREVIEW_TEMP_ROOT)) return;
+    const cutoff = Date.now() - olderThanMs;
+    for (const filePath of Array.from(createdPreviewFiles)) {
+      try {
+        if (existsSync(filePath)) {
+          try { chmodSync(filePath, 0o600); } catch { /* ignore */ }
+          rmSync(filePath, { force: true });
+        }
+      } catch { /* ignore in-use file */ }
+      createdPreviewFiles.delete(filePath);
+    }
+    for (const entry of readdirSync(PREVIEW_TEMP_ROOT, { withFileTypes: true })) {
+      const full = join(PREVIEW_TEMP_ROOT, entry.name);
+      try {
+        const stats = statSync(full);
+        if (olderThanMs > 0 && stats.mtimeMs > cutoff) continue;
+        if (entry.isDirectory()) {
+          for (const child of readdirSync(full)) {
+            try { chmodSync(join(full, child), 0o600); } catch { /* ignore */ }
+          }
+        } else {
+          try { chmodSync(full, 0o600); } catch { /* ignore */ }
+        }
+        rmSync(full, { recursive: true, force: true });
+      } catch { /* ignore locked preview file */ }
+    }
+  } catch { /* non-fatal temp cleanup */ }
+}
 let testBlockSaveFailed = false;
 let testBlockSaveSucceeded = false;
 let testPageGetFailed = false;
@@ -220,6 +253,7 @@ function agentConfig(): AgentAccessConfig {
 }
 
 function registerIpc(): void {
+  cleanupTempPreviews(24 * 60 * 60 * 1000);
   ipcMain.handle('vault:status', () => requireVault().status());
   ipcMain.handle('vault:change-version', () => requireVault().getChangeVersion());
   ipcMain.handle('vault:integrity', () => requireVault().integrityCheck());
@@ -414,13 +448,14 @@ function registerIpc(): void {
     }
     const binary = requireVault().getAssetBinary(id);
     if (!binary) throw new Error('The file is not available on this device yet.');
-    const previewDir = join(tmpdir(), 'al-dafter-preview', id.slice(0, 16));
+    const previewDir = join(PREVIEW_TEMP_ROOT, id.slice(0, 16));
     mkdirSync(previewDir, { recursive: true });
     const filePath = join(previewDir, cleanName);
     if (existsSync(filePath)) {
       try { chmodSync(filePath, 0o600); } catch { /* ignore */ }
     }
     writeFileSync(filePath, binary.bytes);
+    createdPreviewFiles.add(filePath);
     try { chmodSync(filePath, 0o444); } catch { /* best-effort read-only preview */ }
     const err = await shell.openPath(filePath);
     if (err) throw new Error(err);
@@ -520,6 +555,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  cleanupTempPreviews(0);
   updateManager?.dispose();
   updateManager = null;
   vault?.close();

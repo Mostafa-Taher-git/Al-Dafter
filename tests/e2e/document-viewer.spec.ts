@@ -82,13 +82,9 @@ test('Unified Pro File block renders multi-page PDF offline with Text Layer, sea
     await docBlock.getByRole('button', { name: 'Copy link to page 2' }).first().click();
     await docBlock.getByRole('button', { name: 'Previous page' }).click();
     await expect(docBlock.locator('.pdf-text-layer')).toContainText('Page One Alpha Document', { timeout: 10000 });
-    // Trigger hash deep-link jump back to Page 2, then clear hash before cold-reload check.
-    await page.evaluate((h) => {
-      window.location.hash = '#page=temp';
-      window.location.hash = h!;
-    }, deepHash);
+    // P1 #3: Clicking the inserted "Quote to page" link inside Electron directly jumps back to Page 2!
+    await quoteLink.click();
     await expect(docBlock.locator('.pdf-text-layer')).toContainText('Page Two Omega Findings', { timeout: 10000 });
-    await page.evaluate(() => { window.history.replaceState(null, '', window.location.pathname); });
     await docBlock.getByRole('button', { name: 'Close notes panel' }).click();
 
     // Switch Display as -> Card -> Compact -> Inline View.
@@ -100,18 +96,29 @@ test('Unified Pro File block renders multi-page PDF offline with Text Layer, sea
     await page.getByRole('menuitemradio', { name: /Compact/ }).click();
     await expect(docBlock).toHaveClass(/is-compact/);
 
-    // Open Fullscreen straight from Compact mode, verify search & thumbnails, then Escape back!
-    await docBlock.getByRole('button', { name: 'Open full screen' }).click();
+    // P1 #4 + P2: Open Fullscreen from Compact mode, verify inert `.app-shell` + focus inside modal,
+    // Escape closes PDF search first without closing Fullscreen, and 2nd Escape closes Fullscreen cleanly!
+    const openFsBtn = docBlock.getByRole('button', { name: 'Open full screen' });
+    await openFsBtn.click();
     const modal = page.locator('.doc-fullscreen-modal');
     await expect(modal).toBeVisible();
+    await expect(page.locator('.app-shell')).toHaveAttribute('inert', '');
+    const focusInModal = await page.evaluate(() => Boolean(document.activeElement?.closest('.doc-fullscreen-modal')));
+    expect(focusInModal).toBe(true);
     await modal.getByRole('button', { name: 'Search inside PDF' }).click();
     await modal.getByLabel('Find in PDF').fill('Alpha');
     await expect(modal.locator('.pdf-text-layer')).toContainText('Page One Alpha Document', { timeout: 10000 });
     await modal.getByRole('button', { name: 'Toggle page thumbnails' }).click();
     await expect(modal.locator('.pdf-thumb-item')).toHaveCount(2);
+    // 1st Escape inside search input closes ONLY search; modal stays open!
+    await modal.getByLabel('Find in PDF').focus();
     await page.keyboard.press('Escape');
+    await expect(modal.locator('.doc-pdf-searchbar')).toHaveCount(0);
+    await expect(modal).toBeVisible();
+    // 2nd Escape closes Fullscreen, removes inert from `.app-shell`, and restores focus!
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
+    await expect(page.locator('.app-shell')).not.toHaveAttribute('inert', '');
 
     // Reload and verify Compact display mode & persisted attachment survive cold reload.
     await page.waitForTimeout(400);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Grid, LayoutGrid, Minus, Plus, RotateCcw } from 'lucide-react';
 import { extractXdPreview, extractXmpThumbnail } from '../../../../shared/adobe-parsers.js';
+import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { loadAssetBytes } from '../../../assets';
 import type { DocumentViewerProps } from './types';
 
@@ -34,6 +35,10 @@ export default function AdobePreviewViewer({
         }
 
         if (format.family === 'xd') {
+          if (asset.partial) {
+            setLoadError(`This linked Adobe XD file (${formatFileSize(asset.size)}) is too large for inline preview. Click "Open in app" to open it in Adobe XD.`);
+            return;
+          }
           const parsed = extractXdPreview(asset.bytes);
           if (cancelled) return;
           setArtboards(parsed.artboards);

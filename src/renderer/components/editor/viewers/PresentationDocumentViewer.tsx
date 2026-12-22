@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, PanelLeft, StickyNote } from 'lucide-react';
+import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { parsePptxDocument, type ParsedPresentation } from '../../../../shared/office-parsers.js';
 import { loadAssetBytes } from '../../../assets';
 import { useMobilePlatform } from '../../../viewport';
@@ -38,6 +39,9 @@ export default function PresentationDocumentViewer({
         if (cancelled) return;
         if (!asset || asset.bytes.byteLength === 0) {
           throw new Error('This presentation is not available on this device yet.');
+        }
+        if (asset.partial) {
+          throw new Error(`This linked presentation (${formatFileSize(asset.size)}) is too large for inline preview. Click "Open in app" to open it in PowerPoint.`);
         }
         const parsed = parsePptxDocument(asset.bytes);
         if (cancelled) return;
@@ -86,6 +90,10 @@ export default function PresentationDocumentViewer({
   useEffect(() => {
     if (!fullscreen) return;
     const onKey = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (e.key === ' ' && (tag === 'BUTTON' || tag === 'A' || target?.getAttribute('role') === 'button')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goToSlide(slideIdx + 1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToSlide(slideIdx - 1); }
     };

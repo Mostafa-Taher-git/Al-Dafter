@@ -29,9 +29,9 @@ export function decodeUtf8(bytes: Uint8Array): string {
  * Safely unpacks an OOXML / ZIP archive with strict entry-count, per-file,
  * total-uncompressed-size, and path-traversal guards before allocating memory.
  */
-export function safeUnzipOoxml(bytes: Uint8Array): Map<string, Uint8Array> {
+export function safeUnzipOoxml(bytes: Uint8Array, archiveLabel = 'Office Open XML (.docx / .xlsx / .pptx)'): Map<string, Uint8Array> {
   if (bytes.byteLength < 22 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-    throw new Error('This file is not a valid Office Open XML (.docx / .xlsx / .pptx) archive.');
+    throw new Error(`This file is not a valid ${archiveLabel} archive.`);
   }
   let entryCount = 0;
   let totalSize = 0;
@@ -101,11 +101,11 @@ export function decodeXmlEntities(input: string): string {
     if (entity === 'apos') return "'";
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
       const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD';
     }
     if (entity.startsWith('#')) {
       const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD';
     }
     return '';
   });
@@ -555,7 +555,11 @@ export function parseCsvText(raw: string, forcedDelimiter?: string): string[][] 
 
 export function parseSpreadsheetDocument(bytes: Uint8Array, filename = 'sheet.xlsx'): ParsedSpreadsheet {
   const lower = filename.toLowerCase();
-  if (lower.endsWith('.csv') || lower.endsWith('.tsv') || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+  const isZip = bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+  if (lower.endsWith('.xlsx') && !isZip) {
+    throw new Error('This file is not a valid Excel (.xlsx) workbook.');
+  }
+  if (lower.endsWith('.csv') || lower.endsWith('.tsv') || !isZip) {
     const raw = decodeUtf8(bytes);
     const allRows = parseCsvText(raw, lower.endsWith('.tsv') ? '\t' : undefined);
     const totalCols = allRows.reduce((max, r) => Math.max(max, r.length), 0);
@@ -666,12 +670,17 @@ export function parseSpreadsheetDocument(bytes: Uint8Array, filename = 'sheet.xl
 export function inferSheetDatabaseSchema(sheet: SpreadsheetSheet, maxRows = 500): {
   columns: DatabaseColumn[];
   rows: Array<Record<string, CellValue>>;
+  totalDataRows: number;
+  truncatedRows: number;
 } {
   if (sheet.rows.length === 0) {
-    return { columns: [{ id: 'title', name: 'Name', type: 'text' }], rows: [] };
+    return { columns: [{ id: 'title', name: 'Name', type: 'text' }], rows: [], totalDataRows: 0, truncatedRows: 0 };
   }
   const headerRow = sheet.rows[0]!;
-  const bodyRows = sheet.rows.slice(1, 1 + maxRows).filter((r) => r.some((cell) => cell.trim() !== ''));
+  const allNonEmptyBody = sheet.rows.slice(1).filter((r) => r.some((cell) => cell.trim() !== ''));
+  const totalDataRows = Math.max(allNonEmptyBody.length, Math.max(0, sheet.totalRows - 1));
+  const bodyRows = allNonEmptyBody.slice(0, maxRows);
+  const truncatedRows = Math.max(0, totalDataRows - bodyRows.length);
   const colCount = Math.max(1, Math.min(30, headerRow.length));
 
   const columns: DatabaseColumn[] = [];
@@ -735,7 +744,7 @@ export function inferSheetDatabaseSchema(sheet: SpreadsheetSheet, maxRows = 500)
     return record;
   });
 
-  return { columns, rows };
+  return { columns, rows, totalDataRows, truncatedRows };
 }
 
 /* ============================================================================

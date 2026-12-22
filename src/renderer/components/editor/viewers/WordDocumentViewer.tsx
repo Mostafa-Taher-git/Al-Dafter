@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FilePlus2, Minus, Plus, Search, X } from 'lucide-react';
+import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { docxToEditableBlocks, parseDocxDocument, type ParsedDocxDocument } from '../../../../shared/office-parsers.js';
 import { api } from '../../../api';
 import { loadAssetBytes, uploadBytesAsset } from '../../../assets';
@@ -56,6 +57,9 @@ export default function WordDocumentViewer({
         if (cancelled) return;
         if (!asset || asset.bytes.byteLength === 0) {
           throw new Error('This Word document is not available on this device yet.');
+        }
+        if (asset.partial) {
+          throw new Error(`This linked Word document (${formatFileSize(asset.size)}) is too large for inline preview. Click "Open in app" to open it in Word.`);
         }
         const parsed = parseDocxDocument(asset.bytes, name);
         if (cancelled) return;
@@ -161,63 +165,68 @@ export default function WordDocumentViewer({
         {!loading && !loadError && doc && (
           <article className="doc-word-paper" dir="auto" style={{ fontSize: `${Math.round(14 * zoom)}px` }}>
             {doc.elements.length === 0 && <p className="doc-word-empty">(Empty document)</p>}
-            {doc.elements.map((el, idx) => {
-              if (el.type === 'heading') {
-                const Tag = `h${el.level}` as 'h1' | 'h2' | 'h3' | 'h4';
-                return <Tag key={idx} className={`doc-word-h${el.level}`}>{highlightText(el.text, query)}</Tag>;
-              }
-              if (el.type === 'paragraph') {
-                return (
-                  <p key={idx}>
-                    {el.runs.map((run, rIdx) => (
-                      <span
-                        key={rIdx}
-                        style={{
-                          fontWeight: run.bold ? 600 : undefined,
-                          fontStyle: run.italic ? 'italic' : undefined,
-                          textDecoration: [run.underline ? 'underline' : '', run.strike ? 'line-through' : ''].filter(Boolean).join(' ') || undefined,
-                          color: run.color,
-                        }}
-                      >
-                        {highlightText(run.text, query)}
-                      </span>
-                    ))}
-                  </p>
-                );
-              }
-              if (el.type === 'listItem') {
-                return (
-                  <div key={idx} className={`doc-word-list-item${el.ordered ? ' is-ordered' : ''}`} style={{ paddingInlineStart: `${18 + el.indent * 18}px` }}>
-                    <span className="doc-word-bullet" aria-hidden="true">{el.ordered ? '•' : '◦'}</span>
-                    <span>{highlightText(el.text, query)}</span>
-                  </div>
-                );
-              }
-              if (el.type === 'table') {
-                return (
-                  <div key={idx} className="doc-word-table-wrap">
-                    <table className="doc-word-table">
-                      <tbody>
-                        {el.rows.map((row, rIdx) => (
-                          <tr key={rIdx}>
-                            {row.map((cell, cIdx) => (
-                              rIdx === 0
-                                ? <th key={cIdx}>{highlightText(cell, query)}</th>
-                                : <td key={cIdx}>{highlightText(cell, query)}</td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              }
-              if (el.type === 'image') {
-                const src = imageUrls.get(el.id);
-                return src ? <figure key={idx} className="doc-word-figure"><img src={src} alt={el.alt} /></figure> : null;
-              }
-              return <hr key={idx} className="doc-word-pagebreak" />;
-            })}
+            {(() => {
+              let orderedCounter = 0;
+              return doc.elements.map((el, idx) => {
+                if (el.type !== 'listItem' || !el.ordered) orderedCounter = 0;
+                if (el.type === 'heading') {
+                  const Tag = `h${el.level}` as 'h1' | 'h2' | 'h3' | 'h4';
+                  return <Tag key={idx} className={`doc-word-h${el.level}`} dir="auto">{highlightText(el.text, query)}</Tag>;
+                }
+                if (el.type === 'paragraph') {
+                  return (
+                    <p key={idx} dir="auto">
+                      {el.runs.map((run, rIdx) => (
+                        <span
+                          key={rIdx}
+                          style={{
+                            fontWeight: run.bold ? 600 : undefined,
+                            fontStyle: run.italic ? 'italic' : undefined,
+                            textDecoration: [run.underline ? 'underline' : '', run.strike ? 'line-through' : ''].filter(Boolean).join(' ') || undefined,
+                            color: run.color,
+                          }}
+                        >
+                          {highlightText(run.text, query)}
+                        </span>
+                      ))}
+                    </p>
+                  );
+                }
+                if (el.type === 'listItem') {
+                  if (el.ordered) orderedCounter += 1;
+                  return (
+                    <div key={idx} className={`doc-word-list-item${el.ordered ? ' is-ordered' : ''}`} dir="auto" style={{ paddingInlineStart: `${18 + el.indent * 18}px` }}>
+                      <span className="doc-word-bullet" aria-hidden="true">{el.ordered ? `${orderedCounter}.` : '•'}</span>
+                      <span>{highlightText(el.text, query)}</span>
+                    </div>
+                  );
+                }
+                if (el.type === 'table') {
+                  return (
+                    <div key={idx} className="doc-word-table-wrap">
+                      <table className="doc-word-table">
+                        <tbody>
+                          {el.rows.map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {row.map((cell, cIdx) => (
+                                rIdx === 0
+                                  ? <th key={cIdx} dir="auto">{highlightText(cell, query)}</th>
+                                  : <td key={cIdx} dir="auto">{highlightText(cell, query)}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                }
+                if (el.type === 'image') {
+                  const src = imageUrls.get(el.id);
+                  return src ? <figure key={idx} className="doc-word-figure"><img src={src} alt={el.alt} /></figure> : null;
+                }
+                return <hr key={idx} className="doc-word-pagebreak" />;
+              });
+            })()}
           </article>
         )}
       </div>

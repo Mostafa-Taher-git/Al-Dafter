@@ -77,11 +77,21 @@ export async function uploadBytesAsset(bytes: Uint8Array<ArrayBuffer>, mime: str
   }
   const id = await sha256(bytes);
   const total = Math.max(1, Math.ceil(bytes.byteLength / ASSET_CHUNK_BYTES));
-  for (let index = 0; index < total; index += 1) {
-    const part = bytes.subarray(index * ASSET_CHUNK_BYTES, Math.min(bytes.byteLength, (index + 1) * ASSET_CHUNK_BYTES));
-    await api.assets.putChunk({ id, mime, size: bytes.byteLength, index, chunk: part });
-    onProgress?.(index + 1, total);
-  }
+  const concurrency = Math.min(6, total);
+  let nextIndex = 0;
+  let completed = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = nextIndex;
+      if (index >= total) return;
+      nextIndex += 1;
+      const part = bytes.subarray(index * ASSET_CHUNK_BYTES, Math.min(bytes.byteLength, (index + 1) * ASSET_CHUNK_BYTES));
+      await api.assets.putChunk({ id, mime, size: bytes.byteLength, index, chunk: part });
+      completed += 1;
+      onProgress?.(completed, total);
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
   return `asset:${id}`;
 }
 
