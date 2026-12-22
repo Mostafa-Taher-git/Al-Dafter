@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openFirstPage, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('opens every Settings section and keeps mobile navigation accessible', async () => {
@@ -189,6 +189,7 @@ test('Workspace Emoji settings and IconPicker Custom section share synced upload
     await expect(page.locator('.emoji-table')).toContainText('playstation');
 
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await openFirstPage(page);
 
     // 2. IconPicker Custom section shows uploaded emoji + circular + uploader
     await page.locator('.editor-header').hover();

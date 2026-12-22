@@ -15,6 +15,11 @@ test('IME-shrunk viewport keeps Search, New Tab and the IconPicker usable', asyn
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Strict landing-page policy starts on Home; open a page to test IconPicker & editor under IME.
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    await page.locator('.tree-page-link').first().click();
+    await expect(page.locator('.editor-page')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 380 });
     await expect.poll(async () => page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }))).toEqual({ w: 390, h: 380 });
 
@@ -97,6 +102,10 @@ test('mobile IME composition and reload preserve composed Arabic text without da
     const page = launched.page;
     const errors = collectPageErrors(page);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    const targetLink = page.locator('.tree-page-link').first();
+    const targetTitle = (await targetLink.textContent())?.trim() || 'New page';
+    await targetLink.click();
 
     const editor = page.locator('.bn-editor').first();
     await expect(editor).toBeVisible();
@@ -116,8 +125,12 @@ test('mobile IME composition and reload preserve composed Arabic text without da
     }, composedText);
 
     await expect(page.locator('.bn-editor')).toContainText(composedText);
-    // Allow debounced save to settle, then reload to confirm persistence.
+    // Allow debounced save to settle, then reload and re-open the page to confirm persistence.
+    await page.waitForTimeout(300);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.app-shell');
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    await page.locator('.tree-page-link').filter({ hasText: targetTitle }).first().click();
     await expect(page.locator('.bn-editor')).toContainText(composedText, { timeout: 10000 });
     expect(errors.errors).toEqual([]);
   } finally {

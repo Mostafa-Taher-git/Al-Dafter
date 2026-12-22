@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
     private static final int DARK_SURFACE_COLOR = Color.parseColor("#191919");
     private static final int LIGHT_SURFACE_COLOR = Color.parseColor("#FFFFFF");
     private Boolean lightBarsOverride = null;
+    private boolean lastImeVisible = false;
+    private int lastImeHeightDp = 0;
 
     private boolean isLightThemeActive() {
         if (lightBarsOverride != null) return lightBarsOverride;
@@ -81,6 +83,21 @@ public class MainActivity extends BridgeActivity {
                 systemBars.right,
                 imeVisible ? Math.max(systemBars.bottom, ime.bottom) : systemBars.bottom
             );
+            float density = Math.max(1f, getResources().getDisplayMetrics().density);
+            int imeHeightDp = imeVisible ? Math.round(Math.max(0, ime.bottom - systemBars.bottom) / density) : 0;
+            if (imeVisible != lastImeVisible || imeHeightDp != lastImeHeightDp) {
+                lastImeVisible = imeVisible;
+                lastImeHeightDp = imeHeightDp;
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null) {
+                    final boolean open = imeVisible;
+                    final int heightDp = imeHeightDp;
+                    webView.post(() -> webView.evaluateJavascript(
+                        "window.__alDafterSetNativeIme&&window.__alDafterSetNativeIme(" + open + "," + heightDp + ")",
+                        null
+                    ));
+                }
+            }
             // Strip handled insets rather than returning CONSUMED so Chromium WebView
             // keeps recalculating layout without shrinking a second time for the IME.
             return new WindowInsetsCompat.Builder(windowInsets)

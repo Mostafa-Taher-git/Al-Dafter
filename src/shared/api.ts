@@ -17,6 +17,7 @@ import type {
   PageImportInput,
   PageRecord,
   PageComment,
+  P2PSyncStatus,
   SearchResult,
   UpdateStatus,
   VaultStatus,
@@ -37,6 +38,17 @@ export interface ALDafterApi {
   windowChrome?: { overlay: boolean; setTheme(theme: 'dark' | 'light'): void; onFullscreenChange?(listener: (fullscreen: boolean) => void): () => void };
   /** Desktop close handshake: flush the editor before the window is allowed to close. */
   lifecycle?: { onBeforeClose(listener: () => void): () => void; ackBeforeClose(): void };
+  /** Desktop-only system tray background mode & startup integration (absent on web/mobile). */
+  desktop?: {
+    getSettings(): Promise<{ keepInBackground: boolean; launchAtLogin: boolean; traySupported: boolean }>;
+    setKeepInBackground(enabled: boolean): Promise<{ keepInBackground: boolean }>;
+    setLaunchAtLogin(enabled: boolean): Promise<{ launchAtLogin: boolean }>;
+    reportSyncStatus(status: P2PSyncStatus): void;
+    hideToTray(): Promise<void>;
+    quit(): Promise<void>;
+    onSystemResume(listener: () => void): () => void;
+    onSettingsChanged(listener: (patch: { keepInBackground?: boolean; launchAtLogin?: boolean }) => void): () => void;
+  };
   /** Letter K — help/keyboard-shortcuts: cmd/ctrl + / - / 0 zoom the app (0.6–2.0, step 0.1). */
   zoom: { in(): number; out(): number; reset(): number; set(factor: number): number; factor(): number; level(): number };
   pages: {

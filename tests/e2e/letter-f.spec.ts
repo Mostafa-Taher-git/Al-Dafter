@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter F — three implemented gaps:
@@ -14,6 +14,7 @@ test('opens find in page with cmd/ctrl+F and cycles matches', async () => {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.locator('.bn-inline-content').first().fill('needle in a haystack, another needle here');
 

@@ -29,6 +29,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customEmoji: [],
   coverAlbum: [],
   notificationsEnabled: true,
+  keepInBackground: true,
+  launchAtLogin: false,
   inboxItems: [],
   home: {
     greeting: 'Welcome back, {name}',

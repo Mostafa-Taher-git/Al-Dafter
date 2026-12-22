@@ -119,4 +119,25 @@ describe('lead audit: sync round-trip for embed, listFormat and database rebind'
     expect(merged?.data).toMatchObject({ url: 'https://example.com/article', width: 640, align: 'center' });
     expect(['Read this', 'Updated caption']).toContain(String(merged?.data.caption ?? ''));
   });
+
+  it('syncs landingPageId (both custom page and reset to Home/null) across peers', () => {
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    const withLanding = normalizeWorkspaceSnapshot({
+      ...snapshot(),
+      workspaceSettings: { workspaceName: 'My workspace', landingPageId: 'page-1' },
+    });
+    applySnapshotToDoc(docA, withLanding);
+    syncDocs(docA, docB);
+    expect(snapshotFromDoc(docB).workspaceSettings?.landingPageId).toBe('page-1');
+
+    // Reset back to Home (null) on peer B and verify peer A converges to null.
+    const backToHome = normalizeWorkspaceSnapshot({
+      ...snapshotFromDoc(docB),
+      workspaceSettings: { workspaceName: 'My workspace', landingPageId: null },
+    });
+    applySnapshotToDoc(docB, backToHome);
+    syncDocs(docA, docB);
+    expect(snapshotFromDoc(docA).workspaceSettings?.landingPageId).toBeNull();
+  });
 });

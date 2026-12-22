@@ -465,6 +465,10 @@ export interface AppSettings {
   /** A→Z Inbox feed: local notices persisted for the sidebar Inbox popover. */
   inboxItems?: InboxItem[];
   home?: HomeSettings;
+  /** Desktop-only: closing the window hides to the system tray so P2P sync stays live (defaults to true). */
+  keepInBackground?: boolean;
+  /** Desktop-only: launch AL-Dafter automatically when the OS starts. */
+  launchAtLogin?: boolean;
   p2pRoomId?: string;
   p2pEncryptionKey?: string;
 }
@@ -481,6 +485,7 @@ export interface SyncedWorkspaceSettings {
   workspaceIcon?: string;
   profileName?: string;
   profileAvatar?: string;
+  landingPageId?: string | null;
   sidebarGroups?: SidebarGroup[];
   sidebarTabs?: string[];
 }

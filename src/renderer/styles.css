@@ -3987,9 +3987,9 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
   /* BlockNote's formatting toolbar only shows for real, non-empty selections. */
   .blocknote-workspace:not(.has-text-selection) .bn-formatting-toolbar { display: none !important; }
   .bn-formatting-toolbar { max-width: calc(100vw - 12px); overflow: visible !important; }
-  /* Keep the caret above the keyboard while typing. */
-  html.is-ime-open .main-scroll { scroll-padding-bottom: calc(var(--kb-inset, 0px) + 28px); }
-  html.is-ime-open .editor-page { padding-bottom: calc(var(--kb-inset, 0px) + 80px); }
+  /* Keep the caret above the keyboard + 46px mobile editor toolbar while typing. */
+  html.is-ime-open .main-scroll { scroll-padding-bottom: calc(var(--kb-inset, 0px) + 76px); }
+  html.is-ime-open .editor-page { padding-bottom: calc(var(--kb-inset, 0px) + 104px); }
 }
 
 /* ===== Cover Album (Workspace) ===== */

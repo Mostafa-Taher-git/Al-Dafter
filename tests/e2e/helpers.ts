@@ -69,6 +69,17 @@ export async function openSettings(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
 }
 
+/** Open the first sidebar page when a test exercises an editor page directly (strict landing page opens Home). */
+export async function openFirstPage(page: Page): Promise<void> {
+  if (await page.locator('.editor-page').count() > 0) return;
+  const openSidebarBtn = page.locator('[aria-label="Open sidebar"]:visible').first();
+  if (await openSidebarBtn.count() > 0 && await page.locator('.sidebar.is-mobile-open').count() === 0 && await page.locator('.tree-page-link:visible').count() === 0) {
+    await openSidebarBtn.click();
+  }
+  await page.locator('.tree-page-link').first().click();
+  await expect(page.locator('.editor-page')).toBeVisible();
+}
+
 export function silentWavDataUrl(): string {  const wav = Buffer.alloc(46);
   wav.write('RIFF', 0);
   wav.writeUInt32LE(36, 4);

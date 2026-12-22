@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type WebContents } from 'electron';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { getDataDir } from '../shared/data/paths.js';
 import { Vault } from '../shared/data/vault.js';
 import { sanitizeContent } from '../shared/content.js';
 import { isSafeOpenInAppExtension } from '../shared/file-signatures.js';
-import type { AgentAccessConfig, BlockKind, WorkspaceSnapshot } from '../shared/types.js';
+import type { AgentAccessConfig, BlockKind, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
 import type { UpdateManager } from './update-manager.js';
 import { fetchLinkPreview } from './link-preview.js';
 
@@ -16,8 +16,173 @@ const dirname = fileURLToPath(new URL('.', import.meta.url));
 const rendererRoot = join(dirname, '../renderer');
 let vault: Vault | null = null;
 let updateManager: UpdateManager | null = null;
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+let traySyncStatus: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
+let trayHintShown = false;
+const startHiddenInTray = process.argv.includes('--background');
 const PREVIEW_TEMP_ROOT = join(tmpdir(), 'al-dafter-preview');
 const createdPreviewFiles = new Set<string>();
+
+function readDesktopPrefs(): { keepInBackground: boolean; launchAtLogin: boolean } {
+  const stored = vault?.getSetting<Record<string, unknown>>('app-settings', {}) ?? {};
+  return {
+    keepInBackground: stored.keepInBackground !== false,
+    launchAtLogin: stored.launchAtLogin === true,
+  };
+}
+
+function saveDesktopPrefs(patch: { keepInBackground?: boolean; launchAtLogin?: boolean }): { keepInBackground: boolean; launchAtLogin: boolean } {
+  const current = vault?.getSetting<Record<string, unknown>>('app-settings', {}) ?? {};
+  const next = {
+    keepInBackground: patch.keepInBackground !== undefined ? patch.keepInBackground : current.keepInBackground !== false,
+    launchAtLogin: patch.launchAtLogin !== undefined ? patch.launchAtLogin : current.launchAtLogin === true,
+  };
+  if (vault) {
+    vault.setSetting('app-settings', { ...current, ...next });
+  }
+  return next;
+}
+
+function applyLaunchAtLogin(enabled: boolean): void {
+  if (!app.isPackaged) return;
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    try {
+      app.setLoginItemSettings({
+        openAtLogin: enabled,
+        ...(process.platform === 'win32' ? { args: enabled ? ['--background'] : [] } : { openAsHidden: enabled }),
+      });
+    } catch { /* OS policy may forbid modifying login items */ }
+  }
+}
+
+function showMainWindow(): void {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : BrowserWindow.getAllWindows()[0];
+  if (!win) {
+    createWindow(false);
+    return;
+  }
+  if (!win.isVisible()) win.show();
+  if (win.isMinimized()) win.restore();
+  win.focus();
+}
+
+function formatTraySyncSummary(status: P2PSyncStatus): { menuLabel: string; tooltip: string } {
+  if (status.state === 'synced') {
+    const peerLabel = status.peers === 1 ? '1 peer' : `${status.peers} peers`;
+    return {
+      menuLabel: `P2P Sync: Connected (${peerLabel})`,
+      tooltip: `AL-Dafter — Synced (${peerLabel})`,
+    };
+  }
+  if (status.state === 'syncing') {
+    return {
+      menuLabel: 'P2P Sync: Syncing changes…',
+      tooltip: 'AL-Dafter — Syncing changes…',
+    };
+  }
+  if (status.state === 'waiting') {
+    return {
+      menuLabel: 'P2P Sync: Listening for devices…',
+      tooltip: 'AL-Dafter — Background sync ready',
+    };
+  }
+  if (status.state === 'error') {
+    return {
+      menuLabel: 'P2P Sync: Attention needed',
+      tooltip: 'AL-Dafter — Sync error (open to inspect)',
+    };
+  }
+  return {
+    menuLabel: 'P2P Sync: Local only (not paired)',
+    tooltip: 'AL-Dafter — Local workspace',
+  };
+}
+
+function loadTrayIcon(): Electron.NativeImage {
+  const candidates = [
+    join(app.getAppPath(), 'assets', 'al-dafter-logo-transparent.png'),
+    join(app.getAppPath(), 'build', 'icons', '32x32.png'),
+    join(dirname, '../../assets/al-dafter-logo-transparent.png'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!existsSync(candidate)) continue;
+      const img = nativeImage.createFromBuffer(readFileSync(candidate));
+      if (!img.isEmpty()) {
+        return img.resize({ width: process.platform === 'win32' ? 24 : 32, height: process.platform === 'win32' ? 24 : 32, quality: 'best' });
+      }
+    } catch { /* try next candidate */ }
+  }
+  return nativeImage.createEmpty();
+}
+
+function refreshTrayMenu(): void {
+  if (!tray) return;
+  const prefs = readDesktopPrefs();
+  const syncSummary = formatTraySyncSummary(traySyncStatus);
+  tray.setToolTip(syncSummary.tooltip);
+  const template: Electron.MenuItemConstructorOptions[] = [
+    { label: 'Open AL-Dafter', click: () => showMainWindow() },
+    { label: syncSummary.menuLabel, enabled: false },
+    { type: 'separator' },
+    {
+      label: 'Keep running in background',
+      type: 'checkbox',
+      checked: prefs.keepInBackground,
+      click: (item) => {
+        const next = saveDesktopPrefs({ keepInBackground: item.checked });
+        refreshTrayMenu();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('desktop:settings-changed', { keepInBackground: next.keepInBackground });
+        }
+      },
+    },
+    ...(process.platform === 'win32' || process.platform === 'darwin' ? [{
+      label: 'Launch on system startup',
+      type: 'checkbox' as const,
+      checked: prefs.launchAtLogin,
+      click: (item: Electron.MenuItem) => {
+        const next = saveDesktopPrefs({ launchAtLogin: item.checked });
+        applyLaunchAtLogin(next.launchAtLogin);
+        refreshTrayMenu();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('desktop:settings-changed', { launchAtLogin: next.launchAtLogin });
+        }
+      },
+    }] : []),
+    { type: 'separator' },
+    {
+      label: 'Quit AL-Dafter',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ];
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
+function setupTray(): void {
+  if (tray || process.env.AL_DAFTER_DISABLE_TRAY === '1') return;
+  try {
+    const icon = loadTrayIcon();
+    if (icon.isEmpty()) return;
+    tray = new Tray(icon);
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+    refreshTrayMenu();
+  } catch {
+    tray = null;
+  }
+}
+
+function notifySystemResume(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('app:system-resume');
+  }
+}
 
 function cleanupTempPreviews(olderThanMs = 0): void {
   try {
@@ -69,21 +234,23 @@ if (!hasLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (window) {
-      if (window.isMinimized()) window.restore();
-      window.focus();
-    }
+    showMainWindow();
   });
 
   void app.whenReady().then(async () => {
     vault = Vault.open(dataDir);
+    const prefs = readDesktopPrefs();
+    applyLaunchAtLogin(prefs.launchAtLogin);
     if (app.isPackaged) {
       const { UpdateManager } = await import('./update-manager.js');
       updateManager = new UpdateManager(() => requireVault().backup());
     }
     registerIpc();
-    createWindow();
+    setupTray();
+    const shouldStartHidden = startHiddenInTray && prefs.keepInBackground && Boolean(tray);
+    createWindow(shouldStartHidden);
+    powerMonitor.on('resume', notifySystemResume);
+    powerMonitor.on('unlock-screen', notifySystemResume);
     updateManager?.initialize();
   }).catch((error) => {
     console.error('AL-Dafter failed to start.', error);
@@ -91,13 +258,14 @@ if (!hasLock) {
   });
 }
 
-function createWindow(): void {
+function createWindow(startHidden = false): void {
   const useTitleBarOverlay = process.platform === 'win32' || process.platform === 'linux';
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 480,
     minHeight: 600,
+    show: !startHidden,
     backgroundColor: '#191919',
     title: 'AL-Dafter',
     autoHideMenuBar: true,
@@ -115,7 +283,13 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: true,
+      // Keep Yjs/WebRTC P2P sync responsive when the window is hidden in the system tray.
+      backgroundThrottling: false,
     },
+  });
+  mainWindow = window;
+  window.on('closed', () => {
+    if (mainWindow === window) mainWindow = null;
   });
 
   const rendererPath = join(rendererRoot, 'index.html');
@@ -127,11 +301,29 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event, url) => {
     if (url !== allowedFileUrl && url !== allowedDevUrl) event.preventDefault();
   });
-  // Close handshake: give the renderer a moment to flush editors and queued
-  // mutations before the window closes (a hard timeout prevents a stuck app).
+  // Close handshake: when "Keep running in background" is enabled and the tray
+  // is active (and the user did not explicitly quit), flush edits and hide to
+  // the system tray so P2P sync keeps catching changes from other devices.
+  // Otherwise, give the renderer up to 2s to flush before closing cleanly.
   let readyToClose = false;
   window.on('close', (event) => {
     if (readyToClose) return;
+    const prefs = readDesktopPrefs();
+    if (!isQuitting && prefs.keepInBackground && Boolean(tray)) {
+      event.preventDefault();
+      window.webContents.send('app:flush-before-close');
+      window.hide();
+      if (process.platform === 'win32' && !trayHintShown && app.isPackaged) {
+        trayHintShown = true;
+        try {
+          tray?.displayBalloon({
+            title: 'AL-Dafter is running in the background',
+            content: 'Peer-to-peer sync stays active. Click the AL-Dafter tray icon to reopen, or right-click to quit.',
+          });
+        } catch { /* notification balloons are optional */ }
+      }
+      return;
+    }
     event.preventDefault();
     window.webContents.send('app:flush-before-close');
     const finish = (): void => {
@@ -418,13 +610,23 @@ function registerIpc(): void {
   ipcMain.handle('comments:toggle-reaction', (_event, payload: { commentId: string; emoji: string; user: string }) => requireVault().toggleCommentReaction(payload.commentId, payload.emoji, payload.user));
 
   ipcMain.handle('settings:get', (_event, payload: { key: string; fallback: unknown }) => requireVault().getSetting(payload.key, payload.fallback));
-  ipcMain.handle('settings:set', (_event, payload: { key: string; value: unknown }) => requireVault().setSetting(payload.key, payload.value));
+  ipcMain.handle('settings:set', (_event, payload: { key: string; value: unknown }) => {
+    requireVault().setSetting(payload.key, payload.value);
+    if (payload.key === 'app-settings') {
+      applyLaunchAtLogin(readDesktopPrefs().launchAtLogin);
+      refreshTrayMenu();
+    }
+  });
   ipcMain.handle('settings:merge', async (event, payload: { key: string; patch: unknown; fallback: unknown }) => {
     if (process.env.AL_DAFTER_TEST_FAIL_SETTINGS_ONCE === '1' && !testSettingsMergeFailed && event.sender.getURL().includes('settings-failure-test')) {
       testSettingsMergeFailed = true;
       throw new Error('Temporary settings save failure');
     }
     const merged = requireVault().mergeSetting(payload.key, payload.patch as Record<string, unknown>, payload.fallback);
+    if (payload.key === 'app-settings') {
+      applyLaunchAtLogin(readDesktopPrefs().launchAtLogin);
+      refreshTrayMenu();
+    }
     const testDelay = Number(process.env.AL_DAFTER_TEST_SETTINGS_MERGE_DELAY_MS ?? 0);
     if (Number.isFinite(testDelay) && testDelay > 0 && event.sender.getURL().includes('settings-race-test')) {
       await new Promise((resolve) => setTimeout(resolve, testDelay));
@@ -542,19 +744,68 @@ function registerIpc(): void {
   ipcMain.handle('p2p:is-initialized', (_event, roomId: string) => requireVault().isP2PInitialized(roomId));
   ipcMain.handle('p2p:mark-initialized', (_event, roomId: string) => requireVault().markP2PInitialized(roomId));
   ipcMain.handle('p2p:change-token', () => requireVault().getSyncToken());
+  ipcMain.handle('desktop:get-settings', () => ({
+    ...readDesktopPrefs(),
+    traySupported: Boolean(tray),
+  }));
+  ipcMain.handle('desktop:set-keep-in-background', (_event, enabled: unknown) => {
+    const next = saveDesktopPrefs({ keepInBackground: enabled === true });
+    refreshTrayMenu();
+    return { keepInBackground: next.keepInBackground };
+  });
+  ipcMain.handle('desktop:set-launch-at-login', (_event, enabled: unknown) => {
+    const next = saveDesktopPrefs({ launchAtLogin: enabled === true });
+    applyLaunchAtLogin(next.launchAtLogin);
+    refreshTrayMenu();
+    return { launchAtLogin: next.launchAtLogin };
+  });
+  ipcMain.on('desktop:report-sync-status', (_event, status: unknown) => {
+    if (!status || typeof status !== 'object') return;
+    const raw = status as Partial<P2PSyncStatus>;
+    const validStates = new Set(['offline', 'waiting', 'syncing', 'synced', 'error']);
+    const state = typeof raw.state === 'string' && validStates.has(raw.state) ? raw.state : 'offline';
+    traySyncStatus = {
+      state,
+      peers: typeof raw.peers === 'number' && Number.isFinite(raw.peers) ? Math.max(0, Math.round(raw.peers)) : 0,
+      lastSyncedAt: typeof raw.lastSyncedAt === 'number' && Number.isFinite(raw.lastSyncedAt) ? raw.lastSyncedAt : null,
+      message: typeof raw.message === 'string' ? raw.message.slice(0, 200) : null,
+    };
+    refreshTrayMenu();
+  });
+  ipcMain.handle('desktop:hide-to-tray', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && Boolean(tray)) {
+      mainWindow.webContents.send('app:flush-before-close');
+      mainWindow.hide();
+    }
+  });
+  ipcMain.handle('desktop:quit', () => {
+    isQuitting = true;
+    app.quit();
+  });
   ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
-  ipcMain.handle('updates:install', (event) => updateManager?.install(() => requestRendererFlush(event.sender)));
+  ipcMain.handle('updates:install', (event) => {
+    isQuitting = true;
+    return updateManager?.install(() => requestRendererFlush(event.sender));
+  });
 }
 
+app.on('activate', () => {
+  showMainWindow();
+});
+
 app.on('window-all-closed', () => {
+  if (!isQuitting && readDesktopPrefs().keepInBackground && Boolean(tray)) return;
   vault?.close();
   vault = null;
   if (process.platform !== 'darwin') app.quit();
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
+  tray?.destroy();
+  tray = null;
   cleanupTempPreviews(0);
   updateManager?.dispose();
   updateManager = null;

@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, collectPageErrors, DatabaseSync } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir, collectPageErrors, DatabaseSync } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 async function openPageByTitle(page: Page, title: string): Promise<void> {
@@ -24,6 +24,7 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);
+    await openFirstPage(page);
 
     await page.locator('.editor-title').fill('BlockNote core');
     await page.locator('.editor-title').press('Enter');
@@ -115,6 +116,7 @@ test('heading typography keeps the authentic Notion scale', async () => {
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);
+    await openFirstPage(page);
 
     await page.locator('.editor-title').fill('Heading scale');
     await page.locator('.editor-title').press('Enter');
@@ -161,6 +163,7 @@ test('synced block copies propagate edits to the source and refresh sibling copi
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);
+    await openFirstPage(page);
 
     await page.locator('.editor-title').fill('Synced page');
     await page.locator('.editor-title').press('Enter');
@@ -219,6 +222,7 @@ test('external block updates merge into an open, idle BlockNote document', async
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);
+    await openFirstPage(page);
 
     await page.locator('.editor-title').fill('Live merge');
     await page.locator('.editor-title').press('Enter');
@@ -266,6 +270,7 @@ test('native transparent whiteboard draws, resizes and restores across reload', 
     app = launched.app;
     const page = launched.page;
     const errors = collectPageErrors(page);
+    await openFirstPage(page);
 
     await page.locator('.editor-title').fill('Whiteboard page');
     await page.locator('.editor-title').press('Enter');

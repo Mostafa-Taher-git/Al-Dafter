@@ -72,6 +72,12 @@ export function normalizeWorkspaceSettings(value: unknown): SyncedWorkspaceSetti
   if (typeof value.workspaceIcon === 'string') output.workspaceIcon = value.workspaceIcon.slice(0, 512);
   if (typeof value.profileName === 'string') output.profileName = value.profileName.slice(0, 120);
   if (typeof value.profileAvatar === 'string') output.profileAvatar = value.profileAvatar.slice(0, 512);
+  if (typeof value.landingPageId === 'string') {
+    const trimmed = value.landingPageId.trim().slice(0, 120);
+    output.landingPageId = trimmed || null;
+  } else if (value.landingPageId === null) {
+    output.landingPageId = null;
+  }
   if (Array.isArray(value.sidebarGroups)) {
     const seen = new Set<string>();
     const groups: SidebarGroup[] = [];

@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openFirstPage, removeTestDir } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter E — Emoji reactions (help/comments-mentions-and-reminders#reactions):
@@ -25,6 +25,7 @@ test('toggles emoji reactions on a comment and persists them', async () => {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.getByRole('button', { name: 'Add comment', exact: true }).click();
     await page.getByLabel('Add a comment', { exact: true }).fill('Nice work');
@@ -50,6 +51,7 @@ test('toggles emoji reactions on a comment and persists them', async () => {
 
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     const after = page.locator('.page-comment:not(.is-reply)').filter({ hasText: 'Nice work' }).first();
     await expect(after.getByRole('button', { name: 'Reaction 👍, 1 reaction' })).toBeVisible();
   } finally {

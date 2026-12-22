@@ -1,6 +1,14 @@
 import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, Vault } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
+async function openFirstPage(page: Page): Promise<void> {
+  if (await page.locator('.sidebar.is-mobile-open').count() === 0) {
+    await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+  }
+  await page.locator('.tree-page-link').first().click();
+  await expect(page.locator('.editor-page')).toBeVisible();
+}
+
 async function openHome(page: Page): Promise<void> {
   if (await page.locator('.center-peek-backdrop').count() > 0) {
     await page.locator('.center-peek-backdrop').click({ position: { x: 4, y: 4 } });
@@ -34,6 +42,8 @@ test('mobile shell: top pills, workspace menu, home hub tree and bottom bar', as
     // The floating mobile bottom action bar was removed entirely.
     await expect(page.locator('[data-testid="mobile-bottom-bar"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Quick switcher', exact: true })).toHaveCount(0);
+    // Cold boot starts on Home; open a page to check BlockNote editor controls.
+    await openFirstPage(page);
     // The BlockNote side menu (+ / drag handle) is desktop-only; the mobile
     // editor toolbar's Insert block and Block actions remain.
     await page.locator('.bn-inline-content').first().click();
@@ -88,6 +98,7 @@ test('mobile page header is one 48px row and the editor toolbar edits blocks wit
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
     const errors = collectErrors(page);
+    await openFirstPage(page);
 
     const row = page.locator('.topbar-page-row');
     await expect(row).toBeVisible();
@@ -149,6 +160,7 @@ test('mobile search docks its input at the bottom and filters results', async ()
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
+    await openFirstPage(page);
     // The bottom bar is gone: open Search with the keyboard shortcut.
     await page.locator('.editor-title').click();
     await page.keyboard.press('Control+k');
@@ -231,6 +243,7 @@ test('mobile landscape, light theme and Arabic RTL stay overflow-free', async ()
     const page = launched.page;
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(300);
+    await openFirstPage(page);
     await expect(page.locator('.topbar-page-row')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
     for (const [width, height] of [[390, 844], [390, 380], [844, 390]] as const) {
@@ -263,6 +276,7 @@ test('mobile slash stays literal while @ still opens its menu', async () => {
     const page = launched.page;
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
+    await openFirstPage(page);
     const block = page.locator('.bn-inline-content').first();
     await block.click();
     const placeholder = await block.evaluate((element) => {

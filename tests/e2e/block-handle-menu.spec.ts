@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 function collectErrors(page: Page): string[] {
@@ -25,6 +25,7 @@ test('block handle menu opens with the full Notion action set and runs every act
     const page = launched.page;
     const errors = collectErrors(page);
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('Handle menu block');
     await page.waitForTimeout(400);
@@ -54,6 +55,7 @@ test('block handle menu opens with the full Notion action set and runs every act
     })).toMatchObject({ textColor: 'red', backgroundColor: 'blue' });
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await expect.poll(() => page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);
       const detail = await window.alDafter.pages.get(pages.find((item) => !item.hiddenInTree)!.id);
@@ -138,6 +140,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
     const page = launched.page;
     const errors = collectErrors(page);
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('Anchoring and flyout probe block');
     await page.waitForTimeout(300);
@@ -233,6 +236,7 @@ test('target block highlights while open and callout Edit icon persists', async 
     const errors = collectErrors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('Highlight probe');
     await page.waitForTimeout(300);
@@ -296,6 +300,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     const firstBlock = page.locator('.bn-inline-content').first();
     await firstBlock.click();
     await page.keyboard.type('FU2 block text');
@@ -332,6 +337,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
     await expect(page.locator('h4.bn-inline-content')).toHaveCount(1);
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await expect(page.locator('h4.bn-inline-content').first()).toHaveText('FU2 block text');
 
     // 2 columns keeps the content in column 1 and round-trips.
@@ -347,6 +353,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
     await expect(frame).toContainText('Two column source');
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await expect(page.locator('.column-list-frame').first()).toContainText('Two column source');
     expect(await page.locator('.column-list-frame').first().evaluate((element) => getComputedStyle(element).display)).toBe('grid');
 
@@ -380,6 +387,7 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     const parentId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'FU2 parent target' })).page.id);
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     const firstBlock = page.locator('.bn-inline-content').first();
     await firstBlock.click();
     await page.keyboard.type('FU2 page in title');
@@ -499,6 +507,7 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     const firstBlock = page.locator('.bn-inline-content').first();
     await firstBlock.click();
     await page.keyboard.type('Submenu hover intent test');

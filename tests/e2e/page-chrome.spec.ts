@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch } from './helpers.js';
+import { launch, openFirstPage } from './helpers.js';
 
 // Batch 5 — page chrome parity. Evidence: notion.com/help/customize-and-style-your-content
 // + comments-mentions help (TEXT, captured 2026-12-03 under .parity/site/help-customize,
@@ -114,6 +114,7 @@ test('ctrl+shift+M focuses the page comment composer (help TEXT)', async () => {
   const launched = await launch(dataDir);
   try {
     const { page } = launched;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.press('Control+Shift+M');

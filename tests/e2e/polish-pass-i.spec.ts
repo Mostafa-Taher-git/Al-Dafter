@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, collectPageErrors } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir, collectPageErrors } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 test('Layout Editor sits below Row 1 with a centered header, live wireframe toggles and page-scoped add menu', async () => {
@@ -10,6 +10,7 @@ test('Layout Editor sits below Row 1 with a centered header, live wireframe togg
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
     const errors = collectPageErrors(page);
+    await openFirstPage(page);
     await page.locator('[aria-label="More page actions"]').last().click();
     await page.getByRole('menuitem', { name: 'Customize layout' }).click();
     const editor = page.getByRole('dialog', { name: 'Layout editor' });

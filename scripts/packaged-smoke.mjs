@@ -30,10 +30,12 @@ try {
   const page = await app.firstWindow();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.waitForSelector('.home-view', { timeout: 15000 });
+  await page.getByRole('button', { name: 'New page', exact: true }).first().click();
   await page.waitForSelector('.editor-page', { timeout: 15000 });
   await page.screenshot({ path: 'test-results/al-dafter-packaged.png', fullPage: true });
   if (errors.length) throw new Error(errors.join('\n'));
-  console.log('Packaged GUI: editor loaded without errors');
+  console.log('Packaged GUI: home landing and editor loaded without errors');
   const update = await page.evaluate(() => window.alDafter.updates.status());
   if (!update.supported || !update.currentVersion) throw new Error('Packaged updater is not configured.');
   console.log(`Packaged updater: enabled for ${update.currentVersion}`);

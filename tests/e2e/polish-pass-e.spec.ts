@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, Vault, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir, Vault, seedSprint5Database } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 function overlayRect(viewportWidth: number): { x: number; y: number; width: number; height: number } {
@@ -57,6 +57,7 @@ test('Layout Editor actions stay clear of the titlebar overlay zone', async () =
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 800 });
+    await openFirstPage(page);
     await page.locator('[aria-label="More page actions"]').last().click();
     await page.getByRole('menuitem', { name: 'Customize layout' }).click();
     const topbar = page.locator('.layout-editor-topbar');

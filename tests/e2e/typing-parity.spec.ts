@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch } from './helpers.js';
+import { launch, openFirstPage } from './helpers.js';
 
 // Batch 4 — typing/blocks parity, migrated to the BlockNote engine.
 // Evidence: notion.com/help/writing-and-editing-basics and
@@ -14,6 +14,7 @@ test.describe('markdown line shortcuts (help TEXT)', () => {
     const launched = await launch(dataDir);
     try {
       const { page } = launched;
+      await openFirstPage(page);
       await page.locator('.editor-title').press('Enter');
       const block = page.locator('.bn-inline-content').first();
       await block.click();
@@ -50,6 +51,7 @@ test('inline markdown style converts while typing (help TEXT)', async () => {
   const launched = await launch(dataDir);
   try {
     const { page } = launched;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.click();
@@ -72,6 +74,7 @@ test('backspace at the start of a paragraph merges it with the previous block', 
   const launched = await launch(dataDir);
   try {
     const { page } = launched;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const first = page.locator('.bn-inline-content').first();
     await first.click();
@@ -92,6 +95,7 @@ test('shift+enter keeps one block (line break)', async () => {
   const launched = await launch(dataDir);
   try {
     const { page } = launched;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.fill('line one');
@@ -113,6 +117,7 @@ test('slash commands: /h1 converts the block to Heading 1', async () => {
   const launched = await launch(dataDir);
   try {
     const { page } = launched;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.click();

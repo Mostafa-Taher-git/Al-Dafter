@@ -16,6 +16,12 @@ async function launch(dataDir: string, extraEnv: Record<string, string> = {}): P
   return { app, page };
 }
 
+async function openFirstPage(page: Page): Promise<void> {
+  if (await page.locator('.editor-page').count() > 0) return;
+  await page.locator('.tree-page-link').first().click();
+  await expect(page.locator('.editor-page')).toBeVisible();
+}
+
 async function openSettings(page: Page): Promise<void> {
   await page.locator('.workspace-button').click();
   await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
@@ -60,6 +66,7 @@ test('Section 0.2 + Bug A: unified document scroll (cover+icon+title+blocks in o
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1366, height: 768 });
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.locator('.bn-inline-content').first().fill('Scrollable body text');
     // add cover
@@ -155,6 +162,7 @@ test('Bug B: every page incl. starter + inline database trashable with cascade; 
     app = launched.app;
     const page = launched.page;
     // create an inline database then trash its page
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.fill('/table');
@@ -253,6 +261,7 @@ test('Section 0.5: no fake Subpages box; inline page block renders as a real row
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.click();

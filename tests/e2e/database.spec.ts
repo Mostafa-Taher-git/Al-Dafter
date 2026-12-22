@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database, selectOption } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openFirstPage, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database, selectOption } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('creates a board database from the slash command menu', async () => {
@@ -8,6 +8,7 @@ test('creates a board database from the slash command menu', async () => {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.click();
@@ -544,6 +545,7 @@ test('external trash closes a dirty page editor without resurrecting it', async 
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     await page.locator('.bn-inline-content').first().fill('Unsaved draft before external trash');

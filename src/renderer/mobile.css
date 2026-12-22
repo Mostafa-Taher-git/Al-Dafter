@@ -20,9 +20,9 @@ html[data-mobile='true'] .mobile-page-back, html[data-mobile='true'] .mobile-sid
 html[data-mobile='true'] .mobile-page-back:active, html[data-mobile='true'] .mobile-sidebar-trigger:active { background: var(--hover); color: var(--text); transform: scale(.94); }
 html[data-mobile='true'] .breadcrumbs { flex: 1 1 auto; gap: 0; min-width: 0; overflow: hidden; }
 html[data-mobile='true'] .breadcrumbs .breadcrumb-part:not(:last-child) { display: none; }
-html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; }
-html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .breadcrumb-segment { height: 22px; max-width: 44vw; padding: 0 2px; color: var(--text); font-size: 14px; font-weight: 600; }
-html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .topbar-section-label { height: 12px; margin: 0; padding: 0 2px; background: transparent; color: var(--faint); font-size: 10px; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; max-width: 100%; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .breadcrumb-segment { height: 20px; max-width: 44vw; gap: 5px; padding: 0 2px; color: var(--text); font-size: 14px; font-weight: 600; line-height: 20px; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .topbar-section-label { height: 14px; max-width: 44vw; margin: 0; padding: 0 2px; overflow: hidden; background: transparent; color: var(--faint); font-size: 10.5px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
 html[data-mobile='true'] .topbar-actions { gap: 0; }
 html[data-mobile='true'] .topbar-actions .save-state,
 html[data-mobile='true'] .topbar-actions .optional-action,
@@ -89,9 +89,11 @@ html[data-mobile='true'] .home-quick-actions { grid-template-columns: 1fr; gap: 
 html[data-mobile='true'] .home-quick-actions > button { min-height: 60px; padding: 11px 12px; }
 html[data-mobile='true'] .home-widgets { gap: 24px; }
 
-/* ---------- Above-keyboard editor toolbar (tracks visualViewport --kb-inset!) ---------- */
-html[data-mobile='true'] .mobile-editor-toolbar { position: fixed; z-index: 70; right: 0; bottom: var(--kb-inset, 0px); left: 0; display: flex; align-items: center; min-height: 46px; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--menu-bg); box-shadow: 0 -4px 16px rgb(0 0 0 / 12%); transition: bottom .08s ease-out; }
+/* ---------- Above-keyboard editor toolbar (tracks layout-uncovered --kb-inset; 0px on Android adjustResize!) ---------- */
+html[data-mobile='true'] .mobile-editor-toolbar { position: fixed; z-index: 70; right: 0; bottom: var(--kb-inset, 0px); left: 0; display: flex; align-items: center; min-height: 46px; padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--menu-bg); box-shadow: 0 -4px 16px rgb(0 0 0 / 12%); touch-action: manipulation; }
 html[data-mobile='true'].is-ime-open .mobile-editor-toolbar { padding-bottom: 0; }
+html[data-mobile='true'] .editor-page { padding-bottom: max(96px, calc(var(--kb-inset, 0px) + 104px)); }
+html[data-mobile='true'] .main-scroll { scroll-padding-bottom: calc(var(--kb-inset, 0px) + 76px); }
 html[data-mobile='true'] .mobile-editor-tools-scroll { display: flex; align-items: center; flex: 1 1 auto; gap: 2px; min-width: 0; height: 46px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 html[data-mobile='true'] .mobile-editor-tools-scroll::-webkit-scrollbar { display: none; }
 html[data-mobile='true'] .mobile-editor-tools-pinned { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; height: 46px; padding: 0 4px; border-inline-start: 1px solid var(--line); background: var(--menu-bg); }

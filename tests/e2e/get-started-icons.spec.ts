@@ -81,9 +81,11 @@ test('mobile blank page: one placeholder without "/", get-started on-screen and 
     expect(state.before === 'none' || state.before === 'normal' || state.before === '""').toBe(true);
     expect(await insideViewport()).toBe(true);
 
-    // Reloaded blank page keeps the bar inside the viewport.
+    // Reloaded blank page keeps the bar inside the viewport (re-open from sidebar under strict Home landing).
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await page.locator('[aria-label="Open sidebar"]:visible').first().click();
+    await page.locator('.tree-page-link').filter({ hasText: 'Untitled' }).first().click();
     await expect(page.locator('.get-started')).toBeVisible();
     expect(await insideViewport()).toBe(true);
     state = await placeholderState();

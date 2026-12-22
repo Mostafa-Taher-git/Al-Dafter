@@ -861,10 +861,44 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                   <ToggleSwitch checked={settings.developerMode === true} onChange={() => void onSettings({ developerMode: !(settings.developerMode === true) })} label="Turn on Developer Mode" />
                 </SettingRow>
               </SettingsGroup>
-              <SettingsGroup title="Custom landing page" description="Choose the first page you see when AL-Dafter opens.">
-                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</NotionSelect><small>Used when no page link is open.</small></label>
-                <div className="settings-info-card"><BookOpen size={18} /><div><strong>Start where you left off</strong><p>Pick a page, or keep Home as your default.</p></div></div>
+              <SettingsGroup title="Custom landing page" description="Choose the exact page AL-Dafter opens every time it starts.">
+                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => (!page.hiddenInTree || page.id === settings.landingPageId) && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</NotionSelect><small>Always opened on startup unless a direct page link is opened.</small></label>
+                <div className="settings-info-card"><BookOpen size={18} /><div><strong>Consistent start on every device</strong><p>Opens Home by default, or your chosen page. Synced across paired devices.</p></div></div>
               </SettingsGroup>
+              {!isMobile && api.desktop && (
+                <SettingsGroup title="Background & startup" description="Keep peer-to-peer sync running in the system tray when you close the window.">
+                  <SettingRow
+                    title="Keep running in background"
+                    description="Closing the window hides AL-Dafter to the system tray so edits from other devices sync immediately. Right-click the tray icon to quit."
+                  >
+                    <ToggleSwitch
+                      checked={settings.keepInBackground !== false}
+                      onChange={() => {
+                        const next = !(settings.keepInBackground !== false);
+                        void onSettings({ keepInBackground: next }).then(() => api.desktop?.setKeepInBackground(next));
+                      }}
+                      label="Keep running in background"
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    title="Launch on system startup"
+                    description="Start AL-Dafter silently in the system tray when your computer starts."
+                  >
+                    <ToggleSwitch
+                      checked={settings.launchAtLogin === true}
+                      onChange={() => {
+                        const next = !(settings.launchAtLogin === true);
+                        void onSettings({ launchAtLogin: next }).then(() => api.desktop?.setLaunchAtLogin(next));
+                      }}
+                      label="Launch on system startup"
+                    />
+                  </SettingRow>
+                  <div className="workspace-icon-actions">
+                    <button type="button" className="secondary-button" onClick={() => void api.desktop?.hideToTray()}>Minimize to tray</button>
+                    <button type="button" className="text-button" onClick={() => void api.desktop?.quit()}>Quit AL-Dafter</button>
+                  </div>
+                </SettingsGroup>
+              )}
             </div>
             <SettingsGroup title="Local vault" description="Your pages are stored on this computer.">
               <div className="vault-facts">

@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openFirstPage, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('serializes delayed autosaves and queues title/favorite mutations', async () => {
@@ -12,6 +12,7 @@ test('serializes delayed autosaves and queues title/favorite mutations', async (
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     const block = page.locator('.bn-inline-content').first();
@@ -66,6 +67,7 @@ test('retries a transient block save without losing the draft', async () => {
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     await page.locator('.bn-inline-content').first().fill('Draft survives a transient failure');
@@ -89,6 +91,7 @@ test('keeps a successful save when page refresh fails once', async () => {
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     await page.locator('.bn-inline-content').first().fill('Saved before refresh failed');
@@ -119,6 +122,7 @@ test('web-style background flush invalidates an older in-flight save', async () 
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     const block = page.locator('.bn-inline-content').first();
@@ -147,6 +151,7 @@ test('background flush keeps the authoritative revision after a delayed response
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     const block = page.locator('.bn-inline-content').first();
@@ -175,6 +180,7 @@ test('dismissal flush reconciles a committed in-flight save', async () => {
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     const block = page.locator('.bn-inline-content').first();
@@ -186,6 +192,7 @@ test('dismissal flush reconciles a committed in-flight save', async () => {
     app = undefined;
     const reopened = await launch(dataDir);
     app = reopened.app;
+    await openFirstPage(reopened.page);
     await reopened.page.locator('.editor-title').press('Enter');
     await reopened.page.waitForSelector('.bn-inline-content');
     await expect(reopened.page.locator('.bn-inline-content').first()).toContainText('Latest draft at dismissal');
@@ -203,6 +210,7 @@ test('dismissal flush reconciles sanitized in-flight markup', async () => {
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     const block = page.locator('.bn-inline-content').first();
@@ -217,6 +225,7 @@ test('dismissal flush reconciles sanitized in-flight markup', async () => {
     app = undefined;
     const reopened = await launch(dataDir);
     app = reopened.app;
+    await openFirstPage(reopened.page);
     await reopened.page.locator('.editor-title').press('Enter');
     await reopened.page.waitForSelector('.bn-inline-content');
     await expect(reopened.page.locator('.bn-inline-content').first()).toContainText('Newer after sanitized markup');
@@ -234,6 +243,7 @@ test('dismissal flush preserves an empty latest draft', async () => {
     app = launched.app;
     const page = launched.page;
     await page.evaluate(() => history.replaceState(null, '', '?async-save-test'));
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     await page.waitForSelector('.bn-inline-content');
     const block = page.locator('.bn-inline-content').first();
@@ -245,6 +255,7 @@ test('dismissal flush preserves an empty latest draft', async () => {
     app = undefined;
     const reopened = await launch(dataDir);
     app = reopened.app;
+    await openFirstPage(reopened.page);
     await reopened.page.locator('.editor-title').press('Enter');
     await reopened.page.waitForSelector('.bn-inline-content');
     await expect(reopened.page.locator('.bn-inline-content').first()).toHaveText('');
@@ -260,6 +271,7 @@ test('flushes the latest block edit when the app closes immediately', async () =
   try {
     const launched = await launch(dataDir);
     app = launched.app;
+    await openFirstPage(launched.page);
     await launched.page.locator('.editor-title').press('Enter');
     await launched.page.waitForSelector('.bn-inline-content');
     await launched.page.locator('.bn-inline-content').first().fill('آخر كلمة قبل الإغلاق');
@@ -268,6 +280,7 @@ test('flushes the latest block edit when the app closes immediately', async () =
 
     const reopened = await launch(dataDir);
     app = reopened.app;
+    await openFirstPage(reopened.page);
     await reopened.page.locator('.editor-title').press('Enter');
     await reopened.page.waitForSelector('.bn-inline-content');
     await expect(reopened.page.locator('.bn-inline-content').first()).toContainText('آخر كلمة قبل الإغلاق');

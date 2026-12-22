@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openSettings, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, launch, openFirstPage, openSettings, removeTestDir } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 // A→Z sweep, Letter D: Database export to CSV (help/export-your-content),
@@ -82,6 +82,7 @@ test('Developer Mode shows the ID bar and copies the page ID', async () => {
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await expect(page.locator('.editor-title')).toBeVisible();
     await expect(page.locator('.dev-bar')).toHaveCount(0);
 

@@ -10,7 +10,7 @@ import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { NewTabDialog } from './components/NewTabDialog';
 import { MobileTopPills } from './components/mobile/MobileTopPills.js';
-import { computeImeMetrics, isMobilePlatform, useMobilePlatform } from './viewport';
+import { isMobilePlatform, subscribeImeOpen, useMobilePlatform } from './viewport';
 import { Editor } from './components/Editor';
 import { CommentsPanel, COMMENTS_CHANGED_EVENT, countOpenComments } from './components/CommentsPanel';
 import { SettingsView } from './components/SettingsView';
@@ -97,21 +97,7 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
   }, [settings.language]);
-  useEffect(() => {
-    const update = (): void => {
-      const viewport = window.visualViewport;
-      setImeOpen(viewport ? computeImeMetrics(window.innerHeight, viewport.height, viewport.offsetTop).keyboardOpen : false);
-    };
-    update();
-    window.addEventListener('resize', update);
-    window.visualViewport?.addEventListener('resize', update);
-    window.visualViewport?.addEventListener('scroll', update);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.visualViewport?.removeEventListener('resize', update);
-      window.visualViewport?.removeEventListener('scroll', update);
-    };
-  }, []);
+  useEffect(() => subscribeImeOpen(setImeOpen), []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help'>('general');
   const [status, setStatus] = useState<VaultStatus | null>(null);
@@ -423,17 +409,32 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     const engine = new P2PSyncEngine(createApiP2PStore(api));
     p2pEngineRef.current = engine;
-    const unsubscribe = engine.subscribe(setP2pStatus);
+    const unsubscribe = engine.subscribe((next) => {
+      setP2pStatus(next);
+      api.desktop?.reportSyncStatus(next);
+    });
+    const unsubResume = api.desktop?.onSystemResume(() => engine.handleSystemResume());
     const credentials = settings.p2pRoomId && settings.p2pEncryptionKey
       ? { roomId: settings.p2pRoomId, encryptionKey: settings.p2pEncryptionKey }
       : null;
     void engine.configure(credentials).catch((error) => showError(error instanceof Error ? error.message : String(error)));
     return () => {
+      unsubResume?.();
       unsubscribe();
       engine.dispose();
       if (p2pEngineRef.current === engine) p2pEngineRef.current = null;
     };
   }, [settings.p2pRoomId, settings.p2pEncryptionKey, showError]);
+
+  useEffect(() => {
+    return api.desktop?.onSettingsChanged((patch) => {
+      setSettings((current) => {
+        const merged = { ...current, ...patch };
+        settingsRef.current = merged;
+        return merged;
+      });
+    });
+  }, []);
 
   useEffect(() => {
     const refresh = (): void => {
@@ -983,8 +984,9 @@ export default function App(): React.ReactElement {
         };
         const requested = nextPages.find((page) => page.id === linkedId);
         const requestedLock = requested ? getLockedSectionForPage(requested.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current) : null;
-        const firstUnlocked = nextPages.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current));
-        const landing = nextPages.find((page) => page.id === mergedSettings.landingPageId);
+        const landing = mergedSettings.landingPageId
+          ? nextPages.find((page) => page.id === mergedSettings.landingPageId)
+          : null;
         const landingUnlocked = landing && !getLockedSectionForPage(landing.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current) ? landing : null;
         pagesRef.current = nextPages;
         databasesRef.current = nextDatabases;
@@ -993,14 +995,16 @@ export default function App(): React.ReactElement {
           scheduleDocJump(requested.id);
         } else if (requested && requestedLock) {
           setView({ kind: 'home' });
+          setTabs([{ id: 'home', kind: 'home' }]);
           recordHistory('home', 'home');
           requestUnlockSection(requestedLock, () => { void openPage(requested.id).then(() => scheduleDocJump(requested.id)); }, `Enter the password for "${requestedLock.name}" to open this page.`);
         } else if (landingUnlocked) {
           await openPage(landingUnlocked.id);
-        } else if (firstUnlocked) {
-          await openPage(firstUnlocked.id);
         } else {
+          // Strict landing-page policy: always open Home when no custom landing page is set
+          // (or if the configured page was trashed/locked) instead of an arbitrary user page.
           setView({ kind: 'home' });
+          setTabs([{ id: 'home', kind: 'home' }]);
           recordHistory('home', 'home');
         }
       } catch (error) {

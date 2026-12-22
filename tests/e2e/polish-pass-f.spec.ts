@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, openSettings, removeTestDir, storedZip, selectOption } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, openSettings, removeTestDir, storedZip, selectOption } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 async function openPageById(page: Page, id: string): Promise<void> {
@@ -12,6 +12,7 @@ test('slash menu shows canonical Notion names, a hover preview card and the offl
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/');
     const menu = page.locator('.notion-slash-menu');

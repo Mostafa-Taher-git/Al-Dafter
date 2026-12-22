@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openFirstPage, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('makes the page canvas seamless without an Add block button or editing outline', async () => {
@@ -8,6 +8,7 @@ test('makes the page canvas seamless without an Add block button or editing outl
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await expect(page.getByRole('button', { name: 'Add a block', exact: true })).toHaveCount(0);
     const body = page.locator('.editor-page');
     await body.click({ position: { x: 100, y: 400 } });
@@ -34,6 +35,8 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     app = launched.app;
     const page = launched.page;
     await expect(page).toHaveTitle('AL-Dafter');
+    await expect(page.locator('.workspace-tab')).toHaveCount(1);
+    await openFirstPage(page);
     await expect(page.locator('.workspace-tab')).toHaveCount(2);
     await expect(page.getByRole('button', { name: /View all|Show less/ })).toHaveCount(0);
     await page.locator('.page-tree-row').filter({ hasText: 'Ideas' }).locator('.tree-page-link').click();
@@ -422,6 +425,7 @@ test('recovers from a failed page-tab open and allows retry', async () => {
     const launched = await launch(dataDir, { AL_DAFTER_TEST_FAIL_PAGE_OPEN_ONCE: '1' });
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.evaluate(() => history.replaceState(null, '', '?open-failure-test'));
     await page.locator('.page-tree-row').filter({ hasText: 'Ideas' }).locator('.tree-page-link').click();
     await expect(page.locator('.home-view')).toBeVisible();
@@ -472,6 +476,7 @@ test('keeps history consistent when a delayed back navigation overlaps a new pag
     const launched = await launch(dataDir, { AL_DAFTER_TEST_PAGE_GET_DELAY_MS: '1000' });
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.evaluate(() => history.replaceState(null, '', '?dirty-refresh-test'));
     await page.locator('.page-tree-row').filter({ hasText: 'Ideas' }).locator('.tree-page-link').click();
     await expect(page.locator('.editor-title')).toHaveValue('Ideas');
@@ -496,6 +501,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await openSettings(page);
     const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64');
     await page.getByLabel('Upload workspace image').setInputFiles({ name: 'workspace.png', mimeType: 'image/png', buffer: image });
@@ -535,6 +541,7 @@ test('keeps the editor visible across native-size breakpoints and sidebar states
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     // Desktop runtime at every width: the sidebar stays inline (270px) and
     // the editor remains visible beside it, even at 480px.
     for (const width of [500, 760, 761, 1067, 1440, 480]) {

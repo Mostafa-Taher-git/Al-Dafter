@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database, selectOption } from './helpers.js';
+import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openFirstPage, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database, selectOption } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 test('creates, edits, and persists an Arabic page without login or AI', async () => {
@@ -191,6 +191,7 @@ test('types normally with slash blocks and persists the block kind', async () =>
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await block.click();
@@ -304,6 +305,7 @@ test('serializes a pending title save before moving a page', async () => {
     const launched = await launch(dataDir, { AL_DAFTER_TEST_PAGE_DELAY_MS: '2000' });
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').fill('Pending title before move');
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Move to', exact: true }).click();
@@ -335,6 +337,7 @@ test('keeps a local block edit when a delayed remote refresh completes', async (
     });
     app = launched.app;
     const page = launched.page;
+    await openFirstPage(page);
     await page.locator('.editor-title').press('Enter');
     const block = page.locator('.bn-inline-content').first();
     await expect(block).toBeVisible();

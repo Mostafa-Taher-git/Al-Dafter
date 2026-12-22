@@ -116,6 +116,7 @@ export class P2PSyncEngine {
   private readonly store: P2PSyncStore;
   private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private localDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private applyingRemote = false;
@@ -210,6 +211,15 @@ export class P2PSyncEngine {
     this.attachWireObserver();
     this.startProvider();
     this.pollTimer = setInterval(() => void this.pollLocal(false), 1000);
+    // Background tray resilience: if a paired desktop instance sits hidden with
+    // zero peers for a long stretch and a public signaling socket silently drops,
+    // periodically heal the signaling connection so mobile edits arrive immediately.
+    this.keepaliveTimer = setInterval(() => {
+      if (this.disposed || !this.credentials || !navigator.onLine) return;
+      if (Math.max(this.yWebrtcPeers, this.peerJsPeers) === 0 && this.provider) {
+        this.reconnect();
+      }
+    }, 60_000);
     window.dispatchEvent(new CustomEvent('al-dafter:p2p-status', { detail: this.getStatus() }));
   }
 
@@ -445,6 +455,7 @@ export class P2PSyncEngine {
 
   private stopProvider(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
     if (this.persistTimer) clearTimeout(this.persistTimer);
     if (this.localDebounceTimer) clearTimeout(this.localDebounceTimer);
     if (this.peerJsTimer) clearTimeout(this.peerJsTimer);
@@ -455,6 +466,7 @@ export class P2PSyncEngine {
     this.yWebrtcPeers = 0;
     this.peerJsPeers = 0;
     this.pollTimer = null;
+    this.keepaliveTimer = null;
     this.persistTimer = null;
     this.provider?.destroy();
     this.provider = null;
@@ -582,15 +594,19 @@ export class P2PSyncEngine {
     else this.setStatus({ state: this.credentials ? 'waiting' : 'offline', message: null });
   };
 
-  private readonly handleVisibilityChange = (): void => {
-    if (this.disposed || !this.credentials || document.visibilityState !== 'visible') return;
-    if (!navigator.onLine) return;
+  handleSystemResume(): void {
+    if (this.disposed || !this.credentials || !navigator.onLine) return;
     const activePeers = Math.max(this.yWebrtcPeers, this.peerJsPeers);
     if (activePeers > 0) {
       void this.pollLocal(false).then(() => this.publishSnapshot());
     } else if (this.provider) {
       this.reconnect();
     }
+  }
+
+  private readonly handleVisibilityChange = (): void => {
+    if (this.disposed || !this.credentials || document.visibilityState !== 'visible') return;
+    this.handleSystemResume();
   };
 
   private setStatus(patch: Partial<P2PSyncStatus>): void {

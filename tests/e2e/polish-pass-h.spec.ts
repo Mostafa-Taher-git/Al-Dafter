@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir, seedSprint5Database, collectPageErrors } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir, seedSprint5Database, collectPageErrors } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 async function peekHeaderChecks(page: Page): Promise<void> {
@@ -116,6 +116,7 @@ test('light theme keeps slash, paste and Text Table surfaces opaque', async () =
     await page.reload();
     await page.waitForSelector('.app-shell');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await openFirstPage(page);
 
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/');

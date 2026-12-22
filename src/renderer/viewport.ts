@@ -66,20 +66,35 @@ export function useMobilePlatform(): boolean {
 /**
  * Soft-keyboard (IME) viewport tracking.
  *
- * Android WebView keeps `100vh`/`100dvh` at the pre-keyboard size while the
- * visual viewport shrinks. Fixed sheets must size against the *visible*
- * viewport instead, so this exposes it as CSS custom properties:
- *   --vvh       visible viewport height (px)
- *   --vv-top    visible viewport offset from the layout viewport top
- *   --kb-inset  keyboard height not covered by the layout viewport
+ * Different mobile runtimes resize differently when the soft keyboard opens:
+ * - Android (`adjustResize` + `MainActivity` IME padding) shrinks `window.innerHeight`
+ *   AND `visualViewport.height` together so `position: fixed; bottom: 0` already sits
+ *   directly on top of the keyboard (`keyboardInset === 0`).
+ * - iOS / non-resizing webviews keep `window.innerHeight` at full screen while only
+ *   `visualViewport.height` shrinks, so `position: fixed` bars must lift by
+ *   `keyboardInset = innerHeight - visualHeight - visualOffsetTop`.
+ *
+ * Exposes CSS custom properties:
+ *   --vvh        visible viewport height (px)
+ *   --vv-top     visible viewport offset from the layout viewport top
+ *   --kb-inset   layout-viewport keyboard overlap NOT covered by adjustResize (for `position: fixed; bottom`)
+ *   --kb-height  total detected keyboard height (px), including adjustResize shrink
  * and toggles `html.is-ime-open` once the keyboard is clearly open.
  */
 
 export interface ImeMetrics {
+  /** Uncovered keyboard height relative to layout viewport (`window.innerHeight`); use for `position: fixed; bottom`. */
   keyboardInset: number;
+  /** Total detected soft-keyboard height (px), including Android `adjustResize` shrink. */
+  keyboardHeight: number;
   visibleHeight: number;
   visibleTop: number;
   keyboardOpen: boolean;
+}
+
+export interface NativeImeState {
+  open: boolean;
+  height: number;
 }
 
 export const IME_OPEN_THRESHOLD = 120;
@@ -90,6 +105,7 @@ export function computeImeMetrics(
   visualOffsetTop = 0,
   threshold = IME_OPEN_THRESHOLD,
   baselineHeight?: number,
+  nativeIme?: NativeImeState | null,
 ): ImeMetrics {
   const layoutHeight = Number.isFinite(innerHeight) ? Math.max(0, innerHeight) : 0;
   const visibleHeight = Number.isFinite(visualHeight) ? Math.max(0, Math.min(layoutHeight || visualHeight, visualHeight)) : layoutHeight;
@@ -97,24 +113,76 @@ export function computeImeMetrics(
   const layoutInset = Math.max(0, layoutHeight - visibleHeight - visibleTop);
   const restHeight = baselineHeight !== undefined && Number.isFinite(baselineHeight) ? Math.max(layoutHeight, baselineHeight) : layoutHeight;
   const baselineInset = Math.max(0, restHeight - visibleHeight - visibleTop);
-  const keyboardInset = Math.max(layoutInset, baselineInset);
-  return { keyboardInset, visibleHeight, visibleTop, keyboardOpen: keyboardInset > threshold };
+  const nativeHeight = nativeIme?.open && Number.isFinite(nativeIme.height) ? Math.max(0, nativeIme.height) : 0;
+  const keyboardHeight = Math.max(layoutInset, baselineInset, nativeHeight);
+  // NEVER double-subtract Android adjustResize: fixed elements already sit at `innerHeight`.
+  const keyboardInset = layoutInset;
+  const keyboardOpen = Boolean(nativeIme?.open) || keyboardHeight > threshold;
+  return { keyboardInset, keyboardHeight, visibleHeight, visibleTop, keyboardOpen };
 }
 
 export function applyViewportMetrics(root: HTMLElement, metrics: ImeMetrics): void {
   root.style.setProperty('--vvh', `${Math.round(metrics.visibleHeight)}px`);
   root.style.setProperty('--vv-top', `${Math.round(metrics.visibleTop)}px`);
   root.style.setProperty('--kb-inset', `${Math.round(metrics.keyboardInset)}px`);
+  root.style.setProperty('--kb-height', `${Math.round(metrics.keyboardHeight)}px`);
   root.classList.toggle('is-ime-open', metrics.keyboardOpen);
 }
 
-/** Subscribe to visualViewport and layout resize changes; returns a cleanup function. */
+let currentImeOpen = false;
+const imeListeners = new Set<(open: boolean) => void>();
+
+function notifyImeOpen(open: boolean): void {
+  if (currentImeOpen === open) return;
+  currentImeOpen = open;
+  for (const listener of imeListeners) listener(open);
+}
+
+/** Subscribe to the single-source soft-keyboard open state (Android native + visualViewport + baseline). */
+export function subscribeImeOpen(listener: (open: boolean) => void): () => void {
+  imeListeners.add(listener);
+  listener(currentImeOpen);
+  return () => { imeListeners.delete(listener); };
+}
+
+function keepFocusedEditableInView(): void {
+  if (!isMobilePlatform()) return;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return;
+  const editable = active.closest('.bn-block-outer, .editor-title, textarea, input');
+  if (!(editable instanceof HTMLElement) || !editable.closest('.main-scroll')) return;
+  window.requestAnimationFrame(() => {
+    window.setTimeout(() => {
+      try {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0 && active.isContentEditable) {
+          const rect = selection.getRangeAt(0).getBoundingClientRect();
+          const targetNode = selection.anchorNode instanceof Element
+            ? selection.anchorNode
+            : selection.anchorNode?.parentElement;
+          const blockEl = targetNode?.closest('.bn-block-outer') ?? editable;
+          const toolbarHeight = 56;
+          const visibleBottom = (window.visualViewport?.height ?? window.innerHeight) - toolbarHeight;
+          if (rect.height > 0 && (rect.bottom > visibleBottom || rect.top < 56)) {
+            blockEl.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+            return;
+          }
+        }
+        editable.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      } catch { /* scroll best-effort */ }
+    }, 80);
+  });
+}
+
+/** Subscribe to visualViewport, layout resize, and Android native IME bridge; returns a cleanup function. */
 export function installVisualViewportTracking(): () => void {
   if (typeof window === 'undefined') return () => undefined;
   const viewport = window.visualViewport;
   const root = document.documentElement;
   let lastWidth = Math.round(viewport?.width ?? window.innerWidth);
   let baselineHeight = Math.max(window.innerHeight, viewport?.height ?? window.innerHeight);
+  let nativeIme: NativeImeState | null = null;
+  let wasOpen = false;
 
   const update = (): void => {
     const currentWidth = Math.round(viewport?.width ?? window.innerWidth);
@@ -126,10 +194,31 @@ export function installVisualViewportTracking(): () => void {
     } else if (Math.max(window.innerHeight, visualHeight) > baselineHeight) {
       baselineHeight = Math.max(window.innerHeight, visualHeight);
     }
-    applyViewportMetrics(root, computeImeMetrics(window.innerHeight, visualHeight, visualTop, IME_OPEN_THRESHOLD, baselineHeight));
+    const metrics = computeImeMetrics(
+      window.innerHeight,
+      visualHeight,
+      visualTop,
+      IME_OPEN_THRESHOLD,
+      baselineHeight,
+      nativeIme,
+    );
+    applyViewportMetrics(root, metrics);
+    notifyImeOpen(metrics.keyboardOpen);
+    if (metrics.keyboardOpen && !wasOpen) keepFocusedEditableInView();
+    wasOpen = metrics.keyboardOpen;
   };
   const onOrientationChange = (): void => {
     lastWidth = -1;
+    update();
+  };
+  const win = window as unknown as {
+    __alDafterSetNativeIme?: (open: boolean, heightCssPx: number) => void;
+  };
+  win.__alDafterSetNativeIme = (open: boolean, heightCssPx: number): void => {
+    nativeIme = {
+      open: Boolean(open),
+      height: Number.isFinite(heightCssPx) ? Math.max(0, heightCssPx) : 0,
+    };
     update();
   };
   update();
@@ -138,6 +227,7 @@ export function installVisualViewportTracking(): () => void {
   window.addEventListener('resize', update);
   window.addEventListener('orientationchange', onOrientationChange);
   return () => {
+    delete win.__alDafterSetNativeIme;
     viewport?.removeEventListener('resize', update);
     viewport?.removeEventListener('scroll', update);
     window.removeEventListener('resize', update);

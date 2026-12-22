@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, removeTestDir } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openFirstPage, removeTestDir } from './helpers.js';
 import type { ElectronApplication, Page } from './helpers.js';
 
 function collectErrors(page: Page): string[] {
@@ -257,6 +257,7 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     const errors = collectErrors(page);
 
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
 
     // 1) Inline date chip + inline equation chip via slash menu, edit popovers, reload persistence.
     const editor = page.locator('.bn-inline-content').first();
@@ -317,6 +318,7 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     await page.waitForTimeout(600);
     await page.reload();
     await page.waitForSelector('.app-shell');
+    await openFirstPage(page);
     await expect(page.locator('.inline-date-chip').first()).toContainText('Release target');
     await expect(page.locator('.inline-equation').first()).toHaveAttribute('data-equation', 'a^2 + b^2 = c^2');
     await expect(page.locator('.column-list-block[data-columns="3"]')).toHaveCount(1);

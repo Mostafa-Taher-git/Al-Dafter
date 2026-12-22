@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ALDafterApi } from '../shared/api.js';
-import type { UpdateStatus } from '../shared/types.js';
+import type { P2PSyncStatus, UpdateStatus } from '../shared/types.js';
 
 const api: ALDafterApi = {
   status: () => ipcRenderer.invoke('vault:status'),
@@ -26,6 +26,24 @@ const api: ALDafterApi = {
       return () => { ipcRenderer.removeListener('app:flush-before-close', handler); };
     },
     ackBeforeClose: () => ipcRenderer.send('app:flush-before-close-ack'),
+  },
+  desktop: {
+    getSettings: () => ipcRenderer.invoke('desktop:get-settings'),
+    setKeepInBackground: (enabled) => ipcRenderer.invoke('desktop:set-keep-in-background', Boolean(enabled)),
+    setLaunchAtLogin: (enabled) => ipcRenderer.invoke('desktop:set-launch-at-login', Boolean(enabled)),
+    reportSyncStatus: (status: P2PSyncStatus) => ipcRenderer.send('desktop:report-sync-status', status),
+    hideToTray: () => ipcRenderer.invoke('desktop:hide-to-tray'),
+    quit: () => ipcRenderer.invoke('desktop:quit'),
+    onSystemResume: (listener) => {
+      const handler = (): void => listener();
+      ipcRenderer.on('app:system-resume', handler);
+      return () => { ipcRenderer.removeListener('app:system-resume', handler); };
+    },
+    onSettingsChanged: (listener) => {
+      const handler = (_event: unknown, patch: { keepInBackground?: boolean; launchAtLogin?: boolean }): void => listener(patch);
+      ipcRenderer.on('desktop:settings-changed', handler);
+      return () => { ipcRenderer.removeListener('desktop:settings-changed', handler); };
+    },
   },
   zoom: (() => {
     let factor = 1;
