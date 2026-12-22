@@ -116,6 +116,9 @@ const api: ALDafterApi = {
     getBytes: (id) => ipcRenderer.invoke('assets:get-bytes', id),
     resolve: (id) => ipcRenderer.invoke('assets:resolve', id),
     openInApp: (id, filename) => ipcRenderer.invoke('assets:open-in-app', { id, filename }),
+    pickLocalFile: () => ipcRenderer.invoke('assets:pick-local-file'),
+    readLocalFile: (localPath) => ipcRenderer.invoke('assets:read-local-file', localPath),
+    openLocalFile: (localPath) => ipcRenderer.invoke('assets:open-local-file', localPath),
     delete: (id) => ipcRenderer.invoke('assets:delete', id),
   },
   p2p: {

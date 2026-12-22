@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { createReactBlockSpec } from '@blocknote/react';
 import {
-  Check, ChevronDown, Download, ExternalLink, Eye, FileUp, LayoutGrid, Link2,
+  Check, ChevronDown, Download, ExternalLink, Eye, FileUp, FolderOpen, HardDrive, LayoutGrid, Link2,
   Maximize2, Minimize2, Rows3, Upload, X,
 } from 'lucide-react';
 import { MAX_AUTO_SYNC_SIZE } from '../../../shared/asset-limits.js';
@@ -31,16 +31,17 @@ function parseMeta(raw: string): DocumentMeta {
   }
 }
 
-function metaSummaryChips(meta: DocumentMeta, size: number, family: string): string[] {
+function metaSummaryChips(meta: DocumentMeta, size: number, family: string, isLinkedLocal = false): string[] {
   const chips: string[] = [];
-  if (meta.pageCount) chips.push(`${meta.pageCount} ${family === 'illustrator' ? 'artboard' : 'page'}${meta.pageCount === 1 ? '' : 's'}`);
+  if (meta.pageCount) chips.push(`${meta.pageCount} ${family === 'illustrator' || family === 'xd' ? 'artboard' : 'page'}${meta.pageCount === 1 ? '' : 's'}`);
   if (meta.slideCount) chips.push(`${meta.slideCount} slide${meta.slideCount === 1 ? '' : 's'}`);
   if (meta.sheetCount) chips.push(`${meta.sheetCount} sheet${meta.sheetCount === 1 ? '' : 's'}`);
   if (meta.width && meta.height) chips.push(`${meta.width}×${meta.height}${meta.colorMode ? ` ${meta.colorMode}` : ''}`);
   if (!chips.length && meta.summary) chips.push(meta.summary);
   const sizeLabel = formatFileSize(size);
   if (sizeLabel) chips.push(sizeLabel);
-  if (size > MAX_AUTO_SYNC_SIZE) chips.push('Local only');
+  if (isLinkedLocal) chips.push('Linked on disk');
+  else if (size > MAX_AUTO_SYNC_SIZE) chips.push('Local only');
   return chips;
 }
 
@@ -71,6 +72,7 @@ export const documentFileSpec = createReactBlockSpec(
       fileMime: { default: '' },
       previewAssetId: { default: '' },
       metaJson: { default: '' },
+      localPath: { default: '' },
     },
   },
   {
@@ -78,6 +80,7 @@ export const documentFileSpec = createReactBlockSpec(
       const ui = useEditorUI();
       const isMobile = useMobilePlatform();
       const url = String(block.props.url ?? '');
+      const localPath = String(block.props.localPath ?? '');
       const name = String(block.props.name ?? '');
       const caption = String(block.props.caption ?? '');
       const storedMode = String(block.props.displayMode ?? '') as '' | FileDisplayMode;
@@ -90,7 +93,8 @@ export const documentFileSpec = createReactBlockSpec(
 
       const [uploading, setUploading] = useState(false);
       const [uploadProgress, setUploadProgress] = useState(0);
-      const [uploadTab, setUploadTab] = useState<'upload' | 'link'>('upload');
+      const [uploadTab, setUploadTab] = useState<'upload' | 'local' | 'link'>('upload');
+      const [localMissing, setLocalMissing] = useState(false);
       const [linkDraft, setLinkDraft] = useState('');
       const [dragging, setDragging] = useState(false);
       const [fullscreen, setFullscreen] = useState(false);
@@ -127,18 +131,31 @@ export const documentFileSpec = createReactBlockSpec(
         return () => observer.disconnect();
       }, [inViewport, url]);
 
-      // Inspect leading magic bytes lazily whenever the local asset reference changes.
+      const effectiveAssetRef = localPath ? `local:${localPath}` : url;
+      const supportsDesktopLocalFiles = typeof api.assets.pickLocalFile === 'function';
+
+      // Inspect leading magic bytes lazily whenever the local asset / linked local path changes.
       useEffect(() => {
-        if (!url.startsWith('asset:')) {
+        if (!effectiveAssetRef.startsWith('asset:') && !effectiveAssetRef.startsWith('local:')) {
           setHeaderBytes(null);
+          setLocalMissing(false);
           return;
         }
         let cancelled = false;
-        void loadAssetBytes(url).then((res) => {
-          if (!cancelled && res) setHeaderBytes(res.bytes.subarray(0, 64));
-        }).catch(() => undefined);
+        void loadAssetBytes(effectiveAssetRef).then((res) => {
+          if (cancelled) return;
+          if (res) {
+            setLocalMissing(false);
+            setHeaderBytes(res.bytes.subarray(0, 64));
+          } else if (localPath) {
+            setLocalMissing(true);
+            setHeaderBytes(null);
+          }
+        }).catch(() => {
+          if (!cancelled && localPath) setLocalMissing(true);
+        });
         return () => { cancelled = true; };
-      }, [url]);
+      }, [effectiveAssetRef, localPath]);
 
       // Close fullscreen cleanly on Escape.
       useEffect(() => {
@@ -154,12 +171,12 @@ export const documentFileSpec = createReactBlockSpec(
       }, [fullscreen]);
 
       const format = useMemo(
-        () => detectFileFormat(name || url, fileMime, headerBytes),
-        [name, url, fileMime, headerBytes],
+        () => detectFileFormat(name || localPath || url, fileMime, headerBytes),
+        [name, localPath, url, fileMime, headerBytes],
       );
-      const isLocalAsset = url.startsWith('asset:') || url.startsWith('data:');
+      const isLocalAsset = Boolean(localPath && !localMissing) || url.startsWith('asset:') || url.startsWith('data:');
       const LazyViewer = getLazyDocumentViewer(format.family);
-      const canInlineView = Boolean(LazyViewer) && isLocalAsset && (!fileSize || fileSize <= format.maxPreviewBytes);
+      const canInlineView = Boolean(LazyViewer) && isLocalAsset && (Boolean(localPath) || !fileSize || fileSize <= format.maxPreviewBytes);
 
       const effectiveMode: FileDisplayMode = useMemo(() => {
         if (storedMode === 'compact' || storedMode === 'card' || storedMode === 'inline') {
@@ -207,6 +224,7 @@ export const documentFileSpec = createReactBlockSpec(
             : (detected.defaultDesktopMode === 'inline' && hasRegisteredViewer(detected.family) ? 'inline' : detected.defaultDesktopMode === 'inline' ? 'card' : detected.defaultDesktopMode);
           updateFileProps(editor, block.id, {
             url: assetRef,
+            localPath: '',
             name: file.name,
             fileSize: file.size,
             fileMime: file.type || '',
@@ -220,6 +238,43 @@ export const documentFileSpec = createReactBlockSpec(
         } finally {
           setUploading(false);
           setUploadProgress(0);
+        }
+      };
+
+      const handlePickLocalFile = async (): Promise<void> => {
+        if (!api.assets.pickLocalFile) return;
+        try {
+          const picked = await api.assets.pickLocalFile();
+          if (!picked) return;
+          const head = picked.headBytes;
+          setHeaderBytes(head);
+          setLocalMissing(false);
+          const detected = detectFileFormat(picked.name, '', head);
+          const sig = inspectFileSignature(head);
+          const initialMeta: DocumentMeta = sig.psdHeader
+            ? {
+              width: sig.psdHeader.width,
+              height: sig.psdHeader.height,
+              colorMode: sig.psdHeader.colorMode,
+              depth: sig.psdHeader.depth,
+            }
+            : {};
+          const defaultMode: FileDisplayMode = detected.defaultDesktopMode === 'inline' && hasRegisteredViewer(detected.family)
+            ? 'inline'
+            : detected.defaultDesktopMode === 'inline' ? 'card' : detected.defaultDesktopMode;
+          updateFileProps(editor, block.id, {
+            url: '',
+            localPath: picked.localPath,
+            name: picked.name,
+            fileSize: picked.size,
+            fileMime: '',
+            displayMode: defaultMode,
+            lastPage: 1,
+            previewAssetId: '',
+            metaJson: Object.keys(initialMeta).length > 0 ? JSON.stringify(initialMeta) : '',
+          });
+        } catch (error) {
+          ui.onError?.(error instanceof Error ? error.message : String(error));
         }
       };
 
@@ -278,17 +333,24 @@ export const documentFileSpec = createReactBlockSpec(
       };
 
       const canOpenInApp = Boolean(
-        url.startsWith('asset:')
-        && typeof api.assets.openInApp === 'function'
+        ((url.startsWith('asset:') && typeof api.assets.openInApp === 'function')
+          || (localPath && !localMissing && typeof api.assets.openLocalFile === 'function'))
         && format.safeToOpenInApp,
       );
 
       const handleOpenInApp = async (): Promise<void> => {
-        if (!canOpenInApp || !api.assets.openInApp) return;
+        if (!canOpenInApp) return;
         try {
-          const assetId = url.slice('asset:'.length);
-          await api.assets.openInApp(assetId, name || `file.${format.extension || 'bin'}`);
-          showBriefNotice('Opened read-only preview copy in your system app.');
+          if (localPath && api.assets.openLocalFile) {
+            await api.assets.openLocalFile(localPath);
+            showBriefNotice('Opened linked file in your system app.');
+            return;
+          }
+          if (url.startsWith('asset:') && api.assets.openInApp) {
+            const assetId = url.slice('asset:'.length);
+            await api.assets.openInApp(assetId, name || `file.${format.extension || 'bin'}`);
+            showBriefNotice('Opened read-only preview copy in your system app.');
+          }
         } catch (error) {
           ui.onError?.(error instanceof Error ? error.message : String(error));
         }
@@ -342,17 +404,18 @@ export const documentFileSpec = createReactBlockSpec(
         window.addEventListener('pointerup', finish, true);
       };
 
-      const chips = metaSummaryChips(meta, fileSize, format.family);
-      const displayName = name || (url.startsWith('http') ? url : 'Untitled file');
+      const chips = metaSummaryChips(meta, fileSize, format.family, Boolean(localPath));
+      const displayName = name || (localPath ? localPath.split(/[\\/]/).pop() : '') || (url.startsWith('http') ? url : 'Untitled file');
       const activeHeight = liveHeight ?? height;
 
       // Empty upload state (when no file is attached yet).
-      if (!url) {
+      if (!url && !localPath) {
         return (
           <div
             ref={containerRef}
             className={`doc-file-empty${dragging ? ' is-dragging' : ''}`}
             contentEditable={false}
+            onMouseDown={(e) => e.stopPropagation()}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
@@ -366,6 +429,11 @@ export const documentFileSpec = createReactBlockSpec(
               <button type="button" role="tab" aria-selected={uploadTab === 'upload'} className={uploadTab === 'upload' ? 'is-active' : ''} onClick={() => setUploadTab('upload')}>
                 <Upload size={13} />Upload file
               </button>
+              {supportsDesktopLocalFiles && (
+                <button type="button" role="tab" aria-selected={uploadTab === 'local'} className={uploadTab === 'local' ? 'is-active' : ''} onClick={() => setUploadTab('local')}>
+                  <HardDrive size={13} />Link local file
+                </button>
+              )}
               <button type="button" role="tab" aria-selected={uploadTab === 'link'} className={uploadTab === 'link' ? 'is-active' : ''} onClick={() => setUploadTab('link')}>
                 <Link2 size={13} />Embed link
               </button>
@@ -379,6 +447,17 @@ export const documentFileSpec = createReactBlockSpec(
                 </div>
                 <button type="button" className="secondary-button small" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
                   Choose file
+                </button>
+              </div>
+            ) : uploadTab === 'local' ? (
+              <div className="doc-file-empty-body">
+                <HardDrive size={20} aria-hidden="true" />
+                <div>
+                  <strong>Link a file directly from your hard drive</strong>
+                  <span>Ideal for large .psd, .aep, .prproj, or .pdf files · Zero vault bloat</span>
+                </div>
+                <button type="button" className="secondary-button small" onClick={() => void handlePickLocalFile()}>
+                  <FolderOpen size={13} /> Browse disk
                 </button>
               </div>
             ) : (
@@ -454,7 +533,7 @@ export const documentFileSpec = createReactBlockSpec(
         return (
           <Suspense fallback={<div className="doc-viewer-status">Loading {format.label} viewer…</div>}>
             <LazyViewer
-              assetUrl={url}
+              assetUrl={effectiveAssetRef}
               name={displayName}
               mime={fileMime}
               format={format}
@@ -589,6 +668,17 @@ export const documentFileSpec = createReactBlockSpec(
             </div>
           )}
 
+          {localPath && localMissing && (
+            <div className="doc-linked-missing-banner" role="status" onMouseDown={(e) => e.stopPropagation()}>
+              <HardDrive size={13} aria-hidden="true" />
+              <span>Linked on another device or moved on disk{previewAssetId ? ' · Showing cached preview' : ''}.</span>
+              {supportsDesktopLocalFiles && (
+                <button type="button" className="doc-pill-btn is-primary" onClick={() => void handlePickLocalFile()}>
+                  Relink file
+                </button>
+              )}
+            </div>
+          )}
           {notice && <div className="doc-file-notice" role="status">{notice}</div>}
           {caption && <div className="doc-file-caption" dir="auto">{caption}</div>}
 

@@ -108,6 +108,9 @@ export interface ALDafterApi {
     getBytes(id: string): Promise<{ mime: string; size: number; bytes: Uint8Array } | null>;
     resolve(id: string): Promise<string>;
     openInApp?(id: string, filename: string): Promise<{ path: string; readOnly: boolean }>;
+    pickLocalFile?(): Promise<{ localPath: string; name: string; size: number; headBytes: Uint8Array } | null>;
+    readLocalFile?(localPath: string): Promise<{ exists: boolean; size: number; bytes: Uint8Array; partial: boolean }>;
+    openLocalFile?(localPath: string): Promise<{ path: string }>;
     delete(id: string): Promise<void>;
   };
   p2p: {

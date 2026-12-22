@@ -1,8 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell, type WebContents } from 'electron';
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getDataDir } from '../shared/data/paths.js';
 import { Vault } from '../shared/data/vault.js';
@@ -425,6 +425,69 @@ function registerIpc(): void {
     const err = await shell.openPath(filePath);
     if (err) throw new Error(err);
     return { path: filePath, readOnly: true };
+  });
+  const isApprovedLocalPath = (candidate: string): string | null => {
+    const clean = typeof candidate === 'string' ? normalize(candidate.trim()) : '';
+    if (!clean || !isAbsolute(clean) || clean.includes('\0')) return null;
+    const approved = requireVault().getSetting<string[]>('linked-local-paths', []);
+    if (approved.some((item) => normalize(item) === clean)) return clean;
+    return null;
+  };
+  ipcMain.handle('assets:pick-local-file', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined;
+    const picked = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0]!, {
+      title: 'Link a local file (stored on your disk, not copied into SQLite)',
+      properties: ['openFile'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const localPath = normalize(picked.filePaths[0]);
+    const stats = statSync(localPath);
+    if (!stats.isFile()) throw new Error('Select a file, not a folder.');
+    const headBuf = Buffer.alloc(Math.min(64, stats.size));
+    if (headBuf.byteLength > 0) {
+      const fd = openSync(localPath, 'r');
+      try { readSync(fd, headBuf, 0, headBuf.byteLength, 0); } finally { closeSync(fd); }
+    }
+    const existing = requireVault().getSetting<string[]>('linked-local-paths', []);
+    if (!existing.some((item) => normalize(item) === localPath)) {
+      requireVault().setSetting('linked-local-paths', [...existing.slice(-499), localPath]);
+    }
+    return {
+      localPath,
+      name: basename(localPath),
+      size: stats.size,
+      headBytes: new Uint8Array(headBuf),
+    };
+  });
+  ipcMain.handle('assets:read-local-file', (_event, rawPath: string) => {
+    const approvedPath = isApprovedLocalPath(rawPath);
+    if (!approvedPath || !existsSync(approvedPath)) {
+      return { exists: false, size: 0, bytes: new Uint8Array(0), partial: false };
+    }
+    const stats = statSync(approvedPath);
+    if (!stats.isFile()) return { exists: false, size: 0, bytes: new Uint8Array(0), partial: false };
+    const fullLimit = 64 * 1024 * 1024;
+    if (stats.size <= fullLimit) {
+      return { exists: true, size: stats.size, bytes: new Uint8Array(readFileSync(approvedPath)), partial: false };
+    }
+    // For huge (>64 MiB) linked designer files, read only the first 4 MiB header/thumbnail slice.
+    const sliceLen = Math.min(stats.size, 4 * 1024 * 1024);
+    const slice = Buffer.alloc(sliceLen);
+    const fd = openSync(approvedPath, 'r');
+    try { readSync(fd, slice, 0, sliceLen, 0); } finally { closeSync(fd); }
+    return { exists: true, size: stats.size, bytes: new Uint8Array(slice), partial: true };
+  });
+  ipcMain.handle('assets:open-local-file', async (_event, rawPath: string) => {
+    const approvedPath = isApprovedLocalPath(rawPath);
+    if (!approvedPath || !existsSync(approvedPath)) {
+      throw new Error('This linked file could not be found on this device. Click Relink to locate it.');
+    }
+    if (!isSafeOpenInAppExtension(basename(approvedPath))) {
+      throw new Error('This file type cannot be opened directly in an external app for security reasons.');
+    }
+    const err = await shell.openPath(approvedPath);
+    if (err) throw new Error(err);
+    return { path: approvedPath };
   });
   ipcMain.handle('assets:delete', (_event, id: string) => requireVault().deleteAsset(id));
   ipcMain.handle('p2p:load-state', (_event, roomId: string) => {

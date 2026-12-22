@@ -63,6 +63,7 @@
     "@radix-ui/react-tooltip": "^1.4.3",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.32",
+    "ag-psd": "^34.2.8",
     "electron-updater": "6.8.11",
     "fflate": "^0.8.4",
     "html-to-text": "10.0.1",

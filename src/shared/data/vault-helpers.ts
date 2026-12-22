@@ -464,7 +464,8 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
         result.lastPage = Math.max(1, Math.min(100_000, Math.round(source.lastPage)));
       }
       if (typeof source.fileSize === 'number' && Number.isFinite(source.fileSize)) {
-        result.fileSize = Math.max(0, Math.min(MAX_ATTACHMENT_SIZE, Math.round(source.fileSize)));
+        const sizeCap = typeof source.localPath === 'string' && source.localPath ? 100 * 1024 * 1024 * 1024 : MAX_ATTACHMENT_SIZE;
+        result.fileSize = Math.max(0, Math.min(sizeCap, Math.round(source.fileSize)));
       }
       if (typeof source.fileMime === 'string' && source.fileMime) {
         result.fileMime = source.fileMime.slice(0, 200);
@@ -473,7 +474,10 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
         result.previewAssetId = source.previewAssetId;
       }
       if (typeof source.metaJson === 'string' && source.metaJson) {
-        result.metaJson = source.metaJson.slice(0, 16_000);
+        result.metaJson = source.metaJson.slice(0, 64_000);
+      }
+      if (typeof source.localPath === 'string' && source.localPath) {
+        result.localPath = source.localPath.slice(0, 1024);
       }
     }
   }

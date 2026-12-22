@@ -406,6 +406,7 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
         fileMime: String(data.fileMime ?? ''),
         previewAssetId: String(data.previewAssetId ?? ''),
         metaJson: typeof data.metaJson === 'string' ? data.metaJson : '',
+        localPath: typeof data.localPath === 'string' ? data.localPath : '',
       },
     };
     case 'table': {
@@ -550,6 +551,7 @@ function recordData(block: AnyBlock, depth: number): Json {
       if (props.fileMime) data.fileMime = String(props.fileMime);
       if (props.previewAssetId) data.previewAssetId = String(props.previewAssetId);
       if (props.metaJson) data.metaJson = String(props.metaJson);
+      if (props.localPath) data.localPath = String(props.localPath);
       break;
     }
     case 'table': data.rows = rowsFromTableContent(block.content); data.tableJson = JSON.stringify(block.content); break;

@@ -52,7 +52,8 @@ describe('File signature inspection & safe Open-in-App allowlist', () => {
     const psdFmt = detectFileFormat('hero.psd', '', psdHead);
     expect(psdFmt.family).toBe('photoshop');
     expect(psdFmt.badge).toBe('Ps');
-    expect(psdFmt.defaultDesktopMode).toBe('card');
+    expect(psdFmt.defaultDesktopMode).toBe('inline');
+    expect(psdFmt.defaultMobileMode).toBe('card');
 
     expect(detectFileFormat('report.docx').family).toBe('word');
     expect(detectFileFormat('budget.xlsx').family).toBe('excel');

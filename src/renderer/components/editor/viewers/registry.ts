@@ -29,6 +29,16 @@ const REGISTRATIONS: ReadonlyArray<DocumentViewerRegistration> = [
     load: () => import('./PresentationDocumentViewer'),
   },
   {
+    id: 'photoshop',
+    families: ['photoshop'],
+    load: () => import('./PsdDocumentViewer'),
+  },
+  {
+    id: 'adobe-preview',
+    families: ['xd', 'indesign', 'eps'],
+    load: () => import('./AdobePreviewViewer'),
+  },
+  {
     id: 'svg',
     families: ['svg'],
     load: () => import('./SafeSvgViewer'),

@@ -198,7 +198,7 @@ export function detectFileFormat(name: string, mime = '', headerBytes?: Uint8Arr
       accent: '#31A8FF',
       extension: ext || 'psd',
       supportsInlineView: true,
-      defaultDesktopMode: 'card',
+      defaultDesktopMode: 'inline',
       defaultMobileMode: 'card',
       maxPreviewBytes: MAX_PREVIEW_SIZE.adobe,
       safeToOpenInApp,
@@ -305,10 +305,10 @@ export function detectFileFormat(name: string, mime = '', headerBytes?: Uint8Arr
 
   // Adobe InDesign, XD, After Effects, Premiere Pro, EPS
   if (signature === 'indd' || ext === 'indd') {
-    return { family: 'indesign', badge: 'Id', label: 'Adobe InDesign', accent: '#FF3366', extension: 'indd', supportsInlineView: false, defaultDesktopMode: 'card', defaultMobileMode: 'card', maxPreviewBytes: MAX_PREVIEW_SIZE.adobe, safeToOpenInApp, signature };
+    return { family: 'indesign', badge: 'Id', label: 'Adobe InDesign', accent: '#FF3366', extension: 'indd', supportsInlineView: true, defaultDesktopMode: 'inline', defaultMobileMode: 'card', maxPreviewBytes: MAX_PREVIEW_SIZE.adobe, safeToOpenInApp, signature };
   }
   if (ext === 'xd') {
-    return { family: 'xd', badge: 'Xd', label: 'Adobe XD', accent: '#FF61F6', extension: 'xd', supportsInlineView: false, defaultDesktopMode: 'card', defaultMobileMode: 'card', maxPreviewBytes: MAX_PREVIEW_SIZE.adobe, safeToOpenInApp, signature };
+    return { family: 'xd', badge: 'Xd', label: 'Adobe XD', accent: '#FF61F6', extension: 'xd', supportsInlineView: true, defaultDesktopMode: 'inline', defaultMobileMode: 'card', maxPreviewBytes: MAX_PREVIEW_SIZE.adobe, safeToOpenInApp, signature };
   }
   if (ext === 'aep') {
     return { family: 'aftereffects', badge: 'Ae', label: 'After Effects', accent: '#9999FF', extension: 'aep', supportsInlineView: false, defaultDesktopMode: 'compact', defaultMobileMode: 'compact', maxPreviewBytes: 0, safeToOpenInApp, signature };
@@ -317,7 +317,7 @@ export function detectFileFormat(name: string, mime = '', headerBytes?: Uint8Arr
     return { family: 'premiere', badge: 'Pr', label: 'Premiere Pro', accent: '#9999FF', extension: 'prproj', supportsInlineView: false, defaultDesktopMode: 'compact', defaultMobileMode: 'compact', maxPreviewBytes: 0, safeToOpenInApp, signature };
   }
   if (signature === 'eps' || ext === 'eps') {
-    return { family: 'eps', badge: 'EPS', label: 'EPS Vector', accent: '#FF9A00', extension: 'eps', supportsInlineView: false, defaultDesktopMode: 'compact', defaultMobileMode: 'compact', maxPreviewBytes: 0, safeToOpenInApp, signature };
+    return { family: 'eps', badge: 'EPS', label: 'EPS Vector', accent: '#FF9A00', extension: 'eps', supportsInlineView: true, defaultDesktopMode: 'card', defaultMobileMode: 'card', maxPreviewBytes: MAX_PREVIEW_SIZE.adobe, safeToOpenInApp, signature };
   }
 
   // SVG (rendered strictly sanitized as an image, never raw HTML/script execution)

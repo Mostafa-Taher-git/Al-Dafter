@@ -113,8 +113,15 @@ function normalizeAssetReference(reference: string): string {
   try { return new URL(reference.slice(1), document.baseURI).toString(); } catch { return reference; }
 }
 
-export async function loadAssetBytes(reference: string): Promise<{ mime: string; size: number; bytes: Uint8Array } | null> {
+export async function loadAssetBytes(reference: string): Promise<{ mime: string; size: number; bytes: Uint8Array; partial?: boolean } | null> {
   if (!reference) return null;
+  if (reference.startsWith('local:')) {
+    const localPath = reference.slice('local:'.length);
+    if (typeof api.assets.readLocalFile !== 'function') return null;
+    const result = await api.assets.readLocalFile(localPath);
+    if (!result || !result.exists) return null;
+    return { mime: 'application/octet-stream', size: result.size, bytes: result.bytes, partial: result.partial };
+  }
   if (reference.startsWith('asset:')) {
     const id = reference.slice('asset:'.length);
     if (typeof api.assets.getBytes === 'function') {
