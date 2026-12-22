@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ChevronLeft, ChevronRight, Minus, PanelLeft, Plus, RotateCw, Search, X,
+  Bookmark, ChevronLeft, ChevronRight, Highlighter, Link2, Minus, PanelLeft, Plus, Quote, RotateCw, Search, Trash2, X,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { loadAssetBytes } from '../../../assets';
 import { useMobilePlatform } from '../../../viewport';
-import type { DocumentViewerProps } from './types';
+import type { DocumentViewerProps, PdfAnnotation, PdfHighlightColor } from './types';
+
+const HIGHLIGHT_COLORS: ReadonlyArray<{ id: PdfHighlightColor; label: string; swatch: string }> = [
+  { id: 'yellow', label: 'Yellow', swatch: '#facc15' },
+  { id: 'blue', label: 'Blue', swatch: '#60a5fa' },
+  { id: 'green', label: 'Green', swatch: '#4ade80' },
+  { id: 'pink', label: 'Pink', swatch: '#f472b6' },
+];
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -79,7 +86,7 @@ function PdfThumb({ doc, pageNumber, active, onSelect }: {
 }
 
 export default function PdfDocumentViewer({
-  assetUrl, format, height, initialPage, fullscreen, onPageChange, onMeta, onThumbnail, onError,
+  assetUrl, format, height, initialPage, fullscreen, meta, jumpRequest, onPageChange, onMeta, onThumbnail, onInsertQuoteToPage, onCopyPageLink, onError,
 }: DocumentViewerProps): React.ReactElement {
   const isMobile = useMobilePlatform();
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -91,10 +98,16 @@ export default function PdfDocumentViewer({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showThumbs, setShowThumbs] = useState(false);
+  const [showAnnotations, setShowAnnotations] = useState(false);
+  const [selectedText, setSelectedText] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+  const [highlightColor, setHighlightColor] = useState<PdfHighlightColor>('yellow');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [matches, setMatches] = useState<SearchMatch[]>([]);
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+
+  const annotations: PdfAnnotation[] = Array.isArray(meta.annotations) ? meta.annotations : [];
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -176,8 +189,56 @@ export default function PdfDocumentViewer({
     const clamped = Math.max(1, Math.min(numPages, Math.round(next)));
     setPageNumber(clamped);
     setPageInput(String(clamped));
+    setSelectedText('');
     callbacksRef.current.onPageChange(clamped);
   }, [numPages]);
+
+  // Honor external deep-link jumps (`#page=<id>&block=<id>&pdfPage=<N>`).
+  useEffect(() => {
+    if (!jumpRequest || numPages <= 0) return;
+    const clamped = Math.max(1, Math.min(numPages, Math.round(jumpRequest.page)));
+    setPageNumber(clamped);
+    setPageInput(String(clamped));
+  }, [jumpRequest, numPages]);
+
+  const addAnnotation = (quoteText: string, noteText?: string): void => {
+    const cleanQuote = quoteText.trim();
+    const cleanNote = noteText?.trim() || undefined;
+    if (!cleanQuote && !cleanNote) return;
+    const nextItem: PdfAnnotation = {
+      id: `hl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      page: pageNumber,
+      quote: cleanQuote || `Page ${pageNumber} bookmark`,
+      note: cleanNote,
+      color: highlightColor,
+      createdAt: new Date().toISOString(),
+    };
+    callbacksRef.current.onMeta({ annotations: [...annotations, nextItem] });
+    setSelectedText('');
+    setDraftNote('');
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const deleteAnnotation = (id: string): void => {
+    callbacksRef.current.onMeta({ annotations: annotations.filter((item) => item.id !== id) });
+  };
+
+  const captureTextSelection = (): void => {
+    const sel = window.getSelection();
+    const textLayerEl = textLayerRef.current;
+    if (!sel || sel.isCollapsed || !textLayerEl) {
+      setSelectedText('');
+      return;
+    }
+    const anchorInLayer = sel.anchorNode && textLayerEl.contains(sel.anchorNode);
+    const focusInLayer = sel.focusNode && textLayerEl.contains(sel.focusNode);
+    if (!anchorInLayer && !focusInLayer) {
+      setSelectedText('');
+      return;
+    }
+    const picked = sel.toString().replace(/\s+/g, ' ').trim().slice(0, 600);
+    setSelectedText(picked);
+  };
 
   // Render active page canvas + selectable TextLayer (supports copy + RTL + search highlight).
   useEffect(() => {
@@ -249,11 +310,20 @@ export default function PdfDocumentViewer({
               viewport: cssViewport,
             });
             await textLayerInstance.render();
-            if (!cancelled && searchQuery.trim()) {
+            if (!cancelled) {
               const needle = searchQuery.trim().toLowerCase();
+              const pageAnns = annotations.filter((item) => item.page === pageNumber && item.quote.trim().length >= 3);
               for (const span of Array.from(textLayerEl.querySelectorAll('span'))) {
-                if ((span.textContent ?? '').toLowerCase().includes(needle)) {
+                const raw = (span.textContent ?? '').toLowerCase();
+                if (needle && raw.includes(needle)) {
                   span.classList.add('is-pdf-match');
+                }
+                const hit = pageAnns.find((ann) => {
+                  const q = ann.quote.toLowerCase();
+                  return raw.trim().length >= 2 && (q.includes(raw.trim()) || raw.includes(q));
+                });
+                if (hit) {
+                  span.classList.add('is-pdf-annotated', `is-hl-${hit.color}`);
                 }
               }
             }
@@ -267,7 +337,7 @@ export default function PdfDocumentViewer({
       try { renderTask?.cancel(); } catch { /* ignore */ }
       try { textLayerInstance?.cancel(); } catch { /* ignore */ }
     };
-  }, [pdfDoc, pageNumber, zoom, rotation, stageWidth, isMobile, searchQuery]);
+  }, [pdfDoc, pageNumber, zoom, rotation, stageWidth, isMobile, searchQuery, annotations]);
 
   // Cancellable multi-page text search across the PDF.
   useEffect(() => {
@@ -385,6 +455,28 @@ export default function PdfDocumentViewer({
           <button type="button" className="icon-button small" aria-label="Rotate page" title="Rotate 90°" onClick={() => setRotation((r) => (r + 90) % 360)}>
             <RotateCw size={13} />
           </button>
+          {onCopyPageLink && (
+            <button
+              type="button"
+              className="icon-button small"
+              aria-label={`Copy link to ${unitLabel.toLowerCase()} ${pageNumber}`}
+              title={`Copy link to ${unitLabel.toLowerCase()} ${pageNumber}`}
+              onClick={() => onCopyPageLink(pageNumber)}
+            >
+              <Link2 size={14} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`doc-pill-btn${showAnnotations ? ' is-active' : ''}`}
+            aria-label="Toggle notes and highlights"
+            aria-expanded={showAnnotations}
+            title="Notes & highlights"
+            onClick={() => setShowAnnotations((v) => !v)}
+          >
+            <Bookmark size={13} />
+            <span>Notes{annotations.length > 0 ? ` (${annotations.length})` : ''}</span>
+          </button>
           <button
             type="button"
             className={`icon-button small${searchOpen ? ' is-active' : ''}`}
@@ -399,6 +491,36 @@ export default function PdfDocumentViewer({
           </button>
         </div>
       </div>
+
+      {selectedText && (
+        <div className="doc-pdf-selection-bar" onMouseDown={(e) => e.stopPropagation()}>
+          <Highlighter size={13} aria-hidden="true" />
+          <span className="doc-pdf-selection-excerpt" title={selectedText}>"{selectedText}"</span>
+          <div className="doc-hl-swatches" role="radiogroup" aria-label="Highlight color">
+            {HIGHLIGHT_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={highlightColor === c.id}
+                aria-label={`${c.label} highlight`}
+                className={`doc-hl-swatch${highlightColor === c.id ? ' is-active' : ''}`}
+                style={{ background: c.swatch }}
+                onClick={() => setHighlightColor(c.id)}
+              />
+            ))}
+          </div>
+          <button type="button" className="doc-pill-btn is-primary" onClick={() => { addAnnotation(selectedText); setShowAnnotations(true); }}>
+            <Highlighter size={12} /><span>Highlight</span>
+          </button>
+          {onInsertQuoteToPage && (
+            <button type="button" className="doc-pill-btn" onClick={() => { onInsertQuoteToPage(selectedText, pageNumber); setSelectedText(''); }}>
+              <Quote size={12} /><span>Quote to page</span>
+            </button>
+          )}
+          <button type="button" className="icon-button small" aria-label="Dismiss selection" onClick={() => setSelectedText('')}><X size={12} /></button>
+        </div>
+      )}
 
       {searchOpen && (
         <div className="doc-pdf-searchbar" onMouseDown={(e) => e.stopPropagation()}>
@@ -434,7 +556,7 @@ export default function PdfDocumentViewer({
           </aside>
         )}
 
-        <div ref={stageRef} className="doc-pdf-stage">
+        <div ref={stageRef} className="doc-pdf-stage" onMouseUp={captureTextSelection} onKeyUp={captureTextSelection}>
           {loading && <div className="doc-viewer-status">Rendering {unitLabel.toLowerCase()}…</div>}
           {!loading && loadError && <div className="doc-viewer-status is-error">{loadError}</div>}
           {!loading && !loadError && (
@@ -444,7 +566,93 @@ export default function PdfDocumentViewer({
             </div>
           )}
         </div>
+
+        {showAnnotations && (
+          <aside className="pdf-notes-panel" aria-label="PDF notes and highlights" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="psd-layers-header">
+              <Bookmark size={12} /> Notes &amp; Highlights ({annotations.length})
+              <button type="button" className="icon-button small" style={{ marginInlineStart: 'auto' }} aria-label="Close notes panel" onClick={() => setShowAnnotations(false)}>
+                <X size={12} />
+              </button>
+            </div>
+            <form
+              className="pdf-note-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addAnnotation(selectedText, draftNote);
+              }}
+            >
+              <div className="pdf-note-composer-top">
+                <span>{unitLabel} {pageNumber}</span>
+                <div className="doc-hl-swatches">
+                  {HIGHLIGHT_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={`${c.label} highlight`}
+                      className={`doc-hl-swatch${highlightColor === c.id ? ' is-active' : ''}`}
+                      style={{ background: c.swatch }}
+                      onClick={() => setHighlightColor(c.id)}
+                    />
+                  ))}
+                </div>
+              </div>
+              <textarea
+                rows={2}
+                value={draftNote}
+                onChange={(e) => setDraftNote(e.target.value)}
+                placeholder={selectedText ? `Add note for "${selectedText.slice(0, 36)}…"` : `Bookmark or note for ${unitLabel.toLowerCase()} ${pageNumber}…`}
+                aria-label="PDF highlight note"
+              />
+              <button type="submit" className="doc-pill-btn is-primary" disabled={!selectedText && !draftNote.trim()}>
+                <Highlighter size={12} /><span>Save on {unitLabel.toLowerCase()} {pageNumber}</span>
+              </button>
+            </form>
+            <div className="psd-layers-scroll">
+              {annotations.length === 0 ? (
+                <div className="pdf-notes-empty">Select text on any page to highlight it, or save a page bookmark above.</div>
+              ) : (
+                annotations.map((ann) => (
+                  <div key={ann.id} className={`pdf-note-card is-hl-${ann.color}`}>
+                    <button type="button" className="pdf-note-card-main" onClick={() => goToPage(ann.page)}>
+                      <span className="pdf-note-page">{unitLabel} {ann.page}</span>
+                      <blockquote dir="auto">{ann.quote}</blockquote>
+                      {ann.note && <p dir="auto">{ann.note}</p>}
+                    </button>
+                    <div className="pdf-note-card-actions">
+                      {onInsertQuoteToPage && (
+                        <button type="button" className="icon-button small" title="Send quote to page" aria-label="Send quote to page" onClick={() => onInsertQuoteToPage(ann.quote, ann.page, ann.note)}>
+                          <Quote size={12} />
+                        </button>
+                      )}
+                      {onCopyPageLink && (
+                        <button type="button" className="icon-button small" title={`Copy link to ${unitLabel.toLowerCase()} ${ann.page}`} aria-label={`Copy link to page ${ann.page}`} onClick={() => onCopyPageLink(ann.page)}>
+                          <Link2 size={12} />
+                        </button>
+                      )}
+                      <button type="button" className="icon-button small" title="Delete highlight" aria-label="Delete highlight" onClick={() => deleteAnnotation(ann.id)}>
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
+        )}
       </div>
+
+      {fullscreen && isMobile && numPages > 0 && (
+        <div className="doc-mobile-touch-pill" role="toolbar" aria-label="Mobile reader controls" onMouseDown={(e) => e.stopPropagation()}>
+          <button type="button" aria-label={`Previous ${unitLabel.toLowerCase()}`} disabled={pageNumber <= 1} onClick={() => goToPage(pageNumber - 1)}><ChevronLeft size={18} /></button>
+          <span className="doc-mobile-pill-label">{pageNumber} / {numPages}</span>
+          <button type="button" aria-label={`Next ${unitLabel.toLowerCase()}`} disabled={pageNumber >= numPages} onClick={() => goToPage(pageNumber + 1)}><ChevronRight size={18} /></button>
+          <span className="doc-mobile-pill-sep" aria-hidden="true" />
+          <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +((z === 'fit' ? 1 : z) - 0.25).toFixed(2)))}><Minus size={16} /></button>
+          <button type="button" className="doc-mobile-pill-fit" onClick={() => setZoom('fit')}>{zoom === 'fit' ? 'Fit' : `${Math.round(zoom * 100)}%`}</button>
+          <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(3, +((z === 'fit' ? 1 : z) + 0.25).toFixed(2)))}><Plus size={16} /></button>
+        </div>
+      )}
     </div>
   );
 }

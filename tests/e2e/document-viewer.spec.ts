@@ -69,6 +69,28 @@ test('Unified Pro File block renders multi-page PDF offline with Text Layer, sea
     await docBlock.getByRole('button', { name: 'Next page' }).click();
     await expect(docBlock.locator('.pdf-text-layer')).toContainText('Page Two Omega Findings', { timeout: 10000 });
 
+    // Phase 4: Save a note/bookmark on Page 2, send quote to page, and verify deep-link jump from Page 1 -> Page 2!
+    await docBlock.getByRole('button', { name: 'Toggle notes and highlights' }).click();
+    await docBlock.getByLabel('PDF highlight note').fill('Key Omega finding on page 2');
+    await docBlock.getByRole('button', { name: /Save on page 2/i }).click();
+    await expect(docBlock.locator('.pdf-note-card')).toContainText('Key Omega finding on page 2');
+    await docBlock.getByRole('button', { name: 'Send quote to page' }).first().click();
+    const quoteLink = page.locator('.bn-block-content[data-content-type="quote"] a').first();
+    await expect(page.locator('.bn-block-content[data-content-type="quote"]')).toContainText('Research-Guide.pdf · p. 2');
+    const deepHash = await quoteLink.getAttribute('href');
+    expect(deepHash).toMatch(/#page=.+&block=.+&pdfPage=2/);
+    await docBlock.getByRole('button', { name: 'Copy link to page 2' }).first().click();
+    await docBlock.getByRole('button', { name: 'Previous page' }).click();
+    await expect(docBlock.locator('.pdf-text-layer')).toContainText('Page One Alpha Document', { timeout: 10000 });
+    // Trigger hash deep-link jump back to Page 2, then clear hash before cold-reload check.
+    await page.evaluate((h) => {
+      window.location.hash = '#page=temp';
+      window.location.hash = h!;
+    }, deepHash);
+    await expect(docBlock.locator('.pdf-text-layer')).toContainText('Page Two Omega Findings', { timeout: 10000 });
+    await page.evaluate(() => { window.history.replaceState(null, '', window.location.pathname); });
+    await docBlock.getByRole('button', { name: 'Close notes panel' }).click();
+
     // Switch Display as -> Card -> Compact -> Inline View.
     await docBlock.getByRole('button', { name: 'Change display mode' }).click();
     await page.getByRole('menuitemradio', { name: /Card/ }).click();

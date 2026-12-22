@@ -3,6 +3,17 @@ import type { DetectedFileFormat, DocumentFileFamily } from '../../../../shared/
 
 export type FileDisplayMode = 'compact' | 'card' | 'inline';
 
+export type PdfHighlightColor = 'yellow' | 'blue' | 'green' | 'pink';
+
+export interface PdfAnnotation {
+  id: string;
+  page: number;
+  quote: string;
+  note?: string;
+  color: PdfHighlightColor;
+  createdAt: string;
+}
+
 export interface DocumentMeta {
   pageCount?: number;
   sheetCount?: number;
@@ -12,9 +23,11 @@ export interface DocumentMeta {
   colorMode?: string;
   depth?: number;
   summary?: string;
+  annotations?: PdfAnnotation[];
 }
 
 export interface DocumentViewerProps {
+  blockId: string;
   assetUrl: string;
   name: string;
   mime: string;
@@ -23,9 +36,13 @@ export interface DocumentViewerProps {
   height: number;
   initialPage: number;
   fullscreen: boolean;
+  meta: DocumentMeta;
+  jumpRequest?: { page: number; nonce: number } | null;
   onPageChange: (page: number) => void;
   onMeta: (meta: DocumentMeta) => void;
   onThumbnail?: (blob: Blob) => void;
+  onInsertQuoteToPage?: (quote: string, page: number, note?: string) => void;
+  onCopyPageLink?: (page: number) => void;
   onError: (message: string) => void;
 }
 

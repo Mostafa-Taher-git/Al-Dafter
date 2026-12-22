@@ -12,7 +12,9 @@ import {
 } from '@blocknote/react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
 import { api } from '../../api';
+import { detectFileFormat, inspectFileSignature } from '../../../shared/file-signatures.js';
 import { uploadAsset } from '../../assets';
+import { hasRegisteredViewer } from './viewers/registry';
 import type { BlockKind, BlockRecord, DatabaseViewType, NewBlockInput, PageRecord } from '../../../shared/types.js';
 import { alDafterSchema } from './schema.js';
 import type { AlDafterEditor } from './schema.js';
@@ -2475,18 +2477,69 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         }}
         onDropCapture={(event) => {
           const payload = readPageDrag(event);
-          if (!payload || payload.source !== 'sidebar') return;
-          event.preventDefault();
-          event.stopPropagation();
-          const afterId = pageDropAfterRef.current;
-          setPageDropLine(null);
-          pageDropAfterRef.current = null;
-          endPageDrag();
-          if (locked) {
-            onError('This page is locked. Unlock it before editing.');
+          if (payload && payload.source === 'sidebar') {
+            event.preventDefault();
+            event.stopPropagation();
+            const afterId = pageDropAfterRef.current;
+            setPageDropLine(null);
+            pageDropAfterRef.current = null;
+            endPageDrag();
+            if (locked) {
+              onError('This page is locked. Unlock it before editing.');
+              return;
+            }
+            onPageDrop?.(payload.pageId, afterId);
             return;
           }
-          onPageDrop?.(payload.pageId, afterId);
+          // Intercept OS drops of documents/Office/Adobe files onto the editor canvas
+          // (outside an empty file dropzone) so they create fully enriched Pro File blocks.
+          const files = event.dataTransfer?.files;
+          const targetEl = event.target as HTMLElement | null;
+          if (!locked && files && files.length > 0 && !targetEl?.closest('.doc-file-empty')) {
+            const docFiles = Array.from(files).filter((f) => {
+              const t = (f.type || '').toLowerCase();
+              const isMedia = t.startsWith('image/') && !/svg|photoshop|vnd\.adobe/i.test(t) && !/\.(psd|psb|ai|eps|svg)$/i.test(f.name);
+              const isAv = t.startsWith('audio/') || t.startsWith('video/');
+              return !isMedia && !isAv;
+            });
+            if (docFiles.length > 0) {
+              event.preventDefault();
+              event.stopPropagation();
+              void (async () => {
+                for (const file of docFiles) {
+                  try {
+                    const headBuf = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+                    const detected = detectFileFormat(file.name, file.type, headBuf);
+                    const sig = inspectFileSignature(headBuf);
+                    const initialMeta = sig.psdHeader
+                      ? { width: sig.psdHeader.width, height: sig.psdHeader.height, colorMode: sig.psdHeader.colorMode, depth: sig.psdHeader.depth }
+                      : null;
+                    const assetRef = await uploadAsset(file);
+                    const defaultMode = mobileViewport
+                      ? detected.defaultMobileMode
+                      : (detected.defaultDesktopMode === 'inline' && hasRegisteredViewer(detected.family) ? 'inline' : detected.defaultDesktopMode === 'inline' ? 'card' : detected.defaultDesktopMode);
+                    const anchor = editor.getTextCursorPosition().block ?? editor.document[editor.document.length - 1];
+                    if (anchor) {
+                      editor.insertBlocks([{
+                        type: 'file',
+                        props: {
+                          url: assetRef,
+                          name: file.name,
+                          fileSize: file.size,
+                          fileMime: file.type || '',
+                          displayMode: defaultMode,
+                          lastPage: 1,
+                          metaJson: initialMeta ? JSON.stringify(initialMeta) : '',
+                        },
+                      } as never], anchor, 'after');
+                    }
+                  } catch (err) {
+                    onError(err instanceof Error ? err.message : String(err));
+                  }
+                }
+              })();
+            }
+          }
         }}
       >
         {pageDropLine !== null && <div className="editor-page-drop-line" style={{ top: pageDropLine }} aria-hidden="true" />}

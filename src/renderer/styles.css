@@ -4470,10 +4470,51 @@ html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
 .doc-fullscreen-actions { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 .doc-fullscreen-body { flex: 1; min-height: 0; display: flex; }
 
+/* Phase 4: PDF Highlights, Notes Drawer, Deep Links & Mobile Touch Reader */
+.pdf-text-layer span.is-pdf-annotated { border-radius: 2px; }
+.pdf-text-layer span.is-hl-yellow { background: rgb(250 204 21 / 38%); }
+.pdf-text-layer span.is-hl-blue { background: rgb(96 165 250 / 34%); }
+.pdf-text-layer span.is-hl-green { background: rgb(74 222 128 / 34%); }
+.pdf-text-layer span.is-hl-pink { background: rgb(244 114 182 / 34%); }
+
+.doc-pdf-selection-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--blue) 9%, var(--panel)); color: var(--text); font-size: 12px; }
+.doc-pdf-selection-excerpt { flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); font-style: italic; }
+.doc-hl-swatches { display: inline-flex; align-items: center; gap: 5px; }
+.doc-hl-swatch { width: 15px; height: 15px; padding: 0; border: 1.5px solid transparent; border-radius: 999px; cursor: pointer; transition: transform .1s ease; }
+.doc-hl-swatch:hover { transform: scale(1.12); }
+.doc-hl-swatch.is-active { border-color: var(--text-strong); box-shadow: 0 0 0 1.5px var(--bg); }
+
+.pdf-notes-panel { flex: 0 0 264px; display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+.pdf-note-composer { display: flex; flex-direction: column; gap: 7px; padding: 10px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 55%, var(--panel)); }
+.pdf-note-composer-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--muted); }
+.pdf-note-composer textarea { width: 100%; resize: vertical; min-height: 46px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.pdf-notes-empty { padding: 16px 12px; color: var(--muted); font-size: 11.5px; line-height: 1.5; text-align: center; }
+.pdf-note-card { display: flex; flex-direction: column; margin: 6px 8px; border: 1px solid var(--line); border-inline-start-width: 3px; border-radius: 7px; background: var(--bg); overflow: hidden; }
+.pdf-note-card.is-hl-yellow { border-inline-start-color: #facc15; }
+.pdf-note-card.is-hl-blue { border-inline-start-color: #60a5fa; }
+.pdf-note-card.is-hl-green { border-inline-start-color: #4ade80; }
+.pdf-note-card.is-hl-pink { border-inline-start-color: #f472b6; }
+.pdf-note-card-main { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 8px 10px 6px; border: 0; background: transparent; color: var(--text); text-align: start; cursor: pointer; }
+.pdf-note-card-main:hover { background: color-mix(in srgb, var(--hover) 55%, transparent); }
+.pdf-note-page { color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pdf-note-card-main blockquote { margin: 0; color: var(--text-strong); font-size: 12px; line-height: 1.45; }
+.pdf-note-card-main p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.pdf-note-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 3px 6px 5px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+
+.doc-mobile-touch-pill { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 270; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: color-mix(in srgb, var(--panel-raised) 94%, transparent); box-shadow: 0 10px 30px rgb(0 0 0 / 35%); backdrop-filter: blur(12px); }
+.doc-mobile-touch-pill button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--text-strong); font-size: 13px; font-weight: 600; }
+.doc-mobile-touch-pill button:disabled { opacity: .35; }
+.doc-mobile-touch-pill button:active:not(:disabled) { background: var(--hover); }
+.doc-mobile-pill-label { padding: 0 6px; color: var(--text-strong); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.doc-mobile-pill-sep { width: 1px; height: 22px; margin: 0 4px; background: var(--line-strong); }
+.doc-mobile-pill-fit { min-width: 48px !important; font-size: 12px !important; }
+
 @media (max-width: 640px) {
   .doc-file-compact-main { flex-direction: column; gap: 2px; }
   .doc-file-card { max-width: 100%; }
   .doc-file-card-preview { height: 175px; }
   .doc-fullscreen-header { padding-top: env(safe-area-inset-top); min-height: calc(50px + env(safe-area-inset-top)); }
   .doc-fullscreen-title .doc-file-chips { display: none; }
+  .doc-viewer.is-fullscreen .doc-pdf-body { position: relative; }
+  .pdf-notes-panel, .psd-layers-panel { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(86vw, 310px); box-shadow: -8px 0 28px rgb(0 0 0 / 38%); }
 }

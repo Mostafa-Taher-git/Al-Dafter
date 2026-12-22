@@ -957,7 +957,16 @@ export default function App(): React.ReactElement {
         settingsRef.current = mergedSettings;
         setSettings(mergedSettings);
         setSidebarCollapsed(mergedSettings.sidebarCollapsed);
-        const linkedId = new URLSearchParams(window.location.hash.slice(1)).get('page');
+        const hashParams = new URLSearchParams(window.location.hash.slice(1));
+        const linkedId = hashParams.get('page');
+        const linkedBlockId = hashParams.get('block');
+        const linkedPdfPage = Number(hashParams.get('pdfPage') ?? '');
+        const scheduleDocJump = (targetPageId: string): void => {
+          if (!linkedBlockId || !Number.isFinite(linkedPdfPage) || linkedPdfPage < 1) return;
+          const detail = { pageId: targetPageId, blockId: linkedBlockId, page: Math.round(linkedPdfPage), ts: Date.now() };
+          (window as unknown as { __alDafterPendingDocJump?: typeof detail }).__alDafterPendingDocJump = detail;
+          window.setTimeout(() => window.dispatchEvent(new CustomEvent('al-dafter:jump-document-page', { detail })), 180);
+        };
         const requested = nextPages.find((page) => page.id === linkedId);
         const requestedLock = requested ? getLockedSectionForPage(requested.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current) : null;
         const firstUnlocked = nextPages.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, nextPages, mergedSettings.sidebarGroups, unlockedSectionsRef.current));
@@ -967,10 +976,11 @@ export default function App(): React.ReactElement {
         databasesRef.current = nextDatabases;
         if (requested && !requestedLock) {
           await openPage(requested.id);
+          scheduleDocJump(requested.id);
         } else if (requested && requestedLock) {
           setView({ kind: 'home' });
           recordHistory('home', 'home');
-          requestUnlockSection(requestedLock, () => { void openPage(requested.id); }, `Enter the password for "${requestedLock.name}" to open this page.`);
+          requestUnlockSection(requestedLock, () => { void openPage(requested.id).then(() => scheduleDocJump(requested.id)); }, `Enter the password for "${requestedLock.name}" to open this page.`);
         } else if (landingUnlocked) {
           await openPage(landingUnlocked.id);
         } else if (firstUnlocked) {
@@ -992,9 +1002,24 @@ export default function App(): React.ReactElement {
     const onHashChange = (): void => {
       const params = new URLSearchParams(window.location.hash.slice(1));
       const linkedPageId = params.get('page');
+      const linkedBlockId = params.get('block');
+      const linkedPdfPage = Number(params.get('pdfPage') ?? '');
       if (linkedPageId) {
         const target = pagesRef.current.find((page) => page.id === linkedPageId);
-        if (target) { void openPage(target.id); return; }
+        if (target) {
+          const dispatchJump = (): void => {
+            if (!linkedBlockId || !Number.isFinite(linkedPdfPage) || linkedPdfPage < 1) return;
+            const detail = { pageId: target.id, blockId: linkedBlockId, page: Math.round(linkedPdfPage), ts: Date.now() };
+            (window as unknown as { __alDafterPendingDocJump?: typeof detail }).__alDafterPendingDocJump = detail;
+            window.dispatchEvent(new CustomEvent('al-dafter:jump-document-page', { detail }));
+          };
+          if (activePageIdRef.current === target.id) {
+            dispatchJump();
+          } else {
+            void openPage(target.id).then(() => window.setTimeout(dispatchJump, 180));
+          }
+          return;
+        }
       }
       const linkedDbId = params.get('db');
       if (linkedDbId) {

@@ -15,7 +15,10 @@ import { useEditorUI } from './editor-context';
 import { getLazyDocumentViewer, hasRegisteredViewer } from './viewers/registry';
 import type { DocumentMeta, FileDisplayMode } from './viewers/types';
 
-type AnyEditor = { updateBlock: (...args: never[]) => unknown };
+type AnyEditor = {
+  updateBlock: (...args: never[]) => unknown;
+  insertBlocks?: (...args: never[]) => unknown;
+};
 
 function updateFileProps(editor: AnyEditor, blockId: string, props: Record<string, unknown>): void {
   editor.updateBlock(blockId as never, { props } as never);
@@ -103,6 +106,7 @@ export const documentFileSpec = createReactBlockSpec(
       const [inViewport, setInViewport] = useState(false);
       const [notice, setNotice] = useState<string | null>(null);
       const [headerBytes, setHeaderBytes] = useState<Uint8Array | null>(null);
+      const [jumpRequest, setJumpRequest] = useState<{ page: number; nonce: number } | null>(null);
 
       const containerRef = useRef<HTMLDivElement>(null);
       const fileInputRef = useRef<HTMLInputElement>(null);
@@ -408,6 +412,57 @@ export const documentFileSpec = createReactBlockSpec(
       const displayName = name || (localPath ? localPath.split(/[\\/]/).pop() : '') || (url.startsWith('http') ? url : 'Untitled file');
       const activeHeight = liveHeight ?? height;
 
+      // Deep-link listener: `#page=<pageId>&block=<blockId>&pdfPage=<N>` scrolls to & jumps this document viewer.
+      useEffect(() => {
+        if (!url && !localPath) return;
+        const applyJump = (detail: { blockId?: string; page?: number; ts?: number } | undefined): void => {
+          if (!detail || detail.blockId !== block.id || typeof detail.page !== 'number' || detail.page < 1) return;
+          if (detail.ts && Date.now() - detail.ts > 6000) return;
+          const targetPage = Math.round(detail.page);
+          setInViewport(true);
+          setJumpRequest({ page: targetPage, nonce: Date.now() + Math.random() });
+          updateFileProps(editor, block.id, { lastPage: targetPage });
+          containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (effectiveMode !== 'inline') {
+            if (canInlineView) setFullscreen(true);
+          }
+          const win = window as unknown as { __alDafterPendingDocJump?: { blockId?: string } };
+          if (win.__alDafterPendingDocJump?.blockId === block.id) delete win.__alDafterPendingDocJump;
+        };
+        const pending = (window as unknown as { __alDafterPendingDocJump?: { blockId?: string; page?: number; ts?: number } }).__alDafterPendingDocJump;
+        if (pending?.blockId === block.id) applyJump(pending);
+        const onJump = (event: Event): void => applyJump((event as CustomEvent<{ blockId?: string; page?: number; ts?: number }>).detail);
+        window.addEventListener('al-dafter:jump-document-page', onJump);
+        return () => window.removeEventListener('al-dafter:jump-document-page', onJump);
+      }, [block.id, canInlineView, editor, effectiveMode, localPath, url]);
+
+      const handleCopyPageLink = useCallback((pageNum: number): void => {
+        const hash = `#page=${encodeURIComponent(ui.pageId)}&block=${encodeURIComponent(block.id)}&pdfPage=${pageNum}`;
+        const fullLink = `${window.location.origin}${window.location.pathname}${hash}`;
+        void navigator.clipboard?.writeText(fullLink).catch(() => undefined);
+        showBriefNotice(`Copied link to page ${pageNum}.`);
+      }, [block.id, showBriefNotice, ui.pageId]);
+
+      const handleInsertQuoteToPage = useCallback((quote: string, pageNum: number, note?: string): void => {
+        const cleanQuote = quote.trim();
+        if (!cleanQuote) return;
+        const hash = `#page=${encodeURIComponent(ui.pageId)}&block=${encodeURIComponent(block.id)}&pdfPage=${pageNum}`;
+        const label = `${displayName} · p. ${pageNum}`;
+        const content: Array<Record<string, unknown>> = [
+          { type: 'text', text: `"${cleanQuote}" `, styles: {} },
+          { type: 'link', href: hash, content: [{ type: 'text', text: `(${label})`, styles: { italic: true } }] },
+        ];
+        if (note?.trim()) {
+          content.push({ type: 'text', text: ` — ${note.trim()}`, styles: {} });
+        }
+        try {
+          editor.insertBlocks?.([{ type: 'quote', content }] as never, block.id as never, 'after' as never);
+          showBriefNotice(`Inserted quote from page ${pageNum} into page.`);
+        } catch (err) {
+          ui.onError?.(err instanceof Error ? err.message : 'Could not insert quote into page.');
+        }
+      }, [block.id, displayName, editor, showBriefNotice, ui]);
+
       // Empty upload state (when no file is attached yet).
       if (!url && !localPath) {
         return (
@@ -533,6 +588,7 @@ export const documentFileSpec = createReactBlockSpec(
         return (
           <Suspense fallback={<div className="doc-viewer-status">Loading {format.label} viewer…</div>}>
             <LazyViewer
+              blockId={block.id}
               assetUrl={effectiveAssetRef}
               name={displayName}
               mime={fileMime}
@@ -541,9 +597,13 @@ export const documentFileSpec = createReactBlockSpec(
               height={activeHeight}
               initialPage={lastPage}
               fullscreen={isFull}
+              meta={meta}
+              jumpRequest={jumpRequest}
               onPageChange={handlePageChange}
               onMeta={handleMetaUpdate}
               onThumbnail={handleThumbnail}
+              onInsertQuoteToPage={handleInsertQuoteToPage}
+              onCopyPageLink={handleCopyPageLink}
               onError={handleViewerError}
             />
           </Suspense>
@@ -551,7 +611,7 @@ export const documentFileSpec = createReactBlockSpec(
       };
 
       return (
-        <div ref={containerRef} className={`doc-file-block is-${effectiveMode}`} data-file-family={format.family} contentEditable={false}>
+        <div ref={containerRef} className={`doc-file-block is-${effectiveMode}`} data-file-family={format.family} data-block-id={block.id} contentEditable={false}>
           {effectiveMode === 'compact' && (
             <div className="doc-file-compact" onMouseDown={(e) => e.stopPropagation()}>
               <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>

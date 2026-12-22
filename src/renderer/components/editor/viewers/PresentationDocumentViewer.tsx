@@ -199,6 +199,14 @@ export default function PresentationDocumentViewer({
           )}
         </div>
       </div>
+
+      {fullscreen && isMobile && totalSlides > 0 && (
+        <div className="doc-mobile-touch-pill" role="toolbar" aria-label="Mobile slide controls" onMouseDown={(e) => e.stopPropagation()}>
+          <button type="button" aria-label="Previous slide" disabled={slideIdx <= 0} onClick={() => goToSlide(slideIdx - 1)}><ChevronLeft size={18} /></button>
+          <span className="doc-mobile-pill-label">{slideIdx + 1} / {totalSlides}</span>
+          <button type="button" aria-label="Next slide" disabled={slideIdx >= totalSlides - 1} onClick={() => goToSlide(slideIdx + 1)}><ChevronRight size={18} /></button>
+        </div>
+      )}
     </div>
   );
 }
