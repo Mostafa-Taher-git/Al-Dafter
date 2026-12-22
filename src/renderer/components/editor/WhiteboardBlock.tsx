@@ -398,6 +398,66 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
   };
   const cancelGesture = (): void => { gestureRef.current = null; clearPreview(); };
 
+  // Two-finger pinch-to-zoom & pan on touch screens (1 finger still draws/selects!).
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    let pinchDist = 0;
+    let pinchMidX = 0;
+    let pinchMidY = 0;
+    const onTouchStart = (event: TouchEvent): void => {
+      if (event.touches.length !== 2) return;
+      gestureRef.current = null;
+      clearPreview();
+      const a = event.touches[0]!;
+      const b = event.touches[1]!;
+      pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      pinchMidX = (a.clientX + b.clientX) / 2;
+      pinchMidY = (a.clientY + b.clientY) / 2;
+    };
+    const onTouchMove = (event: TouchEvent): void => {
+      if (event.touches.length !== 2 || pinchDist < 8) return;
+      event.preventDefault();
+      const a = event.touches[0]!;
+      const b = event.touches[1]!;
+      const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      const nextMidX = (a.clientX + b.clientX) / 2;
+      const nextMidY = (a.clientY + b.clientY) / 2;
+      const bounds = svg.getBoundingClientRect();
+      const mx = nextMidX - bounds.left;
+      const my = nextMidY - bounds.top;
+      const current = viewRef.current;
+      const nextScale = clamp(current.scale * (nextDist / pinchDist), MIN_ZOOM, MAX_ZOOM);
+      const ratio = nextScale / current.scale;
+      const dx = nextMidX - pinchMidX;
+      const dy = nextMidY - pinchMidY;
+      pinchDist = nextDist;
+      pinchMidX = nextMidX;
+      pinchMidY = nextMidY;
+      updateView({
+        scale: nextScale,
+        x: mx - (mx - current.x) * ratio + dx,
+        y: my - (my - current.y) * ratio + dy,
+      });
+    };
+    const onTouchEnd = (event: TouchEvent): void => {
+      if (event.touches.length < 2 && pinchDist > 0) {
+        pinchDist = 0;
+        emit({ ...boardRef.current, viewport: viewRef.current });
+      }
+    };
+    svg.addEventListener('touchstart', onTouchStart, { passive: true });
+    svg.addEventListener('touchmove', onTouchMove, { passive: false });
+    svg.addEventListener('touchend', onTouchEnd, { passive: true });
+    svg.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      svg.removeEventListener('touchstart', onTouchStart);
+      svg.removeEventListener('touchmove', onTouchMove);
+      svg.removeEventListener('touchend', onTouchEnd);
+      svg.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, []);
+
   const beginResize = (axis: 'right' | 'bottom' | 'corner', event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault(); event.stopPropagation();
     const bounds = containerRef.current?.querySelector<HTMLElement>('.whiteboard-canvas')?.getBoundingClientRect();

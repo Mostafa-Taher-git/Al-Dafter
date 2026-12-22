@@ -6,6 +6,7 @@ import { api } from '../api';
 import { NotionSelect } from './NotionSelect';
 import { NotionPopover } from './RadixUI';
 import { PageIcon } from './PageIcon';
+import { shouldAutoFocusInput } from '../viewport';
 
 type Section = PageLayout['sections'][number];
 type PanelSection = PageLayout['panelSections'][number];
@@ -477,11 +478,12 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             className="layout-preview-popover"
             role="dialog"
             ariaLabel="Preview page"
+            mobileSheet
             trigger={<button type="button" className="layout-preview-trigger" aria-label="Preview page" aria-expanded={previewOpen}><span>Preview:</span> <b>{previewLabel}</b> <ChevronDown size={12} aria-hidden="true" /></button>}
           >
             <div className="layout-preview-search">
               <Search size={13} aria-hidden="true" />
-              <input autoFocus value={previewQuery} onChange={(event) => setPreviewQuery(event.target.value)} placeholder="Search pages…" aria-label="Search preview pages" />
+              <input autoFocus={shouldAutoFocusInput()} value={previewQuery} onChange={(event) => setPreviewQuery(event.target.value)} placeholder="Search pages…" aria-label="Search preview pages" />
             </div>
             <div className="layout-preview-list" role="listbox" aria-label="Preview pages">
               {previewOptions.slice(0, 80).map((option) => (

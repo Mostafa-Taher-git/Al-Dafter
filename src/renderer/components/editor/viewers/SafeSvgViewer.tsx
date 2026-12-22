@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Grid, Minus, Plus, RotateCcw } from 'lucide-react';
 import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { loadAssetBytes } from '../../../assets';
+import { useTouchGestures } from '../../../hooks/useTouchGestures';
+import { useMobilePlatform } from '../../../viewport';
 import type { DocumentViewerProps } from './types';
 
 function sanitizeSvgStyleText(css: string): string {
@@ -48,13 +50,31 @@ export function sanitizeSvgMarkup(raw: string): string {
 }
 
 export default function SafeSvgViewer({ assetUrl, name, height, fullscreen, onMeta, onError }: DocumentViewerProps): React.ReactElement {
+  const isMobile = useMobilePlatform();
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [checker, setChecker] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const callbacksRef = useRef({ onMeta, onError });
   callbacksRef.current = { onMeta, onError };
+
+  useTouchGestures({
+    ref: stageRef,
+    enabled: isMobile || fullscreen,
+    zoom,
+    minZoom: 0.5,
+    maxZoom: 4,
+    onZoomChange: setZoom,
+    onDoubleTap: () => setZoom((z) => (z > 1.15 ? 1 : 2)),
+    onPanDelta: (dx, dy) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      stage.scrollLeft -= dx;
+      stage.scrollTop -= dy;
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -97,11 +117,29 @@ export default function SafeSvgViewer({ assetUrl, name, height, fullscreen, onMe
           <Grid size={13} /><span>Grid</span>
         </button>
       </div>
-      <div className={`doc-svg-stage${checker ? ' has-checker' : ''}`} style={fullscreen ? undefined : { height: `${Math.max(220, height - 42)}px` }}>
+      <div ref={stageRef} className={`doc-svg-stage${checker ? ' has-checker' : ''}${zoom > 1 ? ' is-zoomed' : ''}${fullscreen && isMobile ? ' has-mobile-pill' : ''}`} style={fullscreen ? undefined : { height: `${Math.max(220, height - 42)}px` }}>
         {loading && <div className="doc-viewer-status">Loading vector preview…</div>}
         {!loading && loadError && <div className="doc-viewer-status is-error">{loadError}</div>}
-        {!loading && !loadError && blobUrl && <img src={blobUrl} alt={name} style={{ transform: `scale(${zoom})` }} draggable={false} />}
+        {!loading && !loadError && blobUrl && (
+          <img
+            src={blobUrl}
+            alt={name}
+            style={zoom > 1
+              ? { width: `${Math.round(zoom * 100)}%`, height: 'auto', maxWidth: 'none', maxHeight: 'none' }
+              : zoom < 1
+                ? { width: `${Math.round(zoom * 100)}%`, height: 'auto' }
+                : undefined}
+            draggable={false}
+          />
+        )}
       </div>
+      {fullscreen && isMobile && (
+        <div className="doc-mobile-touch-pill" role="toolbar" aria-label="Mobile vector controls" onMouseDown={(e) => e.stopPropagation()}>
+          <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}><Minus size={16} /></button>
+          <button type="button" className="doc-mobile-pill-fit" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+          <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))}><Plus size={16} /></button>
+        </div>
+      )}
     </div>
   );
 }

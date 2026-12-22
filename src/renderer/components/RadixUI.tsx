@@ -3,9 +3,9 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Popover from '@radix-ui/react-popover';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { isMobilePlatform } from '../viewport';
-import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, Ref, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, Ref, RefObject, TouchEvent as ReactTouchEvent } from 'react';
 
 /**
  * Shared Radix UI shells. Everything is portaled to document.body, collision-aware and
@@ -189,6 +189,8 @@ export function NotionPopover({
   const modalHost = useContext(ModalLayerContext);
   const asSheet = useIsMobileViewport(mobileSheet);
   const [sheetElement, setSheetElement] = useState<HTMLDivElement | null>(null);
+  const dragStartRef = useRef<{ y: number; time: number; dragging: boolean } | null>(null);
+  const [dragY, setDragY] = useState(0);
   const assignContentRef = useCallback((node: HTMLDivElement | null): void => {
     if (!contentRef) return;
     if (typeof contentRef === 'function') contentRef(node);
@@ -196,8 +198,55 @@ export function NotionPopover({
   }, [contentRef]);
 
   if (asSheet) {
+    const onSheetTouchStart = (event: ReactTouchEvent<HTMLDivElement>): void => {
+      if (event.touches.length !== 1) return;
+      const target = event.target as HTMLElement | null;
+      const el = event.currentTarget;
+      const inHandle = Boolean(target?.closest('.mobile-sheet-title, .mobile-sheet-grip, .mobile-sheet-handle'));
+      // Allow drag-to-dismiss from the sheet handle/title, or when scrolled to the very top.
+      const scrollable = target?.closest('.mobile-inbox-list, .mobile-insert-scroll, .settings-content') as HTMLElement | null;
+      if (!inHandle && ((scrollable && scrollable.scrollTop > 2) || el.scrollTop > 2)) return;
+      dragStartRef.current = { y: event.touches[0]!.clientY, time: Date.now(), dragging: false };
+    };
+
+    const onSheetTouchMove = (event: ReactTouchEvent<HTMLDivElement>): void => {
+      const state = dragStartRef.current;
+      if (!state || event.touches.length !== 1) return;
+      const dy = event.touches[0]!.clientY - state.y;
+      if (dy <= 0) {
+        if (state.dragging) setDragY(0);
+        return;
+      }
+      if (dy > 8) state.dragging = true;
+      if (state.dragging) {
+        setDragY(Math.min(360, dy));
+      }
+    };
+
+    const onSheetTouchEnd = (): void => {
+      const state = dragStartRef.current;
+      dragStartRef.current = null;
+      if (!state || !state.dragging) {
+        setDragY(0);
+        return;
+      }
+      const elapsed = Math.max(1, Date.now() - state.time);
+      const velocity = dragY / elapsed;
+      if (dragY > 84 || (dragY > 36 && velocity > 0.45)) {
+        setDragY(0);
+        onOpenChange(false);
+      } else {
+        setDragY(0);
+      }
+    };
+
+    const mergedStyle: CSSProperties = {
+      ...contentStyle,
+      ...(dragY > 0 ? { transform: `translateY(${Math.round(dragY)}px)`, transition: 'none' } : { transition: 'transform 180ms cubic-bezier(.22, 1, .36, 1)' }),
+    };
+
     return (
-      <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Root open={open} onOpenChange={(next) => { setDragY(0); onOpenChange(next); }}>
         {trigger ? <Dialog.Trigger asChild>{trigger}</Dialog.Trigger> : null}
         <Dialog.Portal container={portalContainer ?? modalHost ?? undefined}>
           <Dialog.Overlay className="mobile-sheet-backdrop" />
@@ -211,7 +260,7 @@ export function NotionPopover({
             aria-label={ariaLabel}
             aria-describedby={undefined}
             tabIndex={-1}
-            style={contentStyle}
+            style={mergedStyle}
             onOpenAutoFocus={onOpenAutoFocus ?? ((event) => {
               event.preventDefault();
               (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
@@ -219,6 +268,10 @@ export function NotionPopover({
             onCloseAutoFocus={onCloseAutoFocus}
             onEscapeKeyDown={onEscapeKeyDown}
             onKeyDown={onKeyDown}
+            onTouchStart={onSheetTouchStart}
+            onTouchMove={onSheetTouchMove}
+            onTouchEnd={onSheetTouchEnd}
+            onTouchCancel={() => { dragStartRef.current = null; setDragY(0); }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
           >

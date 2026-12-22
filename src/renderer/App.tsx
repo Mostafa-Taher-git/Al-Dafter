@@ -847,7 +847,14 @@ export default function App(): React.ReactElement {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
     };
     win.__alDafterHandleBack = (): boolean => {
-      // 1) Close topmost Radix popover / menu / sheet before any modal or page navigation.
+      // 1) Close topmost Radix popover / menu / sheet / viewer side drawer before full modals.
+      const viewerDrawerClose = document.querySelector<HTMLButtonElement>(
+        '.pdf-notes-panel button[aria-label="Close notes panel"], .psd-layers-panel button[aria-label="Close layers panel"], .psd-layers-panel button[aria-label="Close artboards panel"]',
+      );
+      if (viewerDrawerClose) {
+        viewerDrawerClose.click();
+        return true;
+      }
       const floating = document.querySelector(
         '[data-radix-popper-content-wrapper], [role="menu"], [role="listbox"], .is-mobile-sheet, .mobile-sheet-backdrop',
       );
@@ -1074,6 +1081,9 @@ export default function App(): React.ReactElement {
       document.documentElement.dataset.theme = activeTheme;
       document.documentElement.dataset.colorScheme = activeTheme;
       api.windowChrome?.setTheme(activeTheme);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute('content', activeTheme === 'light' ? '#ffffff' : '#191919');
+      (window as unknown as { ALDafterNativeBars?: { setTheme?: (mode: string) => void } }).ALDafterNativeBars?.setTheme?.(activeTheme);
     };
     applyTheme();
     colorScheme.addEventListener('change', applyTheme);
@@ -1085,6 +1095,69 @@ export default function App(): React.ReactElement {
       unsubscribeFullscreen?.();
     };
   }, [settings.language, settings.theme]);
+
+  // Native mobile edge-swipe gesture: swipe inward from start edge (left in LTR, right in RTL)
+  // to open the sidebar drawer, and swipe outward on the open drawer to close it.
+  useEffect(() => {
+    if (!isMobileViewport) return;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let mode: 'open' | 'close' | null = null;
+
+    const onTouchStart = (event: TouchEvent): void => {
+      if (event.touches.length !== 1) { mode = null; return; }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.doc-fullscreen-backdrop, .search-dialog, .settings-modal, .is-mobile-sheet, .whiteboard-svg, .graph-canvas')) {
+        mode = null;
+        return;
+      }
+      const touch = event.touches[0]!;
+      const isRtl = document.documentElement.dir === 'rtl';
+      startX = touch.clientX;
+      startY = touch.clientY;
+      startTime = Date.now();
+      if (mobileSidebarOpen) {
+        mode = 'close';
+        return;
+      }
+      const nearStartEdge = isRtl ? startX >= window.innerWidth - 28 : startX <= 28;
+      if (!nearStartEdge) { mode = null; return; }
+      if (target?.closest('.table-scroll, .text-table-scroll, .board-view, .database-board, .mobile-editor-toolbar, .mobile-pill-nav')) {
+        mode = null;
+        return;
+      }
+      mode = 'open';
+    };
+
+    const onTouchEnd = (event: TouchEvent): void => {
+      if (!mode) return;
+      const currentMode = mode;
+      mode = null;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      const elapsed = Date.now() - startTime;
+      if (elapsed > 700 || Math.abs(dx) < 52 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+      const isRtl = document.documentElement.dir === 'rtl';
+      if (currentMode === 'open') {
+        if ((!isRtl && dx > 0) || (isRtl && dx < 0)) setMobileSidebarOpen(true);
+      } else if (currentMode === 'close') {
+        if ((!isRtl && dx < 0) || (isRtl && dx > 0)) setMobileSidebarOpen(false);
+      }
+    };
+
+    const onTouchCancel = (): void => { mode = null; };
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [mobileSidebarOpen, isMobileViewport]);
 
   useEffect(() => {
     if (!toast) return;

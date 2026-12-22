@@ -4,6 +4,7 @@ import { api } from '../api';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { NotionPopover } from './RadixUI';
+import { shouldAutoFocusInput, useMobilePlatform } from '../viewport';
 
 interface GraphNode {
   id: string; title: string; icon: string; x: number; y: number;
@@ -159,6 +160,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
   onOpenPage: (id: string) => void;
   onError: (message: string) => void;
 }): React.ReactElement {
+  const isMobile = useMobilePlatform();
   const [data, setData] = useState<GraphData>({ nodes: [], edges: [] });
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -270,15 +272,58 @@ export function GraphView({ pages, onOpenPage, onError }: {
       const amount = event.deltaMode === 1 ? 0.035 : event.ctrlKey ? 0.008 : 0.0015;
       zoomAt(Math.exp(-event.deltaY * amount), event.clientX, event.clientY);
     };
+    let pinchDist = 0;
+    let pinchMidX = 0;
+    let pinchMidY = 0;
+    const onTouchStart = (event: TouchEvent): void => {
+      if (event.touches.length !== 2) return;
+      dragRef.current = null;
+      setIsPanning(false);
+      const a = event.touches[0]!;
+      const b = event.touches[1]!;
+      pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      pinchMidX = (a.clientX + b.clientX) / 2;
+      pinchMidY = (a.clientY + b.clientY) / 2;
+    };
+    const onTouchMove = (event: TouchEvent): void => {
+      if (event.touches.length !== 2 || pinchDist < 8) return;
+      event.preventDefault();
+      const a = event.touches[0]!;
+      const b = event.touches[1]!;
+      const nextDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      const nextMidX = (a.clientX + b.clientX) / 2;
+      const nextMidY = (a.clientY + b.clientY) / 2;
+      const factor = nextDist / pinchDist;
+      const dx = nextMidX - pinchMidX;
+      const dy = nextMidY - pinchMidY;
+      pinchDist = nextDist;
+      pinchMidX = nextMidX;
+      pinchMidY = nextMidY;
+      setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+      zoomAt(factor, nextMidX, nextMidY);
+    };
+    const onTouchEnd = (event: TouchEvent): void => {
+      if (event.touches.length < 2) pinchDist = 0;
+    };
     svg.addEventListener('wheel', handleWheel, { passive: false });
-    return () => svg.removeEventListener('wheel', handleWheel);
+    svg.addEventListener('touchstart', onTouchStart, { passive: true });
+    svg.addEventListener('touchmove', onTouchMove, { passive: false });
+    svg.addEventListener('touchend', onTouchEnd, { passive: true });
+    svg.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      svg.removeEventListener('wheel', handleWheel);
+      svg.removeEventListener('touchstart', onTouchStart);
+      svg.removeEventListener('touchmove', onTouchMove);
+      svg.removeEventListener('touchend', onTouchEnd);
+      svg.removeEventListener('touchcancel', onTouchEnd);
+    };
   }, [loading, zoomAt]);
 
   const closeSettings = useCallback((): void => {
     setSettingsOpen(false);
   }, []);
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen || !shouldAutoFocusInput()) return;
     const frame = window.requestAnimationFrame(() => searchRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [settingsOpen]);
@@ -395,6 +440,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
           className="graph-settings"
           role="dialog"
           ariaLabel="Graph settings"
+          mobileSheet
           trigger={<button type="button" className="graph-button" aria-label="Graph settings" title="Graph settings" aria-expanded={settingsOpen}><SlidersHorizontal size={16} aria-hidden="true" /></button>}
         >
           <div className="graph-settings-header">
@@ -412,7 +458,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
           <p className="graph-settings-note">Trashed and hidden pages are not included.</p>
         </NotionPopover>
       </div>
-      <div className="graph-hint">Drag to pan · Scroll to zoom</div>
+      <div className="graph-hint">{isMobile ? 'Drag to pan · Pinch to zoom' : 'Drag to pan · Scroll to zoom'}</div>
       {visibleNodes.length === 0 && (
         <div className="graph-state graph-no-results" role="status">
           <Search size={24} aria-hidden="true" /><strong>No matching pages</strong><span>Try another search or show all pages.</span>

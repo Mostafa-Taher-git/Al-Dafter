@@ -140,11 +140,13 @@ export const documentFileSpec = createReactBlockSpec(
       const effectiveAssetRef = localPath ? `local:${localPath}` : url;
       const supportsDesktopLocalFiles = typeof api.assets.pickLocalFile === 'function';
 
-      // Inspect leading magic bytes lazily whenever the local asset / linked local path changes.
+      // Inspect leading magic bytes lazily ONLY for linked local files (to detect missing disk files)
+      // or when an attached file lacks an identifiable extension / is entering Inline View / Fullscreen.
+      // Avoids hydrating multi-MB PDFs/PSDs into mobile WebView RAM while sitting in Card/Compact mode!
+      const wantsMagicBytes = Boolean(localPath) || fullscreen || storedMode === 'inline' || (!isMobile && !name.includes('.'));
       useEffect(() => {
-        if (!effectiveAssetRef.startsWith('asset:') && !effectiveAssetRef.startsWith('local:')) {
-          setHeaderBytes(null);
-          setLocalMissing(false);
+        if (!wantsMagicBytes || (!effectiveAssetRef.startsWith('asset:') && !effectiveAssetRef.startsWith('local:'))) {
+          if (!localPath) setLocalMissing(false);
           return;
         }
         let cancelled = false;
@@ -161,7 +163,7 @@ export const documentFileSpec = createReactBlockSpec(
           if (!cancelled && localPath) setLocalMissing(true);
         });
         return () => { cancelled = true; };
-      }, [effectiveAssetRef, localPath]);
+      }, [effectiveAssetRef, localPath, wantsMagicBytes]);
 
       const openFullscreen = useCallback((): void => {
         previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

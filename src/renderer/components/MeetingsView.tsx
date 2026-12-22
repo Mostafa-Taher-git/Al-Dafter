@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { weekStartsOnMonday } from '../settings-snapshot';
+import { useMobilePlatform } from '../viewport';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -32,6 +33,7 @@ export function MeetingsView({ pages, onOpenPage, onNewMeeting }: {
   onOpenPage: (id: string) => void;
   onNewMeeting: (title: string) => void;
 }): React.ReactElement {
+  const isMobile = useMobilePlatform();
   const today = new Date();
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [selected, setSelected] = useState(() => new Date(today.getFullYear(), today.getMonth(), today.getDate()));
@@ -56,9 +58,11 @@ export function MeetingsView({ pages, onOpenPage, onNewMeeting }: {
           <h1>Meetings</h1>
           <p>Keep an offline calendar of meeting notes. Everything stays on this device and syncs only with your paired peers.</p>
         </div>
-        <button type="button" className="primary-button meetings-new" onClick={() => onNewMeeting(`Meeting — ${selected.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`)}>
-          <Plus size={15} /> New meeting note
-        </button>
+        {!(isMobile && meetings.length === 0) && (
+          <button type="button" className="primary-button meetings-new" onClick={() => onNewMeeting(`Meeting — ${selected.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`)}>
+            <Plus size={15} /> New meeting note
+          </button>
+        )}
       </header>
 
       {meetings.length === 0 && (

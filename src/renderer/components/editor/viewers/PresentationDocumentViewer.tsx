@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, PanelLeft, StickyNote } from 'lucide-react';
 import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { parsePptxDocument, type ParsedPresentation } from '../../../../shared/office-parsers.js';
 import { loadAssetBytes } from '../../../assets';
+import { useTouchGestures } from '../../../hooks/useTouchGestures';
 import { useMobilePlatform } from '../../../viewport';
 import type { DocumentViewerProps } from './types';
 
@@ -17,6 +18,7 @@ export default function PresentationDocumentViewer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showNotes, setShowNotes] = useState(false);
   const [showThumbs, setShowThumbs] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const callbacksRef = useRef({ onMeta, onPageChange });
   callbacksRef.current = { onMeta, onPageChange };
@@ -102,6 +104,15 @@ export default function PresentationDocumentViewer({
   }, [fullscreen, goToSlide, slideIdx]);
 
   const slide = deck?.slides[slideIdx] ?? null;
+  const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+
+  useTouchGestures({
+    ref: stageRef,
+    enabled: isMobile || fullscreen,
+    zoom: 1,
+    onSwipeLeft: () => goToSlide(slideIdx + (isRtl ? -1 : 1)),
+    onSwipeRight: () => goToSlide(slideIdx + (isRtl ? 1 : -1)),
+  });
 
   return (
     <div className={`doc-viewer doc-ppt-viewer${fullscreen ? ' is-fullscreen' : ''}`}>
@@ -156,7 +167,7 @@ export default function PresentationDocumentViewer({
         )}
 
         <div className="doc-ppt-main">
-          <div className="doc-ppt-stage">
+          <div ref={stageRef} className={`doc-ppt-stage${fullscreen && isMobile ? ' has-mobile-pill' : ''}`}>
             {loading && <div className="doc-viewer-status">Parsing presentation…</div>}
             {!loading && loadError && <div className="doc-viewer-status is-error">{loadError}</div>}
             {!loading && !loadError && slide && (
@@ -200,7 +211,7 @@ export default function PresentationDocumentViewer({
           </div>
 
           {showNotes && slide && (
-            <div className="doc-ppt-notes" dir="auto">
+            <div className={`doc-ppt-notes${fullscreen && isMobile ? ' has-mobile-pill' : ''}`} dir="auto">
               <strong>Speaker notes</strong>
               <p>{slide.notes || 'No speaker notes on this slide.'}</p>
             </div>

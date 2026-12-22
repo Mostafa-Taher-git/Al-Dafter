@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { readPsd, type Layer } from 'ag-psd';
-import { Eye, EyeOff, Folder, Grid, Layers, Minus, Plus, RotateCcw, Type } from 'lucide-react';
+import { Eye, EyeOff, Folder, Grid, Layers, Minus, Plus, RotateCcw, Type, X } from 'lucide-react';
 import {
   extractPsdEmbeddedThumbnail, extractXmpThumbnail, MAX_PSD_FULL_DECODE_BYTES,
 } from '../../../../shared/adobe-parsers.js';
 import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { loadAssetBytes } from '../../../assets';
+import { useTouchGestures } from '../../../hooks/useTouchGestures';
+import { useMobilePlatform } from '../../../viewport';
 import type { DocumentViewerProps } from './types';
 
 interface LayerNode {
@@ -62,6 +64,7 @@ function LayerList({ nodes, depth = 0 }: { nodes: LayerNode[]; depth?: number })
 export default function PsdDocumentViewer({
   assetUrl, name, height, fullscreen, onMeta, onThumbnail,
 }: DocumentViewerProps): React.ReactElement {
+  const isMobile = useMobilePlatform();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [layers, setLayers] = useState<LayerNode[]>([]);
   const [showLayers, setShowLayers] = useState(false);
@@ -70,6 +73,37 @@ export default function PsdDocumentViewer({
   const [ramGuardNote, setRamGuardNote] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [checker, setChecker] = useState(true);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showLayers) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setShowLayers(false);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [showLayers]);
+
+  useTouchGestures({
+    ref: stageRef,
+    enabled: isMobile || fullscreen,
+    zoom,
+    minZoom: 0.5,
+    maxZoom: 4,
+    onZoomChange: setZoom,
+    onDoubleTap: () => setZoom((z) => (z > 1.15 ? 1 : 2)),
+    onPanDelta: (dx, dy) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      stage.scrollLeft -= dx;
+      stage.scrollTop -= dy;
+    },
+  });
 
   const callbacksRef = useRef({ onMeta, onThumbnail });
   callbacksRef.current = { onMeta, onThumbnail };
@@ -202,21 +236,45 @@ export default function PsdDocumentViewer({
       {ramGuardNote && <div className="doc-psd-guard-banner" role="status">{ramGuardNote}</div>}
 
       <div className="doc-pdf-body" style={fullscreen ? undefined : { height: `${Math.max(240, height - 42)}px` }}>
-        <div className={`doc-svg-stage${checker ? ' has-checker' : ''}`} style={{ flex: 1 }}>
+        <div ref={stageRef} className={`doc-svg-stage${checker ? ' has-checker' : ''}${zoom > 1 ? ' is-zoomed' : ''}${fullscreen && isMobile ? ' has-mobile-pill' : ''}`} style={{ flex: 1 }}>
           {loading && !previewUrl && <div className="doc-viewer-status">Inspecting Photoshop canvas…</div>}
           {!loading && loadError && !previewUrl && <div className="doc-viewer-status is-error">{loadError}</div>}
-          {previewUrl && <img src={previewUrl} alt={name} style={{ transform: `scale(${zoom})` }} draggable={false} />}
+          {previewUrl && (
+            <img
+              src={previewUrl}
+              alt={name}
+              style={zoom > 1
+                ? { width: `${Math.round(zoom * 100)}%`, height: 'auto', maxWidth: 'none', maxHeight: 'none' }
+                : zoom < 1
+                  ? { width: `${Math.round(zoom * 100)}%`, height: 'auto' }
+                  : undefined}
+              draggable={false}
+            />
+          )}
         </div>
 
         {showLayers && layers.length > 0 && (
           <aside className="psd-layers-panel" aria-label="Photoshop layers">
-            <div className="psd-layers-header">Layers ({totalLayers})</div>
+            <div className="psd-layers-header">
+              <Layers size={12} /> Layers ({totalLayers})
+              <button type="button" className="icon-button small" style={{ marginInlineStart: 'auto' }} aria-label="Close layers panel" onClick={() => setShowLayers(false)}>
+                <X size={12} />
+              </button>
+            </div>
             <div className="psd-layers-scroll">
               <LayerList nodes={layers} />
             </div>
           </aside>
         )}
       </div>
+
+      {fullscreen && isMobile && !showLayers && (
+        <div className="doc-mobile-touch-pill" role="toolbar" aria-label="Mobile image controls" onMouseDown={(e) => e.stopPropagation()}>
+          <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}><Minus size={16} /></button>
+          <button type="button" className="doc-mobile-pill-fit" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+          <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))}><Plus size={16} /></button>
+        </div>
+      )}
     </div>
   );
 }

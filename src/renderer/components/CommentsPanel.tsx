@@ -172,6 +172,7 @@ export function DiscussionsPopover({
       ariaLabel="Discussions"
       side="bottom"
       align="end"
+      mobileSheet
       trigger={
         <button
           type="button"
@@ -411,6 +412,7 @@ export function CommentsPanel({
             ariaLabel="Filter discussions"
             side="bottom"
             align="end"
+            mobileSheet
             trigger={
               <button
                 type="button"

@@ -7,6 +7,7 @@ import {
 import type { DatabaseRecord, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
 import { NotionPopover } from './RadixUI';
+import { shouldAutoFocusInput } from '../viewport';
 import { pageMatchesGroup, relativeEditedLabel, resolveSectionName, visibleLibraryRows } from '../workspace-helpers.js';
 export interface LibraryViewProps {
   pages: PageRecord[];
@@ -91,7 +92,7 @@ function LibraryViewBase({
   }, [pages]);
   const hasChildren = (id: string): boolean => (childrenByParent.get(id)?.length ?? 0) > 0;
 
-  useEffect(() => { if (searchOpen) searchRef.current?.focus(); }, [searchOpen]);
+  useEffect(() => { if (searchOpen && shouldAutoFocusInput()) searchRef.current?.focus(); }, [searchOpen]);
 
   const tabs = useMemo(() => [
     { id: 'all' as LibraryTab, label: 'All' },

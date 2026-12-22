@@ -1861,13 +1861,17 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
 
 
 }
-@media (max-width: 760px) {html[data-mobile='true'] .sidebar { position: fixed; z-index: 160; top: 0; bottom: 0; left: 0; width: 280px; height: 100vh; height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); border-right: 1px solid var(--line-strong); box-shadow: 12px 0 40px rgb(0 0 0 / 25%); transform: translateX(-100%); transition: transform .18s ease; }
+/* Mobile runtime drawer applies across ALL orientations (portrait, landscape, tablet) and respects LTR/RTL. */
+html[data-mobile='true'] .sidebar { position: fixed; z-index: 160; top: 0; bottom: 0; inset-inline-start: 0; width: min(290px, 84vw); height: 100vh; height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); border-inline-end: 1px solid var(--line-strong); box-shadow: 12px 0 40px rgb(0 0 0 / 28%); transform: translateX(-100%); transition: transform .2s cubic-bezier(.22, 1, .36, 1); will-change: transform; }
+html[data-mobile='true'][dir='rtl'] .sidebar { transform: translateX(100%); box-shadow: -12px 0 40px rgb(0 0 0 / 28%); }
 html[data-mobile='true'] .sidebar.is-mobile-open { transform: translateX(0); }
-.breadcrumbs { min-width: 0; overflow: hidden; }
-.workspace-tab-list { min-width: 0; }
 html[data-mobile='true'] .mobile-close { display: grid; }
 html[data-mobile='true'] .sidebar-header-button[aria-label="Hide sidebar"] { display: none; }
 html[data-mobile='true'] .sidebar-backdrop { position: fixed; z-index: 150; top: 0; right: 0; bottom: 0; left: 0; display: block; padding: 0; border: 0; background: rgb(0 0 0 / 45%); }
+
+@media (max-width: 760px) {
+.breadcrumbs { min-width: 0; overflow: hidden; }
+.workspace-tab-list { min-width: 0; }
 .sidebar-search kbd { display: none; }
 .sidebar-footer { height: calc(44px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
 .main-pane { flex: 1 1 100%; width: 100%; }
@@ -2023,7 +2027,8 @@ html[data-mobile='true'] .sidebar-backdrop { position: fixed; z-index: 150; top:
 .settings-modal-breadcrumb { gap: 5px; }
 .settings-modal-breadcrumb > strong { max-width: 120px; }
 .settings-modal-body { display: block; }
-.settings-nav { position: absolute; z-index: 3; top: 0; bottom: 0; left: 0; width: min(290px, 86vw); border-right: 1px solid var(--line-strong); box-shadow: 14px 0 40px rgb(0 0 0 / 25%); transform: translateX(-105%); transition: transform .18s ease; }
+.settings-nav { position: absolute; z-index: 3; top: 0; bottom: 0; inset-inline-start: 0; width: min(290px, 86vw); border-inline-end: 1px solid var(--line-strong); box-shadow: 14px 0 40px rgb(0 0 0 / 25%); transform: translateX(-105%); transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
+html[dir='rtl'] .settings-nav { transform: translateX(105%); box-shadow: -14px 0 40px rgb(0 0 0 / 25%); }
 .settings-nav.is-open { transform: translateX(0); }
 .settings-nav-backdrop { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; left: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 42%); }
 .settings-nav-close { display: inline-grid; }
@@ -4377,9 +4382,14 @@ html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
 .pdf-text-layer span.is-pdf-match { background: rgb(250 204 21 / 48%); border-radius: 2px; }
 .pdf-text-layer span.is-pdf-match-active { background: rgb(249 115 22 / 58%); outline: 1px solid rgb(234 88 12 / 85%); border-radius: 2px; }
 
-.doc-svg-stage { display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
+.doc-svg-stage { display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; -webkit-overflow-scrolling: touch; }
+.doc-svg-stage.is-zoomed { align-items: flex-start; justify-content: flex-start; }
+.doc-pdf-stage.has-mobile-pill,
+.doc-svg-stage.has-mobile-pill,
+.doc-ppt-stage.has-mobile-pill,
+.doc-ppt-notes.has-mobile-pill { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 .doc-svg-stage.has-checker { background-image: linear-gradient(45deg, color-mix(in srgb, var(--text) 7%, transparent) 25%, transparent 25%), linear-gradient(-45deg, color-mix(in srgb, var(--text) 7%, transparent) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--text) 7%, transparent) 75%), linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--text) 7%, transparent) 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
-.doc-svg-stage img { max-width: 100%; max-height: 100%; transform-origin: center; transition: transform .12s ease; }
+.doc-svg-stage img { max-width: 100%; max-height: 100%; transform-origin: 0 0; }
 
 .doc-text-stage { margin: 0; padding: 14px 16px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; color: var(--text); white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 
@@ -4521,3 +4531,12 @@ html[dir="rtl"] .search-hint span { unicode-bidi: plaintext; }
   .doc-viewer.is-fullscreen .doc-pdf-body { position: relative; }
   .pdf-notes-panel, .psd-layers-panel { position: absolute; inset: 0 0 0 auto; z-index: 20; width: min(86vw, 310px); box-shadow: -8px 0 28px rgb(0 0 0 / 38%); }
 }
+
+/* Mobile Whiteboard: compact single-row scrollable toolbar + larger touch targets */
+html[data-mobile='true'] .whiteboard-toolbar { flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% - 16px); gap: 6px; padding: 4px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+html[data-mobile='true'] .whiteboard-toolbar::-webkit-scrollbar { display: none; }
+html[data-mobile='true'] .whiteboard-tool-group { flex: 0 0 auto; flex-wrap: nowrap; }
+html[data-mobile='true'] .whiteboard-tool,
+html[data-mobile='true'] .whiteboard-action { min-width: 38px; min-height: 38px; }
+html[data-mobile='true'] .whiteboard-color-swatch { width: 24px; height: 24px; flex: 0 0 24px; }
+html[data-mobile='true'] .whiteboard-resize-corner { width: 24px; height: 24px; }

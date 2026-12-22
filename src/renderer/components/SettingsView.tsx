@@ -488,10 +488,14 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
       .catch((error) => onError(messageOf(error)));
   }, [onDataChanged, onError]);
 
+  const availableSections = useMemo(
+    () => (isMobile ? SECTIONS.filter((section) => section.id !== 'mcp') : SECTIONS),
+    [isMobile],
+  );
   const filteredSections = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return term ? SECTIONS.filter((section) => `${section.label} ${section.keywords}`.toLowerCase().includes(term)) : SECTIONS;
-  }, [query]);
+    return term ? availableSections.filter((section) => `${section.label} ${section.keywords}`.toLowerCase().includes(term)) : availableSections;
+  }, [availableSections, query]);
 
   useEffect(() => {
     if (filteredSections.length > 0 && !filteredSections.some((section) => section.id === activeSection)) {
@@ -852,7 +856,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                   {!workspaceIcon.startsWith('data:image/') && <label htmlFor="workspace-icon">Icon<input id="workspace-icon" value={workspaceIcon} onChange={(event) => { workspaceIconDirtyRef.current = true; setWorkspaceIcon(event.target.value); }} onBlur={() => void saveWorkspaceIcon()} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} maxLength={16} /></label>}
                 </div>
               </SettingsGroup>
-              <SettingsGroup title="Developer Mode" description="Local ID tools: show the developer bar with the current page ID and copy IDs from the block menu (help/turn-on-developer-mode).">
+              <SettingsGroup title="Developer Mode" description="Local ID tools: show the developer bar with the current page ID and copy IDs from the block menu.">
                 <SettingRow title="Turn on Developer Mode" description="A separate setting per device, like Notion's.">
                   <ToggleSwitch checked={settings.developerMode === true} onChange={() => void onSettings({ developerMode: !(settings.developerMode === true) })} label="Turn on Developer Mode" />
                 </SettingRow>

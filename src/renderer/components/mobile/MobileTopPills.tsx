@@ -55,7 +55,7 @@ export function MobileTopPills({
           mobileSheet
           trigger={(
             <button type="button" className="mobile-pill mobile-inbox-pill" aria-label="Inbox" aria-expanded={inboxOpen}>
-              <Bell size={13} />Inbox{unread > 0 && <span className="mobile-inbox-count">{unread}</span>}
+              <Bell size={15} /><span className="mobile-inbox-label">Inbox</span>{unread > 0 && <span className="mobile-inbox-count">{unread}</span>}
             </button>
           )}
         >

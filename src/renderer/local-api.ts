@@ -997,7 +997,14 @@ export const localApi: ALDafterApi = {
       const nextCount = Math.max(existing?.chunkCount ?? 0, input.index + 1);
       metaStore.put({ id: input.id, mime: input.mime, size: input.size, chunkCount: nextCount } satisfies BinaryAssetMeta);
       tx.objectStore('assetChunks').put({ key: `${input.id}:${input.index}`, assetId: input.id, index: input.index, data } satisfies BinaryAssetChunkRow);
-      await transactionDone(tx);
+      try {
+        await transactionDone(tx);
+      } catch (err) {
+        if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'QuotaExceededError') {
+          throw new Error('Device storage is full. Free up storage space or delete large attachments and try again.');
+        }
+        throw err;
+      }
       if (input.size <= MAX_AUTO_SYNC_SIZE) syncWriteSeq += 1;
     },
     get: async (assetId) => {

@@ -111,7 +111,13 @@ export function MobileBlockActionsSheet({
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (block) void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${block.id}`).catch(() => undefined); close(); }}>Copy link to block</button>
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => {
           if (block) {
-            const partial = { type: block.type, props: { ...block.props }, content: block.content, children: block.children };
+            const rawProps = (block.props ?? {}) as Record<string, unknown>;
+            const nextProps: Record<string, unknown> = { ...rawProps };
+            if (block.type === 'syncedBlock') {
+              nextProps.syncSourceId = String(rawProps.syncSourceId || block.id);
+              nextProps.syncOriginal = false;
+            }
+            const partial = { type: block.type, props: nextProps, content: block.content, children: block.children };
             editor.insertBlocks([partial] as never, block.id, 'after');
           }
           close();

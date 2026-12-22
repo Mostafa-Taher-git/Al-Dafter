@@ -7,6 +7,7 @@ import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import { formatFileSize } from '../../../../shared/file-signatures.js';
 import { loadAssetBytes } from '../../../assets';
+import { useTouchGestures } from '../../../hooks/useTouchGestures';
 import { useMobilePlatform } from '../../../viewport';
 import type { DocumentViewerProps, PdfAnnotation, PdfHighlightColor } from './types';
 
@@ -229,7 +230,7 @@ export default function PdfDocumentViewer({
     callbacksRef.current.onMeta({ annotations: annotations.filter((item) => item.id !== id) });
   };
 
-  const captureTextSelection = (): void => {
+  const captureTextSelection = useCallback((): void => {
     const sel = window.getSelection();
     const textLayerEl = textLayerRef.current;
     if (!sel || sel.isCollapsed || !textLayerEl) {
@@ -244,7 +245,50 @@ export default function PdfDocumentViewer({
     }
     const picked = sel.toString().replace(/\s+/g, ' ').trim().slice(0, 600);
     setSelectedText(picked);
-  };
+  }, []);
+
+  // Sync touch text selection via document `selectionchange` (mobile browsers don't fire mouseup on touch handles).
+  useEffect(() => {
+    if (!isMobile) return;
+    const onSelectionChange = (): void => { captureTextSelection(); };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => document.removeEventListener('selectionchange', onSelectionChange);
+  }, [captureTextSelection, isMobile]);
+
+  // Layered Escape / Android Back: close Notes drawer before closing Fullscreen modal.
+  useEffect(() => {
+    if (!showAnnotations) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        setShowAnnotations(false);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [showAnnotations]);
+
+  // Native multi-touch gestures: pinch-to-zoom, double-tap zoom, and horizontal page swipe.
+  const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+  useTouchGestures({
+    ref: stageRef,
+    enabled: isMobile || fullscreen,
+    zoom: zoom === 'fit' ? 1 : zoom,
+    minZoom: 0.5,
+    maxZoom: 3,
+    onZoomChange: (next) => setZoom(next <= 1.02 ? 'fit' : next),
+    onDoubleTap: () => setZoom((z) => (z === 'fit' || z < 1.2 ? 2 : 'fit')),
+    onPanDelta: (dx, dy) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      stage.scrollLeft -= dx;
+      stage.scrollTop -= dy;
+    },
+    onSwipeLeft: () => goToPage(pageNumber + (isRtl ? -1 : 1)),
+    onSwipeRight: () => goToPage(pageNumber + (isRtl ? 1 : -1)),
+  });
 
   // Render active page canvas + selectable TextLayer (supports copy + RTL + search highlight).
   useEffect(() => {
@@ -440,52 +484,58 @@ export default function PdfDocumentViewer({
       }}
     >
       <div className="doc-viewer-subbar" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="doc-viewer-controls">
-          {fullscreen && !isMobile && numPages > 1 && (
-            <button
-              type="button"
-              className={`icon-button small${showThumbs ? ' is-active' : ''}`}
-              aria-label="Toggle page thumbnails"
-              title="Page thumbnails"
-              onClick={() => setShowThumbs((v) => !v)}
-            >
-              <PanelLeft size={14} />
+        {!(fullscreen && isMobile) && (
+          <div className="doc-viewer-controls">
+            {fullscreen && !isMobile && numPages > 1 && (
+              <button
+                type="button"
+                className={`icon-button small${showThumbs ? ' is-active' : ''}`}
+                aria-label="Toggle page thumbnails"
+                title="Page thumbnails"
+                onClick={() => setShowThumbs((v) => !v)}
+              >
+                <PanelLeft size={14} />
+              </button>
+            )}
+            <button type="button" className="icon-button small" aria-label={`Previous ${unitLabel.toLowerCase()}`} disabled={pageNumber <= 1} onClick={() => goToPage(pageNumber - 1)}>
+              <ChevronLeft size={14} />
             </button>
-          )}
-          <button type="button" className="icon-button small" aria-label={`Previous ${unitLabel.toLowerCase()}`} disabled={pageNumber <= 1} onClick={() => goToPage(pageNumber - 1)}>
-            <ChevronLeft size={14} />
-          </button>
-          <form
-            className="doc-page-jump"
-            onSubmit={(e) => { e.preventDefault(); goToPage(Number(pageInput) || pageNumber); }}
-          >
-            <input
-              value={pageInput}
-              aria-label={`${unitLabel} number`}
-              onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
-              onBlur={() => {
-                const parsed = Number(pageInput);
-                if (parsed && parsed !== pageNumber) goToPage(parsed);
-                else setPageInput(String(pageNumber));
-              }}
-            />
-            <span>/ {numPages || '–'}</span>
-          </form>
-          <button type="button" className="icon-button small" aria-label={`Next ${unitLabel.toLowerCase()}`} disabled={numPages === 0 || pageNumber >= numPages} onClick={() => goToPage(pageNumber + 1)}>
-            <ChevronRight size={14} />
-          </button>
-        </div>
+            <form
+              className="doc-page-jump"
+              onSubmit={(e) => { e.preventDefault(); goToPage(Number(pageInput) || pageNumber); }}
+            >
+              <input
+                value={pageInput}
+                aria-label={`${unitLabel} number`}
+                onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, ''))}
+                onBlur={() => {
+                  const parsed = Number(pageInput);
+                  if (parsed && parsed !== pageNumber) goToPage(parsed);
+                  else setPageInput(String(pageNumber));
+                }}
+              />
+              <span>/ {numPages || '–'}</span>
+            </form>
+            <button type="button" className="icon-button small" aria-label={`Next ${unitLabel.toLowerCase()}`} disabled={numPages === 0 || pageNumber >= numPages} onClick={() => goToPage(pageNumber + 1)}>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        )}
 
         <div className="doc-viewer-controls">
-          <button type="button" className="icon-button small" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +((z === 'fit' ? 1 : z) - 0.2).toFixed(2)))}>
-            <Minus size={14} />
-          </button>
-          <button type="button" className={`doc-pill-btn${zoom === 'fit' ? ' is-active' : ''}`} onClick={() => setZoom('fit')} title="Fit to width">
-            {zoom === 'fit' ? 'Fit' : `${Math.round(zoom * 100)}%`}
-          </button>
-          <button type="button" className="icon-button small" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(3, +((z === 'fit' ? 1 : z) + 0.2).toFixed(2)))}>
-            <Plus size={14} />
-          </button>
+          {!(fullscreen && isMobile) && (
+            <>
+              <button type="button" className="icon-button small" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +((z === 'fit' ? 1 : z) - 0.2).toFixed(2)))}>
+                <Minus size={14} />
+              </button>
+              <button type="button" className={`doc-pill-btn${zoom === 'fit' ? ' is-active' : ''}`} onClick={() => setZoom('fit')} title="Fit to width">
+                {zoom === 'fit' ? 'Fit' : `${Math.round(zoom * 100)}%`}
+              </button>
+              <button type="button" className="icon-button small" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(3, +((z === 'fit' ? 1 : z) + 0.2).toFixed(2)))}>
+                <Plus size={14} />
+              </button>
+            </>
+          )}
           <button type="button" className="icon-button small" aria-label="Rotate page" title="Rotate 90°" onClick={() => setRotation((r) => (r + 90) % 360)}>
             <RotateCw size={13} />
           </button>
@@ -598,7 +648,7 @@ export default function PdfDocumentViewer({
           </aside>
         )}
 
-        <div ref={stageRef} className="doc-pdf-stage" onMouseUp={captureTextSelection} onKeyUp={captureTextSelection}>
+        <div ref={stageRef} className={`doc-pdf-stage${fullscreen && isMobile ? ' has-mobile-pill' : ''}`} onMouseUp={captureTextSelection} onTouchEnd={captureTextSelection} onKeyUp={captureTextSelection}>
           {loading && <div className="doc-viewer-status">Rendering {unitLabel.toLowerCase()}…</div>}
           {!loading && loadError && <div className="doc-viewer-status is-error">{loadError}</div>}
           {!loading && !loadError && (
@@ -684,7 +734,7 @@ export default function PdfDocumentViewer({
         )}
       </div>
 
-      {fullscreen && isMobile && numPages > 0 && (
+      {fullscreen && isMobile && numPages > 0 && !showAnnotations && (
         <div className="doc-mobile-touch-pill" role="toolbar" aria-label="Mobile reader controls" onMouseDown={(e) => e.stopPropagation()}>
           <button type="button" aria-label={`Previous ${unitLabel.toLowerCase()}`} disabled={pageNumber <= 1} onClick={() => goToPage(pageNumber - 1)}><ChevronLeft size={18} /></button>
           <span className="doc-mobile-pill-label">{pageNumber} / {numPages}</span>
