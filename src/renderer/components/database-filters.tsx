@@ -9,6 +9,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import type { FilterOperator } from './database-shared';
 import { NotionSelect } from './NotionSelect';
 import { NotionPopover } from './RadixUI';
+import { shouldAutoFocusInput } from '../viewport';
 
 export function PropertyEditor({
   draft, onChange, onSave, onDelete, onClose, position, canDelete, databaseName, freeze, visibility,
@@ -71,7 +72,7 @@ export function PropertyEditor({
           <div className="property-picker-name">
             <span className="property-picker-name-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[draft.type]}</span>
             <input
-              autoFocus
+              autoFocus={shouldAutoFocusInput()}
               value={draft.name}
               placeholder="Type property name..."
               aria-label="Property name"
@@ -102,7 +103,7 @@ export function PropertyEditor({
         <div className="property-editor-title">Edit property</div>
       )}
       {!isNew && (
-        <label>Name<input autoFocus value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
+        <label>Name<input autoFocus={shouldAutoFocusInput()} value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
       )}
       <label>Type<NotionSelect value={draft.type} onChange={(event) => applyType(event.target.value as DatabaseColumn['type'])} aria-label="Property type">
         {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{PROPERTY_TYPE_LABELS[type]}</option>)}

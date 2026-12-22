@@ -4,6 +4,7 @@ import { uploadAsset } from '../assets';
 import { deriveEmojiName, useCustomEmoji } from '../custom-emoji-context';
 import { PageIcon } from './PageIcon';
 import { NotionPopover } from './RadixUI';
+import { shouldAutoFocusInput } from '../viewport';
 
 function formatAddedDate(timestamp: number): string {
   if (!timestamp || !Number.isFinite(timestamp)) return '—';
@@ -132,7 +133,7 @@ export function WorkspaceEmojiPanel({ onError }: { onError: (message: string) =>
                 onChange={(event) => setFilter(event.target.value)}
                 placeholder="Search emojis…"
                 aria-label="Search workspace emojis"
-                autoFocus
+                autoFocus={shouldAutoFocusInput()}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
                     setFilter('');
@@ -148,7 +149,7 @@ export function WorkspaceEmojiPanel({ onError }: { onError: (message: string) =>
               className="icon-button"
               aria-label="Search emojis"
               title="Search emojis"
-              onClick={() => { setSearchOpen(true); window.requestAnimationFrame(() => searchRef.current?.focus()); }}
+              onClick={() => { setSearchOpen(true); if (shouldAutoFocusInput()) window.requestAnimationFrame(() => searchRef.current?.focus()); }}
             >
               <Search size={16} />
             </button>

@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types.js';
 import { AssetImage } from '../assets';
 import { PageIcon } from './PageIcon';
+import { shouldAutoFocusInput } from '../viewport';
 import { useCustomEmoji } from '../custom-emoji-context';
 import { NotionAlertDialog, NotionPopover, NotionTooltip } from './RadixUI';
 import { useSubmenuIntent } from './submenu-intent';
@@ -1084,6 +1085,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             role="menu"
             ariaLabel="Card actions"
             side="bottom"
+            mobileSheet
             align="end"
           >
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
@@ -1166,7 +1168,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setTitleMenuQuery('');
     setDuplicateMenuOpen(false);
     setMoveMenuOpen(false);
-    window.requestAnimationFrame(() => titleMenuSearchRef.current?.focus());
+    if (shouldAutoFocusInput()) window.requestAnimationFrame(() => titleMenuSearchRef.current?.focus());
     if (detail?.database.pageId) {
       void api.pages.get(detail.database.pageId)
         .then((hostDetail) => setHostPageState({ favorite: hostDetail.page.favorite, locked: hostDetail.page.locked }))
@@ -1335,6 +1337,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         role="menu"
         ariaLabel="Database title menu"
         anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
+        mobileSheet
         onMouseMove={titleFlyoutIntent.onMenuMouseMove}
         onMouseLeave={titleFlyoutIntent.onMenuMouseLeave}
         onPointerDownOutside={(event) => {
@@ -1603,7 +1606,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         </div>
         <div className="database-actions">
           {searchOpen && (
-            <div className="database-search"><Search size={13} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setToolbarPopover(null); } }} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
+            <div className="database-search"><Search size={13} /><input autoFocus={shouldAutoFocusInput()} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setToolbarPopover(null); } }} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
           )}
           <button ref={colorButtonRef} type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => { if (colorOpen) setToolbarPopover(null); else openViewSettings('main'); }} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
           <button ref={filterButtonRef} type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
@@ -1783,6 +1786,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             role="dialog"
             ariaLabel="View settings"
             side="bottom"
+            mobileSheet
             align="end"
           >
             <ViewSettingsPanel
@@ -1812,6 +1816,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             className="database-popover filter-popover"
             side="bottom"
             align="end"
+            mobileSheet
           >
               <div className="popover-title">Filter</div>
               {activeView?.locked ? (
@@ -1835,6 +1840,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             className="database-popover sort-popover"
             side="bottom"
             align="end"
+            mobileSheet
           >
               <div className="popover-title">Sort</div>
               {activeView?.locked ? (
@@ -1864,6 +1870,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             className="database-popover group-popover"
             side="bottom"
             align="end"
+            mobileSheet
           >
               <div className="popover-title">Group</div>
               <NotionSelect aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {

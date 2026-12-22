@@ -6,6 +6,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 import { CommentReactions } from './Reactions';
 import { COMMENTS_CHANGED_EVENT, countOpenComments, emitCommentsChanged } from './CommentsPanel';
 import { NotionPopover } from './RadixUI';
+import { shouldAutoFocusInput } from '../viewport';
 
 // A→Z inline comments (help/comments-mentions-and-reminders#comments): a
 // comment made on selected text stores the anchor (block + quoted text) and the
@@ -160,7 +161,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   }, [comments]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !shouldAutoFocusInput()) return;
     const frame = window.requestAnimationFrame(() => composerRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
