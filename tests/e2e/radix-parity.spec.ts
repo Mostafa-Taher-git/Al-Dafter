@@ -150,16 +150,20 @@ test('editor family: cover, icon and block menus portal, flip on collision and c
     await expect(coverMenu).toBeVisible();
     await expect(portaled(page, '.cover-menu')).toBeVisible();
     const coverBody = coverMenu.locator('.cover-menu-body');
+    await expect.poll(() => coverBody.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const coverBox = (await coverBody.boundingBox())!;
     await page.mouse.click(coverBox.x + 140, coverBox.y + 10);
     await expect(coverMenu).toBeVisible();
-    const coverSbX = coverBox.x + coverBox.width - 5;
+    const coverSbWidth = await coverBody.evaluate((el) => el.offsetWidth - el.clientWidth);
+    const coverSbX = coverBox.x + coverBox.width - Math.max(4, Math.round(coverSbWidth / 2));
     await page.mouse.move(coverSbX, coverBox.y + 36);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.mouse.down();
-    await page.mouse.move(coverSbX, coverBox.y + 220, { steps: 10 });
+    await page.mouse.move(coverSbX, coverBox.y + 220, { steps: 12 });
     await page.mouse.up();
     await expect(coverMenu).toBeVisible();
-    expect(await coverBody.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+    await expect.poll(() => coverBody.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
     const badCoverTabs = await coverMenu.evaluate((el) => (
       Array.from(el.querySelectorAll('[role="tablist"]')).flatMap((list) => (
         Array.from(list.children).filter((child) => child.getAttribute('role') !== 'tab').map((child) => child.outerHTML)
@@ -179,16 +183,20 @@ test('editor family: cover, icon and block menus portal, flip on collision and c
     await expect(iconPicker.locator('.icon-picker-section-title').first()).toHaveText('Flags');
     const iconScroll = iconPicker.locator('.icon-picker-scroll');
     await expect.poll(() => iconScroll.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    // Wait two animation frames so Chromium's compositor thread commits the newly created scrollbar layer.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const iconBox = (await iconScroll.boundingBox())!;
     await page.mouse.click(iconBox.x + 180, iconBox.y + 10);
     await expect(iconPicker).toBeVisible();
-    const iconSbX = iconBox.x + iconBox.width - 5;
-    await page.mouse.move(iconSbX, iconBox.y + 16);
+    const iconSbWidth = await iconScroll.evaluate((el) => el.offsetWidth - el.clientWidth);
+    const iconSbX = iconBox.x + iconBox.width - Math.max(4, Math.round(iconSbWidth / 2));
+    await page.mouse.move(iconSbX, iconBox.y + 36);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.mouse.down();
-    await page.mouse.move(iconSbX, iconBox.y + 180, { steps: 12 });
+    await page.mouse.move(iconSbX, iconBox.y + 200, { steps: 14 });
     await page.mouse.up();
     await expect(iconPicker).toBeVisible();
-    expect(await iconScroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+    await expect.poll(() => iconScroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
     await page.mouse.click(900, 500);
     await expect(iconPicker).toHaveCount(0);
 
