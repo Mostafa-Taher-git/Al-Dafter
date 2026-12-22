@@ -564,7 +564,13 @@ export function Editor({
           ) : (
             <input
               ref={titleRef} className="editor-title" value={title}
-              onChange={(event) => { titleGenerationRef.current += 1; setTitle(event.target.value); markTitleDirty(true); }}
+              onChange={(event) => {
+                const nextTitle = event.target.value;
+                titleGenerationRef.current += 1;
+                titleSnapshotRef.current = { ...titleSnapshotRef.current, title: nextTitle };
+                setTitle(nextTitle);
+                markTitleDirty(true);
+              }}
               onBlur={() => void commitTitle()}
               onScroll={(event) => { if (event.currentTarget.scrollTop !== 0) event.currentTarget.scrollTop = 0; }}
               onKeyDown={(event) => {

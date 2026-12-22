@@ -627,6 +627,7 @@ img { max-width: 100%; }
 .icon-picker-search button:hover { background: var(--hover); color: var(--text); }
 .icon-picker-subrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 6px; color: var(--muted); font-size: 12px; }
 .icon-picker-section-title { padding: 2px 10px 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.icon-picker-empty { padding: 14px 10px; color: var(--muted); font-size: 12px; }
 .icon-picker-bottom-bar { display: flex; align-items: center; width: 100%; min-height: 40px; padding: 4px 8px; border-top: 1px solid var(--line); background: var(--panel-raised); }
 .icon-picker-categories { display: flex; gap: 2px; width: 100%; overflow-x: auto; scrollbar-width: none; }
 .icon-picker-categories button { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-family: var(--font-emoji); font-size: 17px; }

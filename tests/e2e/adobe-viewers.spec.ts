@@ -64,6 +64,7 @@ test('Phase 3 Adobe viewers render multi-layer PSD (+ Layers inspector), Adobe X
 
     // 1) Photoshop (.psd) Inline View + dimensions chip + Layers inspector
     await page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('Adobe Creative QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
@@ -83,6 +84,7 @@ test('Phase 3 Adobe viewers render multi-layer PSD (+ Layers inspector), Adobe X
 
     // 2) Adobe XD (.xd) Inline View + preview image + artboard list
     await page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('XD Prototype QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');

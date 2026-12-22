@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, LayoutGrid, Link as LinkIcon, Plus, PlusCircle, Search, Shuffle, Upload, X } from 'lucide-react';
+import { loadFrimousseData, type FrimousseEmoji } from '@blocknote/core/emoji-data';
 import { PAGE_ICON_OPTIONS, PAGE_VECTOR_ICONS, PageIcon } from './PageIcon';
+import { emojiKey, isUnicodeEmoji, searchPickerEmojis, type SearchableEmojiItem } from './emoji-search';
 import { uploadAsset } from '../assets';
 import { deriveEmojiName, useCustomEmoji } from '../custom-emoji-context';
 import { NotionPopover } from './RadixUI';
@@ -43,13 +45,11 @@ const ICON_COLORS = [
 
 const TONE_EMOJIS = new Set(['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '🫶', '🤟', '🤘', '👈', '👉', '👆', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🙏', '💪', '🦾']);
 
-/** Only real Unicode emoji belong in the localStorage Recent row; custom/vector asset refs live in Custom. */
-function isUnicodeEmoji(value: string): boolean {
-  if (!value || value.length > 32) return false;
-  if (/^(asset:|icon:|https?:|data:)/i.test(value)) return false;
-  if (/[\\/]/.test(value)) return false;
-  return /^\p{Extended_Pictographic}/u.test(value) || /\p{Extended_Pictographic}/u.test(value);
-}
+const ALL_CATEGORY_EMOJIS: readonly string[] = Array.from(
+  new Set(EMOJI_CATEGORIES.flatMap((cat) => cat.emojis)),
+).filter((icon) => !isBlockedEmoji(icon));
+
+const ARABIC_CHAR_RE = /[\u0600-\u06FF]/;
 
 function readRecent(): string[] {
   try {
@@ -97,8 +97,40 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
   const [customDraftName, setCustomDraftName] = useState('');
   const [customDraftIcon, setCustomDraftIcon] = useState<string | null>(null);
   const [customSaving, setCustomSaving] = useState(false);
+  const [enEmojiCatalog, setEnEmojiCatalog] = useState<readonly FrimousseEmoji[]>([]);
+  const [arEmojiCatalog, setArEmojiCatalog] = useState<readonly FrimousseEmoji[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const customFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (tab !== 'emoji') return;
+    let active = true;
+    void loadFrimousseData('en')
+      .then((data) => { if (active) setEnEmojiCatalog(data.emojis); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'emoji' || arEmojiCatalog.length > 0) return;
+    const isArabicUi = typeof document !== 'undefined' && document.documentElement.lang.toLowerCase().startsWith('ar');
+    if (!isArabicUi && !ARABIC_CHAR_RE.test(query)) return;
+    let active = true;
+    void loadFrimousseData('ar')
+      .then((data) => { if (active) setArEmojiCatalog(data.emojis); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [tab, query, arEmojiCatalog.length]);
+
+  const catalogByKey = useMemo(() => {
+    const map = new Map<string, FrimousseEmoji>();
+    for (const entry of enEmojiCatalog) {
+      if (isBlockedEmoji(entry.emoji)) continue;
+      const key = emojiKey(entry.emoji);
+      if (!map.has(key)) map.set(key, entry);
+    }
+    return map;
+  }, [enEmojiCatalog]);
 
   const choose = (icon: string): void => {
     if (isBlockedEmoji(icon)) return;
@@ -108,14 +140,32 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
     onClose();
   };
 
-  const filteredEmojis = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
+  const isSearching = query.trim().length > 0;
+
+  const filteredEmojis = useMemo<SearchableEmojiItem[]>(() => {
+    if (isSearching) {
+      return searchPickerEmojis(query, enEmojiCatalog, arEmojiCatalog, {
+        fallbackEmojis: ALL_CATEGORY_EMOJIS,
+        labelHints: PAGE_ICON_OPTIONS,
+      });
+    }
     const source = category === 'recent'
       ? recent.filter((item) => isUnicodeEmoji(item) && !isBlockedEmoji(item))
       : EMOJI_CATEGORIES.find((item) => item.id === category)?.emojis ?? [];
-    const unique = Array.from(new Set([...PAGE_ICON_OPTIONS.map((item) => item.icon).filter((item) => isUnicodeEmoji(item) && !isBlockedEmoji(item)), ...source]));
-    return unique.filter((icon) => !isBlockedEmoji(icon) && (!normalized || icon.includes(normalized) || PAGE_ICON_OPTIONS.find((item) => item.icon === icon)?.label.toLowerCase().includes(normalized)));
-  }, [category, query, recent]);
+    const unique = Array.from(new Set([
+      ...PAGE_ICON_OPTIONS.map((item) => item.icon).filter((item) => isUnicodeEmoji(item) && !isBlockedEmoji(item)),
+      ...source,
+    ])).filter((icon) => !isBlockedEmoji(icon));
+    return unique.map((icon) => {
+      const entry = catalogByKey.get(emojiKey(icon));
+      const fallback = PAGE_ICON_OPTIONS.find((item) => item.icon === icon)?.label ?? '';
+      return {
+        icon,
+        label: entry?.label || fallback || icon,
+        skinToneVariations: entry?.skins as Partial<Record<string, string>> | undefined,
+      };
+    });
+  }, [arEmojiCatalog, catalogByKey, category, enEmojiCatalog, isSearching, query, recent]);
 
   const filteredCustomEmojis = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -252,7 +302,14 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
             type="button"
             aria-label="Random icon"
             title="Random"
-            onClick={() => choose(tab === 'emoji' ? filteredEmojis[Math.floor(Math.random() * filteredEmojis.length)] ?? '✨' : `icon:${filteredIcons[Math.floor(Math.random() * filteredIcons.length)]?.icon ?? 'star'}:${color}`)}
+            onClick={() => {
+              if (tab === 'emoji') {
+                const pool = filteredEmojis.length > 0 ? filteredEmojis.map((item) => item.icon) : ALL_CATEGORY_EMOJIS;
+                choose(pool[Math.floor(Math.random() * pool.length)] ?? '✨');
+              } else {
+                choose(`icon:${filteredIcons[Math.floor(Math.random() * filteredIcons.length)]?.icon ?? 'star'}:${color}`);
+              }
+            }}
           >
             <Shuffle size={14} />
           </button>
@@ -324,16 +381,38 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
             </NotionPopover>
           )}
           <div className="icon-picker-scroll">
-            {category !== 'custom' && (
+            {(isSearching || category !== 'custom') && (
               <>
-                <div className="icon-picker-section-title">{EMOJI_CATEGORIES.find((item) => item.id === category)?.label ?? 'Emojis'}</div>
-                <div className="icon-picker-grid" role="grid" aria-label="Emojis">
-                  {filteredEmojis.map((icon) => {
-                    const modifier = SKIN_TONES.find((tone) => tone.id === skinTone)?.modifier ?? '';
-                    const displayed = modifier && TONE_EMOJIS.has(icon) ? `${icon}${modifier}` : icon;
-                    return <button key={icon} type="button" role="gridcell" aria-label={icon} title={icon} onClick={() => choose(displayed)}>{displayed}</button>;
-                  })}
+                <div className="icon-picker-section-title">
+                  {isSearching ? 'Search results' : (EMOJI_CATEGORIES.find((item) => item.id === category)?.label ?? 'Emojis')}
                 </div>
+                {filteredEmojis.length > 0 ? (
+                  <div className="icon-picker-grid" role="grid" aria-label="Emojis">
+                    {filteredEmojis.map((item) => {
+                      const modifier = SKIN_TONES.find((tone) => tone.id === skinTone)?.modifier ?? '';
+                      const variation = skinTone ? item.skinToneVariations?.[skinTone] : undefined;
+                      const candidate = variation && !isBlockedEmoji(variation)
+                        ? variation
+                        : (modifier && TONE_EMOJIS.has(item.icon) ? `${item.icon}${modifier}` : item.icon);
+                      const displayed = isBlockedEmoji(candidate) ? item.icon : candidate;
+                      const accessibleName = item.label && item.label !== displayed ? `${displayed} ${item.label}` : displayed;
+                      return (
+                        <button
+                          key={emojiKey(item.icon)}
+                          type="button"
+                          role="gridcell"
+                          aria-label={accessibleName}
+                          title={item.label || displayed}
+                          onClick={() => choose(displayed)}
+                        >
+                          {displayed}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="icon-picker-empty">No matching emojis</div>
+                )}
               </>
             )}
             <div className="icon-picker-custom-section" aria-label="Custom emojis">
@@ -376,7 +455,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
                   className={category === item.id ? 'is-active' : ''}
                   aria-label={item.label}
                   title={item.label}
-                  onClick={() => setCategory(item.id)}
+                  onClick={() => { setCategory(item.id); if (query) setQuery(''); }}
                 >
                   {item.icon}
                 </button>
@@ -388,7 +467,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
                 className={`icon-picker-cat-vector ${category === 'custom' ? 'is-active' : ''}`}
                 aria-label="Custom"
                 title="Custom emojis"
-                onClick={() => setCategory('custom')}
+                onClick={() => { setCategory('custom'); if (query) setQuery(''); }}
               >
                 <LayoutGrid size={15} />
               </button>

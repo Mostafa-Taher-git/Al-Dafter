@@ -88,6 +88,10 @@ test('cover gallery has four tabs and icon picker has Emojis / Icons / Upload', 
     const skinTones = page.getByRole('group', { name: 'Select skin tone' });
     await expect(skinTones.locator('button')).toHaveCount(6);
     await skinTones.getByRole('button', { name: 'Medium', exact: true }).click();
+    // Emoji search by name must search across all Unicode emojis (even when Recent is selected)
+    await icons.getByLabel('Filter icons').fill('football');
+    await expect(icons.getByText('Search results', { exact: true })).toBeVisible();
+    await expect(icons.locator('.icon-picker-grid[aria-label="Emojis"] button').filter({ hasText: /🏈|⚽/ }).first()).toBeVisible();
     await icons.getByRole('tab', { name: 'Icons', exact: true }).click();
     await expect(icons.getByLabel('Icon color')).toBeVisible();
   } finally {

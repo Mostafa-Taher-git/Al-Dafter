@@ -99,6 +99,7 @@ test('Phase 2 Office viewers render DOCX, multi-sheet XLSX (+ Convert to Databas
 
     // 1) Word (.docx) Inline View
     await page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('Office Suite QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
@@ -116,6 +117,7 @@ test('Phase 2 Office viewers render DOCX, multi-sheet XLSX (+ Convert to Databas
 
     // 2) PowerPoint (.pptx) Inline View + slide navigation + speaker notes
     await page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('Deck QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
@@ -135,6 +137,7 @@ test('Phase 2 Office viewers render DOCX, multi-sheet XLSX (+ Convert to Databas
 
     // 3) Excel (.xlsx) Inline View + multi-sheet tab switch + Convert to AL-Dafter Database!
     await page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('Spreadsheet QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');

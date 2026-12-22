@@ -9,6 +9,7 @@ import {
 } from '../src/shared/emoji-filter.js';
 import { normalizeCustomEmojiList } from '../src/shared/crdt.js';
 import { emojiLabel, emojiMatches, EMOJI_SHORTCODES } from '../src/renderer/components/emoji-shortcodes.js';
+import { searchPickerEmojis } from '../src/renderer/components/emoji-search.js';
 import { loadFrimousseData, searchEmojis } from '@blocknote/core/emoji-data';
 
 const BANNED_SAMPLES = [
@@ -91,5 +92,28 @@ describe('permanent emoji exclusion policy', () => {
       { name: 'bad4', icon: '\u26A7', addedAt: 5 },
     ]);
     expect(normalized).toEqual([{ name: 'ok', icon: '🚀', addedAt: 1 }]);
+  });
+
+  it('searches IconPicker emojis by English name, shortcode, and Arabic name while excluding banned emojis', async () => {
+    const en = await loadFrimousseData('en');
+    const ar = await loadFrimousseData('ar');
+
+    const football = searchPickerEmojis('football', en.emojis, []);
+    const footballGlyphs = football.map((item) => item.icon.replace(/[\uFE0E\uFE0F]/gu, ''));
+    expect(footballGlyphs).toContain('🏈');
+    expect(footballGlyphs).toContain('⚽');
+
+    const fire = searchPickerEmojis('fire', en.emojis, []);
+    expect(fire[0]?.icon.replace(/[\uFE0E\uFE0F]/gu, '')).toBe('🔥');
+
+    const arabicBall = searchPickerEmojis('كرة', en.emojis, ar.emojis);
+    expect(arabicBall.length).toBeGreaterThan(0);
+
+    for (const blockedQuery of ['israel', 'rainbow', 'transgender', 'pride', 'menorah', 'synagogue']) {
+      const hits = searchPickerEmojis(blockedQuery, en.emojis, ar.emojis);
+      for (const hit of hits) {
+        expect(isBlockedEmoji(hit.icon)).toBe(false);
+      }
+    }
   });
 });

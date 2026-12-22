@@ -42,8 +42,10 @@ test('Unified Pro File block renders multi-page PDF offline with Text Layer, sea
 
     // Create a clean page and insert a File/PDF block via slash menu.
     await page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('PDF Reader Verification');
     await page.locator('.editor-title').press('Enter');
+    await expect(page.locator('.sidebar-row, .sidebar-page-row, .tree-page-link').filter({ hasText: 'PDF Reader Verification' }).first()).toBeVisible();
     await page.keyboard.type('/pdf');
     await page.locator('.notion-slash-item').filter({ hasText: 'PDF' }).first().click();
 
