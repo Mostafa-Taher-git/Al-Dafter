@@ -1,6 +1,6 @@
 # AL-Dafter
 
-**Status: Public Beta (`v0.15.2`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
+**Status: Public Beta (`v0.16.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
 
 AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
 
@@ -16,7 +16,7 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 | --- | --- | --- |
 | ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
 
-## Highlights (`v0.15.2` — Public Beta)
+## Highlights (`v0.16.0` — Public Beta)
 
 - **BlockNote Editor & Notion `/` Slash Menu:** Seamless click-to-type editing with canonical Notion block names, floating visual hover preview cards, authentic heading scale, sticky Page Outline Rail, block text/background colors, Toggle headings 1–4, real CSS Grid 2–5 columns, Callouts with emoji/color pickers, offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, synced blocks, `Table of contents`, `Breadcrumb`, and a transparent freely resizable **Whiteboard**.
 - **Excel-like `Text Table` Block:** Renameable inline table block (`•••` table menu, Hide/Show title, SQLite + Yjs CRDT sync) with typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, 1:1 aligned single-line `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), interactive typed bulk-edit pill, portaled column/row menus, and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
@@ -83,7 +83,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 
 ## MCP agent access (ready for any agent)
 
-AL-Dafter ships a local **stdio MCP server** (`v0.15.2`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
+AL-Dafter ships a local **stdio MCP server** (`v0.16.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
 
 Build and run directly:
 
@@ -134,7 +134,7 @@ AL-Dafter is a personal project by **Mostafa Taher**. The source code is open so
 ## Documentation
 
 - [LICENSE](LICENSE) — MIT License text.
-- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.15.2`.
+- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.16.0`.
 - [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md) — complete setup and 24-tool reference for connecting AI agents via MCP.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and file map.
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — practical development, theming, and release recipes.

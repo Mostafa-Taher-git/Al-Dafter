@@ -13,6 +13,9 @@ files:
   - '!**/coverage/**'
   - '!**/*.map'
   - '!**/*.tsbuildinfo'
+  - '!node_modules/@napi-rs/**'
+  - '!node_modules/pdfjs-dist/**'
+  - '!node_modules/ag-psd/**'
 extraMetadata:
   main: out/main/index.js
 publish:

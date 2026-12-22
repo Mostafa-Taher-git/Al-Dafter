@@ -520,11 +520,11 @@ export default function App(): React.ReactElement {
 
   const closeSettings = useCallback((): void => {
     setSettingsOpen(false);
-    window.requestAnimationFrame(() => {
+    window.setTimeout(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
-      const fallback = document.querySelector<HTMLElement>('.sidebar-footer-workspace, .topbar-sidebar-toggle, .workspace-tab.is-active');
+      const fallback = document.querySelector<HTMLElement>('.workspace-button, .topbar-sidebar-toggle, .workspace-tab.is-active .workspace-tab-select');
       fallback?.focus();
-    });
+    }, 0);
   }, []);
 
   const addTab = useCallback((kind: TabKind, id: string): void => {

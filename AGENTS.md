@@ -35,8 +35,8 @@ Core philosophy:
 | Overlays | Radix UI primitives | Dialogs, alert dialogs, popovers, dropdown menus, selects, tooltips |
 | Database engine | TanStack Table `8.21.3`, TanStack Virtual `3.14.32`, dnd-kit `6.3.1` | Virtualized table rows, property-based board drag/drop |
 | Build | Vite `8.3.8`, electron-vite `6.0.0` | Main/preload/renderer bundles |
-| Desktop storage | `node:sqlite`, WAL, schema v12 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state, chunked local assets |
-| Web/mobile storage | IndexedDB v3 plus localStorage recovery copy | Atomic multi-store persistence, backups, and chunked local assets |
+| Desktop storage | `node:sqlite`, WAL, schema v13 | Pages, blocks, databases, rows, comments, settings, per-room CRDT state, binary BLOB local assets |
+| Web/mobile storage | IndexedDB v4 plus localStorage recovery copy | Atomic multi-store persistence, backups, and binary `Uint8Array` local assets |
 | Mobile | Capacitor `8.6.3`; Android min SDK 26, compile/target SDK 36 | Native Android wrapper and barcode scanner |
 | CRDT | Yjs `13.6.33` | Shared maps, text, arrays, incremental updates |
 | P2P transport | y-webrtc `10.3.0`, PeerJS `1.5.5` fallback | Public STUN/signaling discovery and direct WebRTC data channels |
@@ -102,7 +102,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.15.2 (2026-12-19). The sidebar has no Recents section; the four
+Current release: v0.16.0 (2026-12-22). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.

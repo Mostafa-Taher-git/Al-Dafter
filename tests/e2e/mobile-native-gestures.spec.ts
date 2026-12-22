@@ -107,7 +107,7 @@ test('Mobile native shell works across landscape (844x390), tablet (768x1024), R
       document.documentElement.classList.remove('is-ime-open');
     });
 
-    // 4) Arabic RTL: mobile sidebar drawer opens anchored on the RIGHT edge, not the left.
+    // 4) Arabic RTL: mobile sidebar drawer AND Settings nav drawer open anchored on the RIGHT edge, not the left.
     await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
     await page.locator('.mobile-sidebar-logo').first().click();
     await expect(page.locator('.sidebar')).toHaveClass(/is-mobile-open/);
@@ -115,7 +115,18 @@ test('Mobile native shell works across landscape (844x390), tablet (768x1024), R
     const rtlBox = await page.locator('.sidebar').boundingBox();
     expect(rtlBox).not.toBeNull();
     expect(rtlBox!.x + rtlBox!.width).toBeGreaterThanOrEqual(385);
-    await page.locator('.mobile-close').click();
+    await page.locator('.workspace-button').first().click();
+    await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+    await expect(page.locator('.settings-modal')).toBeVisible();
+    await page.getByRole('button', { name: 'Open settings navigation' }).click();
+    await page.waitForTimeout(260);
+    const rtlSettingsNav = await page.locator('#settings-navigation').boundingBox();
+    expect(rtlSettingsNav).not.toBeNull();
+    expect(rtlSettingsNav!.x + rtlSettingsNav!.width).toBeGreaterThanOrEqual(385);
+    expect(rtlSettingsNav!.x).toBeLessThan(390);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.settings-modal')).toHaveCount(0);
     await page.evaluate(() => { document.documentElement.dir = 'ltr'; });
 
     // 5) Mobile PDF Fullscreen: consolidated chrome (no duplicate zoom/prev-next in subbar), Notes drawer closes before Fullscreen on Escape, and Adobe XD Artboards starts closed on mobile.

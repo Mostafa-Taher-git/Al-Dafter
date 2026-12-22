@@ -1,5 +1,24 @@
 # AL-Dafter Changelog
 
+## [0.16.0] - 2026-12-22
+
+### Offline Pro Document & Creative File Viewers (PDF, Microsoft Office, Adobe), Discussions Sidebar, Binary BLOB Asset Storage & Native Mobile Touch Upgrade
+- **Binary BLOB Asset Storage & Separated Sync Limits (SQLite v13 + IndexedDB v4):**
+  - Migrated local attachment chunks from Base64 JSON to raw binary `BLOB` rows in SQLite `asset_chunks` (`src/shared/data/vault-migrate.ts`, `vault.ts`) and binary `Uint8Array` stores in IndexedDB v4 (`src/renderer/local-api.ts`), preserving atomic single-file `VACUUM INTO` backups and boosting upload speed with 6-worker bounded concurrency (`src/renderer/assets.tsx`).
+  - Separated attachment ceilings (`100 MiB` local vault), per-format preview RAM ceilings, and `16 MiB` P2P auto-sync ceiling while explicitly preserving oversized `> 16 MiB` local files across CRDT snapshots (`src/shared/asset-limits.ts`, `src/shared/crdt.ts`).
+  - Added magic-byte file signature inspection (`src/shared/file-signatures.ts`) and strictly allowlisted Desktop `Open in system app` IPC (`assets:open-in-app`, blocking executables/scripts/HTML and auto-cleaning `%TEMP%/al-dafter-preview` on startup/quit).
+- **Unified 3-Mode Pro File Block & Lazy Offline Document Viewers (`Compact` · `Card` · `Inline View` + Full Screen):**
+  - **PDF & Illustrator (`.pdf`, `.ai`):** Offline `pdfjs-dist/legacy` canvas + selectable Text Layer, multi-page `Ctrl+F` occurrence search with active-match highlighting, page thumbnails, rotate/zoom/fit, last-page memory, 4-color **Notes & Highlights** drawer, **Send quote to page** with clickable `#page=&block=&pdfPage=` deep-link citations, and accessible Fullscreen modal with focus trapping.
+  - **Microsoft Office (`.docx`, `.xlsx`, `.csv`, `.tsv`, `.pptx`):** Offline zero-cloud OOXML parsers (`src/shared/office-parsers.ts`) with ZIP-bomb and XML entity guards, paginated Word preview (+ **Import as editable blocks**), multi-sheet Excel/CSV table viewer (+ **Convert sheet to AL-Dafter Database** with type inference and 500-row notice), and PowerPoint slide deck viewer with filmstrip & speaker notes.
+  - **Adobe Creative & Desktop Linked Local Files (`.psd`, `.psb`, `.xd`, `.indd`, `.eps`, `.aep`, `.prproj`, `.svg`):** Header-first PSD RAM safety guard (`> 128 MiB` RGBA), O(1) embedded 8BIM/XMP thumbnail extraction (`src/shared/adobe-parsers.ts`), `ag-psd` composite + Layers inspector, Adobe XD preview + toggleable Artboards drawer, sanitized `SafeSvgViewer`, OS canvas drag-and-drop enrichment, and Desktop **Link local file** + missing-file **Relink** workflow.
+- **Native Mobile Touch Gestures, Multi-Orientation Shell & UX Overhaul:**
+  - Added reusable multi-touch gesture engine (`src/renderer/hooks/useTouchGestures.ts`) wiring 2-finger pinch-to-zoom, double-tap zoom, unclipped 2D pan, and LTR/RTL horizontal swipe across PDF, PPTX, PSD, Adobe, SVG, Whiteboard, and Graph views.
+  - Added LTR/RTL edge-swipe sidebar drawer opening/closing (`App.tsx`), interactive swipe-down-to-dismiss on all `NotionPopover mobileSheet` dialogs (`RadixUI.tsx`), layered Android Back / Escape closing for viewer side drawers, and dynamic Light/Dark Android status & navigation bars (`MainActivity.java`).
+  - Scoped mobile chrome/drawer/`MobileEditorToolbar` to `html[data-mobile='true']` across portrait phones, landscape phones (`844×390`), and tablets (`768×1024`, `1024×768`); anchored `MobileEditorToolbar` above soft keyboard (`--kb-inset`); fixed Arabic RTL sidebar & Settings nav drawers; bumped touch targets to `>= 44×44px`; exposed hover-only actions on touch; guarded `autoFocus` across pickers/panels; converted Database, Graph, Discussions, and Layout Editor popovers to mobile sheets; and hid desktop-only clutter (`AL-Dafter MCP`, floating formatting toolbar, duplicate Meetings CTA, clipped `360px` Inbox label).
+- **Discussions Popover & Right Sidebar, Sidebar Settings & Help & Shortcuts:**
+  - Resolving a comment immediately clears/decrements the topbar Comments badge; clicking Comments opens the **Discussions** popover; **See all** opens the docked right-hand **Discussions** sidebar (`Ctrl+Shift+\`, filters, notification bell, inline composer).
+  - Modernized Sidebar settings with Locked pages toggle and live side-by-side preview, moved Help & shortcuts to a dedicated Settings page, refined hover-intent submenus, and updated `plist` override (`^5.0.1`) for clean `npm audit --audit-level=high`.
+
 ## [0.15.2] - 2026-12-19
 
 ### Android 11 WebView Boot Fix, Mobile Block Persistence & Revision Parity, Block Menu Cleanup & Desktop/Mobile QA Hardening
