@@ -114,6 +114,7 @@ export default function PdfDocumentViewer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
   const thumbCapturedRef = useRef(false);
   const callbacksRef = useRef({ onMeta, onError, onThumbnail, onPageChange });
   callbacksRef.current = { onMeta, onError, onThumbnail, onPageChange };
@@ -511,6 +512,7 @@ export default function PdfDocumentViewer({
             <span>Notes{annotations.length > 0 ? ` (${annotations.length})` : ''}</span>
           </button>
           <button
+            ref={searchToggleRef}
             type="button"
             className={`icon-button small${searchOpen ? ' is-active' : ''}`}
             aria-label="Search inside PDF"
@@ -572,6 +574,7 @@ export default function PdfDocumentViewer({
                 e.nativeEvent.stopImmediatePropagation();
                 setSearchOpen(false);
                 setSearchQuery('');
+                window.requestAnimationFrame(() => searchToggleRef.current?.focus());
               }
             }}
           />
@@ -582,7 +585,7 @@ export default function PdfDocumentViewer({
           )}
           <button type="button" className="icon-button small" disabled={occurrences.length === 0} aria-label="Previous match" onClick={() => stepMatch(-1)}><ChevronLeft size={13} /></button>
           <button type="button" className="icon-button small" disabled={occurrences.length === 0} aria-label="Next match" onClick={() => stepMatch(1)}><ChevronRight size={13} /></button>
-          <button type="button" className="icon-button small" aria-label="Close PDF search" onClick={() => { setSearchOpen(false); setSearchQuery(''); }}><X size={13} /></button>
+          <button type="button" className="icon-button small" aria-label="Close PDF search" onClick={() => { setSearchOpen(false); setSearchQuery(''); window.requestAnimationFrame(() => searchToggleRef.current?.focus()); }}><X size={13} /></button>
         </div>
       )}
 

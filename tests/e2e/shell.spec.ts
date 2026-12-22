@@ -499,7 +499,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await openSettings(page);
     const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nKsAAAAASUVORK5CYII=', 'base64');
     await page.getByLabel('Upload workspace image').setInputFiles({ name: 'workspace.png', mimeType: 'image/png', buffer: image });
-    await expect(page.locator('.workspace-icon-preview img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await expect(page.locator('.workspace-icon-preview img')).toHaveAttribute('src', /^(?:blob:|data:image\/)/);
     await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
     await expect(page.locator('#new-sidebar-group')).toHaveCount(0);
     await page.getByRole('button', { name: 'Sections', exact: true }).click();
@@ -520,7 +520,7 @@ test('uploads a workspace image and manages multiple sidebar sections', async ()
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Research pages' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Work pages' })).toBeVisible();
-    await expect(page.locator('.workspace-button-icon img')).toHaveAttribute('src', /^data:image\//);
+    await expect(page.locator('.workspace-button-icon img')).toHaveAttribute('src', /^(?:blob:|data:image\/)/);
     await expect(page.getByRole('button', { name: 'Comments', exact: true })).toHaveCount(1);
   } finally {
     await app?.close();

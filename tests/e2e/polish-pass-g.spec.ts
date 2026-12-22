@@ -351,7 +351,7 @@ test('media per-type grip menu: file rename and caption persist', async () => {
       return detail.blocks.find((block) => block.kind === 'file')?.data;
     }, pageId);
 
-    const fileRow = page.locator('.bn-file-block-content-wrapper, .bn-file-name-with-icon').first();
+    const fileRow = page.locator('.doc-file-block, .bn-file-block-content-wrapper, .bn-file-name-with-icon').first();
     await fileRow.hover({ force: true });
     const grip = page.locator('.bn-side-menu .bn-button').last();
     await expect(grip).toBeVisible();
@@ -387,7 +387,7 @@ test('media per-type grip menu: file rename and caption persist', async () => {
     // Rename -> caption on the same block -> reload keeps BOTH fields and the DOM name.
     expect((await stored())?.caption).toBe('A file caption');
     expect((await stored())?.name).toBe('renamed.pdf');
-    await expect(page.locator('.bn-file-name, .bn-file-block-wrapper').filter({ hasText: 'renamed.pdf' }).first()).toBeVisible();
+    await expect(page.locator('.doc-file-block, .bn-file-name, .bn-file-block-wrapper').filter({ hasText: 'renamed.pdf' }).first()).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);

@@ -518,7 +518,14 @@ export default function App(): React.ReactElement {
     closeMobileSidebar();
   }, [closeMobileSidebar]);
 
-  const closeSettings = useCallback((): void => setSettingsOpen(false), []);
+  const closeSettings = useCallback((): void => {
+    setSettingsOpen(false);
+    window.requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const fallback = document.querySelector<HTMLElement>('.sidebar-footer-workspace, .topbar-sidebar-toggle, .workspace-tab.is-active');
+      fallback?.focus();
+    });
+  }, []);
 
   const addTab = useCallback((kind: TabKind, id: string): void => {
     setTabs((current) => current.some((tab) => tab.kind === kind && tab.id === id) ? current : [...current, { kind, id }]);
@@ -851,7 +858,7 @@ export default function App(): React.ReactElement {
       // 2) Close controlled workspace overlays explicitly (guarantees Back closes Search / New Tab / Settings / Peek / Drawer).
       if (searchOpen) { setSearchOpen(false); return true; }
       if (newTabOpen) { setNewTabOpen(false); return true; }
-      if (settingsOpen) { setSettingsOpen(false); return true; }
+      if (settingsOpen) { closeSettings(); return true; }
       if (peek) { setPeek(null); return true; }
       if (mobileSidebarOpen) { setMobileSidebarOpen(false); return true; }
       // 3) Close any other open dialog / alertdialog (e.g. Move, Confirm, Icon/Cover modal).

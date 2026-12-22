@@ -1863,6 +1863,8 @@ html[dir='rtl'] .database-search input, html[dir='rtl'] .popover-search-box inpu
 }
 @media (max-width: 760px) {html[data-mobile='true'] .sidebar { position: fixed; z-index: 160; top: 0; bottom: 0; left: 0; width: 280px; height: 100vh; height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); border-right: 1px solid var(--line-strong); box-shadow: 12px 0 40px rgb(0 0 0 / 25%); transform: translateX(-100%); transition: transform .18s ease; }
 html[data-mobile='true'] .sidebar.is-mobile-open { transform: translateX(0); }
+.breadcrumbs { min-width: 0; overflow: hidden; }
+.workspace-tab-list { min-width: 0; }
 html[data-mobile='true'] .mobile-close { display: grid; }
 html[data-mobile='true'] .sidebar-header-button[aria-label="Hide sidebar"] { display: none; }
 html[data-mobile='true'] .sidebar-backdrop { position: fixed; z-index: 150; top: 0; right: 0; bottom: 0; left: 0; display: block; padding: 0; border: 0; background: rgb(0 0 0 / 45%); }

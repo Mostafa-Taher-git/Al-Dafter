@@ -264,7 +264,7 @@ test('ctrl+J and ctrl+K walk the database peek rows in view order', async () => 
 
 
 
-test('help popover lists the popular keyboard shortcuts', async () => {
+test('help popover opens Help & shortcuts settings listing the popular keyboard shortcuts', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
   let app: ElectronApplication | undefined;
   try {
@@ -274,15 +274,12 @@ test('help popover lists the popular keyboard shortcuts', async () => {
     await page.getByRole('button', { name: 'Help and shortcuts', exact: true }).click();
     const helpMenu = page.getByRole('menu', { name: 'Help and shortcuts' });
     await expect(helpMenu).toBeVisible();
-    await expect(helpMenu.getByText('Find in page')).toBeVisible();
-    await expect(helpMenu.getByText('Copy page link')).toBeVisible();
-    await expect(helpMenu.getByText('Back / forward')).toBeVisible();
-    await expect(helpMenu.getByText('Dark or light mode')).toBeVisible();
-    await expect(helpMenu.getByText('Comment')).toBeVisible();
-    await expect(helpMenu.getByText('Duplicate block')).toBeVisible();
-    await expect(helpMenu.getByText('Up one level')).toBeVisible();
-    await expect(helpMenu.getByText('Search')).toBeVisible();
-    await expect(helpMenu.getByText('Toggle sidebar')).toBeVisible();
+    await helpMenu.getByRole('menuitem', { name: /Help & shortcuts/i }).click();
+    const settingsDialog = page.locator('.settings-modal');
+    await expect(settingsDialog).toBeVisible();
+    for (const label of ['Find in page', 'Copy page link', 'Back / forward', 'Dark or light mode', 'Comment', 'Duplicate block', 'Up one level', 'Search', 'Toggle sidebar']) {
+      await expect(settingsDialog.getByText(label, { exact: false }).first(), label).toBeVisible();
+    }
   } finally {
     await app?.close();
     removeTestDir(dataDir);
