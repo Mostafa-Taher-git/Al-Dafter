@@ -10,6 +10,7 @@ import { Vault } from '../../src/shared/data/vault.js';
 export async function selectOption(trigger: Locator, value: string): Promise<void> {
   await trigger.click();
   await trigger.page().locator(`.notion-select-option[data-value="${value}"]`).click();
+  await expect(trigger.page().locator('.notion-select-menu')).toHaveCount(0);
 }
 
 /** Collect console errors and uncaught page errors so a test can assert a zero-error UI. */

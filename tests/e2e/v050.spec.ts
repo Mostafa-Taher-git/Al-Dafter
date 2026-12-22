@@ -267,7 +267,7 @@ test('Arabic RTL mirrors the shell and keeps the layout overflow-free', async ()
     await page.locator('.workspace-button').click();
     await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
     await page.getByRole('button', { name: 'Preferences', exact: true }).click();
-    const direction = page.getByLabel('Interface direction');
+    const direction = page.getByRole('combobox', { name: 'Interface direction' });
     await expect(direction).toBeVisible();
     await selectOption(direction, 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

@@ -37,12 +37,22 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    // Stub third-party YouTube embed requests so CI runners never fail with HTTP 429 rate-limits.
-    await page.route('**/*youtube*/embed/**', (route) => route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: '<!doctype html><html><body><p>YouTube embed stub</p></body></html>',
-    }));
+    // Stub third-party YouTube/ytimg requests so CI runners never fail with HTTP 429 rate-limits.
+    await page.route(/https?:\/\/([^/]+\.)?(youtube(-nocookie)?\.com|youtu\.be|ytimg\.com)\//i, (route) => {
+      const url = route.request().url();
+      if (/ytimg\.com/i.test(url)) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=', 'base64'),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><body><p>YouTube embed stub</p></body></html>',
+      });
+    });
     const errors = collectErrors(page);
 
     await page.route(/^https:\/\/example\.com\/missing\.pdf/, (route) =>
@@ -248,12 +258,22 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     const launched = await launch(dataDir);
     app = launched.app;
     const page = launched.page;
-    // Stub third-party YouTube embed requests so CI runners never fail with HTTP 429 rate-limits.
-    await page.route('**/*youtube*/embed/**', (route) => route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: '<!doctype html><html><body><p>YouTube embed stub</p></body></html>',
-    }));
+    // Stub third-party YouTube/ytimg requests so CI runners never fail with HTTP 429 rate-limits.
+    await page.route(/https?:\/\/([^/]+\.)?(youtube(-nocookie)?\.com|youtu\.be|ytimg\.com)\//i, (route) => {
+      const url = route.request().url();
+      if (/ytimg\.com/i.test(url)) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=', 'base64'),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><body><p>YouTube embed stub</p></body></html>',
+      });
+    });
     const errors = collectErrors(page);
 
     await page.waitForSelector('.app-shell');

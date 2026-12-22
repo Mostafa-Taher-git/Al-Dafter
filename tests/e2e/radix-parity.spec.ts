@@ -176,14 +176,16 @@ test('editor family: cover, icon and block menus portal, flip on collision and c
     await expect(iconPicker).toBeVisible();
     await expect(portaled(page, '.icon-picker')).toBeVisible();
     await iconPicker.locator('.icon-picker-categories button[aria-label="Flags"]').click();
+    await expect(iconPicker.locator('.icon-picker-section-title').first()).toHaveText('Flags');
     const iconScroll = iconPicker.locator('.icon-picker-scroll');
+    await expect.poll(() => iconScroll.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
     const iconBox = (await iconScroll.boundingBox())!;
     await page.mouse.click(iconBox.x + 180, iconBox.y + 10);
     await expect(iconPicker).toBeVisible();
     const iconSbX = iconBox.x + iconBox.width - 5;
-    await page.mouse.move(iconSbX, iconBox.y + 24);
+    await page.mouse.move(iconSbX, iconBox.y + 16);
     await page.mouse.down();
-    await page.mouse.move(iconSbX, iconBox.y + 160, { steps: 10 });
+    await page.mouse.move(iconSbX, iconBox.y + 180, { steps: 12 });
     await page.mouse.up();
     await expect(iconPicker).toBeVisible();
     expect(await iconScroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
