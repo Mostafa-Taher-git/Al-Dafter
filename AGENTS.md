@@ -102,7 +102,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.16.0 (2026-12-22). The sidebar has no Recents section; the four
+Current release: v0.17.0 (2026-12-22). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.

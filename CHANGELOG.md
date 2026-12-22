@@ -1,5 +1,23 @@
 # AL-Dafter Changelog
 
+## [0.17.0] - 2026-12-22
+
+### Desktop System Tray Background Sync, Strict Landing Page Startup, Real Android Keyboard Fix & Offline Emoji Name Search
+- **Desktop Background Mode & System Tray (`src/main/index.ts`, `src/preload/index.ts`, `SettingsView.tsx`, `p2p-sync.ts`):**
+  - Added a native Windows/Linux **System Tray** icon with live P2P sync status (`Connected`, `Syncing`, `Listening`, `Local only`), single-click/double-click restore, **Keep running in background** toggle (enabled by default on desktop), **Launch on system startup** (`--background` silent tray start), and **Quit AL-Dafter**.
+  - Closing the desktop window now flushes pending edits and hides to the system tray with `backgroundThrottling: false`, OS `powerMonitor` sleep/wake reconnection, and a desktop-only 60s background signaling keepalive (guarded off on backgrounded mobile/web tabs to preserve battery), so changes from paired phones/tablets are caught instantly.
+  - Added unified `onBeforeClose` flush orchestration in `App.tsx` and moved SQLite `vault.close()` from `before-quit` to `will-quit` so still-focused pending page title edits, block edits, and settings are guaranteed persisted on both window close and Quit.
+  - Added **Background & startup** controls under Desktop `Settings → General` (gracefully disabled when a Linux desktop lacks a tray host; hidden on mobile).
+- **Strict Landing Page Startup & Cross-Device Sync (`App.tsx`, `crdt.ts`, `types.ts`, `SettingsView.tsx`):**
+  - Removed the legacy `firstUnlocked` startup fallback so cold boot and reload on both Desktop and Mobile strictly open **Home** by default (or the exact unlocked custom landing page chosen in `Settings → General`), never an arbitrary user-created page.
+  - Synced `landingPageId` (including explicit `null` for `Home`) through `SyncedWorkspaceSettings` in Yjs CRDT snapshots across Desktop and Mobile, excluded hidden database row pages from the Landing page dropdown, and stripped raw `icon:`/`asset:` prefixes from option labels.
+- **Real Android Soft-Keyboard (`adjustResize`) Fix & Mobile Polish (`viewport.ts`, `MainActivity.java`, `mobile.css`, `local-api.ts`, `MobileEditorToolbar.tsx`):**
+  - Fixed double-subtracted keyboard inset on real Android devices (`adjustResize` + `MainActivity` IME padding) that pushed `.mobile-editor-toolbar` hundreds of pixels above the keyboard: `--kb-inset` now strictly represents layout-viewport overlap (`0px` on Android `adjustResize`, exact keyboard height on visualViewport-only iOS/PWA), while `--kb-height` and `html.is-ime-open` track full keyboard state via a unified `subscribeImeOpen` source and a new native Android `WindowInsetsCompat.Type.ime()` bridge in `MainActivity.java`.
+  - Added debounced caret scroll-into-view on IME open, tightened mobile topbar breadcrumb alignment, added explicit `QuotaExceededError` handling in IndexedDB `persist()`, flipped the RTL Settings mobile nav close arrow, and preferred public `editor.undo()`/`editor.redo()` in `MobileEditorToolbar`.
+- **Offline Emoji Search by Name & Security Dependency Upgrade (`IconPicker.tsx`, `emoji-search.ts`, `package.json`):**
+  - Fixed emoji search in `IconPicker` to search across all bundled offline Unicode emojis (English & Arabic CLDR names/tags + `EMOJI_SHORTCODES`) with whole-word/prefix ranking, memoized lookup, in-flight loading state, and permanent `src/shared/emoji-filter.ts` enforcement.
+  - Upgraded `sanitize-html` to `2.19.0` and added `"domutils": "^4.1.2"` override so `npm audit --audit-level=high` passes with **0 high / 0 critical** advisories.
+
 ## [0.16.0] - 2026-12-22
 
 ### Offline Pro Document & Creative File Viewers (PDF, Microsoft Office, Adobe), Discussions Sidebar, Binary BLOB Asset Storage & Native Mobile Touch Upgrade

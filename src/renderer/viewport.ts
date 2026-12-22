@@ -145,14 +145,18 @@ export function subscribeImeOpen(listener: (open: boolean) => void): () => void 
   return () => { imeListeners.delete(listener); };
 }
 
+let caretScrollTimer: number | null = null;
+
 function keepFocusedEditableInView(): void {
   if (!isMobilePlatform()) return;
   const active = document.activeElement;
   if (!(active instanceof HTMLElement)) return;
   const editable = active.closest('.bn-block-outer, .editor-title, textarea, input');
   if (!(editable instanceof HTMLElement) || !editable.closest('.main-scroll')) return;
+  if (caretScrollTimer !== null) window.clearTimeout(caretScrollTimer);
   window.requestAnimationFrame(() => {
-    window.setTimeout(() => {
+    caretScrollTimer = window.setTimeout(() => {
+      caretScrollTimer = null;
       try {
         const selection = window.getSelection();
         if (selection && selection.rangeCount > 0 && active.isContentEditable) {

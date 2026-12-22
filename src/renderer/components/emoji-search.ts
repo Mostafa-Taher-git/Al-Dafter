@@ -20,7 +20,12 @@ export function isUnicodeEmoji(value: string): boolean {
   if (!value || value.length > 32) return false;
   if (/^(asset:|icon:|https?:|data:)/i.test(value)) return false;
   if (/[\\/]/.test(value)) return false;
-  return /^\p{Extended_Pictographic}/u.test(value) || /\p{Extended_Pictographic}/u.test(value);
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(value);
+}
+
+function hasExactWord(text: string, word: string): boolean {
+  if (!text || !word) return false;
+  return text.split(/[\s_,.:;()/-]+/).some((token) => token === word);
 }
 
 export function emojiKey(icon: string): string {
@@ -40,6 +45,7 @@ export function searchPickerEmojis(
   options?: {
     fallbackEmojis?: readonly string[];
     labelHints?: readonly EmojiLabelHint[];
+    catalogByKey?: ReadonlyMap<string, FrimousseEmoji>;
     limit?: number;
   },
 ): SearchableEmojiItem[] {
@@ -52,11 +58,15 @@ export function searchPickerEmojis(
   const spaced = normalized.replace(/[_-]+/g, ' ');
   const underscored = normalized.replace(/[\s-]+/g, '_');
 
-  const catalogByKey = new Map<string, FrimousseEmoji>();
-  for (const entry of enCatalog) {
-    if (isBlockedEmoji(entry.emoji)) continue;
-    const key = emojiKey(entry.emoji);
-    if (!catalogByKey.has(key)) catalogByKey.set(key, entry);
+  let catalogByKey = options?.catalogByKey;
+  if (!catalogByKey) {
+    const built = new Map<string, FrimousseEmoji>();
+    for (const entry of enCatalog) {
+      if (isBlockedEmoji(entry.emoji)) continue;
+      const key = emojiKey(entry.emoji);
+      if (!built.has(key)) built.set(key, entry);
+    }
+    catalogByKey = built;
   }
 
   const seen = new Set<string>();
@@ -92,7 +102,7 @@ export function searchPickerEmojis(
     if (entry.label.toLowerCase() === spaced) push(entry.emoji, entry.label, entry);
   }
 
-  // 2. Prefix matches on shortcodes, label hints, and catalog labels/tags
+  // 2. Prefix & whole-word matches on shortcodes, label hints, and English/Arabic catalog labels/tags
   for (const [key, glyph] of shortcodeEntries) {
     if (key.startsWith(underscored) || key.replace(/_/g, ' ').startsWith(spaced)) {
       push(glyph, key.replace(/_/g, ' '));
@@ -103,7 +113,13 @@ export function searchPickerEmojis(
   }
   for (const entry of enCatalog) {
     const label = entry.label.toLowerCase();
-    if (label.startsWith(spaced) || entry.tags.some((tag) => tag.toLowerCase() === spaced || tag.toLowerCase() === underscored)) {
+    if (label.startsWith(spaced) || hasExactWord(label, spaced) || entry.tags.some((tag) => tag.toLowerCase() === spaced || tag.toLowerCase() === underscored)) {
+      push(entry.emoji, entry.label, entry);
+    }
+  }
+  for (const entry of arCatalog) {
+    const label = entry.label.toLowerCase();
+    if (label.startsWith(spaced) || hasExactWord(label, spaced) || entry.tags.some((tag) => tag.toLowerCase() === spaced || hasExactWord(tag.toLowerCase(), spaced))) {
       push(entry.emoji, entry.label, entry);
     }
   }

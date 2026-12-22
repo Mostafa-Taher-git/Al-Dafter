@@ -9,7 +9,7 @@ import {
 } from '../src/shared/emoji-filter.js';
 import { normalizeCustomEmojiList } from '../src/shared/crdt.js';
 import { emojiLabel, emojiMatches, EMOJI_SHORTCODES } from '../src/renderer/components/emoji-shortcodes.js';
-import { searchPickerEmojis } from '../src/renderer/components/emoji-search.js';
+import { isUnicodeEmoji, searchPickerEmojis } from '../src/renderer/components/emoji-search.js';
 import { loadFrimousseData, searchEmojis } from '@blocknote/core/emoji-data';
 
 const BANNED_SAMPLES = [
@@ -108,6 +108,11 @@ describe('permanent emoji exclusion policy', () => {
 
     const arabicBall = searchPickerEmojis('كرة', en.emojis, ar.emojis);
     expect(arabicBall.length).toBeGreaterThan(0);
+    // Whole-word Arabic matches ("كرة ...") must outrank loose substring hits ("مفكرة" / "فكرة").
+    expect(arabicBall.slice(0, 6).every((item) => !['📝', '💡'].includes(item.icon))).toBe(true);
+    expect(isUnicodeEmoji('🇪🇬')).toBe(true);
+    expect(isUnicodeEmoji('icon:star:blue')).toBe(false);
+    expect(isUnicodeEmoji('asset:abcdef123456')).toBe(false);
 
     for (const blockedQuery of ['israel', 'rainbow', 'transgender', 'pride', 'menorah', 'synagogue']) {
       const hits = searchPickerEmojis(blockedQuery, en.emojis, ar.emojis);

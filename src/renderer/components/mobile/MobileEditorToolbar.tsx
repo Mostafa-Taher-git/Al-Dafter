@@ -181,6 +181,10 @@ export function MobileEditorToolbar({
     } catch { /* block does not support textAlignment */ }
   };
   const history = (direction: 'undo' | 'redo'): void => {
+    const publicApi = editor as unknown as Partial<Record<'undo' | 'redo', () => boolean>>;
+    if (typeof publicApi[direction] === 'function') {
+      try { publicApi[direction]?.(); return; } catch { /* fall back to TipTap command */ }
+    }
     const command = (editor as unknown as { _tiptapEditor?: { commands?: Record<string, (() => boolean) | undefined> } })._tiptapEditor?.commands;
     command?.[direction]?.();
   };

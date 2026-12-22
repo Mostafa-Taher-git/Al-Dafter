@@ -128,9 +128,11 @@ export class P2PSyncEngine {
   private localPollQueue = Promise.resolve();
   private disposed = false;
   private decryptionError = false;
+  private readonly allowBackgroundReconnect: boolean;
 
-  constructor(store: P2PSyncStore) {
+  constructor(store: P2PSyncStore, options?: { allowBackgroundReconnect?: boolean }) {
     this.store = store;
+    this.allowBackgroundReconnect = Boolean(options?.allowBackgroundReconnect);
     window.addEventListener('offline', this.handleOffline);
     window.addEventListener('online', this.handleOnline);
     window.addEventListener('al-dafter:local-mutation', this.handleLocalMutation);
@@ -214,8 +216,10 @@ export class P2PSyncEngine {
     // Background tray resilience: if a paired desktop instance sits hidden with
     // zero peers for a long stretch and a public signaling socket silently drops,
     // periodically heal the signaling connection so mobile edits arrive immediately.
+    // On mobile/web background tabs, skip reconnect to avoid battery/radio churn.
     this.keepaliveTimer = setInterval(() => {
       if (this.disposed || !this.credentials || !navigator.onLine) return;
+      if (!this.allowBackgroundReconnect && typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (Math.max(this.yWebrtcPeers, this.peerJsPeers) === 0 && this.provider) {
         this.reconnect();
       }

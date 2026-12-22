@@ -20,6 +20,7 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 let traySyncStatus: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
+let lastTrayMenuKey = '';
 let trayHintShown = false;
 const startHiddenInTray = process.argv.includes('--background');
 const PREVIEW_TEMP_ROOT = join(tmpdir(), 'al-dafter-preview');
@@ -122,6 +123,9 @@ function refreshTrayMenu(): void {
   if (!tray) return;
   const prefs = readDesktopPrefs();
   const syncSummary = formatTraySyncSummary(traySyncStatus);
+  const menuKey = `${syncSummary.menuLabel}|${syncSummary.tooltip}|${prefs.keepInBackground}|${prefs.launchAtLogin}`;
+  if (menuKey === lastTrayMenuKey) return;
+  lastTrayMenuKey = menuKey;
   tray.setToolTip(syncSummary.tooltip);
   const template: Electron.MenuItemConstructorOptions[] = [
     { label: 'Open AL-Dafter', click: () => showMainWindow() },
@@ -797,15 +801,20 @@ app.on('activate', () => {
 
 app.on('window-all-closed', () => {
   if (!isQuitting && readDesktopPrefs().keepInBackground && Boolean(tray)) return;
-  vault?.close();
-  vault = null;
   if (process.platform !== 'darwin') app.quit();
 });
 
 app.on('before-quit', () => {
+  // Mark quitting BEFORE window close handlers run so close-to-tray yields,
+  // while keeping SQLite open until `will-quit` so the renderer's close flush
+  // can finish persisting pending titles, blocks, and settings!
   isQuitting = true;
   tray?.destroy();
   tray = null;
+  lastTrayMenuKey = '';
+});
+
+app.on('will-quit', () => {
   cleanupTempPreviews(0);
   updateManager?.dispose();
   updateManager = null;

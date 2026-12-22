@@ -659,26 +659,6 @@ function useBlockNotePersistence(options: {
       flushRef.current();
     };
   }, [editor]);
-
-  // Desktop close handshake: persist every pending edit before the window goes.
-  useEffect(() => {
-    const lifecycle = api.lifecycle;
-    if (!lifecycle) return;
-    return lifecycle.onBeforeClose(() => {
-      void (async () => {
-        try {
-          flushRef.current(true);
-          const deadline = Date.now() + 1200;
-          while (dirtyRef.current && Date.now() < deadline) {
-            await runRef.current();
-            await new Promise((resolve) => setTimeout(resolve, 80));
-          }
-        } finally {
-          lifecycle.ackBeforeClose();
-        }
-      })();
-    });
-  }, []);
 }
 
 /**

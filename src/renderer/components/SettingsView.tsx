@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
+  ArrowLeft, ArrowRight, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
   Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Keyboard, Languages,
   Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, Search,
   Settings2, ShieldCheck, ShieldOff, Smile, SquarePen, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
@@ -27,6 +27,7 @@ import { SectionPasswordDialog, type SectionPasswordDialogMode } from './Section
 import { NotionSelect } from './NotionSelect';
 import { NotionDialog } from './RadixUI';
 import { useMobilePlatform } from '../viewport';
+import { isUnicodeEmoji } from './emoji-search';
 
 interface Props {
   settings: AppSettings;
@@ -454,6 +455,15 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName);
   const [workspaceIcon, setWorkspaceIcon] = useState(settings.workspaceIcon);
   const [status, setStatus] = useState<VaultStatus | null>(null);
+  const [traySupported, setTraySupported] = useState(true);
+  useEffect(() => {
+    if (isMobile || !api.desktop) return;
+    let active = true;
+    void api.desktop.getSettings().then((info) => {
+      if (active) setTraySupported(info.traySupported);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [isMobile]);
   const [integrity, setIntegrity] = useState('');
   const [agent, setAgent] = useState<AgentAccessConfig | null>(null);
   const [copied, setCopied] = useState(false);
@@ -862,17 +872,20 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 </SettingRow>
               </SettingsGroup>
               <SettingsGroup title="Custom landing page" description="Choose the exact page AL-Dafter opens every time it starts.">
-                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => (!page.hiddenInTree || page.id === settings.landingPageId) && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{page.icon} {page.title || 'Untitled'}</option>)}</NotionSelect><small>Always opened on startup unless a direct page link is opened.</small></label>
+                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => (!page.hiddenInTree || page.id === settings.landingPageId) && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{isUnicodeEmoji(page.icon) ? `${page.icon} ` : ''}{page.title || 'Untitled'}</option>)}</NotionSelect><small>Always opened on startup unless a direct page link is opened.</small></label>
                 <div className="settings-info-card"><BookOpen size={18} /><div><strong>Consistent start on every device</strong><p>Opens Home by default, or your chosen page. Synced across paired devices.</p></div></div>
               </SettingsGroup>
               {!isMobile && api.desktop && (
                 <SettingsGroup title="Background & startup" description="Keep peer-to-peer sync running in the system tray when you close the window.">
                   <SettingRow
                     title="Keep running in background"
-                    description="Closing the window hides AL-Dafter to the system tray so edits from other devices sync immediately. Right-click the tray icon to quit."
+                    description={traySupported
+                      ? 'Closing the window hides AL-Dafter to the system tray so edits from other devices sync immediately. Right-click the tray icon to quit.'
+                      : 'System tray is not available in this desktop environment, so closing the window will quit AL-Dafter.'}
                   >
                     <ToggleSwitch
-                      checked={settings.keepInBackground !== false}
+                      checked={traySupported && settings.keepInBackground !== false}
+                      disabled={!traySupported}
                       onChange={() => {
                         const next = !(settings.keepInBackground !== false);
                         void onSettings({ keepInBackground: next }).then(() => api.desktop?.setKeepInBackground(next));
@@ -894,7 +907,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                     />
                   </SettingRow>
                   <div className="workspace-icon-actions">
-                    <button type="button" className="secondary-button" onClick={() => void api.desktop?.hideToTray()}>Minimize to tray</button>
+                    <button type="button" className="secondary-button" disabled={!traySupported} onClick={() => void api.desktop?.hideToTray()}>Minimize to tray</button>
                     <button type="button" className="text-button" onClick={() => void api.desktop?.quit()}>Quit AL-Dafter</button>
                   </div>
                 </SettingsGroup>
@@ -1152,7 +1165,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
         <div className="settings-modal-body">
           {mobileNavOpen && <button type="button" className="settings-nav-backdrop" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)} />}
           <aside id="settings-navigation" className={`settings-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Settings navigation" inert={isMobile && !mobileNavOpen ? true : undefined}>
-            <div className="settings-nav-profile"><ProfileAvatar letter={initials(profileName)} /><div><strong dir="auto">{profileName || 'Local user'}</strong><span>Local profile</span></div><button type="button" className="icon-button small settings-nav-close" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)}><ArrowLeft size={17} /></button></div>
+            <div className="settings-nav-profile"><ProfileAvatar letter={initials(profileName)} /><div><strong dir="auto">{profileName || 'Local user'}</strong><span>Local profile</span></div><button type="button" className="icon-button small settings-nav-close" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)}>{settings.language === 'ar' ? <ArrowRight size={17} /> : <ArrowLeft size={17} />}</button></div>
             <label className="settings-search"><Search size={15} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings" />{query && <button type="button" aria-label="Clear settings search" onClick={() => setQuery('')}><X size={13} /></button>}</label>
             <nav className="settings-nav-links">
               {(['Local', 'Workspace', 'Connections'] as const).map((group) => {

@@ -212,7 +212,14 @@ async function persist(): Promise<void> {
     store.clear();
     for (const value of values) store.put(value);
   }
-  await transactionDone(transaction);
+  try {
+    await transactionDone(transaction);
+  } catch (err) {
+    if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'QuotaExceededError') {
+      throw new Error('Device storage is full. Free up storage space or delete large attachments and try again.');
+    }
+    throw err;
+  }
 }
 
 function writeBackup(): void {

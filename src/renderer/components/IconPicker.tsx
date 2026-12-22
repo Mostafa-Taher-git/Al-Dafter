@@ -99,6 +99,8 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
   const [customSaving, setCustomSaving] = useState(false);
   const [enEmojiCatalog, setEnEmojiCatalog] = useState<readonly FrimousseEmoji[]>([]);
   const [arEmojiCatalog, setArEmojiCatalog] = useState<readonly FrimousseEmoji[]>([]);
+  const [arLoading, setArLoading] = useState(false);
+  const arLoadingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const customFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -112,13 +114,19 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
   }, [tab]);
 
   useEffect(() => {
-    if (tab !== 'emoji' || arEmojiCatalog.length > 0) return;
+    if (tab !== 'emoji' || arEmojiCatalog.length > 0 || arLoadingRef.current) return;
     const isArabicUi = typeof document !== 'undefined' && document.documentElement.lang.toLowerCase().startsWith('ar');
     if (!isArabicUi && !ARABIC_CHAR_RE.test(query)) return;
+    arLoadingRef.current = true;
+    setArLoading(true);
     let active = true;
     void loadFrimousseData('ar')
       .then((data) => { if (active) setArEmojiCatalog(data.emojis); })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        arLoadingRef.current = false;
+        if (active) setArLoading(false);
+      });
     return () => { active = false; };
   }, [tab, query, arEmojiCatalog.length]);
 
@@ -147,6 +155,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       return searchPickerEmojis(query, enEmojiCatalog, arEmojiCatalog, {
         fallbackEmojis: ALL_CATEGORY_EMOJIS,
         labelHints: PAGE_ICON_OPTIONS,
+        catalogByKey,
       });
     }
     const source = category === 'recent'
@@ -241,21 +250,24 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
     setPending(next);
   };
 
+  const pasteHandlersRef = useRef({ addingCustom, uploadCustomDraft, upload });
+  pasteHandlersRef.current = { addingCustom, uploadCustomDraft, upload };
+
   useEffect(() => {
     const onPaste = (event: ClipboardEvent): void => {
       const file = Array.from(event.clipboardData?.files ?? []).find((item) => item.type.startsWith('image/'));
       if (!file) return;
       event.preventDefault();
-      if (addingCustom) {
-        void uploadCustomDraft(file);
+      if (pasteHandlersRef.current.addingCustom) {
+        void pasteHandlersRef.current.uploadCustomDraft(file);
       } else {
         setTab('custom');
-        void upload(file);
+        void pasteHandlersRef.current.upload(file);
       }
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
-  });
+  }, []);
 
   const openAddCustom = (): void => {
     setTab('emoji');
@@ -411,7 +423,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
                     })}
                   </div>
                 ) : (
-                  <div className="icon-picker-empty">No matching emojis</div>
+                  <div className="icon-picker-empty">{arLoading && ARABIC_CHAR_RE.test(query) ? 'Searching emojis…' : 'No matching emojis'}</div>
                 )}
               </>
             )}

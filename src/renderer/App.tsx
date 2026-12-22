@@ -407,7 +407,7 @@ export default function App(): React.ReactElement {
   }, [refreshDatabases, refreshPages, refreshSettings]);
 
   useEffect(() => {
-    const engine = new P2PSyncEngine(createApiP2PStore(api));
+    const engine = new P2PSyncEngine(createApiP2PStore(api), { allowBackgroundReconnect: Boolean(api.desktop) });
     p2pEngineRef.current = engine;
     const unsubscribe = engine.subscribe((next) => {
       setP2pStatus(next);
@@ -1265,6 +1265,24 @@ export default function App(): React.ReactElement {
         api.updates.ackFlushRequest();
       } catch (error) {
         api.updates.ackFlushRequest(error instanceof Error ? error.message : String(error));
+      }
+    })();
+  }), []);
+
+  // Unified Desktop close/quit handshake: flush BOTH pending title edits AND
+  // block/settings mutations (even when Home/Settings is active) before acking.
+  useEffect(() => api.lifecycle?.onBeforeClose(() => {
+    void (async () => {
+      try {
+        document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+        const deadline = Date.now() + 1600;
+        while (Date.now() < deadline) {
+          await Promise.allSettled([pageMutationRef.current, settingsMutationRef.current, waitForPendingMutations()]);
+          if (!editorDirtyRef.current && saveDepthRef.current === 0 && settingsSaveDepthRef.current === 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+      } finally {
+        api.lifecycle?.ackBeforeClose();
       }
     })();
   }), []);

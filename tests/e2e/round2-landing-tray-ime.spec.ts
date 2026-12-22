@@ -70,6 +70,55 @@ test('Desktop strict Landing Page startup (Home default, custom page, reset to H
   }
 });
 
+test('Desktop Quit and window close flush a still-focused pending page title edit without data loss', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-round2-title-flush-'));
+  let app: ElectronApplication | undefined;
+  try {
+    // 1) Quit path (same as Tray -> Quit AL-Dafter / desktop.quit()):
+    const first = await launch(dataDir);
+    app = first.app;
+    await first.page.getByRole('button', { name: 'New page', exact: true }).first().click();
+    await expect(first.page.locator('.editor-title')).toHaveValue('');
+    await first.page.locator('.editor-title').fill('Quit Base Title');
+    await first.page.locator('.editor-title').press('Enter');
+    const pageId = await first.page.evaluate(async () => {
+      const list = await window.alDafter.pages.list(false);
+      return list.find((p) => p.title === 'Quit Base Title')?.id ?? '';
+    });
+    expect(pageId).toBeTruthy();
+
+    // Edit the title WITHOUT pressing Enter or blurring, then call desktop.quit() immediately!
+    await first.page.locator('.editor-title').click();
+    await first.page.locator('.editor-title').fill('Quit Flushed Title Marker');
+    const exitPromise = first.app.waitForEvent('close');
+    await first.page.evaluate(() => { void window.alDafter.desktop?.quit(); });
+    await exitPromise;
+    app = undefined;
+
+    // 2) Reopen and verify SQLite persisted the still-focused title edit; then test window close with keepInBackground=false.
+    const second = await launch(dataDir);
+    app = second.app;
+    const afterQuitTitle = await second.page.evaluate(async (id) => (await window.alDafter.pages.get(id)).page.title, pageId);
+    expect(afterQuitTitle).toBe('Quit Flushed Title Marker');
+
+    await second.page.evaluate(() => window.alDafter.desktop?.setKeepInBackground(false));
+    await second.page.locator(`.page-tree-row[data-page-id="${pageId}"] .tree-page-link`).first().click();
+    await expect(second.page.locator('.editor-title')).toHaveValue('Quit Flushed Title Marker');
+    await second.page.locator('.editor-title').click();
+    await second.page.locator('.editor-title').fill('Close Flushed Title Marker');
+    await second.app.close();
+    app = undefined;
+
+    const third = await launch(dataDir);
+    app = third.app;
+    const afterCloseTitle = await third.page.evaluate(async (id) => (await window.alDafter.pages.get(id)).page.title, pageId);
+    expect(afterCloseTitle).toBe('Close Flushed Title Marker');
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});
+
 test('Mobile strict Landing Page startup and Android adjustResize IME keeps editor toolbar flush above keyboard', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-round2-mobile-'));
   let app: ElectronApplication | undefined;
