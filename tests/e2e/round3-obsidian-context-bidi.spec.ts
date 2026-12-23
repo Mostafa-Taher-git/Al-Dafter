@@ -117,6 +117,7 @@ test('full Obsidian markdown copy/paste works without crashing, persists fast in
     // 2. Large 120-block Obsidian paste persists rapidly in batched SQLite transactions.
     const bigMd = Array.from({ length: 120 }, (_, i) => `- Item ${i + 1} — عنصر رقم ${i + 1}`).join('\n');
     await page.getByRole('button', { name: 'New page' }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await page.locator('.editor-title').fill('Large Obsidian Paste');
     await page.locator('.editor-title').press('Enter');
     await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), bigMd);
@@ -131,6 +132,7 @@ test('full Obsidian markdown copy/paste works without crashing, persists fast in
 
     // 3. Clicking New page (focus on empty .editor-title) and pressing Ctrl+V directly populates title + body!
     await page.getByRole('button', { name: 'New page' }).first().click();
+    await expect(page.locator('.editor-title')).toHaveValue('');
     await expect(page.locator('.editor-title')).toBeFocused();
     await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), FULL_OBSIDIAN_MD);
     await page.keyboard.press('Control+v');
