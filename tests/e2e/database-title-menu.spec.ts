@@ -56,18 +56,19 @@ test('database title menu: Notion structure, search, favorite/lock, duplicate, m
     await openTitleMenu(page);
     const menu = titleMenu(page);
     await expect(menu).toContainText('Database ·');
-    for (const label of ['Turn into page', 'Edit icon', 'Add to Favorites', 'Lock', 'Rename', 'Merge with CSV', 'View database', 'Open as page', 'Open in new tab', 'Open in side peek', 'Copy link', 'Duplicate', 'Move to', 'Edit title', 'Move to Trash', 'Edit layout', 'Hide title']) {
-      await expect(menu.getByRole('menuitem', { name: new RegExp(label) }).first(), label).toBeVisible();
+    // Clean menu: no Search actions input, no Edit layout, no shortcut badges.
+    await expect(menu.locator('input')).toHaveCount(0);
+    await expect(menu.locator('kbd')).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Edit layout/ })).toHaveCount(0);
+    for (const label of ['Turn into page', 'Edit icon', 'Add to Favorites', 'Lock', 'Rename', 'Merge with CSV', 'View database', 'Open as page', 'Open in new tab', 'Open in side peek', 'Copy link', 'Duplicate', 'Move to', 'Edit title', 'Delete', 'Hide title']) {
+      await expect(menu.getByRole('menuitem', { name: new RegExp(`^${label}$`) }).first(), label).toBeVisible();
     }
     await expect(menu).toContainText('Last edited');
     await expect(menu).toContainText('Local user');
 
-    // Search filters the action list.
-    await menu.getByLabel('Search database actions').fill('trash');
-    await expect(menu.getByRole('menuitem', { name: /Move to Trash/ })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: /Turn into page/ })).toHaveCount(0);
-    await menu.getByLabel('Search database actions').fill('');
-    await expect(menu.getByRole('menuitem', { name: /Turn into page/ })).toBeVisible();
+    // Hide title sits directly beneath Delete and above the Last edited footer.
+    const menuLabels = await menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => (item.textContent ?? '').trim()));
+    expect(menuLabels.indexOf('Hide title')).toBe(menuLabels.indexOf('Delete') + 1);
 
     // Favorite toggles the host page and flips the label.
     await menu.getByRole('menuitem', { name: /Add to Favorites/ }).click();
@@ -183,7 +184,7 @@ test('database title menu: Move to reparents the host page', async () => {
   }
 });
 
-test('database title menu: Move to Trash confirms then deletes the database', async () => {
+test('database title menu: Delete confirms then permanently deletes the database', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-fu1c-'));
   let app: ElectronApplication | undefined;
   try {
@@ -195,9 +196,10 @@ test('database title menu: Move to Trash confirms then deletes the database', as
     const seeded = await seedEmbeddedDatabase(page);
 
     await openTitleMenu(page);
-    await titleMenu(page).getByRole('menuitem', { name: /Move to Trash/ }).click();
-    await expect(page.getByRole('button', { name: 'Move to Trash', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+    await titleMenu(page).getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    await expect(page.getByRole('alertdialog')).toContainText('Delete FU1C DB?');
+    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(async () => {
       const list = await page.evaluate(async () => window.alDafter.databases.list());
       return list.some((item) => item.id === seeded.databaseId);

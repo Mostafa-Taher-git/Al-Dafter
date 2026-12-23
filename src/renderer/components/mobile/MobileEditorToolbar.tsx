@@ -56,7 +56,7 @@ function buildInsertItems(): MobileInsertItem[] {
     { label: 'Callout', group: 'Basic', aliases: ['note', 'info'], mode: 'insert', block: { type: 'callout', props: { icon: '💡', color: 'yellow' } } },
     { label: 'Quote', group: 'Basic', aliases: ['blockquote'], mode: 'convert', block: { type: 'quote' } },
     { label: 'Simple Table', group: 'Basic', aliases: ['table', 'grid'], mode: 'insert', block: emptySimpleTable() },
-    { label: 'Text Table', group: 'Basic', aliases: ['excel', 'sheet', 'table'], mode: 'insert', block: { type: 'textTable' } },
+    { label: 'EX Table', group: 'Basic', aliases: ['ex table', 'text table', 'excel', 'sheet', 'table'], mode: 'insert', block: { type: 'textTable' } },
     { label: 'Divider', group: 'Basic', aliases: ['line', 'hr'], mode: 'insert', block: { type: 'divider' } },
     { label: 'Page', group: 'Basic', aliases: ['subpage', 'child'], action: 'page' },
     // Media & embeds

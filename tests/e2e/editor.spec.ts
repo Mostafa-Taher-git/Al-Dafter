@@ -262,11 +262,10 @@ test('duplicates and moves pages and opens comments from the top bar', async () 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
     const actions = page.getByRole('menu', { name: 'Page actions' });
-    await expect(page.getByLabel('Search page actions', { exact: true })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
-    await expect(actions.getByRole('menuitem', { name: /^Copy link/ })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
-    await expect(actions.getByRole('menuitem', { name: 'Copy page contents', exact: true })).toBeFocused();
+    await expect(actions).toBeVisible();
+    await expect(actions.locator('input')).toHaveCount(0);
+    await expect(actions.locator('kbd')).toHaveCount(0);
+    await expect(actions.getByRole('menuitem', { name: 'Copy link', exact: true })).toBeVisible();
     await actions.getByRole('menuitem', { name: 'Copy page contents', exact: true }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Content copied with the page');
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();

@@ -67,7 +67,11 @@ export function PropertyEditor({
       side="bottom"
       align="start"
     >
-      {isNew ? (
+      <div className="property-editor-header">
+        <strong className="property-editor-title">{isNew ? 'New property' : 'Edit property'}</strong>
+        <button type="button" className="icon-button small property-editor-close" aria-label="Close property settings" onClick={onClose}><X size={14} /></button>
+      </div>
+      {isNew && (
         <>
           <div className="property-picker-name">
             <span className="property-picker-name-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[draft.type]}</span>
@@ -99,8 +103,6 @@ export function PropertyEditor({
           </div>
           <div className="menu-separator" />
         </>
-      ) : (
-        <div className="property-editor-title">Edit property</div>
       )}
       {!isNew && (
         <label>Name<input autoFocus={shouldAutoFocusInput()} value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} aria-label="Property name" /></label>
@@ -150,7 +152,6 @@ export function PropertyEditor({
         {canDelete && <button type="button" className="danger-menu-item" onClick={() => setConfirmDelete(true)}>Delete property</button>}
         <button type="button" className="primary-button" disabled={!draft.name.trim()} onClick={onSave}>Save</button>
       </div>
-      <button type="button" className="property-editor-close" aria-label="Close property settings" onClick={onClose}><X size={14} /></button>
       {confirmDelete && (
         <ConfirmDialog
           title={`Delete this property for everyone on ${databaseName?.trim() || 'this database'}?`}

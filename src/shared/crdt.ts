@@ -97,6 +97,9 @@ export function normalizeWorkspaceSettings(value: unknown): SyncedWorkspaceSetti
   if (Array.isArray(value.sidebarTabs)) {
     output.sidebarTabs = Array.from(new Set(value.sidebarTabs.filter((tab): tab is string => typeof tab === 'string' && tab.length > 0))).slice(0, 32);
   }
+  if (typeof value.sidebarSectionsCollapsedOnStartup === 'boolean') {
+    output.sidebarSectionsCollapsedOnStartup = value.sidebarSectionsCollapsedOnStartup;
+  }
   return Object.keys(output).length > 0 ? output : undefined;
 }
 

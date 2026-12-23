@@ -241,7 +241,8 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     expect((helpMenuBox?.y ?? 0) + (helpMenuBox?.height ?? 0)).toBeLessThanOrEqual(helpBox?.y ?? 0);
     await helpMenu.getByRole('menuitem', { name: 'Help & shortcuts', exact: true }).click();
     await expect(page.locator('.settings-content-header h2')).toHaveText('Help & shortcuts');
-    await expect(page.locator('.settings-shortcut-list')).toHaveCount(3);
+    await expect(page.locator('.settings-shortcut-list')).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'Report an issue', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
     await quickButton.click();

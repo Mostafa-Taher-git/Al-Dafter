@@ -29,15 +29,19 @@ describe('Mermaid lite parser', () => {
   });
 });
 
-describe('Text Table data', () => {
-  it('falls back to the default Excel-like table', () => {
+describe('EX Table data', () => {
+  it('falls back to the default multi-sheet Excel-like EX Table', () => {
     const table = parseTextTableData('{}');
-    expect(table.columns.map((column) => column.name)).toEqual(['Name', 'Status', 'Done', 'Hours']);
-    expect(table.rows).toHaveLength(3);
-    expect(table.rows[0]?.cells['col-status']).toBe('Doing');
+    expect(table.version).toBe(2);
+    expect(table.name).toBe('EX Table');
+    expect(table.sheets).toHaveLength(2);
+    expect(table.sheets[0]?.columns.map((column) => column.name)).toEqual(['Name', 'Status', 'Qty', 'Unit Price', 'Total', 'Done']);
+    expect(table.sheets[0]?.rows).toHaveLength(3);
+    expect(table.sheets[0]?.rows[0]?.cells['col-status']).toBe('In progress');
+    expect(table.sheets[1]?.name).toBe('Summary');
   });
 
-  it('keeps typed columns, rows and view state', () => {
+  it('migrates legacy v1 Text Table payloads with typed columns, rows and view state', () => {
     const table = parseTextTableData(JSON.stringify({
       columns: [{ id: 'a', name: 'Amount', type: 'number' }, { id: 'b', name: 'Paid', type: 'checkbox' }],
       rows: [{ id: 'r1', cells: { a: '12.5', b: 'true' } }],
@@ -45,11 +49,12 @@ describe('Text Table data', () => {
       aggregate: { a: 'sum' },
       hidden: ['b'],
     }));
-    expect(table.columns[0]?.type).toBe('number');
-    expect(table.rows[0]?.cells.a).toBe('12.5');
-    expect(table.sort).toEqual({ columnId: 'a', desc: true });
-    expect(table.aggregate?.a).toBe('sum');
-    expect(table.hidden).toEqual(['b']);
+    const sheet = table.sheets[0]!;
+    expect(sheet.columns[0]?.type).toBe('number');
+    expect(sheet.rows[0]?.cells.a).toBe('12.5');
+    expect(sheet.sort).toEqual({ columnId: 'a', desc: true });
+    expect(sheet.aggregate?.a).toBe('sum');
+    expect(sheet.hidden).toEqual(['b']);
   });
 
   it('preserves a custom name and hideTitle through parse', () => {
@@ -63,29 +68,29 @@ describe('Text Table data', () => {
     expect(table.hideTitle).toBe(true);
   });
 
-  it('defaults the name to Text Table and hideTitle to false', () => {
+  it('defaults the name to EX Table and hideTitle to false', () => {
     const table = parseTextTableData(JSON.stringify({
       columns: [{ id: 'a', name: 'Item', type: 'text' }],
       rows: [],
     }));
-    expect(table.name).toBe('Text Table');
+    expect(table.name).toBe('EX Table');
     expect(table.hideTitle).toBe(false);
-    expect(parseTextTableData('{}').name).toBe('Text Table');
+    expect(parseTextTableData('{}').name).toBe('EX Table');
   });
 
-  it('normalizes a blank name back to Text Table', () => {
+  it('normalizes a blank name back to EX Table', () => {
     const table = parseTextTableData(JSON.stringify({
       name: '   ',
       columns: [{ id: 'a', name: 'Item', type: 'text' }],
       rows: [],
     }));
-    expect(table.name).toBe('Text Table');
+    expect(table.name).toBe('EX Table');
   });
 
   it('normalizes unknown column types and survives malformed JSON', () => {
-    expect(parseTextTableData('not json').columns).toHaveLength(4);
+    expect(parseTextTableData('not json').sheets[0]?.columns).toHaveLength(6);
     const table = parseTextTableData(JSON.stringify({ columns: [{ id: 'a', name: 'A', type: 'wat' }], rows: [] }));
-    expect(table.columns[0]?.type).toBe('text');
+    expect(table.sheets[0]?.columns[0]?.type).toBe('text');
   });
 });
 

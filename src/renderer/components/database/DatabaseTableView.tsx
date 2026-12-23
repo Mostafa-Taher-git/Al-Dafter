@@ -20,6 +20,7 @@ import { DatabaseCell } from '../database-cells';
 import { PageIcon } from '../PageIcon';
 import { NotionPopover } from '../RadixUI';
 import { NotionSelect } from '../NotionSelect';
+import { useMobilePlatform } from '../../viewport';
 import {
   CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, columnWidth, readOnlyCellValue,
 } from '../database-shared';
@@ -90,6 +91,7 @@ function bulkPropertyGlyph(type: string): string {
 export interface DatabaseTableViewProps {
   database: DatabaseDetail['database'];
   rows: DatabaseRowRecord[];
+  hasActiveFilters?: boolean;
   /** Visible columns in layout order. */
   tableColumns: DatabaseColumn[];
   columnWidths: Record<string, number>;
@@ -179,7 +181,7 @@ function SortableHeader({
 
 export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactElement {
   const {
-    database, rows, tableColumns, columnWidths, onColumnWidthsChange, hiddenColumnIds, showPropertyIcons, showPageIcon, frozenIds, frozenLeft,
+    database, rows, hasActiveFilters = false, tableColumns, columnWidths, onColumnWidthsChange, hiddenColumnIds, showPropertyIcons, showPageIcon, frozenIds, frozenLeft,
     layoutRules, subitemMeta, subitems, viewType, collapsedSubitems, conditionalRowColors, conditionalCellColors,
     tableGroups, aggregations, bulkSelected, onBulkSelectedChange, bulkEdit, titleColumn, showSubitemCount,
     onToggleSubitemCollapse, onOpenRow, onOpenPeek, onOpenPage, navFor, onSaveCell, onAddOption, onResizeColumn,
@@ -287,7 +289,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
             }}
           ><span className="row-quick-face"><span>Open</span><PanelRightOpen size={16} aria-hidden="true" /></span></button>
         )}
-        {column.id !== titleColumn?.id && !['checkbox', 'status', 'select', 'date'].includes(column.type) && (
+        {column.id !== titleColumn?.id && !['checkbox', 'status', 'select', 'multiSelect', 'date'].includes(column.type) && (
           <button
             type="button" className="row-quick row-quick-copy" aria-label="Copy to Clipboard"
             onClick={(event) => {
@@ -300,6 +302,17 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     );
   }
 
+  const isMobile = useMobilePlatform();
+  const effectiveColumnWidth = (column: DatabaseColumn): number => {
+    const raw = columnWidths[column.id] ?? columnWidth(column);
+    return isMobile && column.id === titleColumn?.id ? Math.min(raw, 168) : raw;
+  };
+  const effectiveSizing = useMemo<ColumnSizingState>(() => {
+    if (!isMobile || !titleColumn) return columnWidths;
+    const raw = columnWidths[titleColumn.id] ?? columnWidth(titleColumn);
+    if (raw <= 168) return columnWidths;
+    return { ...columnWidths, [titleColumn.id]: 168 };
+  }, [columnWidths, isMobile, titleColumn]);
   const columns = useMemo<ColumnDef<DatabaseRowRecord>[]>(() => {
     const defs: ColumnDef<DatabaseRowRecord>[] = [{
       id: SELECT_COLUMN_ID,
@@ -313,7 +326,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       defs.push({
         id: column.id,
         accessorFn: (row) => row.cells[column.id],
-        size: columnWidth(column),
+        size: effectiveColumnWidth(column),
         header: EngineHeader,
         cell: EngineCell,
       });
@@ -327,7 +340,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       cell: noopCell,
     });
     return defs;
-  }, [database.columns]);
+  }, [database.columns, isMobile, titleColumn?.id]);
 
   const table = useReactTable({
     data: rows,
@@ -355,7 +368,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       },
     } satisfies TableEngineMeta,
     state: {
-      columnSizing: columnWidths,
+      columnSizing: effectiveSizing,
       rowSelection,
       columnVisibility,
       columnOrder,
@@ -445,7 +458,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   };
 
   const sortableColumnIds = tableColumns.map((column) => column.id);
-  const tableWidth = tableColumns.reduce((sum, column) => sum + (columnWidths[column.id] ?? columnWidth(column)), 0) + 96;
+  const tableWidth = tableColumns.reduce((sum, column) => sum + effectiveColumnWidth(column), 0) + 96;
 
   return (
     <div ref={scrollRef} className={`table-scroll${isVirtualized ? ' is-virtualized' : ''}`}>
@@ -508,7 +521,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
         <table className="data-table" style={{ width: tableWidth }}>
           <colgroup>
             <col className="table-select-col" style={{ width: 28 }} />
-            {tableColumns.map((column) => <col key={column.id} style={{ width: columnWidths[column.id] ?? columnWidth(column) }} />)}
+            {tableColumns.map((column) => <col key={column.id} style={{ width: effectiveColumnWidth(column) }} />)}
             <col style={{ width: 68 }} />
           </colgroup>
           <thead><tr>
@@ -543,8 +556,10 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               })}
             </SortableContext>
             <th className="add-property-cell">
-              <button type="button" aria-label="Add property" title="Add property" onClick={(event) => onOpenPropertyEditor(null, event.currentTarget)}><Plus size={14} /></button>
-              <button type="button" className="property-visibility-trigger" aria-label="Show or hide properties" title="Show or hide properties" onClick={(event) => onOpenPropertyVisibility(event.currentTarget)}><MoreHorizontal size={14} /></button>
+              <div className="add-property-actions">
+                <button type="button" aria-label="Add property" title="Add property" onClick={(event) => onOpenPropertyEditor(null, event.currentTarget)}><Plus size={14} /></button>
+                <button type="button" className="property-visibility-trigger" aria-label="Show or hide properties" title="Show or hide properties" onClick={(event) => onOpenPropertyVisibility(event.currentTarget)}><MoreHorizontal size={14} /></button>
+              </div>
             </th>
           </tr></thead>
           <tbody>
@@ -644,7 +659,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           </tfoot>
         </table>
       </DndContext>
-      {rows.length === 0 && <div className="table-empty-message">No rows match the current filters.</div>}
+      {rows.length === 0 && hasActiveFilters && <div className="table-empty-message">No rows match the current filters.</div>}
     </div>
   );
 }

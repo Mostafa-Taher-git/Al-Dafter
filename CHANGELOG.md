@@ -1,5 +1,27 @@
 # AL-Dafter Changelog
 
+## [0.18.0] - 2026-12-23
+
+### EX Table Multi-Sheet Engine, Obsidian Paste & BiDi, Unified Clean Menus, Database UI Polish & Collapse Sections on Startup
+- **Multi-Sheet `EX Table` (Upgraded from `Text Table`, `ex-table-engine.ts`, `TextTableBlock.tsx`):**
+  - Renamed user-facing `Text Table` to **`EX Table`** (preserving internal `textTable` block kind, backwards-compatible v1→v2 migration, and `/ex table`, `/text table`, `/excel` aliases).
+  - Built a pure CSP-safe recursive-descent spreadsheet formula & multi-sheet workbook engine (zero `eval`/`new Function`) supporting Excel column coordinates (`A–Z`, rows `2+`), cross-sheet references (`=SUM('Sheet 1'!E2:E4)`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTIF`, `SUMIF`, `IF`, `ROUND`, `ABS`, `FLOOR`, `CEIL`, `CONCAT`, `LEN`, `UPPER`, `LOWER`, `AND`, `OR`, `NOT`), automatic cross-sheet formula reference rewriting on double-click sheet rename (zero `#REF!`), and formula auto-shift on row creation.
+  - Added multi-sheet tab strip (`Sheet 1`, `Summary`, `+ Add sheet`, sheet options menu), live `fx` Formula Bar, `Σ` AutoSum, Status/Select/Multi-select Radix pickers (native mobile sheets on touch), Search/Filter/Sort/Columns, and floating bulk selection pill without creating pages.
+- **Obsidian Markdown Copy/Paste, Right-Click Context Menu & Mixed Arabic/English BiDi (`obsidian-paste.ts`, `EditorContextMenu.tsx`, `bidi.ts`, `code-languages.ts`, `blocknote-persistence.ts`):**
+  - Added full Obsidian-flavor Markdown paste support (callouts `> [!note]`, wikilinks `[[Page]]`, LaTeX `$$` blocks, Mermaid/Dataview/code blocks with crash-proof language normalization, HTML/tables/toggles, hidden `%%comments%%`), pasting onto blank New Page titles, and batched SQLite/IndexedDB block inserts (`blocks.insert` batching) for fast large pastes.
+  - Added a themed right-click `EditorContextMenu` (`Cut`, `Copy`, `Paste`, `Paste as plain text`, `Select All`, and per-block `Auto / LTR / RTL` direction toggle) and an Obsidian-grade BiDi resolution engine keeping code blocks LTR and persisting explicit direction overrides.
+  - Fixed a `DatabaseView` Timeline view-switch race (`viewMutationSeqRef`).
+- **Unified Per-Block-Family Menus, Gutter Alignment & Help/GitHub Reporting (`block-menu-capabilities.ts`, `BlockNoteWorkspaceEditor.tsx`, `DatabaseView.tsx`, `Topbar.tsx`, `SidebarPageMenu.tsx`, `SettingsView.tsx`, `Sidebar.tsx`):**
+  - Introduced an explicit per-block capability matrix so every block family only displays valid actions.
+  - Removed `Search actions...` inputs and all `<kbd>`/`<small>`/broken `⇧` shortcut badges from all menus; consolidated all shortcuts into **Help & shortcuts** (4 sections: Navigation, Editing & blocks, Formatting & EX Table, Appearance & view) and added **Report an issue** + **Open GitHub** links in both Settings and the Sidebar `?` menu.
+  - Standardized recoverable **Move to Trash** vs permanent **Delete** labels and confirmations, and unified neutral-at-rest → red-on-hover (`#e16259` + 13% red fill) destructive styling across all menus.
+  - Added live first-line gutter measurement middleware aligning `+` and `⋮⋮` within `≤ 1px` across H1–H4, paragraphs, lists, to-dos, toggles, callouts, code blocks, and EX Tables, and unified the embedded database grip tooltip to `"Drag to move, click to open menu"`.
+- **Database Table Geometry, Popovers, Full `IconPicker` & Mobile Touch Polish (`DatabaseView.tsx`, `DatabaseTableView.tsx`, `database-cells.tsx`, `database-filters.tsx`, `PropertyVisibilityPanel.tsx`, `RadixUI.tsx`, `styles.css`, `mobile.css`):**
+  - Pinned `+ Add property` and `... Show or hide properties` sticky at the right edge of wide desktop tables (0px drift across `480px–2560px`), wired Database `Edit icon` to the full `IconPicker` (Emojis / Icons / Upload + search + Remove), removed `Edit layout` from the database menu, moved `Hide title` directly beneath `Delete`, suppressed `"No rows match the current filters."` on empty unfiltered databases, fixed `PropertyEditor` `X` overlap, added `X` close to `PropertyVisibilityPanel`, and bounded Radix popovers to `--radix-popover-content-available-height` with topbar clearance (`top >= 86px` at 720p).
+  - Upgraded **Status** & **Multi-select** cells with tinted Dark/Light pills, indicator dots, descender clearance, pill picker (excluding `multiSelect` from floating Copy overlay), native mobile bottom sheets for Status/Select/Multi-select pickers, inline mobile `Duplicate`/`Move to` submenus inside the Database bottom sheet, matched mobile `title` column width (`168px`) with zero `"New page"` sticky bleed, and guarded mobile sidebar drawer `Escape` handling against open nested popovers.
+- **Collapse Sections on Startup (`SettingsView.tsx`, `Sidebar.tsx`, `types.ts`, `crdt.ts`, `app-defaults.ts`):**
+  - Added **Collapse sections on startup** under `Settings → Sidebar` (with live `SidebarPreview` update and P2P/CRDT sync via `SyncedWorkspaceSettings.sidebarSectionsCollapsedOnStartup`). When enabled, all sidebar sections (`Favorites`, `Private`, custom sections, password-locked sections, and `Other pages`) start cleanly collapsed on launch (LTR & RTL chevrons) while remaining freely expandable during the session and auto-expanding when creating a page with `+`.
+
 ## [0.17.0] - 2026-12-22
 
 ### Desktop System Tray Background Sync, Strict Landing Page Startup, Real Android Keyboard Fix & Offline Emoji Name Search

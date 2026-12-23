@@ -102,8 +102,24 @@ export function calendarDays(month: Date, showWeekends: boolean, startOnMonday =
   return showWeekends ? days : days.filter((day) => day.getDay() !== 0 && day.getDay() !== 6);
 }
 
+const STATUS_FALLBACK_TONES = ['blue', 'purple', 'orange', 'green', 'pink', 'yellow', 'red', 'gray'] as const;
+
 export function statusClass(value: CellValue): string {
-  return `status-${String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const raw = String(value ?? '').trim();
+  if (!raw) return 'status-empty';
+  const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  let tone = '';
+  if (['not-started', 'todo', 'to-do', 'backlog', 'open', 'draft', 'archived'].includes(slug)) tone = 'status-tone-gray';
+  else if (['in-progress', 'doing', 'active', 'working', 'started'].includes(slug)) tone = 'status-tone-blue';
+  else if (['done', 'completed', 'complete', 'paid', 'shipped', 'published', 'approved'].includes(slug)) tone = 'status-tone-green';
+  else if (['review', 'pending', 'waiting', 'on-hold', 'paused'].includes(slug)) tone = 'status-tone-yellow';
+  else if (['blocked', 'overdue', 'urgent', 'cancelled', 'canceled', 'failed', 'error'].includes(slug)) tone = 'status-tone-red';
+  else {
+    let hash = 0;
+    for (const ch of raw) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    tone = `status-tone-${STATUS_FALLBACK_TONES[hash % STATUS_FALLBACK_TONES.length] ?? 'gray'}`;
+  }
+  return slug ? `status-${slug} ${tone}` : tone;
 }
 
 /** Bug E: `Nov 30, 2026` formatting; blank when unset (never `mm/dd/yyyy`). */

@@ -46,8 +46,8 @@ test('Text Table: rename persists, menu hides title, footer aligns, no blue ring
     const table = page.locator('.text-table-block');
 
     // Inline rename + persistence.
-    await table.getByRole('button', { name: 'Rename text table' }).click();
-    const titleInput = table.getByLabel('Text table title');
+    await table.getByRole('button', { name: 'Rename EX table' }).click();
+    const titleInput = table.getByLabel('EX table title');
     await expect(titleInput).toBeVisible();
     await titleInput.fill('Budget');
     await page.keyboard.press('Enter');
@@ -60,12 +60,12 @@ test('Text Table: rename persists, menu hides title, footer aligns, no blue ring
     await expect(table.locator('.text-table-name')).toHaveText('Budget');
 
     // ••• menu: Hide title then Show title.
-    await table.getByRole('button', { name: 'Text table menu' }).click();
+    await table.getByRole('button', { name: 'EX table menu' }).click();
     const menu = page.locator('.text-table-menu-popover');
     await expect(menu).toBeVisible();
     await menu.getByRole('menuitem', { name: 'Hide title' }).click();
     await expect(table.locator('.text-table-name')).toHaveCount(0);
-    await table.getByRole('button', { name: 'Text table menu' }).click();
+    await table.getByRole('button', { name: 'EX table menu' }).click();
     await page.locator('.text-table-menu-popover').getByRole('menuitem', { name: 'Show title' }).click();
     await expect(table.locator('.text-table-name')).toHaveText('Budget');
 
@@ -127,8 +127,12 @@ test('Text Table: rename persists, menu hides title, footer aligns, no blue ring
     await expect.poll(() => page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id);
       const block = detail.blocks.find((item) => item.kind === 'textTable');
-      const parsed = JSON.parse(String(block?.data.table ?? '{}')) as { rows?: Array<{ id: string; cells: Record<string, string> }> };
-      return (parsed.rows ?? []).map((row) => row.cells['col-status']);
+      const parsed = JSON.parse(String(block?.data.table ?? '{}')) as {
+        rows?: Array<{ id: string; cells: Record<string, string> }>;
+        sheets?: Array<{ rows?: Array<{ id: string; cells: Record<string, string> }> }>;
+      };
+      const rows = parsed.sheets?.[0]?.rows ?? parsed.rows ?? [];
+      return rows.map((row) => row.cells['col-status']);
     }, pageId), { timeout: 15000 }).toEqual(['Done', 'Doing', 'Done']);
 
     // Rename survives reload.

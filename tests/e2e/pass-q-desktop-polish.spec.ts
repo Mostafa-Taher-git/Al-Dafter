@@ -214,7 +214,7 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     await page.keyboard.press('Escape');
 
     const ttOuter = page.locator(`.bn-block-outer[data-id="${ids.textTable}"]`).first();
-    await ttOuter.getByRole('button', { name: 'Search text table' }).click();
+    await ttOuter.getByRole('button', { name: 'Search EX table' }).click();
     const ttSearch = ttOuter.locator('.text-table-search input');
     await expect(ttSearch).toBeVisible();
     await ttSearch.fill('Ship');

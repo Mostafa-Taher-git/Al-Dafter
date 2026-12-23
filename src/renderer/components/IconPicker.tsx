@@ -71,13 +71,14 @@ function remember(icon: string): void {
   }
 }
 
-export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError }: {
+export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError, ariaLabel = 'Choose page icon' }: {
   value: string;
   anchor?: Element | null;
   onSelect: (icon: string) => void;
   onRemove: () => void;
   onClose: () => void;
   onError: (message: string) => void;
+  ariaLabel?: string;
 }): React.ReactElement {
   const { customEmojis, addCustomEmoji } = useCustomEmoji();
   const [tab, setTab] = useState<'emoji' | 'icons' | 'custom'>('emoji');
@@ -283,7 +284,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       anchor={anchor ?? undefined}
       className="icon-picker"
       role="dialog"
-      ariaLabel="Choose page icon"
+      ariaLabel={ariaLabel}
       side="bottom"
       align="start"
       mobileSheet

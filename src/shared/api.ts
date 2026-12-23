@@ -46,6 +46,7 @@ export interface ALDafterApi {
     reportSyncStatus(status: P2PSyncStatus): void;
     hideToTray(): Promise<void>;
     quit(): Promise<void>;
+    editAction(action: 'cut' | 'copy' | 'paste' | 'pastePlain' | 'selectAll'): Promise<void>;
     onSystemResume(listener: () => void): () => void;
     onSettingsChanged(listener: (patch: { keepInBackground?: boolean; launchAtLogin?: boolean }) => void): () => void;
   };

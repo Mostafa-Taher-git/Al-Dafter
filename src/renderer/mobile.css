@@ -149,7 +149,10 @@ html[data-mobile='true'] .search-preview { display: none; }
 
 /* ---------- Databases ---------- */
 html[data-mobile='true'] .database-view { padding-right: 12px; padding-left: 12px; }
-html[data-mobile='true'] .data-table th:first-child, html[data-mobile='true'] .data-table td:first-child { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--bg); }
+html[data-mobile='true'] .database-title-menu-button { min-width: 40px; min-height: 40px; width: 40px; height: 40px; opacity: 1; }
+html[data-mobile='true'] .topbar-breadcrumb-current,
+html[data-mobile='true'] .mobile-topbar-title,
+html[data-mobile='true'] .breadcrumb-segment > span { unicode-bidi: plaintext; }
 html[data-mobile='true'] .board-column { flex: 0 0 min(84vw, 340px) !important; min-width: min(84vw, 340px) !important; scroll-snap-align: start; }
 html[data-mobile='true'] .board-columns, html[data-mobile='true'] .database-board, html[data-mobile='true'] .board-view { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
 
@@ -229,6 +232,9 @@ html[data-mobile='true'] .board-view,
 html[data-mobile='true'] .database-board { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 html[data-mobile='true'] .text-table-block { margin-inline: 0; }
 html[data-mobile='true'] .text-table-tool { width: 40px; height: 40px; }
+html[data-mobile='true'] .ex-sheet-tab { min-height: 40px; padding: 0 12px; font-size: 13px; }
+html[data-mobile='true'] .ex-sheet-add { min-width: 40px; min-height: 40px; width: 40px; height: 40px; }
+html[data-mobile='true'] .ex-table-new-btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
 html[data-mobile='true'] .database-toolbar .icon-button.small,
 html[data-mobile='true'] .database-toolbar .new-button,
 html[data-mobile='true'] .database-toolbar .view-add-button { min-width: 40px; min-height: 40px; }
@@ -243,14 +249,19 @@ html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] th,
 html[data-mobile='true'] .blocknote-workspace [data-content-type='table'] td { padding: 5px 8px; }
 html[data-mobile='true'] .calendar-cell { height: 104px; }
 html[data-mobile='true'] .text-table-input { min-height: 40px; font-size: 14px; }
-html[data-mobile='true'] .data-table th:first-child,
-html[data-mobile='true'] .data-table td:first-child,
-html[data-mobile='true'] .text-table th:first-child,
-html[data-mobile='true'] .text-table td:first-child { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--bg); }
-html[data-mobile='true'] .data-table th:nth-child(2),
-html[data-mobile='true'] .data-table td:nth-child(2) { position: sticky; inset-inline-start: 28px; z-index: 2; max-width: 48vw; background: var(--bg); border-inline-end: 1px solid var(--line); box-shadow: 2px 0 6px rgb(0 0 0 / 12%); }
+html[data-mobile='true'] .data-table thead th:first-child,
+html[data-mobile='true'] .data-table tbody tr:not(.table-new-row):not(.table-group-row):not(.table-virtual-spacer) > td:first-child,
+html[data-mobile='true'] .data-table tfoot td:first-child,
+html[data-mobile='true'] .text-table thead th:first-child,
+html[data-mobile='true'] .text-table tbody tr > td:first-child,
+html[data-mobile='true'] .text-table tfoot td:first-child { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--bg); }
+html[data-mobile='true'] .data-table thead th:nth-child(2),
+html[data-mobile='true'] .data-table tbody tr:not(.table-new-row):not(.table-group-row):not(.table-virtual-spacer) > td:nth-child(2) { position: sticky; inset-inline-start: 28px; z-index: 2; background: var(--bg); border-inline-end: 1px solid var(--line); box-shadow: 1px 0 0 var(--line); }
+html[data-mobile='true'] .data-table thead th.add-property-cell,
+html[data-mobile='true'] .table-scroll.is-virtualized .data-table thead th.add-property-cell { position: static; box-shadow: none; }
+html[data-mobile='true'] .data-table tr.table-new-row > td { position: static; background: transparent; }
 html[data-mobile='true'] .text-table th:nth-child(2),
-html[data-mobile='true'] .text-table td:nth-child(2) { position: sticky; inset-inline-start: 30px; z-index: 2; max-width: 48vw; background: var(--bg); border-inline-end: 1px solid var(--line); box-shadow: 2px 0 6px rgb(0 0 0 / 12%); }
+html[data-mobile='true'] .text-table td:nth-child(2) { position: sticky; inset-inline-start: 30px; z-index: 2; background: var(--bg); border-inline-end: 1px solid var(--line); box-shadow: 1px 0 0 var(--line); }
 html[data-mobile='true'] .text-table thead th:first-child,
 html[data-mobile='true'] .text-table thead th:nth-child(2),
 html[data-mobile='true'] .text-table tfoot td:first-child,

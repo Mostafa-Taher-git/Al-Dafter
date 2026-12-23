@@ -317,6 +317,9 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
   if (source.textAlignment === 'center' || source.textAlignment === 'right' || source.textAlignment === 'justify') {
     result.textAlignment = source.textAlignment;
   }
+  if (source.textDirection === 'ltr' || source.textDirection === 'rtl') {
+    result.textDirection = source.textDirection;
+  }
   if (Array.isArray(source.reactions)) {
     const reactions = source.reactions
       .filter((item): item is { emoji: string; users: string[] } => Boolean(item) && typeof item === 'object' && !Array.isArray(item)

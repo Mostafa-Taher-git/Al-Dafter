@@ -140,7 +140,7 @@ test('light theme keeps slash, paste and Text Table surfaces opaque', async () =
     await page.locator('.bn-inline-content').last().fill('');
 
     await page.keyboard.type('/text table');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Text Table' }).first().click();
+    await page.locator('.notion-slash-item').filter({ hasText: 'EX Table' }).first().click();
     const table = page.locator('.text-table-block');
     await expect(table).toBeVisible();
     const tableBackground = await table.evaluate((element) => getComputedStyle(element).backgroundColor);

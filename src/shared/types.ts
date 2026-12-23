@@ -458,6 +458,8 @@ export interface AppSettings {
   sidebarTabs: string[];
   /** Show password-locked sections in the sidebar (defaults to true when unset). */
   sidebarShowLocked?: boolean;
+  /** Start with all sidebar sections collapsed when AL-Dafter opens (defaults to false). */
+  sidebarSectionsCollapsedOnStartup?: boolean;
   sidebarGroups: SidebarGroup[];
   customEmoji: CustomEmojiEntry[];
   coverAlbum: CoverAlbumEntry[];
@@ -488,6 +490,7 @@ export interface SyncedWorkspaceSettings {
   landingPageId?: string | null;
   sidebarGroups?: SidebarGroup[];
   sidebarTabs?: string[];
+  sidebarSectionsCollapsedOnStartup?: boolean;
 }
 
 export interface WorkspaceSnapshot {

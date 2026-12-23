@@ -419,7 +419,6 @@ export function NotionFormattingToolbar() {
             >
               <IndentIncrease size={14} strokeWidth={1.9} />
               <span>Indent</span>
-              <kbd>Tab</kbd>
             </button>
             <button
               type="button"
@@ -431,7 +430,6 @@ export function NotionFormattingToolbar() {
             >
               <IndentDecrease size={14} strokeWidth={1.9} />
               <span>Outdent</span>
-              <kbd>⇧Tab</kbd>
             </button>
 
             {inlineComments && (
@@ -446,7 +444,6 @@ export function NotionFormattingToolbar() {
                 >
                   <MessageSquarePlus size={14} strokeWidth={1.9} />
                   <span>Comment</span>
-                  <kbd>Ctrl+⇧+M</kbd>
                 </button>
               </>
             )}

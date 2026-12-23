@@ -381,7 +381,9 @@ function createPageInside(draft: LocalState, input: { title: string; icon?: stri
 function insertBlocksInside(draft: LocalState, pageId: string, inputs: NewBlockInput[]): BlockRecord[] {
   assertEditable(draft, pageId);
   const timestamp = now();
-  const created = inputs.map((input) => {
+  let previousId: string | null = null;
+  const created = inputs.map((rawInput) => {
+    const input = rawInput.afterId === '__prev__' ? { ...rawInput, afterId: previousId } : rawInput;
     const siblings = draft.snapshot.blocks.filter((block) => block.pageId === pageId);
     let position: number;
     if (input.afterId) {
@@ -399,6 +401,7 @@ function insertBlocksInside(draft: LocalState, pageId: string, inputs: NewBlockI
       data: input.data ?? {}, position, revision: 1, createdAt: timestamp, updatedAt: timestamp,
     };
     draft.snapshot.blocks.push(block);
+    previousId = block.id;
     return block;
   });
   const page = pageOrThrow(draft, pageId);

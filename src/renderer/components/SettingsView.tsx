@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
+  ArrowLeft, ArrowRight, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
   Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Keyboard, Languages,
   Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, Search,
   Settings2, ShieldCheck, ShieldOff, Smile, SquarePen, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
@@ -67,7 +67,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
   { id: 'help', label: 'Help & shortcuts', description: 'Keyboard shortcuts and offline workspace guide.', group: 'Local', icon: Keyboard, keywords: 'help shortcuts keyboard hotkeys commands search find zoom copy duplicate sidebar dark light' },
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
-  { id: 'sidebar', label: 'Sidebar', description: 'Choose what appears in your sidebar and how it behaves.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation pages locked favorites databases collapse preview' },
+  { id: 'sidebar', label: 'Sidebar', description: 'Choose what appears in your sidebar and how it behaves.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation pages locked favorites databases collapse sections startup preview' },
   { id: 'sections', label: 'Sections', description: 'Organize top-level pages into synced sections and protect them with a password.', group: 'Workspace', icon: FolderLock, keywords: 'sections groups private work password lock protect sync' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
@@ -238,9 +238,10 @@ function WorkspaceGlyph({ icon, size = 22 }: { icon: string; size?: number }): R
   return <span className="workspace-glyph" style={{ width: size, height: size }}><PageIcon name={icon} size={size} /></span>;
 }
 
-function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
+function SidebarPreview({ tabs, showLocked, sectionsCollapsed, name, icon, groups, pages }: {
   tabs: SidebarTabId[];
   showLocked: boolean;
+  sectionsCollapsed: boolean;
   name: string;
   icon: string;
   groups: SidebarGroup[];
@@ -289,8 +290,11 @@ function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
         <div className="sidebar-preview-body">
           {showFavorites && (
             <div className="sidebar-preview-section">
-              <div className="sidebar-preview-section-title">Favorites</div>
-              {favoritePages.length > 0 ? favoritePages.map((page) => (
+              <div className="sidebar-preview-section-title">
+                {sectionsCollapsed ? <ChevronRight size={10} aria-hidden="true" /> : <ChevronDown size={10} aria-hidden="true" />}
+                <span>Favorites</span>
+              </div>
+              {!sectionsCollapsed && (favoritePages.length > 0 ? favoritePages.map((page) => (
                 <div className="sidebar-preview-row" key={page.id}>
                   <PageIcon name={page.icon} size={11} />
                   <span dir="auto">{page.title || 'Untitled'}</span>
@@ -300,7 +304,7 @@ function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
                   <Star size={11} aria-hidden="true" />
                   <span>Pinned page</span>
                 </div>
-              )}
+              ))}
             </div>
           )}
 
@@ -309,14 +313,16 @@ function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
               {showLocked && previewLockedGroups.map((group) => (
                 <div className="sidebar-preview-section" key={group.id}>
                   <div className="sidebar-preview-section-title is-locked">
-                    <ChevronDown size={10} aria-hidden="true" />
+                    {sectionsCollapsed ? <ChevronRight size={10} aria-hidden="true" /> : <ChevronDown size={10} aria-hidden="true" />}
                     <Lock size={10} aria-hidden="true" />
                     <span dir="auto">{group.name}</span>
                   </div>
-                  <div className="sidebar-preview-locked-pill">
-                    <Lock size={10} aria-hidden="true" />
-                    <span>Locked · Enter password</span>
-                  </div>
+                  {!sectionsCollapsed && (
+                    <div className="sidebar-preview-locked-pill">
+                      <Lock size={10} aria-hidden="true" />
+                      <span>Locked · Enter password</span>
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -328,10 +334,10 @@ function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
                 return (
                   <div className="sidebar-preview-section" key={group.id}>
                     <div className="sidebar-preview-section-title">
-                      <ChevronDown size={10} aria-hidden="true" />
+                      {sectionsCollapsed ? <ChevronRight size={10} aria-hidden="true" /> : <ChevronDown size={10} aria-hidden="true" />}
                       <span dir="auto">{group.name}</span>
                     </div>
-                    {items.length > 0 ? items.map((page) => (
+                    {!sectionsCollapsed && (items.length > 0 ? items.map((page) => (
                       <div className="sidebar-preview-row" key={page.id}>
                         <PageIcon name={page.icon} size={11} />
                         <span dir="auto">{page.title || 'Untitled'}</span>
@@ -341,7 +347,7 @@ function SidebarPreview({ tabs, showLocked, name, icon, groups, pages }: {
                         <FileText size={11} aria-hidden="true" />
                         <span>Project notes</span>
                       </div>
-                    )}
+                    ))}
                   </div>
                 );
               })}
@@ -823,13 +829,28 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 <div><span>Toggle discussions panel</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>\</kbd></span></div>
               </div>
             </SettingsGroup>
-            <SettingsGroup title="Editing & blocks" description="Local editor commands and formatting shortcuts.">
+            <SettingsGroup title="Editing & blocks" description="Local editor commands, block actions, and text shortcuts.">
               <div className="settings-shortcut-list">
                 <div><span>Block commands</span><span className="settings-shortcut-keys"><kbd>/</kbd></span></div>
-                <div><span>Comment on selection</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span></div>
+                <div><span>Copy link to block</span><span className="settings-shortcut-keys"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>L</kbd></span></div>
                 <div><span>Duplicate block</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>D</kbd></span></div>
+                <div><span>Delete block</span><span className="settings-shortcut-keys"><kbd>Del</kbd></span></div>
+                <div><span>Comment on block or selection</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span></div>
+                <div><span>Rename page or item</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd></span></div>
+                <div><span>Move to another page</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd></span></div>
                 <div><span>Repeat last color</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>H</kbd></span></div>
-                <div><span>Expand all toggles</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span></div>
+                <div><span>Expand or collapse all toggles</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span></div>
+                <div><span>Toggle to-do checkbox</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></span></div>
+                <div><span>Paste as plain text</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd></span></div>
+                <div><span>Undo / redo</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>Z</kbd><kbd>Ctrl</kbd><kbd>Y</kbd></span></div>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="Formatting & EX Table" description="Inline formatting and EX Table spreadsheet navigation.">
+              <div className="settings-shortcut-list">
+                <div><span>Bold / italic / underline</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>B</kbd><kbd>I</kbd><kbd>U</kbd></span></div>
+                <div><span>Add link to selection</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+                <div><span>EX Table move between cells</span><span className="settings-shortcut-keys"><kbd>Tab</kbd><kbd>Shift</kbd><kbd>Tab</kbd><kbd>Arrows</kbd></span></div>
+                <div><span>EX Table commit or cancel cell</span><span className="settings-shortcut-keys"><kbd>Enter</kbd><kbd>Esc</kbd></span></div>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Appearance & view">
@@ -838,6 +859,26 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 <div><span>Zoom in / out</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>=</kbd><kbd>-</kbd></span></div>
                 <div><span>Reset zoom</span><span className="settings-shortcut-keys"><kbd>Ctrl</kbd><kbd>0</kbd></span></div>
               </div>
+            </SettingsGroup>
+            <SettingsGroup title="Help & feedback" description="Found a bug or have a suggestion? Open an issue directly on GitHub.">
+              <SettingRow title="Report an issue on GitHub" description="Opens the AL-Dafter GitHub issue tracker in your browser. Nothing is sent automatically.">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void api.openExternal('https://github.com/Mostafa-Taher-git/Al-Dafter/issues/new')}
+                >
+                  <ExternalLink size={14} />Report an issue
+                </button>
+              </SettingRow>
+              <SettingRow title="Project repository & releases" description="Browse source code, changelogs, and release downloads on GitHub.">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void api.openExternal('https://github.com/Mostafa-Taher-git/Al-Dafter')}
+                >
+                  <ExternalLink size={14} />Open GitHub
+                </button>
+              </SettingRow>
             </SettingsGroup>
             <SettingsGroup title="Offline workspace">
               <div className="settings-info-card">
@@ -970,6 +1011,16 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                     );
                   })}
                 </div>
+                <div className="sidebar-setting-item">
+                  <span className="sidebar-setting-item-icon" aria-hidden="true"><ChevronsDownUp size={15} /></span>
+                  <SettingRow title="Collapse sections on startup" description="Start with all sidebar sections collapsed when AL-Dafter opens.">
+                    <ToggleSwitch
+                      checked={settings.sidebarSectionsCollapsedOnStartup === true}
+                      onChange={() => void onSettings({ sidebarSectionsCollapsedOnStartup: !(settings.sidebarSectionsCollapsedOnStartup === true) })}
+                      label="Collapse sections on startup"
+                    />
+                  </SettingRow>
+                </div>
                 <div className="sidebar-setting-item is-collapse">
                   <span className="sidebar-setting-item-icon" aria-hidden="true"><PanelLeftClose size={15} /></span>
                   <SettingRow title="Collapse sidebar" description="Keep more room for your pages.">
@@ -984,6 +1035,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
               <SidebarPreview
                 tabs={sidebarTabs}
                 showLocked={showLockedInSidebar}
+                sectionsCollapsed={settings.sidebarSectionsCollapsedOnStartup === true}
                 name={settings.workspaceName}
                 icon={settings.workspaceIcon}
                 groups={sidebarGroups}

@@ -29,6 +29,7 @@ import { CustomEmojiProvider } from './custom-emoji-context';
 import { CoverAlbumProvider } from './cover-album-context';
 import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
+import { EditorContextMenu } from './components/EditorContextMenu';
 import { DEFAULT_SETTINGS, viewMatchesTab, type NavigationHistory, type SpecialView, type TabKind, type Toast, type View, type WorkspaceTab } from './app-defaults';
 import { resolvedTheme, syncSettingsSnapshot } from './settings-snapshot';
 import { useWorkspaceZoom } from './hooks/useWorkspaceZoom';
@@ -1759,6 +1760,37 @@ export default function App(): React.ReactElement {
     }
   };
 
+  const insertBlocksBatch = async (target: PageDetail, blocks: NewBlockInput[]): Promise<BlockRecord[] | null> => {
+    if (target.page.locked || blocks.length === 0) return null;
+    const pageId = target.page.id;
+    setSaving(true);
+    try {
+      const BATCH = 150;
+      const inserted: BlockRecord[] = [];
+      let carryAnchor: string | null = null;
+      for (let offset = 0; offset < blocks.length; offset += BATCH) {
+        const chunk = blocks.slice(offset, offset + BATCH).map((block, index) => {
+          if (offset > 0 && index === 0 && block.afterId === '__prev__' && carryAnchor) {
+            return { ...block, afterId: carryAnchor };
+          }
+          return block;
+        });
+        const created = await api.blocks.insert(pageId, chunk);
+        inserted.push(...created);
+        carryAnchor = created[created.length - 1]?.id ?? carryAnchor;
+      }
+      const fresh = await api.pages.get(pageId);
+      applyFreshDetail(fresh);
+      await refreshPages(false);
+      return inserted;
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const insertBlocks = async (target: PageDetail, blocks: NewBlockInput[]): Promise<void> => {
     if (target.page.locked) return;
     const pageId = target.page.id;
@@ -2022,6 +2054,7 @@ export default function App(): React.ReactElement {
     onTitleSave: (title: string, icon: string) => (target ? saveTitle(target, title, icon) : Promise.resolve()),
     onCoverSave: (cover: string | null, coverPosition: string | null) => (target ? saveCover(target, cover, coverPosition) : Promise.resolve()),
     onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => (target ? insertBlock(target, afterId, kind, data) : Promise.resolve(null)),
+    onInsertBatch: (blocks: NewBlockInput[]) => (target ? insertBlocksBatch(target, blocks) : Promise.resolve(null)),
     onInsertBlocks: (blocks: NewBlockInput[]) => (target ? insertBlocks(target, blocks) : Promise.resolve()),
     onCreateChildPage: () => (target ? createChildPage(target) : Promise.resolve(null)),
     onCreateDatabase: (viewType?: DatabaseViewType) => (target ? createPageDatabase(target, viewType) : Promise.resolve()),
@@ -2658,6 +2691,8 @@ export default function App(): React.ReactElement {
         currentPageId={null}
         currentDatabaseId={view?.kind === 'database' ? view.id : null}
         special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
+        collapseSectionsOnStartup={settings.sidebarSectionsCollapsedOnStartup === true}
+        settingsReady={!loading}
         onPeekOpen={openSidebarPeek} onPeekClose={closeSidebarPeek}
         workspaceName={settings.workspaceName} workspaceIcon={settings.workspaceIcon} groups={settings.sidebarGroups} unlockedSections={unlockedSections} onRequestUnlockSection={requestUnlockSection} onLockSection={lockSection} p2pStatus={p2pStatus}
         sidebarWidth={settings.sidebarWidth} onSidebarWidthChange={(width) => updateSettings({ sidebarWidth: width })}
@@ -2792,6 +2827,7 @@ export default function App(): React.ReactElement {
         toast={toast} onDismissToast={() => setToast(null)}
         notificationsEnabled={settings.notificationsEnabled}
       />
+      <EditorContextMenu onNotice={showNotice} />
       {zoomIndicator && <div className="zoom-indicator" role="status" aria-live="polite">{zoomIndicator}</div>}
       <span className="schema-note" title={`Schema ${status?.schemaVersion ?? 1}`} />
       {settings.developerMode && detail && (

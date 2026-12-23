@@ -401,7 +401,15 @@ export class Vault {
     if (inputs.length > 200) throw new VaultError('validation', 'Add no more than 200 blocks at once.');
     return this.transaction(() => {
       this.assertPageEditable(pageId);
-      return inputs.map((input) => this.insertBlockInside(pageId, input));
+      let previousId: string | null = null;
+      return inputs.map((input) => {
+        const resolved = input.afterId === '__prev__'
+          ? { ...input, afterId: previousId }
+          : input;
+        const created = this.insertBlockInside(pageId, resolved);
+        previousId = created.id;
+        return created;
+      });
     });
   }
 

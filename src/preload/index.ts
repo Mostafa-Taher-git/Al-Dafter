@@ -34,6 +34,7 @@ const api: ALDafterApi = {
     reportSyncStatus: (status: P2PSyncStatus) => ipcRenderer.send('desktop:report-sync-status', status),
     hideToTray: () => ipcRenderer.invoke('desktop:hide-to-tray'),
     quit: () => ipcRenderer.invoke('desktop:quit'),
+    editAction: (action) => ipcRenderer.invoke('desktop:edit-action', action),
     onSystemResume: (listener) => {
       const handler = (): void => listener();
       ipcRenderer.on('app:system-resume', handler);

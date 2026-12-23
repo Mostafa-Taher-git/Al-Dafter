@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   landingPageId: null,
   sidebarTabs: ['home', 'graph', 'favorites', 'private', 'databases'],
   sidebarShowLocked: true,
+  sidebarSectionsCollapsedOnStartup: false,
   sidebarGroups: [],
   customEmoji: [],
   coverAlbum: [],

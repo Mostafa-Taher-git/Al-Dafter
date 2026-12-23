@@ -96,6 +96,7 @@ export interface EditorProps {
   onTitleSave: (title: string, icon: string) => Promise<void>;
   onCoverSave: (cover: string | null, coverPosition: string | null) => Promise<void>;
   onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => Promise<string | null>;
+  onInsertBatch?: (blocks: NewBlockInput[]) => Promise<import('../../shared/types.js').BlockRecord[] | null>;
   onInsertBlocks: (blocks: NewBlockInput[]) => Promise<void>;
   onCreateChildPage: () => Promise<PageRecord | null>;
   onCreateDatabase: (viewType?: DatabaseViewType) => Promise<void>;

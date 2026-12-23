@@ -786,6 +786,15 @@ function registerIpc(): void {
     isQuitting = true;
     app.quit();
   });
+  ipcMain.handle('desktop:edit-action', (event, action: unknown) => {
+    const sender = event.sender;
+    if (sender.isDestroyed()) return;
+    if (action === 'cut') sender.cut();
+    else if (action === 'copy') sender.copy();
+    else if (action === 'paste') sender.paste();
+    else if (action === 'pastePlain') sender.pasteAndMatchStyle();
+    else if (action === 'selectAll') sender.selectAll();
+  });
   ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
   ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });

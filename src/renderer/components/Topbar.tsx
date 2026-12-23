@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Link, Lock,
-  LayoutTemplate, MoreHorizontal, Network, Palette, PanelLeftOpen, Plus, Redo2, Search, Share2, Star, Trash2, Undo2, X,
+  LayoutTemplate, MoreHorizontal, Network, Palette, PanelLeftOpen, Plus, Redo2, Share2, Star, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
@@ -309,55 +309,30 @@ function TopbarBase({
   row = 'both',
 }: Props): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [actionQuery, setActionQuery] = useState('');
   const [moveOpen, setMoveOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [appearancePosition, setAppearancePosition] = useState<React.CSSProperties>({});
   const [copied, setCopied] = useState(false);
   const isMobile = useMobilePlatform();
   const menuRef = useRef<HTMLDivElement>(null);
-  const actionSearchRef = useRef<HTMLInputElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const isPage = viewKind === 'page' && page !== null;
   const showSidebarToggle = sidebarCollapsed || (isMobile && !mobileSidebarOpen);
 
   useEffect(() => {
     setMoreOpen(false);
-    setActionQuery('');
     setAppearanceOpen(false);
   }, [page?.id, viewKind]);
 
   useEffect(() => {
-    if (!moreOpen) {
-      setActionQuery('');
-      return;
-    }
-    // Desktop focuses the action search (Notion parity); mobile sheets stay unfocused
-    // so no focus ring flashes on tap.
-    const frame = window.requestAnimationFrame(() => {
-      if (isMobile) return;
-      actionSearchRef.current?.focus();
-    });
+    if (!moreOpen) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       const buttons = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
-      if (document.activeElement === actionSearchRef.current) {
-        if (event.key === 'ArrowDown' && buttons.length > 0) {
-          event.preventDefault();
-          buttons[0]?.focus();
-        }
-        return;
-      }
+      if (buttons.length === 0) return;
       const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
       let next = current;
       if (event.key === 'ArrowDown') next = (current + 1) % buttons.length;
-      else if (event.key === 'ArrowUp') {
-        if (current <= 0 && actionSearchRef.current) {
-          event.preventDefault();
-          actionSearchRef.current.focus();
-          return;
-        }
-        next = (current - 1 + buttons.length) % buttons.length;
-      }
+      else if (event.key === 'ArrowUp') next = (current - 1 + buttons.length) % buttons.length;
       else if (event.key === 'Home') next = 0;
       else if (event.key === 'End') next = buttons.length - 1;
       else return;
@@ -366,7 +341,6 @@ function TopbarBase({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [moreOpen, isMobile]);
@@ -478,11 +452,7 @@ function TopbarBase({
               </button>}
             >
               {moreOpen && (() => {
-                const q = actionQuery.trim().toLowerCase();
-                const matches = (label: string): boolean => !q || label.toLowerCase().includes(q);
                 const favLabel = favorite ? 'Remove from Favorites' : 'Add to Favorites';
-                const hasPrimary = matches('Copy link') || matches('Copy page contents') || matches('Undo') || matches('Duplicate') || matches('Move to') || matches('Appearance & layout') || matches('Customize layout') || matches('Lock page') || matches('Import') || matches('Export') || matches(favLabel);
-                const hasTrash = matches('Move to Trash');
                 return (
                   <>
                     {isMobile && <div className="mobile-sheet-handle" aria-hidden="true" />}
@@ -501,50 +471,34 @@ function TopbarBase({
                         ))}
                       </div>
                     )}
-                    <div className="popover-search-box">
-                      <Search size={14} aria-hidden="true" />
-                      <input
-                        ref={actionSearchRef}
-                        type="text"
-                        value={actionQuery}
-                        onChange={(event) => setActionQuery(event.target.value)}
-                        placeholder="Search actions..."
-                        aria-label="Search page actions"
-                      />
-                    </div>
-                    {matches('Copy link') && <button type="button" role="menuitem" onClick={copy}><Copy size={15} /><span>Copy link</span><kbd>Ctrl+L</kbd></button>}
-                    {matches('Copy page contents') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} /><span>Copy page contents</span></button>}
-                    {matches('Undo') && <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} /><span>Undo</span><kbd>Ctrl+Z</kbd></button>}
-                    {matches('Duplicate') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} /><span>Duplicate</span><kbd>Ctrl+D</kbd></button>}
-                    {matches('Move to') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} /><span>Move to</span></button>}
-                    {matches('Appearance & layout') && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={page.locked}
-                        title={page.locked ? 'This page must be unlocked first' : undefined}
-                        onClick={() => {
-                          const rect = moreButtonRef.current?.getBoundingClientRect();
-                          setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
-                          setMoreOpen(false);
-                          setAppearanceOpen(true);
-                        }}
-                      ><Palette size={15} /><span>Appearance &amp; layout</span></button>
-                    )}
-                    {matches('Customize layout') && (
-                      <button type="button" role="menuitem" disabled={page.locked} onClick={() => {
+                    <button type="button" role="menuitem" onClick={copy}><Copy size={15} /><span>Copy link</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onCopyContents(); }}><Copy size={15} /><span>Copy page contents</span></button>
+                    <button type="button" role="menuitem" disabled={!canUndo} onClick={() => { setMoreOpen(false); onUndo(); }}><Undo2 size={15} /><span>Undo</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onDuplicate(); }}><Copy size={15} /><span>Duplicate</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMoveOpen(true); }}><FolderOpen size={15} /><span>Move to</span></button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={page.locked}
+                      title={page.locked ? 'This page must be unlocked first' : undefined}
+                      onClick={() => {
                         const rect = moreButtonRef.current?.getBoundingClientRect();
+                        setAppearancePosition(rect ? { left: Math.max(8, Math.min(window.innerWidth - 308, rect.right - 300)), top: rect.bottom + 6 } : {});
                         setMoreOpen(false);
-                        onCustomizeLayout?.({ left: rect ? Math.max(8, rect.left - 300) : 24, top: rect ? rect.bottom + 6 : 80 });
-                      }}><LayoutTemplate size={15} /><span>Customize layout</span></button>
-                    )}
-                    {matches('Lock page') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>}
-                    {matches('Import') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>}
-                    {matches('Export') && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} /><span>Export</span></button>}
-                    {matches(favLabel) && <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} /><span>{favLabel}</span></button>}
-                    {hasPrimary && hasTrash && <div className="menu-separator" />}
-                    {hasTrash && <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} /><span>Move to Trash</span></button>}
-                    {!hasPrimary && !hasTrash && <div className="block-menu-empty">No matching actions</div>}
+                        setAppearanceOpen(true);
+                      }}
+                    ><Palette size={15} /><span>Appearance &amp; layout</span></button>
+                    <button type="button" role="menuitem" disabled={page.locked} onClick={() => {
+                      const rect = moreButtonRef.current?.getBoundingClientRect();
+                      setMoreOpen(false);
+                      onCustomizeLayout?.({ left: rect ? Math.max(8, rect.left - 300) : 24, top: rect ? rect.bottom + 6 : 80 });
+                    }}><LayoutTemplate size={15} /><span>Customize layout</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void onToggleLock(); }}><Lock size={15} /><span>Lock page</span><span className={`menu-switch ${page.locked ? 'is-on' : ''}`}><span /></span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onImport(); }}><FolderOpen size={15} /><span>Import</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onShare(); }}><Download size={15} /><span>Export</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); onFavorite(); }}><Star size={15} /><span>{favLabel}</span></button>
+                    <div className="menu-separator" />
+                    <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMoreOpen(false); onTrash(); }}><Trash2 size={15} /><span>Move to Trash</span></button>
                     <div className="more-popover-footer"><span>Edited {editedLabel(editedAt).replace(/^Edited /, '')}</span><span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span></div>
                   </>
                 );

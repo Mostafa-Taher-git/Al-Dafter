@@ -17,7 +17,7 @@ test('slash menu shows canonical Notion names, a hover preview card and the offl
     await page.keyboard.type('/');
     const menu = page.locator('.notion-slash-menu');
     await expect(menu).toBeVisible();
-    for (const name of ['Text', 'Heading 1', 'Toggle list', 'Page', 'Web bookmark', 'Block equation', 'Embed', 'Text Table', 'Toggle heading 1']) {
+    for (const name of ['Text', 'Heading 1', 'Toggle list', 'Page', 'Web bookmark', 'Block equation', 'Embed', 'EX Table', 'Toggle heading 1']) {
       await expect(menu.getByRole('option', { name, exact: true }).first()).toBeVisible();
     }
     for (const group of ['Basic blocks', 'Media', 'Database', 'Advanced blocks', 'Inline', 'Embeds']) {
@@ -152,8 +152,8 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
     const pagesBefore = await page.evaluate(async () => (await window.alDafter.pages.list(true)).length);
 
     await page.locator('.bn-inline-content').first().click();
-    await page.keyboard.type('/text table');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Text Table' }).first().click();
+    await page.keyboard.type('/ex table');
+    await page.locator('.notion-slash-item').filter({ hasText: 'EX Table' }).first().click();
     const table = page.locator('.text-table-block');
     await expect(table).toBeVisible();
 
@@ -169,7 +169,8 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
     await scoreCells.nth(0).fill('10');
     await scoreCells.nth(1).fill('20');
     await selectOption(table.getByLabel('Calculate Score'), 'sum');
-    await expect(table.locator('.text-table-calc-value').first()).toHaveText('30');
+    const scoreCalcCell = table.locator('tfoot td', { has: page.getByLabel('Calculate Score') }).locator('.text-table-calc-value');
+    await expect(scoreCalcCell).toHaveText('30');
 
     // Tab moves horizontally between cells.
     // Automation can leave a popper open over the table; dismiss it before the Tab check.
@@ -191,7 +192,7 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
     await expect(reopened.getByLabel('Name cell').first()).toHaveValue('Alpha row');
     await expect(reopened.getByLabel('Score cell').first()).toHaveValue('10');
     await expect(reopened.getByLabel('Score cell').nth(1)).toHaveValue('20');
-    await expect(reopened.locator('.text-table-calc-value').first()).toHaveText('30');
+    await expect(reopened.locator('tfoot td', { has: page.getByLabel('Calculate Score') }).locator('.text-table-calc-value')).toHaveText('30');
 
     // Row multi-select pill: duplicate then delete, persisted, still zero pages.
     const rowChecks = reopened.locator('tbody .text-table-select input');

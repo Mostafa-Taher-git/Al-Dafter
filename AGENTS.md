@@ -102,7 +102,7 @@ There is no separate lint script. Do not claim lint passed.
 
 ## Critical invariants and gotchas
 
-Current release: v0.17.0 (2026-12-22). The sidebar has no Recents section; the four
+Current release: v0.18.0 (2026-12-23). The sidebar has no Recents section; the four
 protected nav views are Home, Graph, Library and Meetings. Page chrome follows the
 transparent-whiteboard / taller-cover / dedicated hover-row / Center-Peek / Customize-layout
 rules below.
@@ -460,6 +460,8 @@ rules below.
 - RTL support: when the interface language is `ar`, `html[dir='rtl']` mirrors the sidebar, gutter, block menus, cover actions, peek resizer, and popovers. Page content keeps its own reading direction via `dir="auto"`.
 - Local mutations that finish during remote decryption are rebased from a pre-remote Yjs baseline before materialization. Do not replace this with a plain snapshot overwrite.
 - Room initialization is per room. Switching rooms must drain in-flight envelope processing and restore the target room state.
+
+- **EX Table & Clean Menus (v0.18.0):** `Text Table` is upgraded and user-facing renamed to `EX Table` (internal `BlockKind = 'textTable'`, CSP-safe multi-sheet formula engine in `src/renderer/components/editor/ex-table-engine.ts`, zero `eval`/`new Function`, cross-sheet rename rewriting, `/ex table` + `/text table` aliases). Block grip menus follow `src/renderer/components/editor/block-menu-capabilities.ts`; menus never render `Search actions...` boxes or `<kbd>`/`<small>` shortcut badges (all shortcuts live in `Settings → Help & shortcuts` alongside GitHub issue reporting). Destructive menu items distinguish recoverable `Move to Trash` from permanent `Delete` and turn red with a tinted red hover fill on hover. Wide desktop database tables pin `.data-table thead th.add-property-cell` sticky at `inset-inline-end: 0`, while mobile caps `title` width and opens Status/Multi-select pickers as `mobileSheet`. `Settings → Sidebar → Collapse sections on startup` (`sidebarSectionsCollapsedOnStartup`) syncs via `SyncedWorkspaceSettings` and collapses all sidebar sections on launch when enabled.
 
 ### OTA and CI
 

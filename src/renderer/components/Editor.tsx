@@ -18,6 +18,7 @@ import type { EditorProps } from './page-chrome.js';
 import { NotionDialog, NotionPopover, NotionTooltip } from './RadixUI';
 import { FindInPageBar } from './FindInPage.js';
 import { BlockNoteWorkspaceEditor } from './editor/BlockNoteWorkspaceEditor.js';
+import { parseObsidianMarkdownToBlocks } from './editor/obsidian-paste.js';
 
 
 interface GetStartedItem { id: string; label: string; icon: React.ReactNode; onSelect: () => void }
@@ -97,7 +98,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
 
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
-  onTitleSave, onCoverSave, onInsert, onInsertBlocks, onCreateChildPage, onCreateDatabase,
+  onTitleSave, onCoverSave, onInsert, onInsertBatch, onInsertBlocks, onCreateChildPage, onCreateDatabase,
   onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked, onRequireUnlockPage,
 }: EditorProps): React.ReactElement {
@@ -572,6 +573,36 @@ export function Editor({
                 markTitleDirty(true);
               }}
               onBlur={() => void commitTitle()}
+              onPaste={(event) => {
+                const rawText = event.clipboardData?.getData('text/plain') ?? '';
+                if (!rawText || !/\r?\n/.test(rawText)) return;
+                const input = event.currentTarget;
+                const currentTrimmed = title.trim();
+                const allSelected = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+                const titleIsEmptyOrDefault = !currentTrimmed || currentTrimmed === 'Untitled' || allSelected;
+                if (!titleIsEmptyOrDefault) return;
+                event.preventDefault();
+                const parsed = parseObsidianMarkdownToBlocks(rawText, pages);
+                let bodyBlocks = parsed.blocks;
+                if (parsed.title) {
+                  titleGenerationRef.current += 1;
+                  titleSnapshotRef.current = { ...titleSnapshotRef.current, title: parsed.title };
+                  setTitle(parsed.title);
+                  markTitleDirty(true);
+                  if (!parsed.hadFrontmatter && bodyBlocks.length > 1 && bodyBlocks[0]?.type === 'heading' && bodyBlocks[0].props?.level === 1) {
+                    bodyBlocks = bodyBlocks.slice(1);
+                  }
+                  void commitTitle();
+                }
+                if (bodyBlocks.length > 0) {
+                  focusBlocks('start');
+                  window.setTimeout(() => {
+                    document.dispatchEvent(new CustomEvent('al-dafter:paste-blocks', {
+                      detail: { pageId: detail.page.id, blocks: bodyBlocks },
+                    }));
+                  }, 0);
+                }
+              }}
               onScroll={(event) => { if (event.currentTarget.scrollTop !== 0) event.currentTarget.scrollTop = 0; }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
@@ -622,6 +653,7 @@ export function Editor({
               onDirtyChange={(dirty) => markDirty('blocks', dirty)}
               onSaveBlock={onSaveBlock}
               onInsert={onInsert}
+              onInsertBatch={onInsertBatch}
               onMoveBlock={onMoveBlock}
               onDeleteBlock={onDeleteBlock}
               onDuplicateBlock={onDuplicateBlock}

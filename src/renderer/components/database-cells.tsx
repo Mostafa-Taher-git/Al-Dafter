@@ -15,15 +15,32 @@ function StatusSelect({
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [newOption, setNewOption] = useState('');
-  const options = column.options ?? [];
+  const isMulti = column.type === 'multiSelect';
+  const isStatus = column.type === 'status';
+  const selectedValues = isMulti
+    ? draft.split(',').map((item) => item.trim()).filter(Boolean)
+    : draft ? [draft] : [];
+  const options = Array.from(new Set([...(column.options ?? []), ...selectedValues]));
+
+  const toggleValue = (option: string): void => {
+    if (!isMulti) {
+      onChoose(option);
+      setOpen(false);
+      return;
+    }
+    const next = selectedValues.includes(option)
+      ? selectedValues.filter((item) => item !== option)
+      : [...selectedValues, option];
+    onChoose(next.join(', '));
+  };
 
   const addOption = async (): Promise<void> => {
     const value = newOption.trim();
     if (!value) return;
     if (!options.includes(value)) await onAddOption?.(value);
-    onChoose(value);
+    toggleValue(value);
     setNewOption('');
-    setOpen(false);
+    if (!isMulti) setOpen(false);
   };
 
   return (
@@ -36,26 +53,61 @@ function StatusSelect({
         ariaLabel={`${column.name} options`}
         side="bottom"
         align="start"
+        mobileSheet
         trigger={
-          <button
-            type="button"
-            className={`database-status status-select-trigger ${statusClass(draft)} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
-            aria-label={column.name}
-            aria-haspopup="listbox"
-            disabled={disabled}
-            title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
-            aria-invalid={statusSaveFailed}
-            onFocus={onFocus}
-            onBlur={onBlur}
-          ><span className="status-pill-label">{draft || '—'}</span><ChevronDown size={12} aria-hidden="true" /></button>
+          isMulti ? (
+            <button
+              type="button"
+              className={`database-multiselect-trigger ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
+              aria-label={column.name}
+              aria-haspopup="listbox"
+              disabled={disabled}
+              title={statusSaveFailed ? 'Value could not be saved. Leave this field to retry.' : undefined}
+              aria-invalid={statusSaveFailed}
+              onFocus={onFocus}
+              onBlur={onBlur}
+            >
+              {selectedValues.length === 0 ? (
+                <span className="status-pill-empty">—</span>
+              ) : (
+                selectedValues.map((val, idx) => (
+                  <span key={`${val}-${idx}`} className={`status-pill ${statusClass(val)}`}>{val}</span>
+                ))
+              )}
+              <ChevronDown size={12} className="status-trigger-chevron" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`database-status status-select-trigger ${statusClass(draft)} ${isStatus && draft ? 'has-status-dot' : ''} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
+              aria-label={column.name}
+              aria-haspopup="listbox"
+              disabled={disabled}
+              title={statusSaveFailed ? 'Status could not be saved. Leave this field to retry.' : undefined}
+              aria-invalid={statusSaveFailed}
+              onFocus={onFocus}
+              onBlur={onBlur}
+            >
+              {isStatus && draft && <span className="status-dot" aria-hidden="true" />}
+              <span className="status-pill-label">{draft || '—'}</span>
+              <ChevronDown size={12} className="status-trigger-chevron" aria-hidden="true" />
+            </button>
+          )
         }
       >
-          <button type="button" role="option" aria-selected={draft === ''} className="status-select-option" onClick={() => { onChoose(''); setOpen(false); }}>—</button>
-          {options.map((option) => (
-            <button type="button" role="option" key={option} aria-selected={draft === option} className="status-select-option" onClick={() => { onChoose(option); setOpen(false); }}>
-              <span className={`status-pill ${statusClass(option)}`}>{option}</span>{draft === option && <Check size={13} />}
-            </button>
-          ))}
+          {!isMulti && <button type="button" role="option" aria-selected={draft === ''} className="status-select-option" onClick={() => { onChoose(''); setOpen(false); }}>—</button>}
+          {options.map((option) => {
+            const isSelected = selectedValues.includes(option);
+            return (
+              <button type="button" role="option" key={option} aria-selected={isSelected} className="status-select-option" onClick={() => toggleValue(option)}>
+                <span className={`status-pill ${statusClass(option)} ${isStatus ? 'has-status-dot' : ''}`}>
+                  {isStatus && <span className="status-dot" aria-hidden="true" />}
+                  {option}
+                </span>
+                {isSelected && <Check size={13} />}
+              </button>
+            );
+          })}
           <span className="status-select-create">
             <input
               value={newOption}
@@ -192,7 +244,7 @@ export function DatabaseCell({
       >{value && <Check size={12} />}</button>
     );
   }
-  if (column.type === 'status' || column.type === 'select') {
+  if (column.type === 'status' || column.type === 'select' || column.type === 'multiSelect') {
     return (
       <StatusSelect
         column={column}

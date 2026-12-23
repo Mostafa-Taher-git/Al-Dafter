@@ -3,7 +3,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from 
 import type { DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowLeft, Eye, EyeOff, GripVertical } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, GripVertical, X } from 'lucide-react';
 import type { DatabaseColumn } from '../../../shared/types.js';
 import { COLUMN_TYPE_ICONS } from '../database-shared';
 
@@ -18,6 +18,7 @@ export interface PropertyVisibilityPanelProps {
   onShowAll: () => void;
   onReorderColumns: (activeId: string, overId: string) => void;
   onBack: () => void;
+  onClose?: () => void;
 }
 
 function PropertyRow({
@@ -65,7 +66,7 @@ function SortablePropertyRow(props: PropertyVisibilityPanelProps & { column: Dat
  * `mutateColumns(...)`.
  */
 export function PropertyVisibilityPanel(props: PropertyVisibilityPanelProps): React.ReactElement {
-  const { columns, hiddenColumnIds, orderedColumns, onToggleColumn, onHideAll, onShowAll, onReorderColumns, onBack } = props;
+  const { columns, hiddenColumnIds, orderedColumns, onToggleColumn, onHideAll, onShowAll, onReorderColumns, onBack, onClose } = props;
   const [query, setQuery] = useState('');
   const normalized = query.trim().toLowerCase();
   const matches = (column: DatabaseColumn): boolean => !normalized || column.name.toLowerCase().includes(normalized);
@@ -85,6 +86,7 @@ export function PropertyVisibilityPanel(props: PropertyVisibilityPanelProps): Re
       <div className="view-settings-subheader">
         <button type="button" className="icon-button small" aria-label="Back to view settings" onClick={onBack}><ArrowLeft size={15} /></button>
         <strong>Property visibility</strong>
+        {onClose && <button type="button" className="icon-button small view-settings-close" aria-label="Close property visibility" onClick={onClose}><X size={14} /></button>}
       </div>
       <div className="pv-search">
         <input

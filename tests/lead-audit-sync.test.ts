@@ -140,4 +140,24 @@ describe('lead audit: sync round-trip for embed, listFormat and database rebind'
     syncDocs(docA, docB);
     expect(snapshotFromDoc(docA).workspaceSettings?.landingPageId).toBeNull();
   });
+
+  it('syncs sidebarSectionsCollapsedOnStartup (true and false) across peers', () => {
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    const collapsed = normalizeWorkspaceSnapshot({
+      ...snapshot(),
+      workspaceSettings: { workspaceName: 'My workspace', sidebarSectionsCollapsedOnStartup: true },
+    });
+    applySnapshotToDoc(docA, collapsed);
+    syncDocs(docA, docB);
+    expect(snapshotFromDoc(docB).workspaceSettings?.sidebarSectionsCollapsedOnStartup).toBe(true);
+
+    const expanded = normalizeWorkspaceSnapshot({
+      ...snapshotFromDoc(docB),
+      workspaceSettings: { workspaceName: 'My workspace', sidebarSectionsCollapsedOnStartup: false },
+    });
+    applySnapshotToDoc(docB, expanded);
+    syncDocs(docA, docB);
+    expect(snapshotFromDoc(docA).workspaceSettings?.sidebarSectionsCollapsedOnStartup).toBe(false);
+  });
 });

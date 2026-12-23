@@ -1,5 +1,6 @@
 import type { BlockKind, BlockRecord, NewBlockInput, WhiteboardData } from '../../../shared/types.js';
 import { sanitizeContent } from '../../../shared/content.js';
+import { safeCodeLanguage } from './code-languages.js';
 
 /**
  * Clean-slate bidirectional mapping between BlockNote documents and
@@ -382,7 +383,7 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
     case 'checklist': return { ...base, type: 'checkListItem', props: { checked: block.checked, ...color }, content: inline };
     case 'quote': return { ...base, type: 'quote', props: color, content: inline };
     case 'callout': return { ...base, type: 'callout', props: { icon: String(data.icon ?? '💡'), color: String(data.color ?? 'yellow'), ...(typeof data.textColor === 'string' && data.textColor !== 'default' ? { textColor: data.textColor } : {}) }, content: inline };
-    case 'code': return { ...base, type: 'codeBlock', props: { language: String(data.language ?? 'text'), ...color }, content: plainInlineText(inline) };
+    case 'code': return { ...base, type: 'codeBlock', props: { language: safeCodeLanguage(data.language), ...color }, content: plainInlineText(inline) };
     case 'divider': return { ...base, type: 'divider' };
     case 'equation': return { ...base, type: 'equation', props: { expression: String(data.expression ?? plainInlineText(inline)) } };
     case 'whiteboard': {

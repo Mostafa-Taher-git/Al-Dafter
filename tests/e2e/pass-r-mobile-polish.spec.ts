@@ -34,7 +34,7 @@ test('Pass R mobile: categorized Insert sheet, safe Text Table insert from Code 
     await toolbar.getByRole('button', { name: 'Insert block' }).click();
     const insertMenu = page.locator('.mobile-insert-menu');
     await expect(insertMenu).toBeVisible();
-    for (const label of ['Simple Table', 'Text Table', 'Code', 'Tabs', 'Mermaid', 'HTML', 'Date chip', 'Table DB']) {
+    for (const label of ['Simple Table', 'EX Table', 'Code', 'Tabs', 'Mermaid', 'HTML', 'Date chip', 'Table DB']) {
       await expect(insertMenu.getByRole('button', { name: label, exact: true })).toBeAttached();
     }
 
@@ -62,7 +62,7 @@ test('Pass R mobile: categorized Insert sheet, safe Text Table insert from Code 
     await page.keyboard.type('const keep = 1;');
     await toolbar.getByRole('button', { name: 'Insert block' }).click();
     await expect(page.locator('.mobile-insert-menu')).toBeVisible();
-    await page.locator('.mobile-insert-menu').getByRole('button', { name: 'Text Table', exact: true }).click();
+    await page.locator('.mobile-insert-menu').getByRole('button', { name: 'EX Table', exact: true }).click();
     await expect(page.locator('.mobile-insert-menu')).toHaveCount(0);
     await expect(codeBlock).toContainText('const keep = 1;');
     const textTable = page.locator('.text-table-block').first();

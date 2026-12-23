@@ -85,6 +85,7 @@ export function ViewSettingsPanel(props: ViewSettingsPanelProps): React.ReactEle
           onShowAll={onShowAllColumns}
           onReorderColumns={onReorderColumns}
           onBack={() => setPanel('main')}
+          onClose={onClose}
         />
       ) : (
         <>

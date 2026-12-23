@@ -48,8 +48,8 @@ export function SidebarPageMenu({ page, style, onClose, onCopyLink, onFavorite, 
       <button type="button" role="menuitem" onClick={() => run(onFavorite)}><Star size={15} />{page.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>
       <button type="button" role="menuitem" onClick={() => run(onCopyLink)}><Copy size={15} />Copy link</button>
       <button type="button" role="menuitem" onClick={() => run(onDuplicate)}><Copy size={15} />Duplicate</button>
-      <button type="button" role="menuitem" onClick={() => run(onRename)}><Pencil size={15} />Rename<small>Ctrl Shift R</small></button>
-      <button type="button" role="menuitem" onClick={() => run(onMove)}><FolderOpen size={15} />Move to<small>Ctrl Shift P</small></button>
+      <button type="button" role="menuitem" onClick={() => run(onRename)}><Pencil size={15} />Rename</button>
+      <button type="button" role="menuitem" onClick={() => run(onMove)}><FolderOpen size={15} />Move to</button>
       <button type="button" role="menuitem" className="danger-menu-item" onClick={() => run(onTrash)}><Trash2 size={15} />Move to Trash</button>
     </NotionPopover>
   );

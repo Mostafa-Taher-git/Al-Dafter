@@ -59,15 +59,19 @@ test('database title edits inline and persists across reload', async () => {
     await expect(page.locator('.database-embedded-title h2')).toHaveText('Courses 2026');
     expect(await page.evaluate(async (id) => (await window.alDafter.databases.get(id)).database.name, databaseId)).toBe('Courses 2026');
 
-    // The title ••• menu is real: icon edits persist and Hide title hides the heading.
+    // The title ••• menu is real: icon edits use full IconPicker and Hide title hides the heading.
     await page.locator('.database-title-menu-button').click();
     const titleMenu = page.getByRole('menu', { name: 'Database title menu' });
-    for (const item of ['View database', 'Edit title', 'Edit icon', 'Edit layout', 'Hide title']) {
+    for (const item of ['View database', 'Edit title', 'Edit icon', 'Delete', 'Hide title']) {
       await expect(titleMenu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
     }
+    await expect(titleMenu.getByRole('menuitem', { name: 'Edit layout', exact: true })).toHaveCount(0);
     await titleMenu.getByRole('menuitem', { name: 'Edit icon', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Choose database icon' }).getByRole('button', { name: 'Use icon 🎓', exact: true }).click();
-    await expect.poll(() => page.evaluate(async (id) => (await window.alDafter.databases.get(id)).database.icon, databaseId)).toBe('🎓');
+    const iconDialog = page.getByRole('dialog', { name: 'Choose database icon' });
+    await expect(iconDialog).toBeVisible();
+    await iconDialog.getByLabel('Filter icons').fill('graduation');
+    await iconDialog.getByRole('gridcell', { name: /🎓/ }).first().click();
+    await expect.poll(() => page.evaluate(async (id) => ((await window.alDafter.databases.get(id)).database.icon ?? '').replace(/\uFE0F/g, ''), databaseId)).toBe('🎓');
     await page.locator('.database-title-menu-button').click();
     const hideTitleItem = page.getByRole('menuitem', { name: 'Hide title', exact: true });
     await hideTitleItem.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));

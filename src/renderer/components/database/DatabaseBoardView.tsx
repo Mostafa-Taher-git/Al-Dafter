@@ -493,7 +493,7 @@ function BoardColumn({
               </div>
             ) : (
               <button type="button" className="danger-menu-item" disabled={!canDeleteGroup} onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={14} />{canDeleteOption ? 'Delete group option' : 'Move to Trash'}
+                <Trash2 size={14} />{canDeleteOption ? 'Delete group option' : 'Delete group'}
               </button>
             )}
           </NotionPopover>

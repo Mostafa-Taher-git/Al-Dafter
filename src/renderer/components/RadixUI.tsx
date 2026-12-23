@@ -172,6 +172,8 @@ export interface NotionPopoverProps {
   /** Keep the requested side/alignment instead of shifting to stay in view.
    *  Used by anchored block-grip flyouts, whose top must stay aligned to the parent item. */
   avoidCollisions?: boolean;
+  /** Override collision padding around viewport edges. */
+  collisionPadding?: number | { top?: number; right?: number; bottom?: number; left?: number };
 }
 
 function useIsMobileViewport(enabled: boolean): boolean {
@@ -183,8 +185,13 @@ function useIsMobileViewport(enabled: boolean): boolean {
 
 export function NotionPopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
-  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onMouseEnter, onMouseLeave, onMouseMove, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true,
+  side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onMouseEnter, onMouseLeave, onMouseMove, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true, collisionPadding,
 }: NotionPopoverProps): ReactElement {
+  const resolvedCollisionPadding = collisionPadding ?? (
+    className && /\b(database-popover|property-editor)\b/.test(className) && !isMobilePlatform()
+      ? { top: 86, right: 10, bottom: 10, left: 10 }
+      : 8
+  );
   const virtualRef = anchor ? { current: anchor } : undefined;
   const modalHost = useContext(ModalLayerContext);
   const asSheet = useIsMobileViewport(mobileSheet);
@@ -296,7 +303,7 @@ export function NotionPopover({
           side={side}
           align={align}
           sideOffset={sideOffset}
-          collisionPadding={8}
+          collisionPadding={resolvedCollisionPadding}
           avoidCollisions={avoidCollisions}
           style={contentStyle}
           onOpenAutoFocus={onOpenAutoFocus}

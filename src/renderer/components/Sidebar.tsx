@@ -1,6 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Download,
+  ArrowLeft, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, Download, ExternalLink,
   FilePlus2, FileText, FolderInput, FolderPlus, Grid2X2, Home as HomeIcon, Keyboard,
   Inbox, Lock, MailOpen, MoreHorizontal, Network, PanelLeftClose, Plus, RefreshCw, Search, Settings, SquarePen,
   SlidersHorizontal, Star, Trash2, Unlock, X, type LucideIcon,
@@ -48,6 +48,8 @@ interface Props {
   currentDatabaseId: string | null;
   special: 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'library' | 'settings' | null;
   collapsed: boolean;
+  collapseSectionsOnStartup?: boolean;
+  settingsReady?: boolean;
   mobileOpen: boolean;
   peekOpen: boolean;
   onPeekOpen: () => void;
@@ -406,6 +408,7 @@ function SidebarFooter({
           </div>
           <button type="button" role="menuitem" disabled={checkingUpdates} onClick={() => void checkUpdates()}><RefreshCw size={16} />{checkingUpdates ? 'Checking…' : 'Check for updates'}</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('help'); }}><Keyboard size={16} />Help &amp; shortcuts</button>
+          <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); void api.openExternal('https://github.com/Mostafa-Taher-git/Al-Dafter/issues/new'); }}><ExternalLink size={16} />Report an issue</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Settings size={16} />Update settings</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export &amp; backup</button>
       </NotionPopover>
@@ -463,7 +466,7 @@ function SidebarFooter({
 }
 
 function SidebarBase({
-  pages, databases, currentPageId, currentDatabaseId, special, collapsed, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
+  pages, databases, currentPageId, currentDatabaseId, special, collapsed, collapseSectionsOnStartup = false, settingsReady = true, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, unlockedSections, onRequestUnlockSection, onLockSection, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onDeleteDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
@@ -589,12 +592,23 @@ function SidebarBase({
     commitWidth(next);
   };
 
+  const nestedSidebarOverlayRef = useRef(false);
+  nestedSidebarOverlayRef.current = Boolean(pageMenu || databaseMenu || movePageId || inboxOpen || databaseMenuConfirm);
+
   useEffect(() => {
     if (!isMobile || !mobileOpen) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = window.requestAnimationFrame(() => sidebarRef.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus());
     const closeOnEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') { event.preventDefault(); onMobileClose(); }
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (
+        nestedSidebarOverlayRef.current
+        || document.querySelector('[data-radix-popper-content-wrapper], .mobile-sheet-backdrop, .confirm-dialog-backdrop, .modal-backdrop, .sidebar-page-menu')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      onMobileClose();
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => {
@@ -641,10 +655,27 @@ function SidebarBase({
     });
   };
 
+  const startupCollapseAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!settingsReady || startupCollapseAppliedRef.current) return;
+    startupCollapseAppliedRef.current = true;
+    if (!collapseSectionsOnStartup) return;
+    setCollapsedGroups(new Set(['__favorites', '__other', ...sidebarGroups.map((group) => group.id)]));
+  }, [settingsReady, collapseSectionsOnStartup, sidebarGroups]);
+
   const toggleGroup = (id: string): void => {
     setCollapsedGroups((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const expandGroup = (id: string): void => {
+    setCollapsedGroups((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
       return next;
     });
   };
@@ -885,16 +916,26 @@ function SidebarBase({
 
       <SidebarDragContext.Provider value={dragApi}>
       <div className="sidebar-tree">
-        {favorites.length > 0 && (
-          <section className="sidebar-group sidebar-favorites-section" aria-label="Favorites pages">
-            <div className={`sidebar-section-heading${dropTarget?.groupId === '__favorites' ? ' is-drop-target' : ''}`} {...sectionDropProps('__favorites')}><span>Favorites</span></div>
-            <PageTree
-              pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(favorites.map((page) => page.id))} flattenRoots depth={0} currentPageId={currentPageId}
-              sectionKey="favorites" rootLimit={boundedTree ? 3 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
-              expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
-            />
-          </section>
-        )}
+        {favorites.length > 0 && (() => {
+          const favoritesCollapsed = collapsedGroups.has('__favorites');
+          return (
+            <section className="sidebar-group sidebar-favorites-section" aria-label="Favorites pages">
+              <div className={`sidebar-section-heading${dropTarget?.groupId === '__favorites' ? ' is-drop-target' : ''}`} {...sectionDropProps('__favorites')}>
+                <button type="button" className="sidebar-group-toggle" onClick={() => toggleGroup('__favorites')} aria-expanded={!favoritesCollapsed}>
+                  <ChevronDown size={13} className={favoritesCollapsed ? 'is-collapsed' : ''} />
+                  <span>Favorites</span>
+                </button>
+              </div>
+              {!favoritesCollapsed && (
+                <PageTree
+                  pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(favorites.map((page) => page.id))} flattenRoots depth={0} currentPageId={currentPageId}
+                  sectionKey="favorites" rootLimit={boundedTree ? 3 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+                  expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
+                />
+              )}
+            </section>
+          );
+        })()}
         <div className="sidebar-groups">
           {sidebarGroups.map((group) => {
             const collapsedGroup = collapsedGroups.has(group.id);
@@ -916,7 +957,11 @@ function SidebarBase({
                     <button
                       type="button"
                       className="icon-button small"
-                      onClick={() => isLockedNow ? onRequestUnlockSection?.(group, () => onNewPage(null, group.id)) : onNewPage(null, group.id)}
+                      onClick={() => {
+                        expandGroup(group.id);
+                        if (isLockedNow) onRequestUnlockSection?.(group, () => onNewPage(null, group.id));
+                        else onNewPage(null, group.id);
+                      }}
                       aria-label={`Add a page to ${group.name}`}
                       title="Add a page"
                     >
@@ -947,16 +992,27 @@ function SidebarBase({
             );
           })}
         </div>
-        {otherPages.length > 0 && (
-          <section className="sidebar-group sidebar-other-pages" aria-label="Other pages">
-            <div className={`sidebar-section-heading${dropTarget?.groupId === '__other' ? ' is-drop-target' : ''}`} {...sectionDropProps('__other')}><span>Other pages</span><button type="button" className="icon-button small" onClick={() => onNewPage(null)} aria-label="Add a page" title="Add a page"><Plus size={14} /></button></div>
-            <PageTree
-              pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(otherPages.map((page) => page.id))} depth={0} currentPageId={currentPageId}
-              sectionKey="other" rootLimit={boundedTree ? 5 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
-              expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
-            />
-          </section>
-        )}
+        {otherPages.length > 0 && (() => {
+          const otherCollapsed = collapsedGroups.has('__other');
+          return (
+            <section className="sidebar-group sidebar-other-pages" aria-label="Other pages">
+              <div className={`sidebar-section-heading${dropTarget?.groupId === '__other' ? ' is-drop-target' : ''}`} {...sectionDropProps('__other')}>
+                <button type="button" className="sidebar-group-toggle" onClick={() => toggleGroup('__other')} aria-expanded={!otherCollapsed}>
+                  <ChevronDown size={13} className={otherCollapsed ? 'is-collapsed' : ''} />
+                  <span>Other pages</span>
+                </button>
+                <button type="button" className="icon-button small" onClick={() => { expandGroup('__other'); onNewPage(null); }} aria-label="Add a page" title="Add a page"><Plus size={14} /></button>
+              </div>
+              {!otherCollapsed && (
+                <PageTree
+                  pages={visiblePages} childrenByParent={childrenByParent} pageById={pageById} parentId={null} rootPageIds={new Set(otherPages.map((page) => page.id))} depth={0} currentPageId={currentPageId}
+                  sectionKey="other" rootLimit={boundedTree ? 5 : undefined} shownAll={shownAll} onShowAll={showAllChildren} onExpand={expandPage}
+                  expanded={expanded} onToggle={toggle} onOpenPage={onOpenPage} onNewPage={onNewPage} onPageMenu={openPageMenu}
+                />
+              )}
+            </section>
+          );
+        })()}
         {standaloneDatabases.length > 0 && (
           <div className="standalone-databases">
             {standaloneDatabases.map((database) => (

@@ -41,6 +41,21 @@ import {
 import { NotionSlashMenu, type NotionSlashItem } from './SlashMenu';
 import { NotionFormattingToolbar } from './NotionFormattingToolbar';
 import { MobileEditorToolbar } from '../mobile/MobileEditorToolbar.js';
+import {
+  parseObsidianMarkdownToBlocks,
+  shouldUseObsidianMarkdownPaste,
+  type ParsedPasteBlock,
+} from './obsidian-paste.js';
+import {
+  ALWAYS_LTR_BLOCK_TYPES,
+  detectTextDirection,
+  hasArabicScript,
+  resolveBlockDirection,
+  setBlockDirectionRegistry,
+  type ResolvedDirection,
+  type TextDirection,
+} from './bidi.js';
+import { getBlockMenuCapabilities } from './block-menu-capabilities.js';
 
 export interface BlockNoteWorkspaceEditorProps {
   pageId: string;
@@ -53,6 +68,7 @@ export interface BlockNoteWorkspaceEditorProps {
   onDirtyChange: (dirty: boolean) => void;
   onSaveBlock: (id: string, content: string, kind?: BlockKind, checked?: boolean, expectedRevision?: number, data?: Record<string, unknown>) => Promise<number>;
   onInsert: (afterId: string | null, kind?: BlockKind, data?: Record<string, unknown>) => Promise<string | null>;
+  onInsertBatch?: (blocks: NewBlockInput[]) => Promise<BlockRecord[] | null>;
   onMoveBlock: (id: string, afterId: string | null, options?: { beforeId?: string | null; data?: Record<string, unknown>; expectedRevision?: number }) => Promise<void>;
   onDeleteBlock: (id: string) => Promise<void>;
   onDuplicateBlock?: (id: string) => Promise<void>;
@@ -105,15 +121,17 @@ function useBlockNotePersistence(options: {
   pageId: string;
   blocks: BlockRecord[];
   locked: boolean;
+  blockDirOverridesRef: React.MutableRefObject<Map<string, TextDirection>>;
   onDirtyChange: (dirty: boolean) => void;
   onSaveBlock: BlockNoteWorkspaceEditorProps['onSaveBlock'];
   onInsert: BlockNoteWorkspaceEditorProps['onInsert'];
+  onInsertBatch?: BlockNoteWorkspaceEditorProps['onInsertBatch'];
   onMoveBlock: BlockNoteWorkspaceEditorProps['onMoveBlock'];
   onDeleteBlock: BlockNoteWorkspaceEditorProps['onDeleteBlock'];
   onRecordEdit: BlockNoteWorkspaceEditorProps['onRecordEdit'];
   onError: (message: string) => void;
-}): void {
-  const { editor, pageId, blocks, locked, onDirtyChange, onSaveBlock, onInsert, onDeleteBlock, onRecordEdit, onError } = options;
+}): () => void {
+  const { editor, pageId, blocks, locked, blockDirOverridesRef, onDirtyChange, onSaveBlock, onInsert, onDeleteBlock, onRecordEdit, onError } = options;
   const latestRef = useRef(options);
   latestRef.current = options;
   const blocksRef = useRef(blocks);
@@ -249,8 +267,14 @@ function useBlockNotePersistence(options: {
     for (const [index, entry] of entries.entries()) {
       let recordId = idMapRef.current.get(entry.id);
       if (!recordId && baselineRef.current.has(entry.id)) recordId = entry.id;
+      const overrideDir = blockDirOverridesRef.current.get(entry.id)
+        ?? (recordId ? blockDirOverridesRef.current.get(recordId) : undefined);
       if (!recordId) {
-        inserts.push({ bnId: entry.id, afterBnId: previousBn, input: withInheritedFormat(index, entry.input) });
+        let newInput = withInheritedFormat(index, entry.input);
+        if (overrideDir === 'ltr' || overrideDir === 'rtl') {
+          newInput = { ...newInput, data: { ...(newInput.data ?? {}), textDirection: overrideDir } };
+        }
+        inserts.push({ bnId: entry.id, afterBnId: previousBn, input: newInput });
         previousBn = entry.id;
         continue;
       }
@@ -264,6 +288,7 @@ function useBlockNotePersistence(options: {
       // numbered) the stored format belongs to the old kind, so send 'default'
       // instead and let vault normalization drop the stale key.
       const storedFormat = String(baseline?.input.data?.listFormat ?? '');
+      const storedDir = baseline?.input.data?.textDirection;
       let input: NewBlockInput = entry.input;
       if (storedFormat && !entry.input.data?.listFormat) {
         if (baseline?.input.kind === entry.input.kind
@@ -272,6 +297,17 @@ function useBlockNotePersistence(options: {
         } else if (baseline && baseline.input.kind !== entry.input.kind) {
           input = { ...entry.input, data: { ...(entry.input.data ?? {}), listFormat: 'default' } };
         }
+      }
+      if (overrideDir === 'ltr' || overrideDir === 'rtl') {
+        input = { ...input, data: { ...(input.data ?? {}), textDirection: overrideDir } };
+      } else if (overrideDir === 'auto') {
+        if (input.data?.textDirection) {
+          const rest = { ...input.data };
+          delete rest.textDirection;
+          input = { ...input, data: rest };
+        }
+      } else if ((storedDir === 'ltr' || storedDir === 'rtl') && !input.data?.textDirection) {
+        input = { ...input, data: { ...(input.data ?? {}), textDirection: storedDir } };
       }
       const changed = !baseline || recordSignature(baseline.input) !== recordSignature(input);
       // A save may be in flight with older content while the editor already
@@ -381,8 +417,11 @@ function useBlockNotePersistence(options: {
         ?? incoming.get(recordId)?.input.data?.listFormat
         ?? '',
       );
+      const storedDir = baseline.get(recordId)?.input.data?.textDirection
+        ?? incoming.get(recordId)?.input.data?.textDirection;
       const data = { ...(entry.input.data ?? {}) };
       if (storedFormat && !data.listFormat) data.listFormat = storedFormat;
+      if ((storedDir === 'ltr' || storedDir === 'rtl') && !data.textDirection) data.textDirection = storedDir;
       adopted.set(recordId, { input: { ...entry.input, data }, revision });
     }
     baselineRef.current = adopted;
@@ -482,29 +521,88 @@ function useBlockNotePersistence(options: {
           await remove(id);
         }
         let insertFailed = false;
-        for (const entry of inserts) {
-          // A block below an existing (not newly inserted) block still needs its real anchor.
-          const afterId = entry.afterBnId
-            ? idMapRef.current.get(entry.afterBnId) ?? (baselineRef.current.has(entry.afterBnId) ? entry.afterBnId : null)
-            : null;
-          const input = normalizeColumnReference(entry.input);
-          const created = await insert(afterId, input.kind, input.data);
-          if (!created) { insertFailed = true; break; }
-          idMapRef.current.set(entry.bnId, created);
-          let revision = 1;
-          if (input.content) {
-            const savedRevision = await save(created, input.content, input.kind, input.checked, undefined, input.data);
-            if (savedRevision > 0) revision = savedRevision;
-          }
-          if (afterId && baselineRef.current.has(afterId)) {
-            const nextBaseline = new Map<string, BaselineEntry>();
-            for (const [key, value] of baselineRef.current) {
-              nextBaseline.set(key, value);
-              if (key === afterId) nextBaseline.set(created, { input, revision });
+        const insertBatch = latestRef.current.onInsertBatch;
+        if (insertBatch && inserts.length > 0) {
+          // Group contiguous inserts into batched transactions (up to 150 per IPC call)
+          // while flushing whenever a child block references an unpersisted columnListId.
+          const pendingBnIds = new Set(inserts.map((entry) => entry.bnId));
+          let cursor = 0;
+          while (cursor < inserts.length) {
+            const first = inserts[cursor]!;
+            const firstAfterId = first.afterBnId
+              ? idMapRef.current.get(first.afterBnId) ?? (baselineRef.current.has(first.afterBnId) ? first.afterBnId : null)
+              : null;
+            const group = [first];
+            cursor += 1;
+            while (cursor < inserts.length) {
+              const next = inserts[cursor]!;
+              const prev = group[group.length - 1]!;
+              if (next.afterBnId !== prev.bnId) break;
+              const colRef = next.input.data?.columnListId;
+              if (typeof colRef === 'string' && pendingBnIds.has(colRef) && !idMapRef.current.has(colRef)) break;
+              group.push(next);
+              cursor += 1;
             }
-            baselineRef.current = nextBaseline;
-          } else {
-            baselineRef.current.set(created, { input, revision });
+            const normalizedInputs = group.map((entry) => normalizeColumnReference(entry.input));
+            const batchPayload: NewBlockInput[] = normalizedInputs.map((input, index) => ({
+              ...input,
+              afterId: index === 0 ? firstAfterId : '__prev__',
+            }));
+            const createdBlocks = await insertBatch(batchPayload);
+            if (!createdBlocks || createdBlocks.length !== group.length) {
+              insertFailed = true;
+              break;
+            }
+            for (let idx = 0; idx < group.length; idx += 1) {
+              const entry = group[idx]!;
+              const createdRecord = createdBlocks[idx]!;
+              idMapRef.current.set(entry.bnId, createdRecord.id);
+              pendingBnIds.delete(entry.bnId);
+            }
+            if (firstAfterId && baselineRef.current.has(firstAfterId)) {
+              const nextBaseline = new Map<string, BaselineEntry>();
+              for (const [key, value] of baselineRef.current) {
+                nextBaseline.set(key, value);
+                if (key === firstAfterId) {
+                  for (let idx = 0; idx < group.length; idx += 1) {
+                    const createdRecord = createdBlocks[idx]!;
+                    nextBaseline.set(createdRecord.id, { input: normalizedInputs[idx]!, revision: createdRecord.revision || 1 });
+                  }
+                }
+              }
+              baselineRef.current = nextBaseline;
+            } else {
+              for (let idx = 0; idx < group.length; idx += 1) {
+                const createdRecord = createdBlocks[idx]!;
+                baselineRef.current.set(createdRecord.id, { input: normalizedInputs[idx]!, revision: createdRecord.revision || 1 });
+              }
+            }
+          }
+        } else {
+          for (const entry of inserts) {
+            // A block below an existing (not newly inserted) block still needs its real anchor.
+            const afterId = entry.afterBnId
+              ? idMapRef.current.get(entry.afterBnId) ?? (baselineRef.current.has(entry.afterBnId) ? entry.afterBnId : null)
+              : null;
+            const input = normalizeColumnReference(entry.input);
+            const created = await insert(afterId, input.kind, input.data);
+            if (!created) { insertFailed = true; break; }
+            idMapRef.current.set(entry.bnId, created);
+            let revision = 1;
+            if (input.content) {
+              const savedRevision = await save(created, input.content, input.kind, input.checked, undefined, input.data);
+              if (savedRevision > 0) revision = savedRevision;
+            }
+            if (afterId && baselineRef.current.has(afterId)) {
+              const nextBaseline = new Map<string, BaselineEntry>();
+              for (const [key, value] of baselineRef.current) {
+                nextBaseline.set(key, value);
+                if (key === afterId) nextBaseline.set(created, { input, revision });
+              }
+              baselineRef.current = nextBaseline;
+            } else {
+              baselineRef.current.set(created, { input, revision });
+            }
           }
         }
         if (insertFailed) break;
@@ -659,28 +757,14 @@ function useBlockNotePersistence(options: {
       flushRef.current();
     };
   }, [editor]);
+
+  return useCallback(() => scheduleRef.current(), []);
 }
 
 /**
  * Desktop block handle menu. BlockNote's default drag-handle menu only offers
  * delete and colors; this mirrors Notion's action menu for the hovered block.
  */
-function blockTypeLabel(block: { type: string; props: Record<string, unknown> }): string {
-  const labels: Record<string, string> = {
-    paragraph: 'Text', bulletListItem: 'Bulleted list', numberedListItem: 'Numbered list', checkListItem: 'To-do list',
-    quote: 'Quote', codeBlock: 'Code', table: 'Table', image: 'Image', video: 'Video', audio: 'Audio', file: 'File',
-    divider: 'Divider', callout: 'Callout', equation: 'Block equation', whiteboard: 'Whiteboard', bookmark: 'Bookmark',
-    embed: 'Embed', toc: 'Table of contents', inlinePage: 'Page', breadcrumb: 'Breadcrumb', syncedBlock: 'Synced block',
-    columnList: 'Columns', textTable: 'Text Table', htmlEmbed: 'HTML', mermaid: 'Mermaid', tabs: 'Tabs',
-  };
-  if (block.type === 'heading') return `Heading ${Number(block.props.level ?? 1)}`;
-  if (block.type === 'toggle') {
-    const level = Number(block.props.headingLevel ?? 0);
-    return level > 0 ? `Toggle heading ${level}` : 'Toggle';
-  }
-  return labels[block.type] ?? 'Block';
-}
-
 function inlinePlainText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
@@ -704,19 +788,6 @@ function rectAnchor(rect: DOMRect): { getBoundingClientRect: () => DOMRect } {
 
 const TEXT_COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 const colorLabel = (color: string): string => color === 'default' ? 'Default' : `${color.charAt(0).toUpperCase()}${color.slice(1)}`;
-
-// Structural / custom non-text blocks must never expose destructive "Turn into"
-// (which would wipe whiteboards, equations, tables, bookmarks, tabs, linked pages, etc.).
-const NON_CONVERTIBLE_BLOCKS = new Set([
-  'divider', 'equation', 'whiteboard', 'table', 'textTable', 'bookmark',
-  'toc', 'breadcrumb', 'columnList', 'htmlEmbed', 'mermaid', 'tabs', 'inlinePage',
-]);
-// Blocks whose schema does not define textColor / backgroundColor props.
-const NO_COLOR_BLOCKS = new Set([
-  ...NON_CONVERTIBLE_BLOCKS, 'codeBlock',
-]);
-// BlockNote media blocks only define backgroundColor (never textColor).
-const BACKGROUND_ONLY_COLOR_BLOCKS = new Set(['image', 'video', 'audio', 'file']);
 
 function CodeLanguageMenu({ editor }: { editor: AlDafterEditor }): React.ReactElement {
   const [state, setState] = useState<{ blockId: string; language: string; rect: DOMRect; button?: HTMLButtonElement } | null>(null);
@@ -913,21 +984,25 @@ function NotionBlockHandleMenu({
   const text = block ? inlinePlainText(block.content) : '';
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const characters = text.replace(/\u200B/g, '').length;
-  const isEmbed = block?.type === 'embed';
-  const isBookmark = block?.type === 'bookmark';
-  const isCodeBlock = block?.type === 'codeBlock';
-  const bookmarkUrl = isBookmark && block ? String((block.props as Record<string, unknown>).url ?? '').trim() : '';
-  const mediaType = block && ['file', 'image', 'video', 'audio'].includes(block.type) ? block.type : null;
-  const isVisualMedia = mediaType === 'image' || mediaType === 'video';
-  const targetTypes = isMulti ? multiBlocks.map((item) => item.type) : block ? [block.type] : [];
-  const canTurnInto = !isEmbed && !mediaType && (!isMulti || homogeneous) && targetTypes.length > 0 && targetTypes.every((type) => !NON_CONVERTIBLE_BLOCKS.has(type));
-  const canColor = !isEmbed && targetTypes.length > 0 && targetTypes.every((type) => !NO_COLOR_BLOCKS.has(type));
-  const canTextColor = canColor && targetTypes.every((type) => !BACKGROUND_ONLY_COLOR_BLOCKS.has(type));
   // Notion's Page-block menu acts on the LINKED page, never on the block row.
   const pageTarget = block?.type === 'inlinePage'
     ? pages.find((item) => item.id === String((block.props as Record<string, unknown>).pageId ?? ''))
     : undefined;
-  const listKind = block?.type === 'bulletListItem' ? 'bulleted' : block?.type === 'numberedListItem' ? 'numbered' : block?.type === 'checkListItem' ? 'checklist' : null;
+  const caps = getBlockMenuCapabilities(
+    block ? { type: block.type, props: (block.props ?? {}) as Record<string, unknown> } : null,
+    multiBlocks.map((item) => ({ type: item.type, props: (item.props ?? {}) as Record<string, unknown> })),
+    Boolean(pageTarget),
+  );
+  const isEmbed = caps.canEmbedActions;
+  const isBookmark = caps.canBookmarkActions;
+  const isCodeBlock = caps.canCopyCode;
+  const bookmarkUrl = isBookmark && block ? String((block.props as Record<string, unknown>).url ?? '').trim() : '';
+  const mediaType = caps.canReplaceMedia && block ? block.type : null;
+  const isVisualMedia = caps.canAlignMedia;
+  const canTurnInto = caps.canTurnInto;
+  const canColor = caps.canColor;
+  const canTextColor = caps.canTextColor;
+  const listKind = caps.listKind;
   const storedListFormat = String(blocks.find((item) => item.id === block?.id)?.data.listFormat ?? 'default');
   // Notion's bulleted set is owner-transcribed (Default/Disc/Circle/Square);
   // numbered and to-do sets still need a Notion desktop transcription.
@@ -1221,7 +1296,7 @@ function NotionBlockHandleMenu({
           if (iconAnchorEl || target?.closest('.notion-block-flyout, .icon-picker')) event.preventDefault();
         }}
       >
-        <div className="notion-block-menu-type">{isMulti ? `${targetIds.length} blocks` : block ? blockTypeLabel(block) : 'Block'}</div>
+        <div className="notion-block-menu-type">{caps.typeLabel}</div>
 
         {canTurnInto && (
           <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="turn" aria-expanded={flyout?.id === 'turn'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('turn', event)} onClick={(event) => flyoutIntent.openImmediately('turn', event.currentTarget)}>
@@ -1233,7 +1308,7 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true"><Baseline size={13} /></span><span>Color</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {isCodeBlock && (
+        {caps.canCopyCode && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(text))}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Copy code</span>
           </button>
@@ -1248,17 +1323,17 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span>
           </button>
         )}
-        {block?.type === 'equation' && (
+        {caps.canEditEquation && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:equation-edit'); close(); }}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Sigma size={13} /></span><span>Edit equation</span>
           </button>
         )}
-        {block?.type === 'textTable' && (
+        {caps.canRenameExTable && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:text-table-rename'); close(); }}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span>
           </button>
         )}
-        {(block?.type === 'htmlEmbed' || block?.type === 'mermaid') && (
+        {caps.canToggleSourcePreview && block && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
             editor.updateBlock(block.id, { props: { preview: (block.props as Record<string, unknown>).preview === false } } as never);
             close();
@@ -1266,7 +1341,7 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>{(block.props as Record<string, unknown>).preview === false ? 'Show preview' : 'Edit source'}</span>
           </button>
         )}
-        {pageTarget && (
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => {
             const anchor = event.currentTarget;
             if (ui.onRequireUnlockPage?.(pageTarget.id, () => setIconAnchorEl(anchor), 'Enter the section password before editing this page icon.')) {
@@ -1278,7 +1353,7 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span>
           </button>
         )}
-        {pageTarget && (
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
             const toggleFav = (): void => {
               run(async () => {
@@ -1293,7 +1368,7 @@ function NotionBlockHandleMenu({
             toggleFav();
           }}><span className="notion-block-menu-glyph" aria-hidden="true"><Star size={13} /></span><span>{pageTarget.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>
         )}
-        {pageTarget && (
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             if (ui.onRequireUnlockPage?.(pageTarget.id, () => setPageRename({ value: pageTarget.title || 'Untitled', rect }), 'Enter the section password before renaming this page.')) {
@@ -1302,44 +1377,44 @@ function NotionBlockHandleMenu({
             }
             setPageRename({ value: pageTarget.title || 'Untitled', rect });
           }}>
-            <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span><kbd>Ctrl+⇧+R</kbd>
+            <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span>
           </button>
         )}
-        {pageTarget && (
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); ui.onOpenPage(pageTarget.id); }}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in new tab</span>
           </button>
         )}
-        {pageTarget && (
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onOpenPeek?.(pageTarget.id, 'side'); }}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><PanelRight size={13} /></span><span>Open in side peek</span>
           </button>
         )}
-        {pageTarget && (
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#page=${pageTarget.id}`))}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link</span>
           </button>
         )}
-        {block?.type === 'callout' && (
+        {caps.canEditCalloutIcon && (
           <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="callout" aria-expanded={flyout?.id === 'callout'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('callout', event)} onClick={(event) => flyoutIntent.openImmediately('callout', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {mediaType && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowLeftRight size={13} /></span><span>Replace</span></button>}
-        {mediaType === 'file' && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Download size={13} /></span><span>Download</span></button>}
-        {mediaType && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
-        {isVisualMedia && (
+        {caps.canReplaceMedia && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowLeftRight size={13} /></span><span>Replace</span></button>}
+        {caps.canDownloadFile && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Download size={13} /></span><span>Download</span></button>}
+        {caps.canEditMediaCaption && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span></button>}
+        {caps.canAlignMedia && (
           <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="align" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('align', event)} onClick={(event) => flyoutIntent.openImmediately('align', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><AlignLeft size={13} /></span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {isVisualMedia && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : 'video' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span></button>}
+        {caps.canFullScreenMedia && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void resolveMediaUrl().then((url) => setMediaFullscreen({ url, kind: mediaType === 'image' ? 'image' : 'video' })).catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span></button>}
         {mediaType && /^https?:\/\//i.test(mediaUrl) && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void api.openExternal(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in browser</span></button>}
-        {mediaType === 'file' && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span><kbd>Ctrl+⇧+R</kbd></button>}
+        {caps.canRenameFile && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => setMediaField({ field: 'name', value: String(mediaProps.name ?? '') })}><span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span></button>}
         {mediaType && mediaType !== 'file' && mediaUrl && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { void navigator.clipboard.writeText(mediaUrl); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span></button>}
         {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-replace'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><ArrowLeftRight size={13} /></span><span>Replace</span></button>}
-        {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span><kbd>Ctrl+Alt+M</kbd></button>}
-        {isEmbed && !isVideoEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span><kbd>Space</kbd></button>}
+        {isEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-caption'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span></button>}
+        {isEmbed && !isVideoEmbed && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:embed-fullscreen'); close(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span><span>Full screen</span></button>}
         {isEmbed && isVideoEmbed && (
           <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="align" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('align', event)} onClick={(event) => flyoutIntent.openImmediately('align', event.currentTarget)}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><AlignLeft size={13} /></span><span>Align</span><ChevronRight size={13} className="notion-block-menu-chevron" />
@@ -1352,8 +1427,8 @@ function NotionBlockHandleMenu({
             <span className="notion-block-menu-glyph" aria-hidden="true"><List size={13} /></span><span>List format</span><ChevronRight size={13} className="notion-block-menu-chevron" />
           </button>
         )}
-        {!pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to block</span><kbd>Alt+⇧+L</kbd></button>}
-        {pageTarget && (
+        {!caps.canManageLinkedPage && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}><span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to block</span></button>}
+        {caps.canManageLinkedPage && pageTarget && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => {
             const dup = (): void => {
               run(async () => {
@@ -1368,21 +1443,21 @@ function NotionBlockHandleMenu({
               return;
             }
             dup();
-          }}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+          }}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate</span></button>
         )}
-        {!pageTarget && onDuplicate && (
+        {!caps.canManageLinkedPage && onDuplicate && (
           <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => run(async () => {
             for (const id of targetIds) await onDuplicate(id);
-          })}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate{isMulti ? ' all' : ''}</span><kbd>Ctrl+D</kbd></button>
+          })}><span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate{isMulti ? ' all' : ''}</span></button>
         )}
         <button type="button" role="menuitem" className="notion-block-menu-item" data-submenu-trigger="move" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('move', event)} onClick={(event) => flyoutIntent.openImmediately('move', event.currentTarget)}>
           <span className="notion-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span><span>Move to</span><ChevronRight size={13} className="notion-block-menu-chevron" />
         </button>
-        {!pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => run(async () => {
+        {caps.destructiveKind === 'delete' && <button type="button" role="menuitem" className="notion-block-menu-item danger-menu-item is-danger" onClick={() => run(async () => {
           if (isMulti) editor.removeBlocks(targetIds);
           else if (blockId) await onDelete(blockId);
-        })}><span className="notion-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span><span>Delete{isMulti ? ' all' : ''}</span><kbd>Del</kbd></button>}
-        {pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item is-danger" onClick={() => {
+        })}><span className="notion-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span><span>Delete{isMulti ? ' all' : ''}</span></button>}
+        {caps.destructiveKind === 'trash' && pageTarget && <button type="button" role="menuitem" className="notion-block-menu-item danger-menu-item is-danger" onClick={() => {
           const trashIt = (): void => {
             run(async () => {
               if (!blockId) return;
@@ -1399,7 +1474,7 @@ function NotionBlockHandleMenu({
           }
           trashIt();
         }}><span className="notion-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span><span>Move to Trash</span></button>}
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><MessageSquare size={13} /></span><span>Comment</span><kbd>Ctrl+⇧+M</kbd></button>
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { close(); onComment(); }}><span className="notion-block-menu-glyph" aria-hidden="true"><MessageSquare size={13} /></span><span>Comment</span></button>
 
         {mediaField && (
           <div className="notion-media-field">
@@ -1630,7 +1705,7 @@ function NotionBlockHandleMenu({
       >
         <div className="notion-color-heading">Last used</div>
         <button type="button" role="menuitem" className="notion-color-row" onClick={() => applyColor('background', lastColor)}>
-          <span className={`notion-color-swatch background-${lastColor}`} aria-hidden="true" />{colorLabel(lastColor)} background<span className="notion-color-shortcut">Ctrl+⇧+H</span>
+          <span className={`notion-color-swatch background-${lastColor}`} aria-hidden="true" />{colorLabel(lastColor)} background
         </button>
         {canTextColor && (
           <>
@@ -1807,32 +1882,347 @@ function NotionBlockHandleMenu({
 export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): React.ReactElement {
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
-    onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
+    onSaveBlock, onInsert, onInsertBatch, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
     onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage, isPageLocked, onRequireUnlockPage,
   } = props;
   const theme = useColorScheme();
   const mobileViewport = useMobileViewport();
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const blocksPropRef = useRef(blocks);
+  blocksPropRef.current = blocks;
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const blockDirOverridesRef = useRef(new Map<string, TextDirection>());
+  const plainTextPasteNextRef = useRef(false);
   const initialContent = useMemo(() => {
     const converted = blocksToBlockNote(blocks);
     // BlockNote requires a non-empty initial document; an empty page starts
     // with one empty paragraph, exactly like Notion.
     return (converted.length ? converted : [{ type: 'paragraph' }]) as never;
   }, [pageId]);
+
+  const insertParsedBlocksAtCursor = useCallback((targetEditor: AlDafterEditor, parsedBlocks: ParsedPasteBlock[]): void => {
+    if (parsedBlocks.length === 0) return;
+    let cursorBlock: (typeof targetEditor.document)[number] | undefined;
+    try {
+      cursorBlock = targetEditor.getTextCursorPosition().block;
+    } catch {
+      cursorBlock = targetEditor.document[targetEditor.document.length - 1];
+    }
+    if (!cursorBlock) return;
+    const contentArr = Array.isArray(cursorBlock.content) ? cursorBlock.content : [];
+    const isEmptyParagraph = cursorBlock.type === 'paragraph'
+      && (contentArr.length === 0
+        || (contentArr.length === 1
+          && (contentArr[0] as { type?: string; text?: string })?.type === 'text'
+          && !String((contentArr[0] as { text?: string }).text ?? '').trim()))
+      && (!Array.isArray(cursorBlock.children) || cursorBlock.children.length === 0);
+
+    // Single inline paragraph pasted into a non-empty text block stays inline at the caret.
+    if (
+      parsedBlocks.length === 1
+      && parsedBlocks[0]!.type === 'paragraph'
+      && !parsedBlocks[0]!.children?.length
+      && Array.isArray(parsedBlocks[0]!.content)
+      && !isEmptyParagraph
+    ) {
+      targetEditor.insertInlineContent(parsedBlocks[0]!.content as never, { updateSelection: true });
+      return;
+    }
+
+    const inserted = isEmptyParagraph
+      ? targetEditor.replaceBlocks([cursorBlock.id], parsedBlocks as never).insertedBlocks
+      : targetEditor.insertBlocks(parsedBlocks as never, cursorBlock.id, 'after');
+    const last = inserted[inserted.length - 1];
+    if (last?.id) {
+      try { targetEditor.setTextCursorPosition(last.id, 'end'); } catch { /* non-text block */ }
+    }
+  }, []);
+
   const editor = useCreateBlockNote({
     schema: alDafterSchema,
     initialContent,
     trailingBlock: true,
     domAttributes: { blockContent: { dir: 'auto' } },
+    pasteHandler: ({ event, editor: activeEditor, defaultPasteHandler }) => {
+      if (!activeEditor.isEditable) return true;
+      const clipboard = event.clipboardData;
+      if (!clipboard) return defaultPasteHandler();
+
+      // Inside a code block, always paste literal plain text.
+      try {
+        const activeBlock = activeEditor.getTextCursorPosition().block;
+        if (activeBlock.type === 'codeBlock') {
+          const rawCode = clipboard.getData('text/plain');
+          if (rawCode) {
+            activeEditor.pasteText(rawCode);
+            return true;
+          }
+        }
+      } catch { /* fall through */ }
+
+      const plainText = clipboard.getData('text/plain') ?? '';
+      const htmlText = clipboard.getData('text/html') ?? '';
+      const markdownText = clipboard.getData('text/markdown') ?? '';
+
+      // Explicit "Paste as plain text" (Ctrl+Shift+V or context menu).
+      // Insert literal text via ProseMirror transaction / plain paragraphs so
+      // TipTap's markPasteRule (e.g. **bold**) cannot rewrite literal markers.
+      if (plainTextPasteNextRef.current) {
+        plainTextPasteNextRef.current = false;
+        if (plainText) {
+          const normalizedPlain = plainText.replace(/\r\n?/g, '\n');
+          if (!normalizedPlain.includes('\n')) {
+            const view = activeEditor.prosemirrorView;
+            if (view) {
+              view.dispatch(view.state.tr.insertText(normalizedPlain).scrollIntoView());
+            } else {
+              activeEditor.insertInlineContent([{ type: 'text', text: normalizedPlain, styles: {} }] as never, { updateSelection: true });
+            }
+          } else {
+            const plainBlocks: ParsedPasteBlock[] = normalizedPlain.split('\n').map((line) => ({
+              type: 'paragraph',
+              content: line ? [{ type: 'text', text: line, styles: {} }] : [],
+            }));
+            insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, plainBlocks);
+          }
+          return true;
+        }
+      }
+
+      // Preserve lossless internal AL-Dafter block copy/paste.
+      if (clipboard.types.includes('blocknote/html')) {
+        try { return defaultPasteHandler(); } catch { /* fall through to markdown */ }
+      }
+
+      // If the user copied one or more `.md`/`.markdown` files from the OS file manager,
+      // read and paste their Markdown content directly instead of uploading raw attachments.
+      const files = Array.from(clipboard.files ?? []);
+      if (files.length > 0 && !plainText && !htmlText && files.every((file) => /\.(md|markdown)$/i.test(file.name) || file.type === 'text/markdown')) {
+        void (async () => {
+          try {
+            const texts = await Promise.all(files.map((file) => file.text()));
+            const combined = texts.join('\n\n');
+            const parsed = parseObsidianMarkdownToBlocks(combined, pagesRef.current);
+            if (parsed.blocks.length > 0) {
+              insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsed.blocks);
+            }
+          } catch (err) {
+            onError(err instanceof Error ? err.message : String(err));
+          }
+        })();
+        return true;
+      }
+
+      // Route Obsidian / multi-line Markdown through our crash-proof Obsidian parser
+      // (supports frontmatter, callouts, ==highlight==, [[wikilinks]], mermaid, math, tables, and any code fence language).
+      const candidateMarkdown = markdownText || plainText;
+      if (markdownText || shouldUseObsidianMarkdownPaste(plainText, htmlText)) {
+        try {
+          const parsed = parseObsidianMarkdownToBlocks(candidateMarkdown, pagesRef.current);
+          if (parsed.blocks.length > 0) {
+            insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsed.blocks);
+            return true;
+          }
+        } catch {
+          // Fall back cleanly below rather than silently swallowing the paste.
+        }
+      }
+
+      // Default BlockNote paste (inline plain text, standalone URLs, rich HTML, images),
+      // guarded so an unexpected HTML/language error can never swallow the user's clipboard.
+      try {
+        return defaultPasteHandler();
+      } catch {
+        if (plainText) {
+          const parsed = parseObsidianMarkdownToBlocks(plainText, pagesRef.current);
+          if (parsed.blocks.length > 0) {
+            insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsed.blocks);
+          } else {
+            activeEditor.pasteText(plainText);
+          }
+        }
+        return true;
+      }
+    },
     uploadFile: async (file: File) => uploadAsset(file, file.type.startsWith('image/')
       ? { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }
       : { mime: file.type || 'application/octet-stream' }),
     resolveFileUrl: async (url: string) => url.startsWith('asset:') ? api.assets.resolve(url.slice('asset:'.length)) : url,
   }, [pageId]);
 
-  useBlockNotePersistence({
-    editor, pageId, blocks, locked,
-    onDirtyChange, onSaveBlock, onInsert, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
+  const scheduleSave = useBlockNotePersistence({
+    editor, pageId, blocks, locked, blockDirOverridesRef,
+    onDirtyChange, onSaveBlock, onInsert, onInsertBatch, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+
+  // Receive multi-line Obsidian Markdown pasted while focus was on an empty page title.
+  useEffect(() => {
+    const onPasteBlocks = (event: Event): void => {
+      const detail = (event as CustomEvent<{ pageId?: string; blocks?: ParsedPasteBlock[] }>).detail;
+      if (!detail || detail.pageId !== pageId || !Array.isArray(detail.blocks) || detail.blocks.length === 0 || locked) return;
+      insertParsedBlocksAtCursor(editor, detail.blocks);
+    };
+    const onPastePlain = (): void => { plainTextPasteNextRef.current = true; };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'v') {
+        plainTextPasteNextRef.current = true;
+        window.setTimeout(() => { plainTextPasteNextRef.current = false; }, 250);
+      }
+    };
+    document.addEventListener('al-dafter:paste-blocks', onPasteBlocks);
+    document.addEventListener('al-dafter:paste-plain', onPastePlain);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('al-dafter:paste-blocks', onPasteBlocks);
+      document.removeEventListener('al-dafter:paste-plain', onPastePlain);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [editor, insertParsedBlocksAtCursor, locked, pageId]);
+
+  // Per-block Obsidian-grade BiDi (mixed Arabic + English) direction engine.
+  // Injects scoped CSS rules keyed by `[data-id]` (identical to list markers)
+  // rather than mutating ProseMirror-owned DOM attributes, so ProseMirror's
+  // DOMObserver can never wipe direction rules or disrupt mobile/desktop IME.
+  const composingRef = useRef(false);
+  const lastBidiCssRef = useRef('');
+  useEffect(() => {
+    blockDirOverridesRef.current.clear();
+    lastBidiCssRef.current = '';
+  }, [pageId]);
+  const syncBlockDirections = useCallback((): void => {
+    const root = workspaceRef.current;
+    if (!root || composingRef.current) return;
+    const uiDir: ResolvedDirection = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
+    const storedDirs = new Map<string, TextDirection>();
+    for (const item of blocksPropRef.current) {
+      const dir = item.data?.textDirection;
+      if (dir === 'ltr' || dir === 'rtl') storedDirs.set(item.id, dir);
+    }
+    const effectiveExplicit = new Map<string, TextDirection>(storedDirs);
+    for (const [id, dir] of blockDirOverridesRef.current) {
+      if (dir === 'auto') effectiveExplicit.delete(id);
+      else effectiveExplicit.set(id, dir);
+    }
+    setBlockDirectionRegistry(effectiveExplicit);
+
+    const scope = `.blocknote-workspace[data-page-id="${CSS.escape(pageId)}"]`;
+    const rules: string[] = [];
+    for (const outer of Array.from(root.querySelectorAll<HTMLElement>('.bn-block-outer[data-id]'))) {
+      const id = outer.getAttribute('data-id') ?? '';
+      if (!id) continue;
+      // Headings in BlockNote 0.57 may wrap `.bn-block-content` inside `.bn-toggle-frame > .bn-toggle-slot`.
+      const content = Array.from(outer.querySelectorAll<HTMLElement>('.bn-block-content[data-content-type]'))
+        .find((el) => el.closest('.bn-block-outer[data-id]') === outer) ?? null;
+      if (!content) continue;
+      const type = content.getAttribute('data-content-type') ?? '';
+      const sel = `${scope} .bn-block-outer[data-id="${CSS.escape(id)}"]`;
+
+      if (ALWAYS_LTR_BLOCK_TYPES.has(type)) {
+        rules.push(`${sel} > .bn-block{direction:ltr;}`);
+        continue;
+      }
+
+      if (type === 'table') {
+        const rows = Array.from(content.querySelectorAll<HTMLTableRowElement>('tr'));
+        rows.forEach((row, rIdx) => {
+          const cells = Array.from(row.children).filter((child): child is HTMLTableCellElement => child.tagName === 'TD' || child.tagName === 'TH');
+          cells.forEach((cell, cIdx) => {
+            const cellDir = detectTextDirection(cell.textContent ?? '') ?? uiDir;
+            const cellSel = `${sel} table tr:nth-child(${rIdx + 1}) > :nth-child(${cIdx + 1})`;
+            if (cellDir === 'rtl') {
+              rules.push(`${cellSel}{direction:rtl;}${cellSel}:not([style*="text-align: center"]){text-align:right !important;}`);
+            } else {
+              rules.push(`${cellSel}{direction:ltr;}${cellSel}:not([style*="text-align: center"]):not([style*="text-align: right"]){text-align:left !important;}`);
+            }
+          });
+        });
+        continue;
+      }
+
+      const explicit = effectiveExplicit.get(id);
+      const textHost = content.querySelector<HTMLElement>('.bn-inline-content, .callout-content, .toggle-header, blockquote') ?? content;
+      const text = textHost.textContent ?? '';
+      const resolved = resolveBlockDirection(text, explicit, uiDir);
+      const arabic = hasArabicScript(text);
+
+      rules.push(`${sel} > .bn-block{direction:${resolved};}`);
+      if (resolved === 'rtl') {
+        rules.push(`${sel} > .bn-block > .bn-block-content .toggle-block.is-collapsed .toggle-arrow svg{transform:scaleX(-1);}`);
+      }
+      if (explicit === 'rtl') {
+        rules.push(`${sel} > .bn-block .bn-inline-content{direction:rtl;unicode-bidi:embed;text-align:right;}`);
+      } else if (explicit === 'ltr') {
+        rules.push(`${sel} > .bn-block .bn-inline-content{direction:ltr;unicode-bidi:embed;text-align:left;}`);
+      }
+      if (arabic) {
+        const lh = type === 'heading' ? '1.42' : '1.72';
+        rules.push(`${sel} > .bn-block > .bn-block-content .bn-inline-content,${sel} > .bn-block > .bn-toggle-frame > .bn-toggle-slot > .bn-block-content .bn-inline-content{line-height:${lh};}`);
+      }
+    }
+
+    const cssText = rules.join('\n');
+    const styleId = `al-bidi-styles-${pageId}`;
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (cssText === lastBidiCssRef.current && (!cssText || styleEl)) return;
+    lastBidiCssRef.current = cssText;
+    if (!cssText) {
+      styleEl?.remove();
+      return;
+    }
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = cssText;
+  }, [pageId]);
+
+  useEffect(() => () => {
+    document.getElementById(`al-bidi-styles-${pageId}`)?.remove();
+  }, [pageId]);
+
+  useEffect(() => {
+    syncBlockDirections();
+    const timer = window.setTimeout(syncBlockDirections, 80);
+    return () => window.clearTimeout(timer);
+  }, [blocks, pageId, syncBlockDirections]);
+
+  useEffect(() => {
+    let frame = 0;
+    const scheduleSync = (): void => {
+      syncBlockDirections();
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        syncBlockDirections();
+      });
+    };
+    const unsubscribe = editor.onChange(scheduleSync);
+    const root = workspaceRef.current;
+    const onCompositionStart = (): void => { composingRef.current = true; };
+    const onCompositionEnd = (): void => { composingRef.current = false; scheduleSync(); };
+    root?.addEventListener('compositionstart', onCompositionStart, true);
+    root?.addEventListener('compositionend', onCompositionEnd, true);
+    const dirObserver = new MutationObserver(scheduleSync);
+    dirObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
+    const onSetBlockDir = (event: Event): void => {
+      const detail = (event as CustomEvent<{ blockId?: string; dir?: TextDirection }>).detail;
+      if (!detail?.blockId || !detail.dir || locked) return;
+      blockDirOverridesRef.current.set(detail.blockId, detail.dir);
+      syncBlockDirections();
+      scheduleSave();
+    };
+    document.addEventListener('al-dafter:set-block-dir', onSetBlockDir);
+    return () => {
+      unsubscribe();
+      if (frame) window.cancelAnimationFrame(frame);
+      root?.removeEventListener('compositionstart', onCompositionStart, true);
+      root?.removeEventListener('compositionend', onCompositionEnd, true);
+      dirObserver.disconnect();
+      document.removeEventListener('al-dafter:set-block-dir', onSetBlockDir);
+    };
+  }, [editor, locked, scheduleSave, syncBlockDirections]);
 
   // Promote /video blocks given a YouTube/Vimeo/Loom share URL to an embed
   // block so they play in a real iframe instead of rendering a dead <video>.
@@ -1854,8 +2244,6 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }), [editor]);
 
   // Notion list markers: scoped rules for persisted + optimistic listFormat.
-  const blocksPropRef = useRef(blocks);
-  blocksPropRef.current = blocks;
   const listOverridesRef = useRef(new Map<string, string>());
   const renderListMarkers = useCallback((items: BlockRecord[]) => {
     document.getElementById('al-list-format-styles')?.remove();
@@ -1963,6 +2351,86 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   // NotionBlockHandleMenu renders the real (portaled, searchable) menu.
   const dragHandleMenu = useMemo(() => function EmptyDragHandleMenu() { return null; }, []);
   const sideMenu = useMemo(() => function WorkspaceSideMenu() { return <SideMenu dragHandleMenu={dragHandleMenu} />; }, [dragHandleMenu]);
+  // Align the + and ⋮⋮ gutter controls dead-center on the hovered block's actual
+  // first text line (replacing BlockNote's hardcoded heading offsets that assume
+  // BlockNote's default padding-top instead of our Notion margin-top).
+  const sideMenuFloatingOptions = useMemo(() => ({
+    useFloatingOptions: {
+      middleware: [{
+        name: 'alDafterAlignFirstLine',
+        fn(state: { x: number; y: number; rects: { reference: { y: number; height: number }; floating: { height: number } }; elements: { reference: unknown } }) {
+          const hoveredId = editor.getExtension(SideMenuExtension)?.store.state?.block?.id ?? null;
+          const refEl = (state.elements.reference instanceof HTMLElement ? state.elements.reference : null)
+            ?? (hoveredId ? workspaceRef.current?.querySelector<HTMLElement>(`.bn-block-outer[data-id="${CSS.escape(hoveredId)}"]`) ?? null : null);
+          const floatingH = state.rects.floating.height || 24;
+          if (!refEl) return { x: state.x, y: state.y };
+          const refRect = refEl.getBoundingClientRect();
+          const content = refEl.matches('.bn-block-content[data-content-type]')
+            ? refEl
+            : refEl.querySelector<HTMLElement>('.bn-block-content[data-content-type]');
+          const type = content?.getAttribute('data-content-type') ?? '';
+          const contentRect = content?.getBoundingClientRect();
+          let targetCenterY: number | null = null;
+          if (type === 'heading' || type === 'paragraph' || type === 'bulletListItem' || type === 'numberedListItem' || type === 'checkListItem' || type === 'quote' || type === 'toggle') {
+            const inline = content?.querySelector<HTMLElement>('.bn-inline-content, .toggle-header, blockquote') ?? content;
+            if (inline) {
+              const inlineRect = inline.getBoundingClientRect();
+              const cs = getComputedStyle(inline);
+              const fontSize = Number.parseFloat(cs.fontSize) || 16;
+              const rawLh = Number.parseFloat(cs.lineHeight);
+              const firstLineH = Number.isFinite(rawLh) ? rawLh : fontSize * 1.4;
+              targetCenterY = inlineRect.top + firstLineH / 2;
+            }
+          } else if (type === 'callout') {
+            const inline = content?.querySelector<HTMLElement>('.callout-content .bn-inline-content, .callout-icon') ?? content;
+            if (inline) {
+              const inlineRect = inline.getBoundingClientRect();
+              const cs = getComputedStyle(inline);
+              const rawLh = Number.parseFloat(cs.lineHeight);
+              const firstLineH = Number.isFinite(rawLh) ? rawLh : 24;
+              targetCenterY = inlineRect.top + firstLineH / 2;
+            }
+          } else if (type === 'textTable') {
+            const bar = content?.querySelector<HTMLElement>('.ex-table-toolbar, .text-table-toolbar');
+            if (bar) {
+              const r = bar.getBoundingClientRect();
+              targetCenterY = r.top + r.height / 2;
+            }
+          } else if (type === 'codeBlock') {
+            const codeEl = content?.querySelector<HTMLElement>('pre code, pre');
+            if (codeEl) {
+              const r = codeEl.getBoundingClientRect();
+              const cs = getComputedStyle(codeEl);
+              const padTop = Number.parseFloat(cs.paddingTop) || 0;
+              const fontSize = Number.parseFloat(cs.fontSize) || 14;
+              const rawLh = Number.parseFloat(cs.lineHeight);
+              const firstLineH = Number.isFinite(rawLh) ? rawLh : fontSize * 1.5;
+              targetCenterY = r.top + padTop + firstLineH / 2;
+            } else {
+              const header = content?.querySelector<HTMLElement>('.code-block-header');
+              if (header) {
+                const r = header.getBoundingClientRect();
+                targetCenterY = r.top + r.height / 2;
+              }
+            }
+          } else if (type === 'table') {
+            const firstRow = content?.querySelector<HTMLElement>('tr');
+            if (firstRow) {
+              const r = firstRow.getBoundingClientRect();
+              targetCenterY = r.top + r.height / 2;
+            }
+          } else if (type === 'divider' && contentRect) {
+            targetCenterY = contentRect.top + contentRect.height / 2;
+          } else if (contentRect) {
+            targetCenterY = contentRect.top + Math.min(contentRect.height / 2, 16);
+          }
+          if (targetCenterY === null) return { x: state.x, y: state.y };
+          const dy = targetCenterY - refRect.top - floatingH / 2;
+          return { x: state.x, y: state.y + Math.round(dy) };
+        },
+      }],
+    },
+  }), [editor]);
 
   // --- Notion "Paste as" menu for standalone URLs -------------------------
   const [pasteMenu, setPasteMenu] = useState<{ url: string; blockId: string; top: number; left: number } | null>(null);
@@ -2214,8 +2682,6 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked, onRequireUnlockPage,
   }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked, onRequireUnlockPage]);
 
-  const workspaceRef = useRef<HTMLDivElement>(null);
-
   // Mobile IME: BlockNote's formatting toolbar may only appear for real,
   // non-empty text selections - never for a collapsed cursor - and the active
   // caret must stay above the soft keyboard.
@@ -2318,7 +2784,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       item('Callout', 'Basic blocks', <MessageSquare size={16} />, () => insert({ type: 'callout', props: { icon: '💡', color: 'yellow' } }), { aliases: ['info', 'note', 'tip'], caption: 'Make writing stand out with an icon and color.' }),
       item('Quote', 'Basic blocks', glyph('❝'), () => replace({ type: 'quote' }), { aliases: ['blockquote'], shortcut: '"', caption: 'Capture a quote.' }),
       item('Table', 'Basic blocks', <Table2 size={16} />, () => insert(emptyTable()), { aliases: ['grid', 'sheet'], caption: 'Add a simple table with rows and columns.' }),
-      item('Text Table', 'Basic blocks', <Table2 size={16} />, () => insert({ type: 'textTable' }), { aliases: ['table', 'text table', 'excel', 'sheet', 'plain table'], caption: 'Excel-like table with typed columns and text cells - creates no pages.' }),
+      item('EX Table', 'Basic blocks', <Table2 size={16} />, () => insert({ type: 'textTable' }), { aliases: ['ex table', 'text table', 'excel', 'sheet', 'table', 'spreadsheet', 'plain table'], caption: 'Multi-sheet Excel-style table with formulas, AutoSum, and typed columns — creates no pages.' }),
       item('Divider', 'Basic blocks', glyph('—'), () => insert({ type: 'divider' }), { aliases: ['line', 'separator', 'hr'], shortcut: '---', caption: 'Visually divide blocks.' }),
       item('Link to page', 'Basic blocks', <Link size={16} />, () => setPagePicker({ mode: 'link' }), { aliases: ['link', 'mention', 'reference'], caption: 'Link to an existing page in this workspace.' }),
     ];
@@ -2335,7 +2801,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
 
     const database: NotionSlashItem[] = [
       item('Table view', 'Database', glyph('▦'), () => onCreateDatabase('table'), { aliases: ['database', 'table'], caption: 'Open a database as a table.' }),
-      item('Text Table', 'Database', glyph('▦'), () => insert({ type: 'textTable' }), { aliases: ['table', 'text table', 'excel'], caption: 'A plain-text table that never creates pages.' }),
+      item('EX Table', 'Database', glyph('▦'), () => insert({ type: 'textTable' }), { aliases: ['ex table', 'table', 'text table', 'excel', 'spreadsheet'], caption: 'Multi-sheet Excel-style table with formulas — creates no pages.' }),
       item('Board view', 'Database', <Columns3 size={16} />, () => onCreateDatabase('board'), { aliases: ['kanban', 'board'], caption: 'Group rows into kanban columns.' }),
       item('Gallery view', 'Database', glyph('▤'), () => onCreateDatabase('gallery'), { aliases: ['cards', 'gallery'], caption: 'Show rows as a card gallery.' }),
       item('List view', 'Database', glyph('≡'), () => onCreateDatabase('list'), { aliases: ['list'], caption: 'Show rows as a simple list.' }),
@@ -2438,7 +2904,6 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       <div
         ref={workspaceRef}
         className={`blocknote-workspace${pasteMenu ? ' is-paste-menu-open' : ''}`}
-        dir="auto"
         data-page-id={pageId}
         onDragOverCapture={(event) => {
           if (locked) return;
@@ -2539,7 +3004,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           comments={false}
         >
           <FormattingToolbarController formattingToolbar={NotionFormattingToolbar} />
-          <SideMenuController sideMenu={sideMenu} />
+          <SideMenuController sideMenu={sideMenu} floatingUIOptions={sideMenuFloatingOptions as never} />
           {!mobileViewport && (
             <NotionBlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
           )}
