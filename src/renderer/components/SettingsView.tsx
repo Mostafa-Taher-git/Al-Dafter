@@ -1198,13 +1198,23 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
     <>
     <NotionDialog
       open
-      onOpenChange={(open) => { if (!open && !passwordDialog) onClose(); }}
+      onOpenChange={(open) => {
+        if (!open) {
+          if (passwordDialog) { setPasswordDialog(null); return; }
+          onClose();
+        }
+      }}
       className="settings-modal"
       overlayClassName="settings-backdrop"
       ariaLabelledBy="settings-dialog-title"
       title="Settings"
       initialFocusRef={closeRef}
       onEscapeKeyDown={(event) => {
+        if (passwordDialog) {
+          event.preventDefault();
+          setPasswordDialog(null);
+          return;
+        }
         if (isMobile && mobileNavOpen) {
           event.preventDefault();
           setMobileNavOpen(false);

@@ -865,9 +865,9 @@ export default function App(): React.ReactElement {
         viewerDrawerClose.click();
         return true;
       }
-      const floating = document.querySelector(
+      const floating = Array.from(document.querySelectorAll<HTMLElement>(
         '[data-radix-popper-content-wrapper], [role="menu"], [role="listbox"], .is-mobile-sheet, .mobile-sheet-backdrop',
-      );
+      )).find((el) => !el.closest('[aria-hidden="true"], [inert]') && el.getBoundingClientRect().width > 0);
       if (floating) {
         dispatchEscape();
         return true;
