@@ -21,6 +21,28 @@ export const MAX_AUTO_SYNC_SIZE = 16 * 1024 * 1024;
 /** Maximum chunk count accepted inside a P2P CRDT workspace snapshot. */
 export const MAX_SYNC_CHUNKS = 1_024;
 
+/** Maximum size for a custom uploaded ringtone (512 KiB) so vaults & P2P sync stay fast. */
+export const MAX_RINGTONE_SIZE = 512 * 1024;
+
+/** Maximum number of custom workspace ringtones. */
+export const MAX_CUSTOM_RINGTONES = 20;
+
+/** Allowed audio MIME types for custom workspace ringtones. */
+export const ALLOWED_RINGTONE_MIME = new Set([
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/webm',
+]);
+
+/** Allowed audio file extensions for custom workspace ringtones. */
+export const ALLOWED_RINGTONE_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'webm']);
+
 /** Safe per-family interactive preview ceilings to prevent OOM on desktop/mobile. */
 export const MAX_PREVIEW_SIZE = {
   pdf: 64 * 1024 * 1024,

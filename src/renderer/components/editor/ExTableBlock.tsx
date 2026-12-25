@@ -7,6 +7,7 @@ import {
 import { NotionSelect } from '../NotionSelect';
 import { NotionPopover } from '../RadixUI';
 import { statusClass } from '../database-shared';
+import { shouldAutoFocusInput } from '../../viewport';
 import {
   EX_COLUMN_TYPES,
   aggregateEvaluatedColumn,
@@ -36,14 +37,20 @@ import {
  * the block's `data` JSON (SQLite blocks.data_json + Yjs). Supports formulas,
  * cross-sheet references, typed columns, Status pills, AutoSum, sorting,
  * filtering, column visibility, and bulk row editing without creating pages.
+ *
+ * Note: The persisted BlockKind / BlockNote schema key remains `'textTable'`
+ * for backwards compatibility with existing local vaults and cross-version P2P sync.
  */
 
-export type TextTableColumnType = ExTableColumnType;
-export type TextTableAggregate = ExTableAggregate;
-export type TextTableColumn = ExTableColumn;
-export type TextTableRow = ExTableRow;
-export type TextTableData = ExTableData;
-export const parseTextTableData = parseExTableData;
+export {
+  parseExTableData,
+  type ExTableAggregate,
+  type ExTableColumn,
+  type ExTableColumnType,
+  type ExTableData,
+  type ExTableRow,
+  type ExTableSheet,
+};
 
 const PILL_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 function pillColor(value: string): string {
@@ -301,7 +308,7 @@ function ExCellInput({
       type={column.type === 'date' && !evaluated.isFormula ? 'date' : column.type === 'url' && !evaluated.isFormula ? 'url' : 'text'}
       value={displayValue}
       title={evaluated.isFormula ? `${rawValue} → ${formatEvaluatedCell(evaluated, column.type)}` : undefined}
-      placeholder={column.type === 'number' ? '0' : column.type === 'currency' ? '0.00' : column.type === 'url' ? 'https://…' : ''}
+      placeholder={column.type === 'url' ? 'https://…' : ''}
       onFocus={() => { setFocused(true); onSelectCell(); }}
       onBlur={() => setFocused(false)}
       onChange={(event) => onChange(event.target.value)}
@@ -311,8 +318,9 @@ function ExCellInput({
   );
 }
 
-export const textTableSpec = createReactBlockSpec(
+export const exTableSpec = createReactBlockSpec(
   {
+    // Storage/wire discriminator stays 'textTable' for vault & cross-version P2P compatibility.
     type: 'textTable',
     content: 'none',
     propSchema: {
@@ -475,7 +483,7 @@ export const textTableSpec = createReactBlockSpec(
         }));
       };
 
-      const addRow = (): void => {
+      const addRowWithFocus = (focusColumnId?: string): void => {
         const currentSheet = getActiveSheet(dataRef.current);
         const prevRow = currentSheet.rows[currentSheet.rows.length - 1];
         const prevRowNum = currentSheet.rows.length + 1;
@@ -492,25 +500,140 @@ export const textTableSpec = createReactBlockSpec(
         }
         const row: ExTableRow = { id: nextExId('row'), cells: initialCells };
         updateActiveSheet((current) => ({ ...current, rows: [...current.rows, row] }));
-        const firstColId = visibleColumns[0]?.id ?? currentSheet.columns[0]?.id;
-        if (firstColId) {
-          setActiveCell({ rowId: row.id, columnId: firstColId });
-          window.requestAnimationFrame(() => cellRefs.current.get(`${row.id}:${firstColId}`)?.focus());
+        const targetColId = focusColumnId ?? visibleColumns[0]?.id ?? currentSheet.columns[0]?.id;
+        if (targetColId) {
+          setActiveCell({ rowId: row.id, columnId: targetColId });
+          window.requestAnimationFrame(() => cellRefs.current.get(`${row.id}:${targetColId}`)?.focus());
         }
+      };
+
+      const addRow = (): void => addRowWithFocus();
+
+      const insertColumnAfter = (afterId: string): void => {
+        const currentSheet = getActiveSheet(dataRef.current);
+        const index = currentSheet.columns.findIndex((c) => c.id === afterId);
+        const column: ExTableColumn = {
+          id: nextExId('col'),
+          name: `Column ${currentSheet.columns.length + 1}`,
+          type: 'text',
+          width: 150,
+        };
+        updateActiveSheet((current) => {
+          const next = current.columns.slice();
+          next.splice(index >= 0 ? index + 1 : next.length, 0, column);
+          return { ...current, columns: next };
+        });
+        setColumnMenu(null);
+        setColumnMenuAnchor(null);
+      };
+
+      const handleGridPaste = (event: React.ClipboardEvent<HTMLElement>, startRowIndex: number, startColIndex: number): void => {
+        const text = event.clipboardData?.getData('text/plain') ?? '';
+        if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
+        const grid = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n$/, '').split('\n').map((line) => line.split('\t'));
+        if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const targetRowIds = rows.map((r) => r.id);
+        const targetCols = visibleColumns;
+        updateActiveSheet((current) => {
+          const nextRows = current.rows.map((r) => ({ ...r, cells: { ...r.cells } }));
+          const rowIndexMap = new Map(nextRows.map((r, i) => [r.id, i]));
+          for (let rOff = 0; rOff < grid.length; rOff += 1) {
+            const pastedLine = grid[rOff]!;
+            let targetIdx: number;
+            const existingRowId = targetRowIds[startRowIndex + rOff];
+            if (existingRowId !== undefined && rowIndexMap.has(existingRowId)) {
+              targetIdx = rowIndexMap.get(existingRowId)!;
+            } else {
+              const appended: ExTableRow = { id: nextExId('row'), cells: {} };
+              nextRows.push(appended);
+              targetIdx = nextRows.length - 1;
+            }
+            for (let cOff = 0; cOff < pastedLine.length; cOff += 1) {
+              const col = targetCols[startColIndex + cOff];
+              if (!col) break;
+              const rawCell = pastedLine[cOff] ?? '';
+              const matchedOpt = (col.type === 'status' || col.type === 'select') && col.options?.length
+                ? col.options.find((opt) => opt.toLowerCase() === rawCell.trim().toLowerCase())
+                : undefined;
+              nextRows[targetIdx]!.cells[col.id] = matchedOpt ?? rawCell;
+            }
+          }
+          return { ...current, rows: nextRows };
+        });
+      };
+
+      const insertQuickFormula = (fnName: 'SUM' | 'AVERAGE' | 'MIN' | 'MAX' | 'COUNT' | 'IF'): void => {
+        const currentSheet = getActiveSheet(dataRef.current);
+        if (currentSheet.columns.length === 0) return;
+        const isNumericColumn = (col: ExTableColumn | undefined): boolean => Boolean(
+          col && (col.type === 'currency' || col.type === 'number' || col.type === 'percent'),
+        );
+        const activeCol = resolvedActiveCell ? currentSheet.columns.find((c) => c.id === resolvedActiveCell.columnId) : undefined;
+        const activeRowIdx = resolvedActiveCell ? currentSheet.rows.findIndex((r) => r.id === resolvedActiveCell.rowId) : -1;
+        const activeRaw = activeRowIdx >= 0 && activeCol ? (currentSheet.rows[activeRowIdx]!.cells[activeCol.id] ?? '').trim() : '';
+        const isOverwriteSafe = activeRowIdx >= 1 && (activeRaw === '' || /^=(SUM|AVERAGE|MIN|MAX|COUNT|IF)\(/i.test(activeRaw));
+
+        if (isOverwriteSafe && activeCol) {
+          const colIdx = currentSheet.columns.findIndex((c) => c.id === activeCol.id);
+          const colLetter = colIndexToLetter(colIdx);
+          const endExcelRow = activeRowIdx + 1; // strictly above active row (Excel row activeRowIdx + 2) -> never #CIRC!
+          const formula = fnName === 'IF'
+            ? `=IF(${colLetter}2>0, "Yes", "No")`
+            : `=${fnName}(${colLetter}2:${colLetter}${Math.max(2, endExcelRow)})`;
+          setFormulaBarDraft(formula);
+          updateCell(currentSheet.rows[activeRowIdx]!.id, activeCol.id, formula);
+          return;
+        }
+
+        // Occupied cell: smartly append a summary row at the bottom instead of clobbering existing data/formulas.
+        const fallbackNumeric = [...currentSheet.columns].reverse().find((c) => isNumericColumn(c));
+        const targetColId = (isNumericColumn(activeCol) ? activeCol!.id : undefined)
+          ?? fallbackNumeric?.id
+          ?? activeCol?.id
+          ?? currentSheet.columns[0]!.id;
+        const targetColIdx = currentSheet.columns.findIndex((c) => c.id === targetColId);
+        if (targetColIdx < 0 || currentSheet.rows.length === 0) return;
+        const colLetter = colIndexToLetter(targetColIdx);
+        const lastDataExcelRow = currentSheet.rows.length + 1;
+        const formula = fnName === 'IF'
+          ? `=IF(${colLetter}2>0, "Yes", "No")`
+          : `=${fnName}(${colLetter}2:${colLetter}${lastDataExcelRow})`;
+        const firstTextCol = currentSheet.columns.find((c) => c.type === 'text');
+        const label = fnName === 'SUM' ? 'Total' : fnName === 'AVERAGE' ? 'Average' : fnName === 'MIN' ? 'Min' : fnName === 'MAX' ? 'Max' : fnName === 'COUNT' ? 'Count' : 'Formula';
+        const newRow: ExTableRow = {
+          id: nextExId('row'),
+          cells: {
+            ...(firstTextCol && firstTextCol.id !== targetColId ? { [firstTextCol.id]: label } : {}),
+            [targetColId]: formula,
+          },
+        };
+        updateActiveSheet((current) => ({ ...current, rows: [...current.rows, newRow] }));
+        setActiveCell({ rowId: newRow.id, columnId: targetColId });
+        setFormulaBarDraft(formula);
       };
 
       const insertAutoSum = (): void => {
         const currentSheet = getActiveSheet(dataRef.current);
         if (currentSheet.columns.length === 0) return;
-        const targetColId = resolvedActiveCell?.columnId
-          ?? currentSheet.columns.find((c) => c.type === 'currency' || c.type === 'number')?.id
+        const isNumericColumn = (col: ExTableColumn | undefined): boolean => Boolean(
+          col && (col.type === 'currency' || col.type === 'number' || col.type === 'percent'),
+        );
+        const activeCol = resolvedActiveCell ? currentSheet.columns.find((c) => c.id === resolvedActiveCell.columnId) : undefined;
+        const fallbackNumericCol = [...currentSheet.columns].reverse().find((c) => isNumericColumn(c));
+        const targetColId = (isNumericColumn(activeCol) ? activeCol!.id : undefined)
+          ?? fallbackNumericCol?.id
+          ?? resolvedActiveCell?.columnId
           ?? currentSheet.columns[0]!.id;
         const targetColIdx = currentSheet.columns.findIndex((c) => c.id === targetColId);
         if (targetColIdx < 0) return;
 
-        // If the selected cell is already on row >= 2 and empty (or already a SUM), put AutoSum right in it;
-        // otherwise append a clean Total row at the bottom with =SUM(col2:colN).
-        const selectedRowIdx = resolvedActiveCell ? currentSheet.rows.findIndex((r) => r.id === resolvedActiveCell.rowId) : -1;
+        // If the selected cell is already in the target column on row >= 2 and empty (or already a SUM),
+        // put AutoSum right in it; otherwise append a clean Total row at the bottom with =SUM(col2:colN).
+        const selectedRowIdx = resolvedActiveCell && resolvedActiveCell.columnId === targetColId
+          ? currentSheet.rows.findIndex((r) => r.id === resolvedActiveCell.rowId)
+          : -1;
         const selectedRaw = selectedRowIdx >= 0 ? (currentSheet.rows[selectedRowIdx]!.cells[targetColId] ?? '').trim() : '';
         if (selectedRowIdx >= 1 && (selectedRaw === '' || /^=SUM\(/i.test(selectedRaw))) {
           const formula = buildAutoSumFormula(targetColIdx, selectedRowIdx);
@@ -640,8 +763,8 @@ export const textTableSpec = createReactBlockSpec(
           const detail = (event as CustomEvent<{ blockId?: string }>).detail;
           if (detail?.blockId === block.id) startTitleRename();
         };
-        document.addEventListener('al-dafter:text-table-rename', onRename);
-        return () => document.removeEventListener('al-dafter:text-table-rename', onRename);
+        document.addEventListener('al-dafter:ex-table-rename', onRename);
+        return () => document.removeEventListener('al-dafter:ex-table-rename', onRename);
       }, [block.id]);
 
       const applyBulkEdit = (): void => {
@@ -776,7 +899,16 @@ export const textTableSpec = createReactBlockSpec(
           else focusCell(rowIndex, next);
           return;
         }
-        if (key === 'Enter' || key === 'ArrowDown') { event.preventDefault(); focusCell(rowIndex + 1, columnIndex); return; }
+        if (key === 'Enter') {
+          event.preventDefault();
+          if (rowIndex + 1 < rows.length) {
+            focusCell(rowIndex + 1, columnIndex);
+          } else if (!hasActiveFilters) {
+            addRowWithFocus(visibleColumns[columnIndex]?.id);
+          }
+          return;
+        }
+        if (key === 'ArrowDown') { event.preventDefault(); focusCell(rowIndex + 1, columnIndex); return; }
         if (key === 'ArrowUp') { event.preventDefault(); focusCell(rowIndex - 1, columnIndex); return; }
         if (key === 'ArrowLeft' || key === 'ArrowRight') {
           const target = event.target;
@@ -897,98 +1029,6 @@ export const textTableSpec = createReactBlockSpec(
                 <button type="button" role="menuitem" className="danger-menu-item text-table-danger" onClick={() => { setTableMenuOpen(false); editor.removeBlocks([block.id]); }}><Trash2 size={13} />Delete</button>
                 <button type="button" role="menuitem" onClick={() => { setTableMenuOpen(false); commit({ ...dataRef.current, hideTitle: !dataRef.current.hideTitle }); }}>{data.hideTitle ? 'Show title' : 'Hide title'}</button>
               </NotionPopover>
-            </div>
-
-            <div className="ex-sheet-tabs" role="tablist" aria-label="EX Table sheets">
-              {data.sheets.map((item) => {
-                const isActive = item.id === sheet.id;
-                if (sheetRenameId === item.id) {
-                  return (
-                    <input
-                      key={item.id}
-                      className="ex-sheet-tab-input"
-                      autoFocus
-                      dir="auto"
-                      aria-label="Sheet name"
-                      value={sheetRenameDraft}
-                      onChange={(event) => setSheetRenameDraft(event.target.value)}
-                      onBlur={() => commitSheetRename(item.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') { event.preventDefault(); commitSheetRename(item.id); }
-                        if (event.key === 'Escape') { event.preventDefault(); setSheetRenameId(null); }
-                      }}
-                    />
-                  );
-                }
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`ex-sheet-tab${isActive ? ' is-active' : ''}`}
-                    onClick={(event) => {
-                      if (isActive) {
-                        setSheetMenuAnchor(event.currentTarget);
-                        setSheetMenuId((curr) => curr === item.id ? null : item.id);
-                      } else {
-                        switchSheet(item.id);
-                      }
-                    }}
-                    onDoubleClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setSheetMenuId(null);
-                      setSheetRenameDraft(item.name);
-                      setSheetRenameId(item.id);
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      setSheetMenuAnchor(event.currentTarget);
-                      setSheetMenuId(item.id);
-                    }}
-                    title={isActive ? `${item.name} (click for sheet options, double-click to rename)` : `Switch to ${item.name} (double-click to rename)`}
-                  >
-                    <Table2 size={12} aria-hidden="true" />
-                    <span dir="auto">{item.name}</span>
-                  </button>
-                );
-              })}
-              <button type="button" className="ex-sheet-add" aria-label="Add sheet" title="Add sheet" onClick={addSheet}>
-                <Plus size={13} />
-              </button>
-              {sheetMenuId && sheetMenuAnchor && (() => {
-                const target = data.sheets.find((s) => s.id === sheetMenuId);
-                if (!target) return null;
-                return (
-                  <NotionPopover
-                    open
-                    onOpenChange={(open) => { if (!open) setSheetMenuId(null); }}
-                    anchor={sheetMenuAnchor}
-                    className="text-table-popover text-table-menu-popover ex-sheet-menu"
-                    role="menu"
-                    ariaLabel="Sheet options"
-                    side="bottom"
-                    align="start"
-                  >
-                    <button type="button" role="menuitem" onClick={() => { setSheetMenuId(null); setSheetRenameDraft(target.name); setSheetRenameId(target.id); }}>
-                      <Pencil size={13} />Rename sheet
-                    </button>
-                    <button type="button" role="menuitem" onClick={() => duplicateSheet(target.id)}>
-                      <Copy size={13} />Duplicate sheet
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="danger-menu-item text-table-danger"
-                      disabled={data.sheets.length <= 1}
-                      onClick={() => deleteSheet(target.id)}
-                    >
-                      <Trash2 size={13} />Delete sheet
-                    </button>
-                  </NotionPopover>
-                );
-              })()}
             </div>
 
             <span className="text-table-spacer" />
@@ -1176,14 +1216,20 @@ export const textTableSpec = createReactBlockSpec(
                 }
               }}
             />
-            <div className="ex-formula-stats">
-              <span>{rows.length} row{rows.length === 1 ? '' : 's'}</span>
-              {activeColumnStats && (
-                <>
-                  <span>Sum <strong>{activeColumnStats.sum}</strong></span>
-                  <span>Avg <strong>{activeColumnStats.avg}</strong></span>
-                </>
-              )}
+            <div className="ex-quick-fns" aria-label="Quick formulas">
+              {(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT'] as const).map((fn) => (
+                <button
+                  key={fn}
+                  type="button"
+                  className="ex-fn-chip"
+                  title={`Insert =${fn}(...) into ${activeCoord}`}
+                  disabled={!resolvedActiveCell}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insertQuickFormula(fn)}
+                >
+                  {fn === 'AVERAGE' ? 'AVG' : fn}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -1207,8 +1253,9 @@ export const textTableSpec = createReactBlockSpec(
                     const origColIdx = colIndexById.get(column.id) ?? 0;
                     const letter = colIndexToLetter(origColIdx);
                     const sorted = sheet.sort?.columnId === column.id;
+                    const isActiveCol = resolvedActiveCell?.columnId === column.id;
                     return (
-                      <th key={column.id}>
+                      <th key={column.id} className={isActiveCol ? 'is-active-col' : undefined}>
                         <div className="text-table-head">
                           <button
                             type="button"
@@ -1237,6 +1284,7 @@ export const textTableSpec = createReactBlockSpec(
                               ariaLabel={`${column.name} settings`}
                               side="bottom"
                               align="start"
+                              onOpenAutoFocus={(event) => { if (!shouldAutoFocusInput()) event.preventDefault(); }}
                             >
                               <input
                                 value={menuColumn.name}
@@ -1260,6 +1308,29 @@ export const textTableSpec = createReactBlockSpec(
                                   })}
                                 />
                               )}
+                              <div className="ex-col-menu-quick">
+                                <button
+                                  type="button"
+                                  className="text-table-sort-direction"
+                                  onClick={() => { updateActiveSheet((s) => ({ ...s, sort: { columnId: menuColumn.id, desc: false } })); setColumnMenu(null); }}
+                                >
+                                  <ArrowUp size={12} />Sort ascending
+                                </button>
+                                <button
+                                  type="button"
+                                  className="text-table-sort-direction"
+                                  onClick={() => { updateActiveSheet((s) => ({ ...s, sort: { columnId: menuColumn.id, desc: true } })); setColumnMenu(null); }}
+                                >
+                                  <ArrowDown size={12} />Sort descending
+                                </button>
+                                <button
+                                  type="button"
+                                  className="text-table-sort-direction"
+                                  onClick={() => insertColumnAfter(menuColumn.id)}
+                                >
+                                  <Plus size={12} />Insert column right
+                                </button>
+                              </div>
                               <button
                                 type="button"
                                 className="danger-menu-item text-table-danger"
@@ -1288,7 +1359,10 @@ export const textTableSpec = createReactBlockSpec(
                   const origRowIdx = rowIndexById.get(row.id) ?? rowIndex;
                   const excelRowNum = origRowIdx + 2;
                   return (
-                    <tr key={row.id} className={selectedRows.has(row.id) ? 'is-selected-row' : undefined}>
+                    <tr
+                      key={row.id}
+                      className={`${selectedRows.has(row.id) ? 'is-selected-row ' : ''}${resolvedActiveCell?.rowId === row.id ? 'is-active-row' : ''}`.trim() || undefined}
+                    >
                       <td className="text-table-select">
                         <input
                           type="checkbox"
@@ -1297,7 +1371,7 @@ export const textTableSpec = createReactBlockSpec(
                           onChange={() => toggleRowSelected(row.id)}
                         />
                       </td>
-                      <td className="ex-row-num" aria-hidden="true">{excelRowNum}</td>
+                      <td className={`ex-row-num${resolvedActiveCell?.rowId === row.id ? ' is-active-row' : ''}`} aria-hidden="true">{excelRowNum}</td>
                       {visibleColumns.map((column, columnIndex) => {
                         const isSelected = resolvedActiveCell?.rowId === row.id && resolvedActiveCell?.columnId === column.id;
                         const evaluated = evaluator.getCellByIds(sheet.id, row.id, column.id);
@@ -1306,6 +1380,7 @@ export const textTableSpec = createReactBlockSpec(
                             key={column.id}
                             className={`ex-cell${isSelected ? ' is-active-cell' : ''}${evaluated.error ? ' has-formula-error' : ''}`}
                             onClick={() => setActiveCell({ rowId: row.id, columnId: column.id })}
+                            onPaste={(event) => handleGridPaste(event, rowIndex, columnIndex)}
                           >
                             <ExCellInput
                               column={column}
@@ -1401,7 +1476,109 @@ export const textTableSpec = createReactBlockSpec(
               )}
             </table>
           </div>
-          <button type="button" className="text-table-add-row" onClick={addRow}><Plus size={13} />New row</button>
+          <div className="ex-bottom-bar">
+            <div className="ex-sheet-tabs" role="tablist" aria-label="EX Table sheets">
+              {data.sheets.map((item) => {
+                const isActive = item.id === sheet.id;
+                if (sheetRenameId === item.id) {
+                  return (
+                    <input
+                      key={item.id}
+                      className="ex-sheet-tab-input"
+                      autoFocus
+                      dir="auto"
+                      aria-label="Sheet name"
+                      value={sheetRenameDraft}
+                      onChange={(event) => setSheetRenameDraft(event.target.value)}
+                      onBlur={() => commitSheetRename(item.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') { event.preventDefault(); commitSheetRename(item.id); }
+                        if (event.key === 'Escape') { event.preventDefault(); setSheetRenameId(null); }
+                      }}
+                    />
+                  );
+                }
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`ex-sheet-tab${isActive ? ' is-active' : ''}`}
+                    onClick={(event) => {
+                      if (isActive) {
+                        setSheetMenuAnchor(event.currentTarget);
+                        setSheetMenuId((curr) => curr === item.id ? null : item.id);
+                      } else {
+                        switchSheet(item.id);
+                      }
+                    }}
+                    onDoubleClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setSheetMenuId(null);
+                      setSheetRenameDraft(item.name);
+                      setSheetRenameId(item.id);
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setSheetMenuAnchor(event.currentTarget);
+                      setSheetMenuId(item.id);
+                    }}
+                    title={isActive ? `${item.name} (click for sheet options, double-click to rename)` : `Switch to ${item.name} (double-click to rename)`}
+                  >
+                    <Table2 size={12} aria-hidden="true" />
+                    <span dir="auto">{item.name}</span>
+                  </button>
+                );
+              })}
+              <button type="button" className="ex-sheet-add" aria-label="Add sheet" title="Add sheet" onClick={addSheet}>
+                <Plus size={13} />
+              </button>
+              {sheetMenuId && sheetMenuAnchor && (() => {
+                const target = data.sheets.find((s) => s.id === sheetMenuId);
+                if (!target) return null;
+                return (
+                  <NotionPopover
+                    open
+                    onOpenChange={(open) => { if (!open) setSheetMenuId(null); }}
+                    anchor={sheetMenuAnchor}
+                    className="text-table-popover text-table-menu-popover ex-sheet-menu"
+                    role="menu"
+                    ariaLabel="Sheet options"
+                    side="top"
+                    align="start"
+                  >
+                    <button type="button" role="menuitem" onClick={() => { setSheetMenuId(null); setSheetRenameDraft(target.name); setSheetRenameId(target.id); }}>
+                      <Pencil size={13} />Rename sheet
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => duplicateSheet(target.id)}>
+                      <Copy size={13} />Duplicate sheet
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="danger-menu-item text-table-danger"
+                      disabled={data.sheets.length <= 1}
+                      onClick={() => deleteSheet(target.id)}
+                    >
+                      <Trash2 size={13} />Delete sheet
+                    </button>
+                  </NotionPopover>
+                );
+              })()}
+            </div>
+            <button type="button" className="text-table-add-row ex-inline-add-row" onClick={addRow}><Plus size={13} />New row</button>
+            <div className="ex-formula-stats">
+              <span>{rows.length} row{rows.length === 1 ? '' : 's'}</span>
+              {activeColumnStats && (
+                <>
+                  <span>Sum <strong>{activeColumnStats.sum}</strong></span>
+                  <span>Avg <strong>{activeColumnStats.avg}</strong></span>
+                </>
+              )}
+            </div>
+          </div>
           {allHidden && <p className="text-table-empty">Every column is hidden. Re-enable one from the Columns menu.</p>}
           {rows.length === 0 && !allHidden && hasActiveFilters && <p className="text-table-empty">No rows match the current filter.</p>}
           {selectedRows.size > 0 && (

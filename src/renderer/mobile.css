@@ -18,12 +18,15 @@ html[data-mobile='true'] .topbar-page-row { min-height: 48px; height: auto; padd
 html[data-mobile='true'] .mobile-page-lead { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 0; }
 html[data-mobile='true'] .mobile-page-back, html[data-mobile='true'] .mobile-sidebar-trigger { display: grid; place-items: center; min-width: 44px; min-height: 44px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); transition: background .1s ease, transform .08s ease; }
 html[data-mobile='true'] .mobile-page-back:active, html[data-mobile='true'] .mobile-sidebar-trigger:active { background: var(--hover); color: var(--text); transform: scale(.94); }
-html[data-mobile='true'] .breadcrumbs { flex: 1 1 auto; gap: 0; min-width: 0; overflow: hidden; }
+html[data-mobile='true'] .topbar-left { flex: 1 1 0; min-width: 0; overflow: hidden; gap: 2px; }
+html[data-mobile='true'] .breadcrumbs { flex: 1 1 0; gap: 0; min-width: 0; overflow: hidden; }
 html[data-mobile='true'] .breadcrumbs .breadcrumb-part:not(:last-child) { display: none; }
-html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; max-width: 100%; }
-html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .breadcrumb-segment { height: 20px; max-width: 44vw; gap: 5px; padding: 0 2px; color: var(--text); font-size: 14px; font-weight: 600; line-height: 20px; }
-html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .topbar-section-label { height: 14px; max-width: 44vw; margin: 0; padding: 0 2px; overflow: hidden; background: transparent; color: var(--faint); font-size: 10.5px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
-html[data-mobile='true'] .topbar-actions { gap: 0; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child { display: flex; flex: 1 1 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-width: 0; max-width: 100%; overflow: hidden; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .breadcrumb-segment { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; width: 100%; overflow: hidden; height: 20px; gap: 5px; padding: 0 2px; color: var(--text); font-size: 14px; font-weight: 600; line-height: 20px; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .breadcrumb-segment > :first-child { flex: 0 0 auto; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .breadcrumb-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+html[data-mobile='true'] .breadcrumbs .breadcrumb-part:last-child .topbar-section-label { height: 14px; max-width: 100%; margin: 0; padding: 0 2px; overflow: hidden; background: transparent; color: var(--faint); font-size: 10.5px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+html[data-mobile='true'] .topbar-actions { flex: 0 0 auto; gap: 0; }
 html[data-mobile='true'] .topbar-actions .save-state,
 html[data-mobile='true'] .topbar-actions .optional-action,
 html[data-mobile='true'] .topbar-actions .share-button { display: none; }
@@ -151,10 +154,66 @@ html[data-mobile='true'] .search-preview { display: none; }
 html[data-mobile='true'] .database-view { padding-right: 12px; padding-left: 12px; }
 html[data-mobile='true'] .database-title-menu-button { min-width: 40px; min-height: 40px; width: 40px; height: 40px; opacity: 1; }
 html[data-mobile='true'] .topbar-breadcrumb-current,
-html[data-mobile='true'] .mobile-topbar-title,
-html[data-mobile='true'] .breadcrumb-segment > span { unicode-bidi: plaintext; }
+html[data-mobile='true'] .mobile-topbar-title { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
 html[data-mobile='true'] .board-column { flex: 0 0 min(84vw, 340px) !important; min-width: min(84vw, 340px) !important; scroll-snap-align: start; }
 html[data-mobile='true'] .board-columns, html[data-mobile='true'] .database-board, html[data-mobile='true'] .board-view { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+
+/* ---------- Native bottom sheets & 44px touch targets across ALL mobile viewports (portrait, landscape 844x390, tablets) ---------- */
+html[data-mobile='true'] .mobile-sheet-backdrop { position: fixed; z-index: calc(var(--z-modal) + 1); inset: 0; background: rgb(0 0 0 / 50%); }
+html[data-mobile='true'] .is-mobile-sheet { position: fixed !important; z-index: calc(var(--z-modal) + 2) !important; top: auto !important; right: 8px !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; left: 8px !important; width: auto !important; max-width: min(560px, calc(100vw - 16px)) !important; margin-inline: auto !important; max-height: min(76vh, 76dvh, calc(var(--vvh, 100dvh) - 24px)) !important; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 14px !important; outline: none; transform: none !important; animation: mobile-sheet-in .16s ease-out; }
+html[data-mobile='true'] .more-popover.is-mobile-sheet { padding: 4px 10px 10px; }
+html[data-mobile='true'] .page-appearance-menu.is-mobile-sheet { padding: 12px; }
+html[data-mobile='true'] .cover-menu.is-mobile-sheet { padding: 0; }
+html[data-mobile='true'] .cover-menu.is-mobile-sheet .cover-menu-tabs { padding: 10px 12px 0; }
+html[data-mobile='true'] .cover-menu.is-mobile-sheet .cover-menu-body { padding: 4px 12px 12px; }
+html[data-mobile='true'] .icon-picker.is-mobile-sheet { max-height: min(76vh, 76dvh, calc(var(--vvh, 100dvh) - 24px)) !important; }
+html[data-mobile='true'] .sidebar-popover.is-mobile-sheet { padding: 8px 10px max(12px, env(safe-area-inset-bottom)); }
+html[data-mobile='true'] .property-editor.is-mobile-sheet { padding: 12px 14px max(16px, env(safe-area-inset-bottom)); gap: 10px; }
+html[data-mobile='true'] .property-editor.is-mobile-sheet input,
+html[data-mobile='true'] .property-editor.is-mobile-sheet .notion-select-trigger,
+html[data-mobile='true'] .property-editor.is-mobile-sheet .property-type-item,
+html[data-mobile='true'] .property-editor.is-mobile-sheet .property-editor-actions button { min-height: 40px; }
+html[data-mobile='true'] .date-cell-popover.is-mobile-sheet { padding: 12px 12px max(16px, env(safe-area-inset-bottom)); gap: 8px; }
+html[data-mobile='true'] .date-cell-popover.is-mobile-sheet .date-cell-popover-header button,
+html[data-mobile='true'] .date-cell-popover.is-mobile-sheet .date-cell-popover-footer button { min-width: 40px; min-height: 40px; padding: 0 10px; font-size: 14px; }
+html[data-mobile='true'] .date-cell-popover.is-mobile-sheet .date-cell-day { min-height: 40px; aspect-ratio: auto; font-size: 14px; }
+html[data-mobile='true'] .more-popover .mobile-sheet-handle { display: block; width: 36px; height: 4px; margin: 6px auto 10px; border-radius: 2px; background: var(--line-strong); }
+html[data-mobile='true'] .more-popover button,
+html[data-mobile='true'] .sidebar-popover > button,
+html[data-mobile='true'] .sidebar-template-item,
+html[data-mobile='true'] .sidebar-search,
+html[data-mobile='true'] .sidebar-nav > button,
+html[data-mobile='true'] .page-tree-row,
+html[data-mobile='true'] .settings-content button,
+html[data-mobile='true'] .settings-nav-group > button,
+html[data-mobile='true'] .settings-nav-close { min-height: 44px; }
+html[data-mobile='true'] .sidebar-footer-icon { width: 44px; height: 44px; flex-basis: 44px; }
+html[data-mobile='true'] .sidebar-section-heading { min-height: 44px; }
+html[data-mobile='true'] .more-popover kbd { display: none; }
+
+/* ---------- Mobile NewTabDialog, Database bulk pill, Timeline & tab strips ---------- */
+html[data-mobile='true'] .new-tab-header .new-tab-icon[aria-label='Toggle preview pane'],
+html[data-mobile='true'] .new-tab-preview { display: none; }
+html[data-mobile='true'] .new-tab-body.has-preview { grid-template-columns: minmax(0, 1fr); }
+html[data-mobile='true'] .database-selection-pill { bottom: max(12px, calc(var(--kb-inset, 0px) + env(safe-area-inset-bottom) + 12px)) !important; max-width: calc(100vw - 16px); min-height: 46px; padding: 6px 10px; }
+html[data-mobile='true'] .database-selection-pill .bulk-property-chip,
+html[data-mobile='true'] .database-selection-pill .bulk-edit-apply,
+html[data-mobile='true'] .database-selection-pill .bulk-pill-icon { min-height: 36px; }
+html[data-mobile='true'] .timeline-toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+html[data-mobile='true'] .timeline-toolbar::-webkit-scrollbar { display: none; }
+html[data-mobile='true'] .timeline-toolbar > div { flex: 0 0 auto; }
+html[data-mobile='true'] .timeline-toolbar button,
+html[data-mobile='true'] .timeline-toolbar .notion-select-trigger,
+html[data-mobile='true'] .calendar-toolbar button,
+html[data-mobile='true'] .board-new-page,
+html[data-mobile='true'] .list-new-page,
+html[data-mobile='true'] .view-tab { min-height: 40px; height: auto; white-space: nowrap; }
+html[data-mobile='true'] .database-tabs,
+html[data-mobile='true'] .library-tabs,
+html[data-mobile='true'] .ex-sheet-tabs { mask-image: linear-gradient(to right, #000 92%, transparent 100%); -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%); }
+html[data-mobile='true'][dir='rtl'] .database-tabs,
+html[data-mobile='true'][dir='rtl'] .library-tabs,
+html[data-mobile='true'][dir='rtl'] .ex-sheet-tabs { mask-image: linear-gradient(to left, #000 92%, transparent 100%); -webkit-mask-image: linear-gradient(to left, #000 92%, transparent 100%); }
 
 /* ---------- Meetings empty state & mobile de-clutter ---------- */
 html[data-mobile='true'] .meetings-empty-state { display: flex; }
@@ -266,3 +325,57 @@ html[data-mobile='true'] .text-table thead th:first-child,
 html[data-mobile='true'] .text-table thead th:nth-child(2),
 html[data-mobile='true'] .text-table tfoot td:first-child,
 html[data-mobile='true'] .text-table tfoot td:nth-child(2) { background: var(--panel); }
+
+/* ---------- Native Mobile Calendar Event/Reminder Composer & Meetings Polish ---------- */
+html[data-mobile='true'] .meetings-view { padding: 14px 12px 92px; }
+html[data-mobile='true'] .meetings-header { gap: 10px; margin-bottom: 14px; }
+html[data-mobile='true'] .meetings-eyebrow { display: none; }
+html[data-mobile='true'] .meetings-header h1 { margin: 0; font-size: 24px; line-height: 28px; }
+html[data-mobile='true'] .meetings-header p { display: none; }
+html[data-mobile='true'] .meetings-header-actions { width: 100%; gap: 6px; }
+html[data-mobile='true'] .meetings-header-actions > button { min-height: 40px; padding: 0 10px; font-size: 13px; flex: 1 1 auto; justify-content: center; }
+html[data-mobile='true'] .meetings-calendar { padding: 8px 10px; }
+html[data-mobile='true'] .meetings-calendar-head .icon-button { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+html[data-mobile='true'] .meetings-day { aspect-ratio: auto; min-height: 38px; height: 38px; }
+html[data-mobile='true'] .meetings-today-btn { min-height: 40px; padding: 0 12px; font-size: 12.5px; }
+html[data-mobile='true'] .meetings-filter-chip { min-height: 40px; padding: 0 12px; font-size: 12.5px; }
+html[data-mobile='true'] .meetings-agenda { min-height: 180px; padding: 12px; }
+html[data-mobile='true'] .meetings-agenda-actions > button { min-height: 44px; }
+html[data-mobile='true'] .meetings-reminder-check { flex: 0 0 28px; width: 28px; height: 28px; }
+html[data-mobile='true'] .calendar-composer-dialog { top: var(--vv-top, 0px); right: 0; bottom: auto; left: 0; width: 100%; max-width: none; height: min(100dvh, var(--vvh, 100dvh)); max-height: 100dvh; border: 0; border-radius: 0; transform: none; }
+html[data-mobile='true'] .cal-composer-head { padding-top: max(12px, env(safe-area-inset-top)); }
+html[data-mobile='true'] .cal-subview-head { padding-top: max(8px, env(safe-area-inset-top)); }
+html[data-mobile='true'] .cal-subview-back { min-height: 44px; }
+html[data-mobile='true'] .cal-kind-tab { height: 40px; font-size: 14px; }
+html[data-mobile='true'] .cal-field-row,
+html[data-mobile='true'] .cal-radio-row,
+html[data-mobile='true'] .cal-tz-item { min-height: 52px; }
+html[data-mobile='true'] .cal-notes-input { resize: none; }
+html[data-mobile='true'] .cal-linked-page-btn,
+html[data-mobile='true'] .cal-inline-action,
+html[data-mobile='true'] .cal-add-time-btn,
+html[data-mobile='true'] .cal-manage-rings-btn,
+html[data-mobile='true'] .cal-subview-done { min-height: 40px; }
+html[data-mobile='true'] .cal-clear-time-btn { min-width: 40px; min-height: 40px; width: 40px; height: 40px; }
+html[data-mobile='true'] .cal-chip > button { min-width: 28px; min-height: 28px; width: 28px; height: 28px; }
+html[data-mobile='true'] .cal-icon-btn,
+html[data-mobile='true'] .cal-color-btn,
+html[data-mobile='true'] .cal-composer-close,
+html[data-mobile='true'] .ringtone-play-btn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+html[data-mobile='true'] .cal-native-picker { height: 40px; font-size: 14px; }
+html[data-mobile='true'] .cal-pill-cancel,
+html[data-mobile='true'] .cal-pill-save,
+html[data-mobile='true'] .cal-delete-btn { min-height: 44px; height: 44px; }
+/* .calendar-composer-dialog ALREADY tracks min(100dvh, var(--vvh)) so never double-subtract --kb-inset here. */
+html[data-mobile='true'] .cal-composer-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+html[data-mobile='true'].is-ime-open .cal-composer-footer { padding-bottom: 10px; }
+html[data-mobile='true'] .ex-bottom-bar { flex-wrap: nowrap; align-items: center; overflow-x: auto; gap: 6px; padding: 4px 8px; scrollbar-width: none; }
+html[data-mobile='true'] .ex-bottom-bar::-webkit-scrollbar { display: none; }
+html[data-mobile='true'] .ex-inline-add-row { min-height: 36px; align-self: center; }
+html[data-mobile='true'] .ringtone-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 8px; padding: 10px 12px; }
+html[data-mobile='true'] .ringtone-row .ringtone-play-btn { grid-column: 1; grid-row: 1; }
+html[data-mobile='true'] .ringtone-row .ringtone-row-info { grid-column: 2; grid-row: 1; }
+html[data-mobile='true'] .ringtone-row .ringtone-badge { grid-column: 3; grid-row: 1; }
+html[data-mobile='true'] .ringtone-row .ringtone-default-pill,
+html[data-mobile='true'] .ringtone-row .secondary-button { grid-column: 2 / 4; grid-row: 2; justify-self: start; min-height: 40px; }
+html[data-mobile='true'] .ringtone-row .icon-button.small { grid-column: 3; grid-row: 1; min-width: 40px; min-height: 40px; width: 40px; height: 40px; }

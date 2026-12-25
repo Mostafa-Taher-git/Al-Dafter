@@ -5,7 +5,9 @@ import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
 import { NotionPopover } from './components/RadixUI';
 import type {
-  AppSettings, BlockKind, BlockMoveOptions, BlockRecord, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
+  AppSettings, BlockKind, BlockMoveOptions, BlockRecord, CalendarEventEntry, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
+import { getDueCalendarAlerts } from '../shared/calendar.js';
+import { normalizeCalendarEventList } from '../shared/crdt.js';
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
 import { NewTabDialog } from './components/NewTabDialog';
@@ -27,6 +29,9 @@ import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
 import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
 import { CustomEmojiProvider } from './custom-emoji-context';
 import { CoverAlbumProvider } from './cover-album-context';
+import { RingtoneProvider } from './ringtone-context';
+import { playRingtone, stopRingtone } from './ringtone-audio';
+import { CalendarAlertOverlay, type ActiveCalendarAlert } from './components/CalendarAlertOverlay';
 import { HomeView } from './components/HomeView';
 import { AppBanners } from './components/AppBanners';
 import { EditorContextMenu } from './components/EditorContextMenu';
@@ -100,7 +105,10 @@ export default function App(): React.ReactElement {
   }, [settings.language]);
   useEffect(() => subscribeImeOpen(setImeOpen), []);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help'>('general');
+  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' | 'ringtones'>('general');
+  const [activeCalendarAlert, setActiveCalendarAlert] = useState<ActiveCalendarAlert | null>(null);
+  const firedCalendarAlertsRef = useRef<Set<string>>(new Set());
+  const snoozedAlertsRef = useRef<Map<string, { event: CalendarEventEntry; occurrenceDate: string; fireAt: number }>>(new Map());
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -514,7 +522,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
 
-  const openSettings = useCallback((section: 'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' = 'general'): void => {
+  const openSettings = useCallback((section: 'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' | 'ringtones' = 'general'): void => {
     setSettingsSection(section);
     setSettingsOpen(true);
     closeMobileSidebar();
@@ -864,6 +872,18 @@ export default function App(): React.ReactElement {
         dispatchEscape();
         return true;
       }
+      // 1b) Close any nested sub-dialog / alertdialog stacked ABOVE Settings/Search/Peek
+      // (e.g. Section lock password dialog, Confirm delete, Move page, Export) before closing its parent overlay.
+      const nestedDialogs = Array.from(document.querySelectorAll<HTMLElement>(
+        '[role="alertdialog"], .section-lock-dialog, .confirm-dialog, .move-page-dialog, .link-dialog, [role="dialog"]:not(.settings-modal):not(.search-dialog):not(.new-tab-dialog):not(.page-peek)',
+      ));
+      const topNestedDialog = nestedDialogs.at(-1);
+      if (topNestedDialog) {
+        const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+        const focusTarget = topNestedDialog.contains(document.activeElement) ? document.activeElement : topNestedDialog;
+        focusTarget?.dispatchEvent(escapeEvent);
+        return true;
+      }
       // 2) Close controlled workspace overlays explicitly (guarantees Back closes Search / New Tab / Settings / Peek / Drawer).
       if (searchOpen) { setSearchOpen(false); return true; }
       if (newTabOpen) { setNewTabOpen(false); return true; }
@@ -1113,7 +1133,7 @@ export default function App(): React.ReactElement {
     const onTouchStart = (event: TouchEvent): void => {
       if (event.touches.length !== 1) { mode = null; return; }
       const target = event.target as HTMLElement | null;
-      if (target?.closest('.doc-fullscreen-backdrop, .search-dialog, .settings-modal, .is-mobile-sheet, .whiteboard-svg, .graph-canvas')) {
+      if (target?.closest('.doc-fullscreen-backdrop, .search-dialog, .settings-modal, .calendar-composer-dialog, .calendar-alert-modal, .is-mobile-sheet, .whiteboard-svg, .graph-canvas')) {
         mode = null;
         return;
       }
@@ -1128,7 +1148,7 @@ export default function App(): React.ReactElement {
       }
       const nearStartEdge = isRtl ? startX >= window.innerWidth - 28 : startX <= 28;
       if (!nearStartEdge) { mode = null; return; }
-      if (target?.closest('.table-scroll, .text-table-scroll, .board-view, .database-board, .mobile-editor-toolbar, .mobile-pill-nav')) {
+      if (target?.closest('.table-scroll, .text-table-scroll, .board-view, .database-board, .mobile-editor-toolbar, .mobile-pill-nav, pre, .code-block-shell, .code-block-wrap, .ex-sheet-tabs, .timeline-scroll, .calendar-view, [data-content-type="table"], [data-content-type="codeBlock"]')) {
         mode = null;
         return;
       }
@@ -1526,6 +1546,120 @@ export default function App(): React.ReactElement {
       throw error;
     }
   };
+
+  const calendarEvents = useMemo(
+    () => normalizeCalendarEventList(settings.calendarEvents) ?? [],
+    [settings.calendarEvents],
+  );
+
+  const saveCalendarEvent = useCallback(async (entry: CalendarEventEntry): Promise<void> => {
+    const saved = await updateSettings((current) => {
+      const list = normalizeCalendarEventList(current.calendarEvents) ?? [];
+      const exists = list.some((item) => item.id === entry.id);
+      const next = exists
+        ? list.map((item) => item.id === entry.id ? entry : item)
+        : [entry, ...list];
+      return { calendarEvents: next };
+    });
+    if (saved) showNotice(entry.kind === 'reminder' ? 'Reminder saved.' : 'Event saved.');
+  }, [showNotice, updateSettings]);
+
+  const deleteCalendarEvent = useCallback(async (id: string): Promise<void> => {
+    const saved = await updateSettings((current) => ({
+      calendarEvents: (normalizeCalendarEventList(current.calendarEvents) ?? []).filter((item) => item.id !== id),
+    }));
+    if (saved) showNotice('Calendar item deleted.');
+  }, [showNotice, updateSettings]);
+
+  const toggleReminderComplete = useCallback(async (id: string): Promise<void> => {
+    await updateSettings((current) => ({
+      calendarEvents: (normalizeCalendarEventList(current.calendarEvents) ?? []).map((item) =>
+        item.id === id ? { ...item, completed: !item.completed, updatedAt: Date.now() } : item),
+    }));
+  }, [updateSettings]);
+
+  const openOrCreateLinkedMeetingPage = useCallback(async (entry: CalendarEventEntry): Promise<void> => {
+    const existing = entry.linkedPageId ? pages.find((item) => item.id === entry.linkedPageId && !item.trashedAt) : null;
+    if (existing) {
+      await saveCalendarEvent(entry);
+      await openPage(existing.id);
+      return;
+    }
+    const pageTitle = entry.title.trim() || `Meeting — ${entry.startDate}`;
+    const starter: NewBlockInput[] = [
+      { kind: 'heading2', content: 'Meeting details' },
+      { kind: 'bulleted', content: `Date: ${entry.startDate}${entry.startTime ? ` · ${entry.startTime}${entry.endTime ? ` – ${entry.endTime}` : ''}` : ''}` },
+      ...(entry.location ? [{ kind: 'bulleted' as const, content: `Location: ${entry.location}` }] : []),
+      ...(entry.participants?.length ? [{ kind: 'bulleted' as const, content: `Participants: ${entry.participants.join(', ')}` }] : []),
+      { kind: 'heading2', content: 'Notes' },
+      { kind: 'paragraph', content: entry.notes?.trim() || '' },
+    ];
+    try {
+      const created = await api.pages.create({ title: pageTitle, icon: entry.icon || '📅', parentId: null });
+      const blocks = await insertBlocksBatched(created.page.id, starter);
+      const updatedEntry: CalendarEventEntry = {
+        ...entry,
+        title: pageTitle,
+        linkedPageId: created.page.id,
+        updatedAt: Date.now(),
+      };
+      await saveCalendarEvent(updatedEntry);
+      addTab('page', created.page.id);
+      recordHistory('page', created.page.id);
+      pageRequestRef.current += 1;
+      activePageIdRef.current = created.page.id;
+      setDetail({ ...created, blocks });
+      setView({ kind: 'page', id: created.page.id });
+      setEditorEpoch((value) => value + 1);
+      changeEditorDirty(false);
+      closeMobileSidebar();
+      await refreshPages(false);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  }, [addTab, changeEditorDirty, closeMobileSidebar, insertBlocksBatched, openPage, pages, recordHistory, refreshPages, saveCalendarEvent, showError]);
+
+  useEffect(() => {
+    const fireAlert = (key: string, event: CalendarEventEntry, occurrenceDate: string, scheduledAt: number): void => {
+      firedCalendarAlertsRef.current.add(key);
+      const customRings = settingsRef.current.customRingtones ?? [];
+      const loop = event.alertStyle === 'fullscreen_long';
+      void playRingtone(event.ringtoneId, customRings, { loop });
+      if (event.alertStyle === 'fullscreen_short' || event.alertStyle === 'fullscreen_long') {
+        setActiveCalendarAlert({ key, event, occurrenceDate, scheduledAt });
+      } else {
+        const label = `${event.kind === 'reminder' ? 'Reminder' : 'Event'}: ${event.title}`;
+        showNotice(label);
+        if (settingsRef.current.notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            new Notification(label, { body: event.location || event.notes || occurrenceDate });
+          } catch { /* ignore notification errors on unsupported hosts */ }
+        }
+      }
+    };
+
+    const checkDue = (): void => {
+      const now = Date.now();
+      for (const [snoozeKey, snoozed] of Array.from(snoozedAlertsRef.current.entries())) {
+        if (snoozed.fireAt <= now) {
+          snoozedAlertsRef.current.delete(snoozeKey);
+          fireAlert(snoozeKey, snoozed.event, snoozed.occurrenceDate, snoozed.fireAt);
+        }
+      }
+      const due = getDueCalendarAlerts(calendarEvents, now, firedCalendarAlertsRef.current);
+      for (const item of due) {
+        fireAlert(item.key, item.event, item.occurrenceDate, item.scheduledAt);
+      }
+    };
+
+    const timer = window.setInterval(checkDue, 15_000);
+    const onVis = (): void => { if (document.visibilityState === 'visible') checkDue(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [calendarEvents, showNotice]);
 
   const addSidebarGroup = (): void => {
     const name = window.prompt('Name this sidebar section', 'New section')?.trim();
@@ -2472,7 +2606,17 @@ export default function App(): React.ReactElement {
     if (view?.kind === 'meetings') {
       return (
         <Suspense fallback={<div className="view-loading">Loading meetings…</div>}>
-          <MeetingsView pages={unlockedPages} onOpenPage={(id) => void openPage(id)} onNewMeeting={(title) => void createPage(title)} />
+          <MeetingsView
+            pages={unlockedPages}
+            events={calendarEvents}
+            onOpenPage={(id) => void openPage(id)}
+            onCreateLinkedPage={openOrCreateLinkedMeetingPage}
+            onSaveEvent={saveCalendarEvent}
+            onDeleteEvent={deleteCalendarEvent}
+            onToggleReminderComplete={toggleReminderComplete}
+            onOpenRingtoneSettings={() => openSettings('ringtones')}
+            onError={showError}
+          />
         </Suspense>
       );
     }
@@ -2675,10 +2819,11 @@ export default function App(): React.ReactElement {
   return (
     <CustomEmojiProvider settings={settings} onSettings={updateSettings} onNotice={showNotice} onError={showError}>
     <CoverAlbumProvider settings={settings} onSettings={updateSettings} onNotice={showNotice} onError={showError}>
+    <RingtoneProvider settings={settings} onSettings={updateSettings} onNotice={showNotice} onError={showError}>
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${peek ? `has-${peek.mode}-peek` : ''}`}
       style={{ '--peek-width': `${peekWidth}%` } as React.CSSProperties}
-      data-modal-open={settingsOpen || shareOpen || searchOpen || Boolean(unlockPrompt) || peek?.mode === 'center' || Boolean(customizeLayoutFor) ? 'true' : 'false'}
+      data-modal-open={settingsOpen || shareOpen || searchOpen || Boolean(unlockPrompt) || Boolean(activeCalendarAlert) || peek?.mode === 'center' || Boolean(customizeLayoutFor) ? 'true' : 'false'}
       data-sidebar-home={settings.sidebarTabs.includes('home')}
       data-sidebar-graph={settings.sidebarTabs.includes('graph')}
       data-sidebar-favorites={settings.sidebarTabs.includes('favorites')}
@@ -2827,6 +2972,33 @@ export default function App(): React.ReactElement {
         toast={toast} onDismissToast={() => setToast(null)}
         notificationsEnabled={settings.notificationsEnabled}
       />
+      <CalendarAlertOverlay
+        alert={activeCalendarAlert}
+        onDismiss={() => { stopRingtone(); setActiveCalendarAlert(null); }}
+        onSnooze={(minutes) => {
+          stopRingtone();
+          if (activeCalendarAlert) {
+            const snoozeKey = `${activeCalendarAlert.key}::snooze::${Date.now()}`;
+            snoozedAlertsRef.current.set(snoozeKey, {
+              event: activeCalendarAlert.event,
+              occurrenceDate: activeCalendarAlert.occurrenceDate,
+              fireAt: Date.now() + minutes * 60_000,
+            });
+            showNotice(`Snoozed "${activeCalendarAlert.event.title}" for ${minutes} minutes.`);
+          }
+          setActiveCalendarAlert(null);
+        }}
+        onComplete={(eventId) => {
+          stopRingtone();
+          setActiveCalendarAlert(null);
+          void toggleReminderComplete(eventId);
+        }}
+        onOpenMeetings={() => {
+          stopRingtone();
+          setActiveCalendarAlert(null);
+          openSpecial('meetings');
+        }}
+      />
       <EditorContextMenu onNotice={showNotice} />
       {zoomIndicator && <div className="zoom-indicator" role="status" aria-live="polite">{zoomIndicator}</div>}
       <span className="schema-note" title={`Schema ${status?.schemaVersion ?? 1}`} />
@@ -2838,6 +3010,7 @@ export default function App(): React.ReactElement {
         </div>
       )}
     </div>
+    </RingtoneProvider>
     </CoverAlbumProvider>
     </CustomEmojiProvider>
   );

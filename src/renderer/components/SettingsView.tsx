@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
+  ArrowLeft, ArrowRight, Bell, BellRing, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
   Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Keyboard, Languages,
   Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, Search,
   Settings2, ShieldCheck, ShieldOff, Smile, SquarePen, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
@@ -23,6 +23,7 @@ import { dedupeSidebarGroups, getLockedSectionForPage, isSectionUnlocked } from 
 const P2PSyncPanel = lazy(() => import('./P2PSyncPanel.js').then((mod) => ({ default: mod.P2PSyncPanel })));
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
+import { WorkspaceRingtonePanel } from './WorkspaceRingtonePanel';
 import { SectionPasswordDialog, type SectionPasswordDialogMode } from './SectionLockDialogs';
 import { NotionSelect } from './NotionSelect';
 import { NotionDialog } from './RadixUI';
@@ -48,7 +49,7 @@ interface Props {
   onP2PForceSync: () => Promise<void>;
 }
 
-type SectionId = 'profile' | 'preferences' | 'notifications' | 'help' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'sync' | 'updates';
+type SectionId = 'profile' | 'preferences' | 'notifications' | 'help' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'ringtones' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases';
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
 
@@ -72,6 +73,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
   { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
   { id: 'album', label: 'Album', description: 'Reusable covers saved across the workspace', group: 'Workspace', icon: ImageIcon, keywords: 'cover album images uploads links workspace' },
+  { id: 'ringtones', label: 'Ringtones', description: 'Built-in alert sounds and custom ringtones (max 512 KB).', group: 'Workspace', icon: BellRing, keywords: 'ringtones rings sounds alarm alert audio calendar reminders notifications upload' },
   { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools claude codex cursor gemini devin figma config' },
   { id: 'sync', label: 'Sync & devices', description: 'Pair devices directly with encrypted peer-to-peer sync.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code webrtc p2p encrypted room peers offline' },
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
@@ -224,13 +226,13 @@ function ToggleSwitch({ checked, onChange, label, disabled = false }: {
 function SettingRow({ title, description, children }: {
   title: string; description?: string; children: React.ReactNode;
 }): React.ReactElement {
-  return <div className="setting-row"><div><strong>{title}</strong>{description && <span>{description}</span>}</div><div className="setting-row-control">{children}</div></div>;
+  return <div className="setting-row"><div><strong dir="auto">{title}</strong>{description && <span dir="auto">{description}</span>}</div><div className="setting-row-control">{children}</div></div>;
 }
 
 function SettingsGroup({ title, description, children }: {
   title: string; description?: string; children: React.ReactNode;
 }): React.ReactElement {
-  return <section className="settings-group"><h2>{title}</h2>{description && <p className="settings-group-description">{description}</p>}{children}</section>;
+  return <section className="settings-group"><h2 dir="auto">{title}</h2>{description && <p className="settings-group-description" dir="auto">{description}</p>}{children}</section>;
 }
 
 function WorkspaceGlyph({ icon, size = 22 }: { icon: string; size?: number }): React.ReactElement {
@@ -1183,6 +1185,8 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
         return <WorkspaceEmojiPanel onError={onError} />;
       case 'album':
         return <WorkspaceAlbumPanel onError={onError} />;
+      case 'ringtones':
+        return <WorkspaceRingtonePanel onError={onError} />;
       case 'sync':
         return <Suspense fallback={<div className="view-loading">Loading sync settings…</div>}><P2PSyncPanel settings={settings} status={p2pStatus} onSettings={onSettings} onReconnect={onP2PReconnect} onForceSync={onP2PForceSync} onNotice={onNotice} onError={onError} /></Suspense>;
       case 'updates':

@@ -25,7 +25,7 @@ export function AppBanners({ updateReady, onDismissUpdate, toast, onDismissToast
       )}
       {toast && (toast.kind === 'error' || notificationsEnabled) && createPortal(
         <div className={`toast ${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
-          <span>{toast.text}</span>
+          <span dir="auto">{toast.text}</span>
           <button type="button" className="icon-button small" onClick={onDismissToast} aria-label="Dismiss notification">×</button>
         </div>,
         document.body,

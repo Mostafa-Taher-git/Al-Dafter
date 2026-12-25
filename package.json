@@ -1,6 +1,6 @@
 {
   "name": "al-dafter",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "private": true,
   "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "Mostafa Taher",

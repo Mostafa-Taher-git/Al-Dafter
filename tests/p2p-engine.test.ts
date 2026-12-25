@@ -471,4 +471,30 @@ describe('P2P sync engine', () => {
       mobile.dispose();
     }
   });
+
+  it('skips WebRTC/PeerJS transport startup while offline and reconnects cleanly when back online', async () => {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
+    const room = generateP2PRoom();
+    const store = new MemoryStore(workspace('<p>Offline note</p>'));
+    const engine = new P2PSyncEngine(store);
+    try {
+      await engine.configure(room);
+      expect(engine.getStatus().state).toBe('offline');
+      expect(mock.providers).toHaveLength(0);
+      expect(mock.peerJsInstances).toHaveLength(0);
+
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => {
+        expect(mock.providers).toHaveLength(1);
+      }, { timeout: 2000 });
+
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
+      window.dispatchEvent(new Event('offline'));
+      expect(mock.providers).toHaveLength(0);
+      expect(engine.getStatus().state).toBe('offline');
+    } finally {
+      engine.dispose();
+    }
+  });
 });

@@ -5,7 +5,7 @@ import {
   inlinePageSpec, syncedBlockSpec, tocSpec, toggleSpec,
 } from './blocks.js';
 import { htmlEmbedSpec, mermaidSpec, tabsSpec } from './extra-blocks.js';
-import { textTableSpec } from './TextTableBlock.js';
+import { exTableSpec } from './ExTableBlock.js';
 import { dateReminderSpec, inlineEquationSpec, mentionSpec, pageLinkSpec, webMentionSpec } from './inline-content.js';
 import { whiteboardSpec } from './WhiteboardBlock.js';
 import { codeBlockSpec } from './code-block.js';
@@ -17,7 +17,7 @@ import { documentFileSpec } from './DocumentFileBlock.js';
  * The standard BlockNote blocks keep their native behaviour, and the AL-Dafter
  * blocks are native BlockNote blocks too (no legacy contenteditable adapters):
  * whiteboard, callout, toggle, equation, bookmark, embed, table of contents,
- * synced block, inline page, breadcrumb, text table, HTML, Mermaid, tabs and a
+ * synced block, inline page, breadcrumb, EX Table, HTML, Mermaid, tabs and a
  * multi-column layout.
  */
 export const alDafterSchema = BlockNoteSchema.create({
@@ -36,7 +36,8 @@ export const alDafterSchema = BlockNoteSchema.create({
     inlinePage: inlinePageSpec,
     breadcrumb: breadcrumbSpec,
     columnList: columnListSpec,
-    textTable: textTableSpec,
+    // Persisted block key stays 'textTable' for vault & cross-version P2P compatibility.
+    textTable: exTableSpec,
     htmlEmbed: htmlEmbedSpec,
     mermaid: mermaidSpec,
     tabs: tabsSpec,

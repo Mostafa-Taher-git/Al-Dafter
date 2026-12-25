@@ -351,6 +351,7 @@ function SidebarFooter({
         ariaLabel="Notebook menu"
         side="top"
         align="start"
+        mobileSheet
         contentRef={popoverRef}
         onKeyDown={handleMenuKeyDown}
         trigger={
@@ -388,6 +389,7 @@ function SidebarFooter({
         ariaLabel="Help and shortcuts"
         side="top"
         align="start"
+        mobileSheet
         contentRef={popoverRef}
         onKeyDown={handleMenuKeyDown}
         trigger={
@@ -421,6 +423,7 @@ function SidebarFooter({
         ariaLabel="Quick actions"
         side="top"
         align="start"
+        mobileSheet
         contentRef={popoverRef}
         onKeyDown={handleMenuKeyDown}
         trigger={
@@ -813,6 +816,7 @@ function SidebarBase({
             ariaLabel="Inbox"
             side="bottom"
             align="start"
+            mobileSheet
             trigger={
               <button type="button" className={`sidebar-header-button ${inboxOpen ? 'is-active' : ''}`} aria-label="Inbox" title="Inbox" aria-expanded={inboxOpen}>
                 <Inbox size={17} />

@@ -245,7 +245,7 @@ function BreadcrumbSegment({ page, pages, groups, childrenByParent, isCurrent, o
       trigger={(
         <button type="button" className={`breadcrumb-segment ${isCurrent ? 'is-current' : ''}`} aria-expanded={open} title={page.title || 'Untitled'}>
           <PageIcon name={page.icon} size={15} />
-          <span dir="auto">{page.title || 'Untitled'}</span>
+          <span className="breadcrumb-title" dir="auto">{page.title || 'Untitled'}</span>
         </button>
       )}
     >

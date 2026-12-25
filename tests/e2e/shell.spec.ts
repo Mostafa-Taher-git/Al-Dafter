@@ -54,7 +54,10 @@ test('opens multiple pages in tabs and reopens the sidebar from the top-bar logo
     const switcher = page.getByRole('dialog', { name: 'Open in new tab' });
     await expect(switcher).toBeVisible();
     await expect(page.getByPlaceholder('Open in new tab...')).toBeFocused();
-    await expect(switcher.getByRole('option', { name: 'New page', exact: true })).toBeVisible();
+    const newPageOption = switcher.locator('#new-tab-item-new-page');
+    await expect(newPageOption).toBeVisible();
+    await expect(newPageOption).toContainText('New page');
+    await expect(newPageOption).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
     await expect(page.locator('.workspace-tab')).toHaveCount(4);
     await expect(page.locator('.editor-title')).toHaveValue('');
@@ -300,13 +303,13 @@ test('matches Notion footer geometry, truncation, themes, and offline popovers',
     await mobilePage.getByRole('button', { name: 'Open sidebar', exact: true }).click();
     await expect(mobilePage.locator('.sidebar')).toBeVisible();
     const mobileQuickButton = mobilePage.getByRole('button', { name: 'Quick actions', exact: true });
+    await expect(mobileQuickButton).toHaveCSS('width', '44px');
+    await expect(mobilePage.locator('.sidebar-footer')).toHaveCSS('height', '44px');
     await mobileQuickButton.click();
     const mobileQuickMenu = mobilePage.getByRole('menu', { name: 'Quick actions' });
     const mobileMenuBox = await mobileQuickMenu.boundingBox();
     expect(mobileMenuBox?.x).toBeGreaterThanOrEqual(0);
     expect((mobileMenuBox?.x ?? 0) + (mobileMenuBox?.width ?? 0)).toBeLessThanOrEqual(390);
-    await expect(mobileQuickButton).toHaveCSS('width', '44px');
-    await expect(mobilePage.locator('.sidebar-footer')).toHaveCSS('height', '44px');
   } finally {
     await app?.close();
     removeTestDir(dataDir);

@@ -54,7 +54,7 @@ function SlashPreview({ title }: { title: string }): React.ReactElement {
       return <div className="slash-preview-divider" />;
     case 'Table':
     case 'Table view':
-    case 'Text Table':
+    case 'EX Table':
       return (
         <div className="slash-preview-table">
           {Array.from({ length: 3 }, (_, row) => (

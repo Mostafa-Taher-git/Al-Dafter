@@ -287,7 +287,10 @@ test('opens the split New Tab switcher with a live preview from + and Ctrl+T', a
     await expect(dialog).toBeVisible();
     const input = page.getByPlaceholder('Open in new tab...');
     await expect(input).toBeFocused();
-    await expect(dialog.getByRole('option', { name: 'New page', exact: true })).toBeVisible();
+    const newPageOption = dialog.locator('#new-tab-item-new-page');
+    await expect(newPageOption).toBeVisible();
+    await expect(newPageOption).toContainText('New page');
+    await expect(newPageOption).toHaveAttribute('aria-selected', 'true');
     await expect(dialog.getByText(/New chat|Ask AI|Notion AI/)).toHaveCount(0);
     await expect(dialog.locator('.new-tab-preview')).toContainText('Create a new page');
 

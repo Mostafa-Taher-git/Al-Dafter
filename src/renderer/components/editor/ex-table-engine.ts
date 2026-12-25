@@ -94,12 +94,12 @@ export function createDefaultExTableData(): ExTableData {
         id: 'sheet-1',
         name: 'Sheet 1',
         columns: [
-          { id: 'col-name', name: 'Name', type: 'text', width: 210 },
-          { id: 'col-status', name: 'Status', type: 'status', width: 140, options: ['Not started', 'In progress', 'Done'] },
-          { id: 'col-qty', name: 'Qty', type: 'number', width: 104 },
-          { id: 'col-price', name: 'Unit Price', type: 'currency', width: 118 },
-          { id: 'col-total', name: 'Total', type: 'currency', width: 126 },
-          { id: 'col-done', name: 'Done', type: 'checkbox', width: 78 },
+          { id: 'col-name', name: 'Name', type: 'text', width: 200 },
+          { id: 'col-status', name: 'Status', type: 'status', width: 136, options: ['Not started', 'In progress', 'Done'] },
+          { id: 'col-qty', name: 'Qty', type: 'number', width: 96 },
+          { id: 'col-price', name: 'Unit Price', type: 'currency', width: 128 },
+          { id: 'col-total', name: 'Total', type: 'currency', width: 124 },
+          { id: 'col-done', name: 'Done', type: 'checkbox', width: 102 },
         ],
         rows: [
           { id: 'row-1', cells: { 'col-name': 'Draft the spec', 'col-status': 'In progress', 'col-qty': '4', 'col-price': '120', 'col-total': '=C2*D2', 'col-done': 'false' } },

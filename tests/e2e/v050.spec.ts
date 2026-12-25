@@ -233,9 +233,12 @@ test('Meetings hub renders a calendar and creates an offline meeting note', asyn
     await expect(page.locator('.meetings-view')).toBeVisible();
     await expect(page.locator('.meetings-calendar')).toBeVisible();
     await expect(page.locator('.meetings-days button')).toHaveCount(42);
-    await page.getByRole('button', { name: 'New meeting note' }).click();
-    await page.waitForTimeout(700);
-    await expect(page.locator('.editor-title')).toHaveValue(/Meeting/);
+    await page.getByRole('button', { name: 'New event' }).click();
+    await expect(page.locator('.calendar-composer-dialog')).toBeVisible();
+    await page.getByLabel('Event title').fill('Sprint Planning Meeting');
+    await page.locator('.cal-pill-save').click();
+    await expect(page.locator('.calendar-composer-dialog')).toHaveCount(0);
+    await expect(page.locator('.meetings-agenda')).toContainText('Sprint Planning Meeting');
   } finally { await app?.close(); removeTestDir(dataDir); }
 });
 

@@ -418,7 +418,7 @@ export function NewTabDialog({
                 >
                   <span className="new-tab-item-icon"><PageIcon name={item.icon} size={16} /></span>
                   <span className="new-tab-item-title" dir="auto">{item.title}</span>
-                  <span className="new-tab-item-path" dir="auto">— {item.parentPath}</span>
+                  {item.parentPath ? <span className="new-tab-item-path" dir="auto">— {item.parentPath}</span> : null}
                 </button>
               ))}
               {group.total > group.rows.length && (

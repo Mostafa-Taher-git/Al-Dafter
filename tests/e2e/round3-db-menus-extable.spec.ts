@@ -427,3 +427,85 @@ test('Round 3 Part 2: Collapse sections on startup in Settings -> Sidebar collap
     removeTestDir(dataDir);
   }
 });
+
+test('Deep QA fixes: frozen columns keep sticky +/... clickable at 480px and Arabic CSV merge skips header row', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-deep-db-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const collected = collectPageErrors(page);
+    await page.setViewportSize({ width: 480, height: 800 });
+
+    const seeded = await page.evaluate(async () => {
+      const db = await window.alDafter.databases.create({
+        name: 'Frozen Narrow DB',
+        pageId: null,
+        viewType: 'table',
+        columns: [
+          { id: 'title', name: 'Name', type: 'text' },
+          { id: 'status', name: 'Status', type: 'status', options: ['Not started', 'In progress', 'Done'] },
+          { id: 'col3', name: 'Priority', type: 'text' },
+          { id: 'col4', name: 'Owner', type: 'text' },
+          { id: 'col5', name: 'Notes', type: 'text' },
+          { id: 'col6', name: 'Budget', type: 'number' },
+        ],
+        rows: [{ title: 'Alpha', status: 'In progress', col3: 'High', col4: 'Mostafa', col5: 'Detail', col6: 500 }],
+      });
+      const existingViews = Array.isArray((db.viewConfig as Record<string, unknown> | undefined)?.views)
+        ? ((db.viewConfig as { views: Array<Record<string, unknown>> }).views).map((v) => ({
+          ...v,
+          config: { ...((v.config as Record<string, unknown>) ?? {}), frozenUpTo: 'status' },
+        }))
+        : [{ id: 'default-table', name: 'Table', type: 'table', config: { frozenUpTo: 'status' }, filters: [], sorts: [] }];
+      await window.alDafter.databases.setView(db.id, 'table', {
+        frozenUpTo: 'status',
+        views: existingViews,
+        activeViewId: String(existingViews[0]?.id ?? 'default-table'),
+      });
+      return { databaseId: db.id };
+    });
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await page.locator('.sidebar').getByRole('button', { name: 'Frozen Narrow DB' }).first().click();
+    await expect(page.locator('.data-table')).toBeVisible();
+
+    // Scroll right and confirm the pinned + / ... cell sits above frozen columns and is hit-testable.
+    const hitCheck = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('.table-scroll');
+      if (scroller) scroller.scrollLeft = 240;
+      const addBtn = document.querySelector<HTMLElement>('.add-property-cell button[aria-label="Add property"]');
+      const addTh = document.querySelector<HTMLElement>('.add-property-cell');
+      const frozenTh = document.querySelector<HTMLElement>('thead th.is-frozen');
+      if (!addBtn || !addTh || !frozenTh) return null;
+      const rect = addBtn.getBoundingClientRect();
+      const topEl = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return {
+        addZ: Number(getComputedStyle(addTh).zIndex),
+        frozenZ: Number(getComputedStyle(frozenTh).zIndex),
+        hitButton: Boolean(topEl && (topEl === addBtn || addBtn.contains(topEl))),
+      };
+    });
+    expect(hitCheck).not.toBeNull();
+    expect(hitCheck!.addZ).toBeGreaterThan(hitCheck!.frozenZ);
+    expect(hitCheck!.hitButton).toBe(true);
+
+    // Merge an Arabic UTF-8 CSV into the English DB: header row must be skipped, quoted comma preserved.
+    await page.locator('input[aria-label="Merge CSV file"]').setInputFiles({
+      name: 'arabic.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('الاسم,الوصف,فارغ\n"صف واحد, مع فاصلة",مرحبا,\n', 'utf8'),
+    });
+    await expect.poll(async () => {
+      const detail = await page.evaluate(async (id) => window.alDafter.databases.get(id), seeded.databaseId);
+      return detail.rows.map((r) => String(r.cells.title ?? ''));
+    }, { timeout: 15000 }).toEqual(['Alpha', 'صف واحد, مع فاصلة']);
+
+    expect(collected.errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

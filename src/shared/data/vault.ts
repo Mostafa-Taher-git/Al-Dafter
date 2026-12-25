@@ -1081,12 +1081,16 @@ export class Vault {
     const home = settings.home as HomeSettings | undefined;
     const customEmoji = Array.isArray(settings.customEmoji) ? settings.customEmoji as WorkspaceSnapshot['customEmoji'] : undefined;
     const coverAlbum = Array.isArray(settings.coverAlbum) ? settings.coverAlbum as WorkspaceSnapshot['coverAlbum'] : undefined;
+    const customRingtones = Array.isArray(settings.customRingtones) ? settings.customRingtones as WorkspaceSnapshot['customRingtones'] : undefined;
+    const calendarEvents = Array.isArray(settings.calendarEvents) ? settings.calendarEvents as WorkspaceSnapshot['calendarEvents'] : undefined;
     const workspaceSettings = normalizeWorkspaceSettings(settings);
     return {
       pages, blocks, databases, databaseRows, comments, assets,
       ...(home ? { home } : {}),
       ...(customEmoji !== undefined ? { customEmoji } : {}),
       ...(coverAlbum !== undefined ? { coverAlbum } : {}),
+      ...(customRingtones !== undefined ? { customRingtones } : {}),
+      ...(calendarEvents !== undefined ? { calendarEvents } : {}),
       ...(workspaceSettings ? { workspaceSettings } : {}),
     };
   }
@@ -1224,7 +1228,14 @@ export class Vault {
       deleteMissing('databases', databaseIds);
       deleteMissing('blocks', new Set(snapshot.blocks.map((block) => block.id)));
       deleteMissing('pages', pageIds);
-      if (snapshot.home || snapshot.customEmoji !== undefined || snapshot.coverAlbum !== undefined || snapshot.workspaceSettings) {
+      if (
+        snapshot.home
+        || snapshot.customEmoji !== undefined
+        || snapshot.coverAlbum !== undefined
+        || snapshot.customRingtones !== undefined
+        || snapshot.calendarEvents !== undefined
+        || snapshot.workspaceSettings
+      ) {
         const current = this.getSetting<Record<string, unknown>>('app-settings', {});
         this.setSetting('app-settings', {
           ...current,
@@ -1232,6 +1243,8 @@ export class Vault {
           ...(snapshot.home ? { home: snapshot.home } : {}),
           ...(snapshot.customEmoji !== undefined ? { customEmoji: snapshot.customEmoji } : {}),
           ...(snapshot.coverAlbum !== undefined ? { coverAlbum: snapshot.coverAlbum } : {}),
+          ...(snapshot.customRingtones !== undefined ? { customRingtones: snapshot.customRingtones } : {}),
+          ...(snapshot.calendarEvents !== undefined ? { calendarEvents: snapshot.calendarEvents } : {}),
         });
       }
       this.setAppMeta('p2p_last_applied', String(Date.now()));

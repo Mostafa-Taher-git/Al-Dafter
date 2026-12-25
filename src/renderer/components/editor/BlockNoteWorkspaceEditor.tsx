@@ -219,7 +219,7 @@ function useBlockNotePersistence(options: {
   useEffect(() => {
     if (blocks.length === 0) return;
     // Only the true blank state may be replaced: a document that already holds
-    // a custom block (text table, embed, …) has no text but is not blank.
+    // a custom block (EX Table, embed, …) has no text but is not blank.
     if (editor.document.length > 1 || editor.document.some((block) => block.type !== 'paragraph')) return;
     const documentText = editor.document.map((block) => Array.isArray(block.content) ? block.content.map((item: { text?: string }) => item.text ?? '').join('') : '').join('').trim();
     if (documentText) return;
@@ -1329,7 +1329,7 @@ function NotionBlockHandleMenu({
           </button>
         )}
         {caps.canRenameExTable && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:text-table-rename'); close(); }}>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { embedEvent('al-dafter:ex-table-rename'); close(); }}>
             <span className="notion-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span>
           </button>
         )}

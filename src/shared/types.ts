@@ -438,6 +438,58 @@ export interface CoverAlbumEntry {
   addedAt: number;
 }
 
+/** A custom workspace alert ringtone uploaded locally (<= 512 KiB) and synced via P2P CRDT. */
+export interface CustomRingtoneEntry {
+  id: string;
+  name: string;
+  asset: string;
+  mime: string;
+  size: number;
+  durationSec?: number;
+  addedAt: number;
+}
+
+export type CalendarEntryKind = 'event' | 'reminder';
+export type CalendarRepeatUnit = 'none' | 'day' | 'week' | 'month' | 'year';
+export type CalendarAlertStyle = 'notification' | 'fullscreen_short' | 'fullscreen_long';
+
+export interface CalendarAttachment {
+  id: string;
+  name: string;
+  asset: string;
+  mime: string;
+  size: number;
+}
+
+/** Offline calendar event or reminder stored locally and synced over encrypted P2P. */
+export interface CalendarEventEntry {
+  id: string;
+  kind: CalendarEntryKind;
+  title: string;
+  icon?: string;
+  color: string;
+  allDay: boolean;
+  startDate: string;
+  startTime?: string;
+  endDate: string;
+  endTime?: string;
+  timezone?: string;
+  location?: string;
+  videoUrl?: string;
+  alertMinutes: number | null;
+  repeatUnit: CalendarRepeatUnit;
+  repeatInterval: number;
+  alertStyle: CalendarAlertStyle;
+  ringtoneId: string;
+  notes?: string;
+  linkedPageId?: string | null;
+  participants?: string[];
+  attachments?: CalendarAttachment[];
+  completed?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AppSettings {
   language: 'ar' | 'en';
   theme: 'light' | 'dark' | 'system';
@@ -463,6 +515,9 @@ export interface AppSettings {
   sidebarGroups: SidebarGroup[];
   customEmoji: CustomEmojiEntry[];
   coverAlbum: CoverAlbumEntry[];
+  customRingtones?: CustomRingtoneEntry[];
+  defaultRingtoneId?: string;
+  calendarEvents?: CalendarEventEntry[];
   notificationsEnabled: boolean;
   /** A→Z Inbox feed: local notices persisted for the sidebar Inbox popover. */
   inboxItems?: InboxItem[];
@@ -491,6 +546,7 @@ export interface SyncedWorkspaceSettings {
   sidebarGroups?: SidebarGroup[];
   sidebarTabs?: string[];
   sidebarSectionsCollapsedOnStartup?: boolean;
+  defaultRingtoneId?: string;
 }
 
 export interface WorkspaceSnapshot {
@@ -503,6 +559,8 @@ export interface WorkspaceSnapshot {
   home?: HomeSettings;
   customEmoji?: CustomEmojiEntry[];
   coverAlbum?: CoverAlbumEntry[];
+  customRingtones?: CustomRingtoneEntry[];
+  calendarEvents?: CalendarEventEntry[];
   workspaceSettings?: SyncedWorkspaceSettings;
 }
 

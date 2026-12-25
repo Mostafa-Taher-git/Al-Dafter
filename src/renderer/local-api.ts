@@ -97,6 +97,8 @@ function settingsWithSnapshotFields(
   home: HomeSettings | undefined,
   customEmoji: WorkspaceSnapshot['customEmoji'],
   coverAlbum: WorkspaceSnapshot['coverAlbum'],
+  customRingtones: WorkspaceSnapshot['customRingtones'],
+  calendarEvents: WorkspaceSnapshot['calendarEvents'],
   workspaceSettings: WorkspaceSnapshot['workspaceSettings'],
 ): Record<string, unknown> {
   const current = settings['app-settings'];
@@ -109,6 +111,8 @@ function settingsWithSnapshotFields(
       ...(home ? { home } : {}),
       ...(customEmoji !== undefined ? { customEmoji } : {}),
       ...(coverAlbum !== undefined ? { coverAlbum } : {}),
+      ...(customRingtones !== undefined ? { customRingtones } : {}),
+      ...(calendarEvents !== undefined ? { calendarEvents } : {}),
     },
   };
 }
@@ -185,11 +189,20 @@ function settingsRows(): Array<{ key: string; value: unknown }> {
 
 function metaRows(): Array<{ key: string; value: unknown }> {
   const rows: Array<{ key: string; value: unknown }> = Object.entries(state.meta)
-    .filter(([key]) => key !== 'workspaceHome' && key !== 'workspaceCustomEmoji' && key !== 'workspaceCoverAlbum' && key !== 'workspaceSettings')
+    .filter(([key]) => (
+      key !== 'workspaceHome'
+      && key !== 'workspaceCustomEmoji'
+      && key !== 'workspaceCoverAlbum'
+      && key !== 'workspaceCustomRingtones'
+      && key !== 'workspaceCalendarEvents'
+      && key !== 'workspaceSettings'
+    ))
     .map(([key, value]) => ({ key, value }));
   if (state.snapshot.home) rows.push({ key: 'workspaceHome', value: state.snapshot.home });
   if (state.snapshot.customEmoji !== undefined) rows.push({ key: 'workspaceCustomEmoji', value: state.snapshot.customEmoji });
   if (state.snapshot.coverAlbum !== undefined) rows.push({ key: 'workspaceCoverAlbum', value: state.snapshot.coverAlbum });
+  if (state.snapshot.customRingtones !== undefined) rows.push({ key: 'workspaceCustomRingtones', value: state.snapshot.customRingtones });
+  if (state.snapshot.calendarEvents !== undefined) rows.push({ key: 'workspaceCalendarEvents', value: state.snapshot.calendarEvents });
   if (state.snapshot.workspaceSettings) rows.push({ key: 'workspaceSettings', value: state.snapshot.workspaceSettings });
   return rows;
 }
@@ -276,17 +289,27 @@ export async function initializeLocalApi(): Promise<void> {
     const settingsCoverAlbum = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
       ? (appSettings as Record<string, unknown>).coverAlbum
       : undefined;
+    const settingsCustomRingtones = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
+      ? (appSettings as Record<string, unknown>).customRingtones
+      : undefined;
+    const settingsCalendarEvents = appSettings && typeof appSettings === 'object' && !Array.isArray(appSettings)
+      ? (appSettings as Record<string, unknown>).calendarEvents
+      : undefined;
     const settingsWorkspace = normalizeWorkspaceSettings(appSettings);
     const storedSnapshotMeta = normalizeWorkspaceSnapshot({
       ...emptyWorkspaceSnapshot(),
       home: settingsHome ?? state.meta.workspaceHome,
       customEmoji: settingsCustomEmoji ?? state.meta.workspaceCustomEmoji,
       coverAlbum: settingsCoverAlbum ?? state.meta.workspaceCoverAlbum,
+      customRingtones: settingsCustomRingtones ?? state.meta.workspaceCustomRingtones,
+      calendarEvents: settingsCalendarEvents ?? state.meta.workspaceCalendarEvents,
       workspaceSettings: settingsWorkspace ?? state.meta.workspaceSettings,
     });
     if (storedSnapshotMeta.home) state.snapshot.home = storedSnapshotMeta.home;
     if (storedSnapshotMeta.customEmoji !== undefined) state.snapshot.customEmoji = storedSnapshotMeta.customEmoji;
     if (storedSnapshotMeta.coverAlbum !== undefined) state.snapshot.coverAlbum = storedSnapshotMeta.coverAlbum;
+    if (storedSnapshotMeta.customRingtones !== undefined) state.snapshot.customRingtones = storedSnapshotMeta.customRingtones;
+    if (storedSnapshotMeta.calendarEvents !== undefined) state.snapshot.calendarEvents = storedSnapshotMeta.calendarEvents;
     if (storedSnapshotMeta.workspaceSettings) state.snapshot.workspaceSettings = storedSnapshotMeta.workspaceSettings;
     if (persisted.snapshot.assets?.length) state.snapshot.assets = persisted.snapshot.assets;
     else state.snapshot.assets = state.snapshot.assets ?? [];
@@ -933,11 +956,15 @@ export const localApi: ALDafterApi = {
           home: (value as Record<string, unknown>).home,
           customEmoji: (value as Record<string, unknown>).customEmoji,
           coverAlbum: (value as Record<string, unknown>).coverAlbum,
+          customRingtones: (value as Record<string, unknown>).customRingtones,
+          calendarEvents: (value as Record<string, unknown>).calendarEvents,
           workspaceSettings: normalizeWorkspaceSettings(value),
         });
         if (synced.home) draft.snapshot.home = synced.home;
         if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
         if (synced.coverAlbum !== undefined) draft.snapshot.coverAlbum = synced.coverAlbum;
+        if (synced.customRingtones !== undefined) draft.snapshot.customRingtones = synced.customRingtones;
+        if (synced.calendarEvents !== undefined) draft.snapshot.calendarEvents = synced.calendarEvents;
         if (synced.workspaceSettings) draft.snapshot.workspaceSettings = synced.workspaceSettings;
       }
     }); },
@@ -951,12 +978,16 @@ export const localApi: ALDafterApi = {
           home: (merged as Record<string, unknown>).home,
           customEmoji: (merged as Record<string, unknown>).customEmoji,
           coverAlbum: (merged as Record<string, unknown>).coverAlbum,
+          customRingtones: (merged as Record<string, unknown>).customRingtones,
+          calendarEvents: (merged as Record<string, unknown>).calendarEvents,
           workspaceSettings: normalizeWorkspaceSettings(merged),
         });
         if (synced.home) draft.snapshot.home = synced.home;
         else delete draft.snapshot.home;
         if (synced.customEmoji !== undefined) draft.snapshot.customEmoji = synced.customEmoji;
         if (synced.coverAlbum !== undefined) draft.snapshot.coverAlbum = synced.coverAlbum;
+        if (synced.customRingtones !== undefined) draft.snapshot.customRingtones = synced.customRingtones;
+        if (synced.calendarEvents !== undefined) draft.snapshot.calendarEvents = synced.calendarEvents;
         if (synced.workspaceSettings) draft.snapshot.workspaceSettings = synced.workspaceSettings;
       }
       return clone(merged);
@@ -1068,8 +1099,23 @@ export const localApi: ALDafterApi = {
       for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
       await writeSyncedAssetsToIdb(normalized.assets ?? []);
       draft.snapshot = { ...normalized, assets: [] };
-      if (normalized.home || normalized.customEmoji !== undefined || normalized.coverAlbum !== undefined || normalized.workspaceSettings) {
-        draft.settings = settingsWithSnapshotFields(draft.settings, normalized.home, normalized.customEmoji, normalized.coverAlbum, normalized.workspaceSettings);
+      if (
+        normalized.home
+        || normalized.customEmoji !== undefined
+        || normalized.coverAlbum !== undefined
+        || normalized.customRingtones !== undefined
+        || normalized.calendarEvents !== undefined
+        || normalized.workspaceSettings
+      ) {
+        draft.settings = settingsWithSnapshotFields(
+          draft.settings,
+          normalized.home,
+          normalized.customEmoji,
+          normalized.coverAlbum,
+          normalized.customRingtones,
+          normalized.calendarEvents,
+          normalized.workspaceSettings,
+        );
       }
     }); },
     isInitialized: async (roomId) => { await initializeLocalApi(); return state.meta[`p2pInitialized:${roomId}`] === true; },

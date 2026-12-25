@@ -35,6 +35,7 @@ import { DatabaseTableView } from './database/DatabaseTableView';
 import { DatabaseBoardView } from './database/DatabaseBoardView';
 import { ViewSettingsPanel } from './database/ViewSettingsPanel';
 import { applyCardOrder, buildBoardColumns, groupAssignmentFor, reorderDatabaseColumns } from './database/database-dnd';
+import { csvRowToCells, parseCsvRows, resolveCsvMergePlan } from './database/database-csv';
 import { galleryPreviewLines, type GalleryPreviewLine } from './database/gallery-preview';
 
 interface Props {
@@ -123,6 +124,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const requestRef = useRef(0);
   const versionRef = useRef(-1);
   const viewTabsRef = useRef<HTMLDivElement>(null);
+  const timelineScrollRef = useRef<HTMLDivElement>(null);
+  const timelineScrollToTodayTickRef = useRef(0);
+  const [timelineScrollTick, setTimelineScrollTick] = useState(0);
   const viewsRef = useRef<SavedDatabaseView[]>([]);
   const activeViewIdRef = useRef('');
   useEffect(() => {
@@ -186,6 +190,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setDependencyMenuRowId(null);
     setCollapsedSubitems(new Set());
   }, [databaseId, activeViewId]);
+
+  const activeViewTypeForEffects = views.find((item) => item.id === activeViewId)?.type ?? detail?.database.viewType;
+  useEffect(() => {
+    if (activeViewTypeForEffects !== 'timeline') return;
+    const frame = window.requestAnimationFrame(() => {
+      const scroller = timelineScrollRef.current;
+      if (!scroller) return;
+      const todayEl = scroller.querySelector<HTMLElement>('.timeline-today');
+      if (!todayEl) return;
+      const todayLeft = Number.parseFloat(todayEl.style.left || '0');
+      const offset = Math.max(0, Math.round(todayLeft - Math.min(120, scroller.clientWidth * 0.25)));
+      scroller.scrollLeft = offset;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeViewTypeForEffects, timelineScrollTick, databaseId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -864,7 +883,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     return true;
   };
 
-  /** Group `•••` → Delete group option / Move to Trash (rows in the group are deleted). */
+  /** Group `•••` → Delete group option (rows in the group are permanently deleted). */
   const deleteBoardGroup = async (key: string): Promise<void> => {
     if (!groupColumn) return;
     const groupRows = rows.filter((row) => String(row.cells[groupColumn.id] ?? '') === key);
@@ -1244,53 +1263,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     if (config.hideTitle) updateConfig({ hideTitle: false });
     beginTitleEdit();
   };
-  const parseCsvRows = (text: string): string[][] => {
-    const rows: string[][] = [];
-    let row: string[] = [];
-    let field = '';
-    let quoted = false;
-    for (let index = 0; index < text.length; index += 1) {
-      const char = text[index]!;
-      if (quoted) {
-        if (char === '"') {
-          if (text[index + 1] === '"') { field += '"'; index += 1; } else quoted = false;
-        } else field += char;
-      } else if (char === '"') quoted = true;
-      else if (char === ',') { row.push(field); field = ''; }
-      else if (char === '\n' || char === '\r') {
-        if (char === '\r' && text[index + 1] === '\n') index += 1;
-        row.push(field); field = '';
-        rows.push(row); row = [];
-      } else field += char;
-    }
-    if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }
-    return rows.filter((item) => item.some((cell) => cell.trim() !== ''));
-  };
   const mergeCsvFile = async (file: File): Promise<void> => {
     if (!detail) return;
     try {
       const parsed = parseCsvRows(await file.text());
       if (parsed.length === 0) { onError('That CSV file has no rows to merge.'); return; }
-      const columns = detail.database.columns;
-      const header = parsed[0]!.map((cell) => cell.trim().toLowerCase());
-      const headerMatches = header.filter((cell) => columns.some((column) => column.name.trim().toLowerCase() === cell)).length;
-      const columnByHeader = header.map((cell, index) => {
-        if (headerMatches === 0) return columns[index] ?? null;
-        return columns.find((column) => column.name.trim().toLowerCase() === cell) ?? null;
-      });
-      const dataRows = headerMatches > 0 ? parsed.slice(1) : parsed;
+      const { columnByIndex, dataRows } = resolveCsvMergePlan(parsed, detail.database.columns);
       for (const values of dataRows) {
-        const cells: Record<string, CellValue> = {};
-        values.forEach((value, index) => {
-          const column = columnByHeader[index];
-          if (!column) return;
-          const text = value.trim();
-          if (column.type === 'number') { const num = Number(text.replace(/[^0-9.\-]/g, '')); if (text && Number.isFinite(num)) cells[column.id] = num; }
-          else if (column.type === 'checkbox') cells[column.id] = /^(true|yes|1|x|✓)$/i.test(text);
-          else if (column.type === 'multiSelect') { if (text) cells[column.id] = text.split(/\s*[;|]\s*/).filter(Boolean)[0] ?? text; }
-          else if (text) cells[column.id] = text;
-        });
-        await api.databaseRows.add(detail.database.id, cells);
+        await api.databaseRows.add(detail.database.id, csvRowToCells(values, columnByIndex));
       }
       await load(true);
       await onChanged();
@@ -2164,7 +2144,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <div className="timeline-toolbar">
             <div>
               <button type="button" aria-label="Previous timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
-              <button type="button" onClick={() => setTimelineAnchor(new Date())}>Today</button>
+              <button type="button" onClick={() => { setTimelineAnchor(new Date()); timelineScrollToTodayTickRef.current += 1; setTimelineScrollTick(timelineScrollToTodayTickRef.current); }}>Today</button>
               <button type="button" aria-label="Next timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
               <strong>Month</strong>
             </div>
@@ -2179,7 +2159,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" className={config.showTable ? 'is-active' : ''} onClick={() => updateConfig({ showTable: !config.showTable })}>Show table</button>
             </div>
           </div>
-          <div className="timeline-scroll">
+          <div className="timeline-scroll" ref={timelineScrollRef}>
             <div className="timeline-inner" style={{ width: 200 + timelineDays.length * 40 }}>
               <div className="timeline-header">
                 <div className="timeline-corner">Name</div>

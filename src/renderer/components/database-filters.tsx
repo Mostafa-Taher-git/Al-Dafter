@@ -66,6 +66,7 @@ export function PropertyEditor({
       ariaLabel="Property settings"
       side="bottom"
       align="start"
+      mobileSheet
     >
       <div className="property-editor-header">
         <strong className="property-editor-title">{isNew ? 'New property' : 'Edit property'}</strong>

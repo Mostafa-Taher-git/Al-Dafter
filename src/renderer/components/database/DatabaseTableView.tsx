@@ -463,7 +463,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   return (
     <div ref={scrollRef} className={`table-scroll${isVirtualized ? ' is-virtualized' : ''}`}>
       {bulkSelected.size > 0 && (
-        <div className="bulk-edit-bar database-selection-pill" role="toolbar" aria-label="Bulk edit selected rows" style={{ bottom: pillBottom }}>
+        <div className="bulk-edit-bar database-selection-pill" role="toolbar" aria-label="Bulk edit selected rows" style={isMobile ? undefined : { bottom: pillBottom }}>
           <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
           <span className="bulk-pill-divider" aria-hidden="true" />
           <div className="bulk-property-chips" role="group" aria-label="Edit a property">

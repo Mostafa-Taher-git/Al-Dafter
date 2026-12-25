@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMermaid } from '../src/renderer/components/editor/extra-blocks.js';
-import { parseTextTableData } from '../src/renderer/components/editor/TextTableBlock.js';
+import { parseExTableData } from '../src/renderer/components/editor/ExTableBlock.js';
 import { toListLetters, toListRoman } from '../src/renderer/components/editor/block-transforms.js';
 import { CODE_BLOCK_LANGUAGE_LIST, codeLanguageLabel, normalizeCodeLanguage } from '../src/renderer/components/editor/code-block.js';
 
@@ -31,7 +31,7 @@ describe('Mermaid lite parser', () => {
 
 describe('EX Table data', () => {
   it('falls back to the default multi-sheet Excel-like EX Table', () => {
-    const table = parseTextTableData('{}');
+    const table = parseExTableData('{}');
     expect(table.version).toBe(2);
     expect(table.name).toBe('EX Table');
     expect(table.sheets).toHaveLength(2);
@@ -42,7 +42,7 @@ describe('EX Table data', () => {
   });
 
   it('migrates legacy v1 Text Table payloads with typed columns, rows and view state', () => {
-    const table = parseTextTableData(JSON.stringify({
+    const table = parseExTableData(JSON.stringify({
       columns: [{ id: 'a', name: 'Amount', type: 'number' }, { id: 'b', name: 'Paid', type: 'checkbox' }],
       rows: [{ id: 'r1', cells: { a: '12.5', b: 'true' } }],
       sort: { columnId: 'a', desc: true },
@@ -58,7 +58,7 @@ describe('EX Table data', () => {
   });
 
   it('preserves a custom name and hideTitle through parse', () => {
-    const table = parseTextTableData(JSON.stringify({
+    const table = parseExTableData(JSON.stringify({
       name: 'Budget',
       hideTitle: true,
       columns: [{ id: 'a', name: 'Item', type: 'text' }],
@@ -69,17 +69,17 @@ describe('EX Table data', () => {
   });
 
   it('defaults the name to EX Table and hideTitle to false', () => {
-    const table = parseTextTableData(JSON.stringify({
+    const table = parseExTableData(JSON.stringify({
       columns: [{ id: 'a', name: 'Item', type: 'text' }],
       rows: [],
     }));
     expect(table.name).toBe('EX Table');
     expect(table.hideTitle).toBe(false);
-    expect(parseTextTableData('{}').name).toBe('EX Table');
+    expect(parseExTableData('{}').name).toBe('EX Table');
   });
 
   it('normalizes a blank name back to EX Table', () => {
-    const table = parseTextTableData(JSON.stringify({
+    const table = parseExTableData(JSON.stringify({
       name: '   ',
       columns: [{ id: 'a', name: 'Item', type: 'text' }],
       rows: [],
@@ -88,8 +88,8 @@ describe('EX Table data', () => {
   });
 
   it('normalizes unknown column types and survives malformed JSON', () => {
-    expect(parseTextTableData('not json').sheets[0]?.columns).toHaveLength(6);
-    const table = parseTextTableData(JSON.stringify({ columns: [{ id: 'a', name: 'A', type: 'wat' }], rows: [] }));
+    expect(parseExTableData('not json').sheets[0]?.columns).toHaveLength(6);
+    const table = parseExTableData(JSON.stringify({ columns: [{ id: 'a', name: 'A', type: 'wat' }], rows: [] }));
     expect(table.sheets[0]?.columns[0]?.type).toBe('text');
   });
 });

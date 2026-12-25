@@ -1,11 +1,17 @@
 import * as Y from 'yjs';
-import { ASSET_CHUNK_BASE64_MAX, MAX_AUTO_SYNC_SIZE, MAX_SYNC_CHUNKS } from './asset-limits.js';
+import {
+  ALLOWED_RINGTONE_MIME, ASSET_CHUNK_BASE64_MAX, MAX_AUTO_SYNC_SIZE, MAX_CUSTOM_RINGTONES,
+  MAX_RINGTONE_SIZE, MAX_SYNC_CHUNKS,
+} from './asset-limits.js';
+import { CALENDAR_COLOR_IDS, DEFAULT_RINGTONE_ID } from './calendar.js';
 import { isBlockedEmoji } from './emoji-filter.js';
 import { sanitizeContent } from './content.js';
 import { dedupeSidebarGroups, normalizeSectionPasswordLock } from './section-lock.js';
 import type {
-  BlockRecord, CoverAlbumEntry, CustomEmojiEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetConfig, PageComment, PageRecord,
-  SidebarGroup, SyncedWorkspaceSettings, WorkspaceAsset, WorkspaceSnapshot,
+  BlockRecord, CalendarAttachment, CalendarEventEntry, CoverAlbumEntry, CustomEmojiEntry,
+  CustomRingtoneEntry, DatabaseColumn, DatabaseRecord, DatabaseRowRecord, HomeSettings,
+  HomeWidgetConfig, PageComment, PageRecord, SidebarGroup, SyncedWorkspaceSettings,
+  WorkspaceAsset, WorkspaceSnapshot,
 } from './types.js';
 import { normalizePageLayout } from './types.js';
 
@@ -100,6 +106,9 @@ export function normalizeWorkspaceSettings(value: unknown): SyncedWorkspaceSetti
   if (typeof value.sidebarSectionsCollapsedOnStartup === 'boolean') {
     output.sidebarSectionsCollapsedOnStartup = value.sidebarSectionsCollapsedOnStartup;
   }
+  if (typeof value.defaultRingtoneId === 'string' && value.defaultRingtoneId.trim()) {
+    output.defaultRingtoneId = value.defaultRingtoneId.trim().slice(0, 120);
+  }
   return Object.keys(output).length > 0 ? output : undefined;
 }
 
@@ -171,6 +180,147 @@ export function normalizeCustomEmojiList(value: unknown): CustomEmojiEntry[] | u
       addedAt: typeof item.addedAt === 'number' && Number.isFinite(item.addedAt) ? item.addedAt : 0,
     });
     if (output.length >= 500) break;
+  }
+  return output;
+}
+
+const ASSET_REF_RE = /^asset:[a-f0-9]{64}$/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_HM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function normalizeCustomRingtoneList(value: unknown): CustomRingtoneEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const output: CustomRingtoneEntry[] = [];
+  for (const item of value) {
+    if (!record(item)) continue;
+    const asset = typeof item.asset === 'string' ? item.asset.trim() : '';
+    if (!ASSET_REF_RE.test(asset)) continue;
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 120) : `ring-${output.length + 1}`;
+    if (seen.has(id) || seen.has(asset.toLowerCase())) continue;
+    const mime = typeof item.mime === 'string' ? item.mime.trim().toLowerCase() : '';
+    if (!mime || (!ALLOWED_RINGTONE_MIME.has(mime) && !mime.startsWith('audio/'))) continue;
+    const size = typeof item.size === 'number' && Number.isFinite(item.size) ? Math.floor(item.size) : 0;
+    if (size <= 0 || size > MAX_RINGTONE_SIZE) continue;
+    seen.add(id);
+    seen.add(asset.toLowerCase());
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 80) : '';
+    const durationSec = typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) && item.durationSec >= 0 && item.durationSec <= 600
+      ? Math.round(item.durationSec * 10) / 10
+      : undefined;
+    output.push({
+      id,
+      name: name || 'Custom ringtone',
+      asset,
+      mime: mime.slice(0, 80),
+      size,
+      ...(durationSec !== undefined ? { durationSec } : {}),
+      addedAt: typeof item.addedAt === 'number' && Number.isFinite(item.addedAt) ? item.addedAt : 0,
+    });
+    if (output.length >= MAX_CUSTOM_RINGTONES) break;
+  }
+  return output;
+}
+
+function normalizeCalendarAttachments(value: unknown): CalendarAttachment[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const seen = new Set<string>();
+  const output: CalendarAttachment[] = [];
+  for (const item of value) {
+    if (!record(item)) continue;
+    const asset = typeof item.asset === 'string' ? item.asset.trim() : '';
+    if (!ASSET_REF_RE.test(asset) || seen.has(asset.toLowerCase())) continue;
+    seen.add(asset.toLowerCase());
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 120) : `att-${output.length + 1}`;
+    const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 160) : 'Attachment';
+    const mime = typeof item.mime === 'string' && item.mime.trim() ? item.mime.trim().slice(0, 120) : 'application/octet-stream';
+    const size = typeof item.size === 'number' && Number.isFinite(item.size) && item.size >= 0 ? Math.floor(item.size) : 0;
+    output.push({ id, name, asset, mime, size });
+    if (output.length >= 20) break;
+  }
+  return output.length > 0 ? output : undefined;
+}
+
+export function normalizeCalendarEventList(value: unknown): CalendarEventEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const output: CalendarEventEntry[] = [];
+  for (const item of value) {
+    if (!record(item)) continue;
+    const id = typeof item.id === 'string' ? item.id.trim().slice(0, 120) : '';
+    if (!id || seen.has(id)) continue;
+    const startDate = typeof item.startDate === 'string' ? item.startDate.trim() : '';
+    if (!ISO_DATE_RE.test(startDate)) continue;
+    seen.add(id);
+    const kind = item.kind === 'reminder' ? 'reminder' : 'event';
+    const rawEndDate = typeof item.endDate === 'string' ? item.endDate.trim() : startDate;
+    const endDate = ISO_DATE_RE.test(rawEndDate) && rawEndDate >= startDate ? rawEndDate : startDate;
+    const allDay = kind === 'event' ? boolean(item.allDay) : false;
+    const startTime = !allDay && typeof item.startTime === 'string' && TIME_HM_RE.test(item.startTime.trim())
+      ? item.startTime.trim()
+      : undefined;
+    const endTime = kind === 'event' && !allDay && typeof item.endTime === 'string' && TIME_HM_RE.test(item.endTime.trim())
+      ? item.endTime.trim()
+      : undefined;
+    const rawIcon = typeof item.icon === 'string' ? item.icon.trim() : '';
+    const icon = rawIcon && isSafeCustomEmojiIcon(rawIcon) ? rawIcon : undefined;
+    const color = typeof item.color === 'string' && CALENDAR_COLOR_IDS.has(item.color) ? item.color : 'blue';
+    const rawVideo = typeof item.videoUrl === 'string' ? item.videoUrl.trim().slice(0, 1024) : '';
+    const videoUrl = /^https?:\/\/\S+$/i.test(rawVideo) ? rawVideo : undefined;
+    const alertMinutes = item.alertMinutes === null || item.alertMinutes === undefined
+      ? null
+      : typeof item.alertMinutes === 'number' && Number.isFinite(item.alertMinutes) && item.alertMinutes >= 0 && item.alertMinutes <= 525_600
+        ? Math.floor(item.alertMinutes)
+        : null;
+    const repeatUnit = item.repeatUnit === 'day' || item.repeatUnit === 'week' || item.repeatUnit === 'month' || item.repeatUnit === 'year'
+      ? item.repeatUnit
+      : 'none';
+    const repeatInterval = typeof item.repeatInterval === 'number' && Number.isFinite(item.repeatInterval)
+      ? Math.max(1, Math.min(365, Math.floor(item.repeatInterval)))
+      : 1;
+    const alertStyle = item.alertStyle === 'fullscreen_short' || item.alertStyle === 'fullscreen_long'
+      ? item.alertStyle
+      : 'notification';
+    const ringtoneId = typeof item.ringtoneId === 'string' && item.ringtoneId.trim()
+      ? item.ringtoneId.trim().slice(0, 120)
+      : DEFAULT_RINGTONE_ID;
+    const participants = Array.isArray(item.participants)
+      ? Array.from(new Set(item.participants.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map((p) => p.trim().slice(0, 80)))).slice(0, 50)
+      : undefined;
+    const attachments = normalizeCalendarAttachments(item.attachments);
+    const title = text(item.title).trim().slice(0, 240) || (kind === 'reminder' ? 'Untitled reminder' : 'Untitled event');
+    const location = typeof item.location === 'string' && item.location.trim() ? item.location.trim().slice(0, 240) : undefined;
+    const timezone = typeof item.timezone === 'string' && item.timezone.trim() ? item.timezone.trim().slice(0, 80) : undefined;
+    const notes = typeof item.notes === 'string' && item.notes.trim() ? item.notes.slice(0, 20_000) : undefined;
+    const linkedPageId = typeof item.linkedPageId === 'string' && item.linkedPageId.trim() ? item.linkedPageId.trim().slice(0, 120) : null;
+    output.push({
+      id,
+      kind,
+      title,
+      ...(icon ? { icon } : {}),
+      color,
+      allDay,
+      startDate,
+      ...(startTime ? { startTime } : {}),
+      endDate,
+      ...(endTime ? { endTime } : {}),
+      ...(timezone ? { timezone } : {}),
+      ...(location ? { location } : {}),
+      ...(videoUrl ? { videoUrl } : {}),
+      alertMinutes,
+      repeatUnit,
+      repeatInterval,
+      alertStyle,
+      ringtoneId,
+      ...(notes ? { notes } : {}),
+      ...(linkedPageId ? { linkedPageId } : {}),
+      ...(participants && participants.length > 0 ? { participants } : {}),
+      ...(attachments ? { attachments } : {}),
+      ...(kind === 'reminder' && boolean(item.completed) ? { completed: true } : {}),
+      createdAt: number(item.createdAt),
+      updatedAt: number(item.updatedAt),
+    });
+    if (output.length >= 2000) break;
   }
   return output;
 }
@@ -264,12 +414,16 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
   const home = normalizeHomeSettings(source.home);
   const customEmoji = normalizeCustomEmojiList(source.customEmoji);
   const coverAlbum = normalizeCoverAlbumList(source.coverAlbum);
+  const customRingtones = normalizeCustomRingtoneList(source.customRingtones);
+  const calendarEvents = normalizeCalendarEventList(source.calendarEvents);
   const workspaceSettings = normalizeWorkspaceSettings(source.workspaceSettings);
   return {
     pages, blocks, databases, databaseRows, comments, assets,
     ...(home ? { home } : {}),
     ...(customEmoji !== undefined ? { customEmoji } : {}),
     ...(coverAlbum !== undefined ? { coverAlbum } : {}),
+    ...(customRingtones !== undefined ? { customRingtones } : {}),
+    ...(calendarEvents !== undefined ? { calendarEvents } : {}),
     ...(workspaceSettings ? { workspaceSettings } : {}),
   };
 }
@@ -461,6 +615,35 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
       removeMissing(albumMap, keys);
       const meta = doc.getMap<unknown>('meta');
       if (meta.get('hasCoverAlbum') !== true) meta.set('hasCoverAlbum', true);
+    }
+
+    if (snapshot.customRingtones !== undefined) {
+      const ringMap = entityMap(doc, 'customRingtones');
+      const keys = new Set<string>();
+      for (const entry of snapshot.customRingtones) {
+        keys.add(entry.id);
+        setFields(ensureMap(ringMap, entry.id), entry as unknown as Record<string, unknown>);
+      }
+      removeMissing(ringMap, keys);
+      const meta = doc.getMap<unknown>('meta');
+      if (meta.get('hasCustomRingtones') !== true) meta.set('hasCustomRingtones', true);
+    }
+
+    if (snapshot.calendarEvents !== undefined) {
+      const calMap = entityMap(doc, 'calendarEvents');
+      const keys = new Set<string>();
+      for (const entry of snapshot.calendarEvents) {
+        keys.add(entry.id);
+        const target = ensureMap(calMap, entry.id);
+        const raw = entry as unknown as Record<string, unknown>;
+        for (const existingKey of Array.from(target.keys())) {
+          if (!(existingKey in raw) || raw[existingKey] === undefined) target.delete(existingKey);
+        }
+        setFields(target, raw);
+      }
+      removeMissing(calMap, keys);
+      const meta = doc.getMap<unknown>('meta');
+      if (meta.get('hasCalendarEvents') !== true) meta.set('hasCalendarEvents', true);
     }
 
     if (snapshot.workspaceSettings) {
@@ -692,6 +875,26 @@ export function snapshotFromDoc(doc: Y.Doc): WorkspaceSnapshot {
   const hasCoverAlbum = doc.getMap<unknown>('meta').get('hasCoverAlbum') === true;
   if (albumEntries.length > 0 || hasCoverAlbum) {
     snapshot.coverAlbum = albumEntries.sort((left, right) => right.addedAt - left.addedAt || left.id.localeCompare(right.id));
+  }
+  const rawRingtones: unknown[] = [];
+  for (const [id, value] of entityMap(doc, 'customRingtones').entries()) {
+    if (!(value instanceof Y.Map)) continue;
+    rawRingtones.push({ ...Object.fromEntries((value as YMap).entries()), id });
+  }
+  const ringEntries = normalizeCustomRingtoneList(rawRingtones) ?? [];
+  const hasCustomRingtones = doc.getMap<unknown>('meta').get('hasCustomRingtones') === true;
+  if (ringEntries.length > 0 || hasCustomRingtones) {
+    snapshot.customRingtones = ringEntries.sort((left, right) => right.addedAt - left.addedAt || left.id.localeCompare(right.id));
+  }
+  const rawCalendar: unknown[] = [];
+  for (const [id, value] of entityMap(doc, 'calendarEvents').entries()) {
+    if (!(value instanceof Y.Map)) continue;
+    rawCalendar.push({ ...Object.fromEntries((value as YMap).entries()), id });
+  }
+  const calEntries = normalizeCalendarEventList(rawCalendar) ?? [];
+  const hasCalendarEvents = doc.getMap<unknown>('meta').get('hasCalendarEvents') === true;
+  if (calEntries.length > 0 || hasCalendarEvents) {
+    snapshot.calendarEvents = calEntries.sort((left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id));
   }
   const wsMap = doc.getMap<unknown>('workspaceSettings') as unknown as YMap;
   const groupsMap = doc.getMap<unknown>('sidebarGroups') as unknown as YMap;

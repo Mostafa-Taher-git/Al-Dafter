@@ -144,6 +144,7 @@ function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string)
         ariaLabel="Pick a date"
         side="bottom"
         align="start"
+        mobileSheet
         trigger={
           <button type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog">
             {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}

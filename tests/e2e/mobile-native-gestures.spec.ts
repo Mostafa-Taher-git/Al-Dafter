@@ -186,3 +186,129 @@ test('Mobile native shell works across landscape (844x390), tablet (768x1024), R
     removeTestDir(dataDir);
   }
 });
+
+test('Mobile deep QA fixes: landscape 844x390 bottom sheets, DateCell/PropertyEditor, Android Back stack, code-block swipe guard, BiDi breadcrumb', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-mobile-deep-'));
+  let app: ElectronApplication | undefined;
+  try {
+    const launched = await launch(dataDir);
+    app = launched.app;
+    const page = launched.page;
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.evaluate(() => window.localStorage.setItem('al-dafter:platform-override', 'mobile'));
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+
+    // Seed a mixed Arabic/English page with a code block and an embedded database with a Date column.
+    const seeded = await page.evaluate(async () => {
+      const created = await window.alDafter.pages.create({ title: 'BiDi & Code اختبار عربي طويل جداً' });
+      await window.alDafter.blocks.insert(created.page.id, [
+        { kind: 'code', content: 'const extremelyLongLineForHorizontalScrollCheck = "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz";', data: { language: 'typescript' } },
+      ]);
+      const db = await window.alDafter.databases.create({
+        name: 'Mobile Sheet DB',
+        pageId: created.page.id,
+        viewType: 'table',
+        columns: [
+          { id: 'title', name: 'Name', type: 'text' },
+          { id: 'due', name: 'Due', type: 'date' },
+        ],
+        rows: [{ title: 'Task 1', due: '2026-12-23' }],
+      });
+      return { pageId: created.page.id, dbId: db.id };
+    });
+
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+
+    // Open the seeded page via sidebar drawer.
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    await page.locator('.sidebar').getByText('BiDi & Code').first().click();
+    await expect(page.locator('.breadcrumb-segment')).toBeVisible();
+
+    // 1) Mixed Arabic/English breadcrumb at 360px never overlaps .topbar-actions.
+    const crumbCheck = await page.evaluate(() => {
+      const seg = document.querySelector<HTMLElement>('.breadcrumb-segment');
+      const actions = document.querySelector<HTMLElement>('.topbar-actions');
+      if (!seg || !actions) return null;
+      return {
+        segRight: seg.getBoundingClientRect().right,
+        actionsLeft: actions.getBoundingClientRect().left,
+      };
+    });
+    expect(crumbCheck).not.toBeNull();
+    expect(crumbCheck!.segRight).toBeLessThanOrEqual(crumbCheck!.actionsLeft + 1);
+
+    // 2) Swiping right near left edge of <pre> code block must NOT open the mobile sidebar drawer.
+    await page.evaluate(() => {
+      const pre = document.querySelector('pre');
+      if (!pre) throw new Error('Missing <pre>');
+      const rect = pre.getBoundingClientRect();
+      const y = Math.max(10, rect.top + 12);
+      const makeTouch = (x: number) => new Touch({ identifier: 1, target: pre, clientX: x, clientY: y, pageX: x, pageY: y });
+      pre.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [makeTouch(12)], changedTouches: [makeTouch(12)] }));
+      pre.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [makeTouch(160)] }));
+    });
+    await expect(page.locator('.sidebar.is-mobile-open')).toHaveCount(0);
+
+    // 3) Landscape 844x390: Page •••, DateCell, and PropertyEditor ALL render as in-viewport mobile sheets!
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.getByRole('button', { name: 'More page actions', exact: true }).click();
+    const moreSheet = page.locator('.more-popover.is-mobile-sheet');
+    await expect(moreSheet).toBeVisible();
+    const moreBox = await moreSheet.boundingBox();
+    expect(moreBox).not.toBeNull();
+    expect(moreBox!.y).toBeGreaterThanOrEqual(0);
+    expect(moreBox!.y + moreBox!.height).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');
+
+    const dateTrigger = page.locator('.database-date-trigger').first();
+    await dateTrigger.scrollIntoViewIfNeeded();
+    await dateTrigger.click();
+    const dateSheet = page.locator('.date-cell-popover.is-mobile-sheet');
+    await expect(dateSheet).toBeVisible();
+    const dateBox = await dateSheet.boundingBox();
+    expect(dateBox).not.toBeNull();
+    expect(dateBox!.y).toBeGreaterThanOrEqual(0);
+    expect(dateBox!.y + dateBox!.height).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');
+
+    await page.locator('.add-property-cell button[aria-label="Add property"]').click();
+    const propSheet = page.locator('.property-editor.is-mobile-sheet');
+    await expect(propSheet).toBeVisible();
+    const propBox = await propSheet.boundingBox();
+    expect(propBox).not.toBeNull();
+    expect(propBox!.y).toBeGreaterThanOrEqual(0);
+    expect(propBox!.y + propBox!.height).toBeLessThanOrEqual(390);
+    await page.keyboard.press('Escape');
+
+    // 4) Android Back closes nested Section Lock dialog WITHOUT closing Settings.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();
+    await page.locator('.sidebar-footer .workspace-button').click();
+    await page.getByRole('menuitem', { name: 'Notebook settings', exact: true }).click();
+    await expect(page.locator('.settings-modal')).toBeVisible();
+    await page.getByRole('button', { name: 'Open settings navigation', exact: true }).click();
+    await page.locator('.settings-nav').getByRole('button', { name: 'Sections', exact: true }).click();
+    await page.locator('.settings-content').getByRole('button', { name: /Set password/i }).first().click();
+    await expect(page.locator('.section-lock-dialog')).toBeVisible();
+
+    const firstBack = await page.evaluate(() => (window as unknown as { __alDafterHandleBack?: () => boolean }).__alDafterHandleBack?.() ?? false);
+    expect(firstBack).toBe(true);
+    await expect(page.locator('.section-lock-dialog')).toHaveCount(0);
+    await expect(page.locator('.settings-modal')).toBeVisible();
+
+    const secondBack = await page.evaluate(() => (window as unknown as { __alDafterHandleBack?: () => boolean }).__alDafterHandleBack?.() ?? false);
+    expect(secondBack).toBe(true);
+    await expect(page.locator('.settings-modal')).toHaveCount(0);
+
+    expect(seeded.dbId).toBeTruthy();
+    expect(errors).toEqual([]);
+  } finally {
+    await app?.close();
+    removeTestDir(dataDir);
+  }
+});

@@ -18,7 +18,7 @@ export interface P2PSyncStore {
   changeToken?(): Promise<string>;
 }
 
-const SIGNALING_SERVERS = ['wss://signaling.yjs.dev', 'wss://y-webrtc-eu.fly.dev'];
+const SIGNALING_SERVERS = ['wss://y-webrtc-eu.fly.dev'];
 const STUN_SERVERS = ['stun:stun.l.google.com:19302', 'stun:global.stun.twilio.com:3478'];
 const MAX_ENVELOPE_BYTES = 32_768;
 const MAX_BATCH_PARTS = 2048;
@@ -88,6 +88,8 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
         ...(settings.home ? { home: settings.home } : {}),
         ...(Array.isArray(settings.customEmoji) ? { customEmoji: settings.customEmoji } : {}),
         ...(Array.isArray(settings.coverAlbum) ? { coverAlbum: settings.coverAlbum } : {}),
+        ...(Array.isArray(settings.customRingtones) ? { customRingtones: settings.customRingtones } : {}),
+        ...(Array.isArray(settings.calendarEvents) ? { calendarEvents: settings.calendarEvents } : {}),
         ...(workspaceSettings ? { workspaceSettings } : {}),
       };
     },
@@ -396,6 +398,10 @@ export class P2PSyncEngine {
 
   private startProvider(): void {
     if (!this.credentials || this.provider) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.setStatus({ state: 'offline', peers: 0, message: null });
+      return;
+    }
     const provider = new WebrtcProvider(p2pRoomName(this.credentials.roomId), this.wire, {
       password: this.credentials.encryptionKey,
       signaling: SIGNALING_SERVERS,
@@ -590,12 +596,31 @@ export class P2PSyncEngine {
     this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
   }
 
-  private readonly handleOffline = (): void => this.setStatus({ state: 'offline', message: null });
+  private readonly handleOffline = (): void => {
+    if (this.peerJsTimer) {
+      clearTimeout(this.peerJsTimer);
+      this.peerJsTimer = null;
+    }
+    this.provider?.destroy();
+    this.provider = null;
+    this.peerJs?.stop();
+    this.peerJs = null;
+    this.yWebrtcPeers = 0;
+    this.peerJsPeers = 0;
+    this.setStatus({ state: 'offline', peers: 0, message: null });
+  };
 
   private readonly handleOnline = (): void => {
     if (!navigator.onLine) return;
+    if (!this.credentials) {
+      this.setStatus({ state: 'offline', message: null });
+      return;
+    }
     if (this.provider) this.reconnect();
-    else this.setStatus({ state: this.credentials ? 'waiting' : 'offline', message: null });
+    else {
+      this.startProvider();
+      this.setStatus({ state: 'waiting', message: null });
+    }
   };
 
   handleSystemResume(): void {

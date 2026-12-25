@@ -32,6 +32,9 @@ test('slash menu shows canonical Notion names, a hover preview card and the offl
     await menu.getByRole('option', { name: 'Table', exact: true }).first().hover();
     await expect(preview.locator('strong')).toHaveText('Table');
     await expect(preview.locator('.slash-preview-table')).toBeVisible();
+    await menu.getByRole('option', { name: 'EX Table', exact: true }).first().hover();
+    await expect(preview.locator('strong')).toHaveText('EX Table');
+    await expect(preview.locator('.slash-preview-table')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
   } finally {
