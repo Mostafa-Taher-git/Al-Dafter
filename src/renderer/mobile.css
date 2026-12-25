@@ -195,7 +195,8 @@ html[data-mobile='true'] .more-popover kbd { display: none; }
 html[data-mobile='true'] .new-tab-header .new-tab-icon[aria-label='Toggle preview pane'],
 html[data-mobile='true'] .new-tab-preview { display: none; }
 html[data-mobile='true'] .new-tab-body.has-preview { grid-template-columns: minmax(0, 1fr); }
-html[data-mobile='true'] .database-selection-pill { bottom: max(12px, calc(var(--kb-inset, 0px) + env(safe-area-inset-bottom) + 12px)) !important; max-width: calc(100vw - 16px); min-height: 46px; padding: 6px 10px; }
+html[data-mobile='true'] .database-selection-pill { max-width: calc(100vw - 16px); min-height: 46px; padding: 6px 10px; }
+html[data-mobile='true'] .text-table-selection-pill { bottom: max(12px, calc(var(--kb-inset, 0px) + env(safe-area-inset-bottom) + 12px)); }
 html[data-mobile='true'] .database-selection-pill .bulk-property-chip,
 html[data-mobile='true'] .database-selection-pill .bulk-edit-apply,
 html[data-mobile='true'] .database-selection-pill .bulk-pill-icon { min-height: 36px; }

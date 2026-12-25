@@ -882,6 +882,14 @@ export default function App(): React.ReactElement {
         const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
         const focusTarget = topNestedDialog.contains(document.activeElement) ? document.activeElement : topNestedDialog;
         focusTarget?.dispatchEvent(escapeEvent);
+        // If Radix DismissableLayer has not attached its Escape listener yet on a freshly mounted nested dialog,
+        // fall back to clicking the dialog's own Close button so Back never drops silently.
+        if (!escapeEvent.defaultPrevented && topNestedDialog.isConnected) {
+          const closeBtn = topNestedDialog.querySelector<HTMLButtonElement>(
+            'button[aria-label^="Close"], button[aria-label*="Close" i]',
+          );
+          if (closeBtn && !closeBtn.disabled) closeBtn.click();
+        }
         return true;
       }
       // 2) Close controlled workspace overlays explicitly (guarantees Back closes Search / New Tab / Settings / Peek / Drawer).
