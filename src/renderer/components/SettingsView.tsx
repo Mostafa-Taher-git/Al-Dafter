@@ -223,7 +223,9 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
     blocks = parsedHtml.blocks;
   } else {
     const parsedMd = parseObsidianMarkdownToBlocks(text, [], { includeFrontmatterSummary: true });
-    if (parsedMd.title) pageTitle = parsedMd.title;
+    // Only an explicit YAML frontmatter `title:` overrides the imported filename;
+    // an inline H1 stays as the document's heading block.
+    if (parsedMd.frontmatter.title) pageTitle = parsedMd.frontmatter.title;
     blocks = parsedPasteBlocksToNewBlocks(parsedMd.blocks);
   }
   // Long Notion/Obsidian Markdown documents routinely exceed the vault's per-call
@@ -1481,7 +1483,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
               />
               <div className="import-format-grid">
                 <button type="button" disabled={importing} onClick={() => void importDesktopOrWebFolder()}><FolderOpen size={20} /><span><strong dir="auto">Obsidian vault / folder</strong><small dir="auto">Nested folders, YAML, wikilinks &amp; media</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong dir="ltr">.zip archive</strong><small dir="auto">Obsidian vaults &amp; Notion exports</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong dir="ltr">.zip</strong><small dir="auto">Obsidian vaults &amp; Notion exports</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong dir="ltr">.md / .txt</strong><small dir="auto">Obsidian &amp; GFM Markdown notes</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong dir="ltr">.html</strong><small dir="auto">HTML documents</small></span><ChevronRight size={15} /></button>
                 <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong dir="ltr">.csv / .tsv</strong><small dir="auto">Spreadsheet into a table database</small></span><ChevronRight size={15} /></button>

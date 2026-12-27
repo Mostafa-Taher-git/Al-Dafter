@@ -378,7 +378,12 @@ export function getDueCalendarAlerts(
   lookbackMs = 5 * 60_000,
 ): DueCalendarAlert[] {
   return collectOccurrenceTriggers(events, nowMs, -1, 2)
-    .filter((item) => item.triggerAt <= nowMs + 15_000 && item.triggerAt >= nowMs - lookbackMs && !firedKeys.has(item.key))
+    .filter((item) => (
+      item.triggerAt <= nowMs + 15_000
+      && item.triggerAt >= nowMs - lookbackMs
+      && item.event.createdAt <= item.triggerAt + 60_000
+      && !firedKeys.has(item.key)
+    ))
     .map((item) => ({ ...item, missed: false }))
     .sort((a, b) => a.triggerAt - b.triggerAt);
 }

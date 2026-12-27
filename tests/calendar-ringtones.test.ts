@@ -116,6 +116,8 @@ describe('Calendar events, recurrence, alerts, and ringtone limits', () => {
       alertMinutes: 10,
       repeatUnit: 'none',
       repeatInterval: 1,
+      createdAt: new Date(2026, 11, 25, 7, 0, 0).getTime(),
+      updatedAt: new Date(2026, 11, 25, 7, 0, 0).getTime(),
     };
     const doneReminder: CalendarEventEntry = {
       ...base,

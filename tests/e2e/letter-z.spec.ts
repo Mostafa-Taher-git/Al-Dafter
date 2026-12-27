@@ -73,11 +73,15 @@ test('imports Markdown pages from an uploaded ZIP archive', async () => {
       const pages = await window.alDafter.pages.list(false);
       return pages.map((item) => item.title).sort();
     }), { timeout: 15000 }).toEqual(expect.arrayContaining(['alpha', 'beta', 'Zip host']));
-    // Open the imported page and verify its heading came through.
+    // Open the imported page (nested under its imported `notes` folder parent page) and verify its heading came through.
     await page.getByRole('button', { name: 'Close settings', exact: true }).click().catch(async () => { await page.keyboard.press('Escape'); });
     await page.keyboard.press('Escape');
+    const expandNotes = page.getByRole('button', { name: 'Expand notes', exact: true });
+    if (await expandNotes.count()) {
+      await expandNotes.first().click();
+    }
     await expect(page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'alpha' })).toBeVisible();
-    await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'alpha' }).click();
+    await page.locator('.sidebar-tree .page-tree-row').filter({ hasText: 'alpha' }).locator('.tree-page-link').click();
     await expect(page.locator('h1.bn-inline-content')).toContainText('Alpha heading');
     await expect(page.locator('p.bn-inline-content').first()).toContainText('Alpha body text from the zip.');
   } finally {

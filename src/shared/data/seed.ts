@@ -353,7 +353,7 @@ export function seedReferenceWorkspace(vault: Vault): void {
     rows: [
       { key: 'logos', cells: { title: 'Logo explorations', status: 'Ideas', due: '', done: false } },
       { key: 'manipulation', cells: { title: 'Photo compositing', status: 'In progress', due: '', done: false } },
-      { key: 'retouch', cells: { title: 'Color retouching', status: 'Done', due: '', done: true } },
+      { key: 'retouch', cells: { title: 'Retouch', status: 'Done', due: '', done: true } },
       { key: 'review', cells: { title: 'Design review checklist', status: 'Ideas', due: '', done: false } },
     ],
   });
