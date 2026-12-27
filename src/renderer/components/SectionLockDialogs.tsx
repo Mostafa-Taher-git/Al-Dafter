@@ -62,7 +62,7 @@ export function SectionUnlockDialog({ section, reason, onClose, onUnlocked }: Se
         <span className="section-lock-dialog-icon" aria-hidden="true"><Lock size={18} /></span>
         <div className="section-lock-dialog-titles">
           <h3>Unlock {section.name}</h3>
-          <p>{reason || 'This section is protected by a password on all synced devices.'}</p>
+          <p>{reason || 'This password locks the section in AL-Dafter and its local MCP server across synced devices. For full-disk encryption, use your OS disk encryption.'}</p>
         </div>
         <button type="button" className="icon-button small" aria-label="Close unlock dialog" disabled={checking} onClick={onClose}><X size={16} /></button>
       </div>
@@ -271,7 +271,7 @@ export function SectionPasswordDialog({ section, mode, onClose, onSaveLock }: Se
                 aria-label="Password hint"
               />
             </label>
-            <p className="section-lock-note">Stored offline as a PBKDF2-SHA256 hash and synced via encrypted P2P. Remember your password — there is no cloud recovery.</p>
+            <p className="section-lock-note">Locks access in the AL-Dafter UI and local MCP server using a PBKDF2-SHA256 hash (synced via encrypted P2P). Local database files on disk are not full-disk encrypted — rely on OS device encryption for at-rest disk protection. Remember your password — there is no cloud recovery.</p>
           </>
         )}
         <label className="section-lock-show-toggle">

@@ -509,6 +509,11 @@ function recordData(block: AnyBlock, depth: number): Json {
     data.textAlignment = props.textAlignment;
   }
   switch (block.type) {
+    case 'numberedListItem':
+      if (typeof props.start === 'number' && Number.isInteger(props.start) && props.start > 1) {
+        data.start = props.start;
+      }
+      break;
     case 'toggle':
       data.collapsed = Boolean(props.collapsed);
       if (Number(props.headingLevel) > 0) data.headingLevel = Number(props.headingLevel);

@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { htmlToPlainText, normalizeSearch, sanitizeContent } from '../content.js';
 import { isBlockedEmoji, sanitizeIconValue } from '../emoji-filter.js';
 import type {
+  AssetSummary,
+  BackupEntry,
   BlockKind,
   BlockMoveOptions,
   BlockRecord,
@@ -1363,6 +1365,13 @@ export class Vault {
     this.writeSeq += 1;
   }
 
+  /** List metadata for ALL stored assets (including > 16 MB local-only attachments) for full backups. */
+  listAssetMetadata(): AssetSummary[] {
+    return this.db.prepare('SELECT id, mime, size FROM assets ORDER BY created_at')
+      .all()
+      .map((row) => asRow<AssetSummary>(row));
+  }
+
   getSyncState(roomId: string): Uint8Array | null {
     if (!/^[A-Za-z0-9_-]{22}$/.test(roomId)) throw new VaultError('validation', 'The sync room ID is invalid.');
     const row = this.db.prepare('SELECT state FROM sync_docs WHERE room_id = ?').get(roomId);
@@ -1432,6 +1441,64 @@ export class Vault {
     const path = join(dir, `al-dafter-${stamp}-${randomUUID().slice(0, 8)}.sqlite`);
     this.db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
     return path;
+  }
+
+  listBackups(): BackupEntry[] {
+    const dir = join(this.dataDir, 'backups');
+    if (!existsSync(dir)) return [];
+    const entries: BackupEntry[] = [];
+    for (const name of readdirSync(dir)) {
+      if (!name.toLowerCase().endsWith('.sqlite') && !name.toLowerCase().endsWith('.db')) continue;
+      const fullPath = join(dir, name);
+      try {
+        const stats = statSync(fullPath);
+        if (!stats.isFile()) continue;
+        entries.push({
+          id: name,
+          label: name,
+          path: fullPath,
+          createdAt: Math.round(stats.mtimeMs),
+          size: stats.size,
+          kind: 'sqlite',
+        });
+      } catch {
+        // Skip unreadable or racing files.
+      }
+    }
+    return entries.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /** Verify a SQLite backup file is intact and uses a supported AL-Dafter schema before restoring it. */
+  static validateBackupFile(filePath: string): void {
+    if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+      throw new VaultError('validation', `Backup file "${basename(filePath)}" was not found.`);
+    }
+    let testDb: DatabaseSync | null = null;
+    try {
+      testDb = new DatabaseSync(filePath, { readOnly: true });
+      const check = asRow<{ integrity_check: string }>(testDb.prepare('PRAGMA integrity_check').get());
+      if (check.integrity_check !== 'ok') {
+        throw new VaultError('validation', 'This backup file failed the SQLite integrity check.');
+      }
+      const tables = new Set(
+        testDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .all()
+          .map((row) => asRow<{ name: string }>(row).name),
+      );
+      if (!tables.has('pages') || !tables.has('blocks') || !tables.has('app_meta')) {
+        throw new VaultError('validation', 'This file is not a valid AL-Dafter vault backup.');
+      }
+      const versionRow = asRow<{ user_version: number }>(testDb.prepare('PRAGMA user_version').get());
+      const version = versionRow.user_version;
+      if (!Number.isInteger(version) || version < 1 || version > SCHEMA_VERSION) {
+        throw new VaultError('validation', `This backup uses schema version ${version || 'unknown'}, which is not supported by this version of AL-Dafter.`);
+      }
+    } catch (error) {
+      if (error instanceof VaultError) throw error;
+      throw new VaultError('validation', `Could not read backup file: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      try { testDb?.close(); } catch { /* ignore */ }
+    }
   }
 
   integrityCheck(): string {

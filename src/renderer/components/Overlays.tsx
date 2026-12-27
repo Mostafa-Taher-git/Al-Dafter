@@ -21,7 +21,7 @@ export function downloadFile(name: string, content: string, type: string): void 
   anchor.href = url;
   anchor.download = name;
   anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function safeFileName(title: string): string {

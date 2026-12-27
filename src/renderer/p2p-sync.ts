@@ -1,10 +1,11 @@
 import * as Y from 'yjs';
-import { WebrtcProvider } from 'y-webrtc';
 import { PeerJsRoomTransport } from './peerjs-transport.js';
+import { WebRtcRoomTransport } from './webrtc-transport.js';
+import type { SyncPeerTransport } from './p2p-framing.js';
 import { applySnapshotToDoc, normalizeWorkspaceSettings, snapshotFromDoc } from '../shared/crdt.js';
-import { deriveP2PRoomKey, decryptP2PUpdate, encryptP2PUpdate, type EncryptedUpdate } from '../shared/p2p-crypto.js';
+import { decryptP2PPacket, deriveP2PRoomKey, encryptP2PPacket } from '../shared/p2p-crypto.js';
 import { p2pRoomName } from '../shared/p2p.js';
-import type { AppSettings, P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
+import type { AppSettings, P2PIceServerConfig, P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
 import type { ALDafterApi } from '../shared/api.js';
 
 export interface P2PSyncStore {
@@ -18,43 +19,59 @@ export interface P2PSyncStore {
   changeToken?(): Promise<string>;
 }
 
-const SIGNALING_SERVERS = ['wss://y-webrtc-eu.fly.dev'];
-const STUN_SERVERS = ['stun:stun.l.google.com:19302', 'stun:global.stun.twilio.com:3478'];
-const MAX_ENVELOPE_BYTES = 32_768;
-const MAX_BATCH_PARTS = 2048;
+export const DEFAULT_SIGNALING_SERVERS = ['wss://y-webrtc-eu.fly.dev'];
+export const DEFAULT_STUN_SERVERS = ['stun:stun.l.google.com:19302', 'stun:global.stun.twilio.com:3478'];
 
-interface ChunkedEncryptedUpdate extends EncryptedUpdate {
-  batchId?: string;
-  partIndex?: number;
-  partCount?: number;
-}
+const MSG_HELLO_SV = 0x01;
+const MSG_DELTA = 0x02;
+const DEFAULT_CONNECTED_DEBOUNCE_MS = 900;
+const DEFAULT_OFFLINE_DEBOUNCE_MS = 5_000;
 
-function isEnvelope(value: unknown): value is ChunkedEncryptedUpdate {
-  if (!Boolean(value) || typeof value !== 'object' || Array.isArray(value)) return false;
-  const candidate = value as ChunkedEncryptedUpdate;
-  if (typeof candidate.id !== 'string' || typeof candidate.iv !== 'string' || typeof candidate.data !== 'string') return false;
-  if (candidate.batchId !== undefined) {
-    if (typeof candidate.batchId !== 'string' || !candidate.batchId) return false;
-    if (!Number.isSafeInteger(candidate.partIndex) || !Number.isSafeInteger(candidate.partCount)) return false;
-    if ((candidate.partCount ?? 0) < 1 || (candidate.partCount ?? 0) > MAX_BATCH_PARTS) return false;
-    if ((candidate.partIndex ?? -1) < 0 || (candidate.partIndex ?? 0) >= (candidate.partCount ?? 0)) return false;
+export function validateSignalingUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'wss:') return parsed.href;
+    // Allow plain ws:// strictly for local loopback or private LAN testing/self-hosted LAN signaling.
+    if (parsed.protocol === 'ws:') {
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (
+        host === 'localhost'
+        || host === '127.0.0.1'
+        || host === '::1'
+        || host.startsWith('192.168.')
+        || host.startsWith('10.')
+      ) {
+        return parsed.href;
+      }
+    }
+    return null;
+  } catch {
+    return null;
   }
-  return true;
 }
 
-function concatBytes(parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  const output = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    output.set(part, offset);
-    offset += part.byteLength;
-  }
-  return output;
+export function validateIceServer(entry: P2PIceServerConfig): RTCIceServer | null {
+  const urls = typeof entry?.urls === 'string' ? entry.urls.trim() : '';
+  if (!urls || !/^(stuns?|turns?):[^\s]+$/i.test(urls)) return null;
+  const result: RTCIceServer = { urls };
+  if (typeof entry.username === 'string' && entry.username.trim()) result.username = entry.username.trim();
+  if (typeof entry.credential === 'string' && entry.credential.trim()) result.credential = entry.credential.trim();
+  return result;
 }
 
-function randomBatchId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(12))).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+function resolveSignalingUrls(custom?: string[]): string[] {
+  if (!Array.isArray(custom) || custom.length === 0) return [...DEFAULT_SIGNALING_SERVERS];
+  const valid = custom.map(validateSignalingUrl).filter((item): item is string => Boolean(item));
+  return valid.length > 0 ? Array.from(new Set(valid)) : [...DEFAULT_SIGNALING_SERVERS];
+}
+
+function resolveIceServers(custom?: P2PIceServerConfig[]): RTCIceServer[] {
+  const base = DEFAULT_STUN_SERVERS.map((urls): RTCIceServer => ({ urls }));
+  if (!Array.isArray(custom) || custom.length === 0) return base;
+  const valid = custom.map(validateIceServer).filter((item): item is RTCIceServer => Boolean(item));
+  return valid.length > 0 ? [...valid, ...base] : base;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -68,6 +85,18 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 function base64ToBytes(value: string): Uint8Array {
   return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+}
+
+function encodeTypedPayload(type: number, body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(1 + body.byteLength);
+  out[0] = type;
+  out.set(body, 1);
+  return out;
+}
+
+function isNonEmptyYjsUpdate(update: Uint8Array): boolean {
+  // An empty Yjs update encodes as 2 zero bytes ([0, 0]).
+  return update.byteLength > 2;
 }
 
 export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
@@ -100,20 +129,25 @@ export function createApiP2PStore(api: ALDafterApi): P2PSyncStore {
   };
 }
 
+export interface P2PSyncEngineOptions {
+  allowBackgroundReconnect?: boolean;
+  /** Override idle debounce delay while connected (defaults to 900ms to prevent typing lag). */
+  localDebounceMs?: number;
+  /** Override idle debounce delay when no peers are online (defaults to 5000ms). */
+  offlineDebounceMs?: number;
+}
+
 export class P2PSyncEngine {
   private doc = new Y.Doc();
-  private wire = new Y.Doc();
-  private envelopes: Y.Array<unknown> | null = null;
-  private provider: WebrtcProvider | null = null;
-  private peerJs: PeerJsRoomTransport | null = null;
+  private webrtc: SyncPeerTransport | null = null;
+  private peerJs: SyncPeerTransport | null = null;
   private peerJsTimer: ReturnType<typeof setTimeout> | null = null;
-  private yWebrtcPeers = 0;
-  private peerJsPeers = 0;
+  private readonly webrtcPeers = new Set<string>();
+  private readonly peerJsPeers = new Set<string>();
+  private readonly greetedPeers = new Set<string>();
   private roomKey: CryptoKey | null = null;
   private credentials: P2PRoomCredentials | null = null;
-  private readonly seen = new Set<string>();
-  private readonly pendingBatches = new Map<string, { partCount: number; parts: Map<number, Uint8Array> }>();
-  private lastPublishedStateKey: string | null = null;
+  private configSignature = '';
   private readonly listeners = new Set<(status: P2PSyncStatus) => void>();
   private readonly store: P2PSyncStore;
   private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
@@ -126,15 +160,19 @@ export class P2PSyncEngine {
   private localDirty = false;
   private lastSyncedToken: string | null = null;
   private localMutationVersion = 0;
-  private processingEnvelopes = Promise.resolve();
+  private processingIncoming = Promise.resolve();
   private localPollQueue = Promise.resolve();
   private disposed = false;
   private decryptionError = false;
   private readonly allowBackgroundReconnect: boolean;
+  private readonly localDebounceMs: number;
+  private readonly offlineDebounceMs: number;
 
-  constructor(store: P2PSyncStore, options?: { allowBackgroundReconnect?: boolean }) {
+  constructor(store: P2PSyncStore, options?: P2PSyncEngineOptions) {
     this.store = store;
     this.allowBackgroundReconnect = Boolean(options?.allowBackgroundReconnect);
+    this.localDebounceMs = options?.localDebounceMs ?? DEFAULT_CONNECTED_DEBOUNCE_MS;
+    this.offlineDebounceMs = options?.offlineDebounceMs ?? DEFAULT_OFFLINE_DEBOUNCE_MS;
     window.addEventListener('offline', this.handleOffline);
     window.addEventListener('online', this.handleOnline);
     window.addEventListener('al-dafter:local-mutation', this.handleLocalMutation);
@@ -153,43 +191,67 @@ export class P2PSyncEngine {
     return () => this.listeners.delete(listener);
   }
 
+  private totalPeers(): number {
+    return new Set([...this.webrtcPeers, ...this.peerJsPeers]).size;
+  }
+
+  private transportForPeer(peerId: string): SyncPeerTransport | null {
+    if (this.webrtcPeers.has(peerId) && this.webrtc) return this.webrtc;
+    if (this.peerJsPeers.has(peerId) && this.peerJs) return this.peerJs;
+    return null;
+  }
+
+  private activeTransports(): SyncPeerTransport[] {
+    const out: SyncPeerTransport[] = [];
+    if (this.webrtc && this.webrtcPeers.size > 0) out.push(this.webrtc);
+    if (this.peerJs && this.peerJsPeers.size > 0) out.push(this.peerJs);
+    return out;
+  }
+
   async configure(credentials: P2PRoomCredentials | null): Promise<void> {
     if (this.disposed) return;
     if (!credentials) {
       if (this.credentials) {
-        this.stopProvider();
-        await this.processingEnvelopes;
-        await this.pollLocal();
+        this.stopTransports();
+        await this.processingIncoming;
+        await this.pollLocal(false);
         await this.persistNow();
       }
       this.credentials = null;
+      this.configSignature = '';
       this.decryptionError = false;
       this.roomKey = null;
       this.setStatus({ state: 'offline', peers: 0, message: null });
       return;
     }
-    if (this.credentials?.roomId === credentials.roomId && this.credentials.encryptionKey === credentials.encryptionKey && this.provider) return;
+
+    const nextSig = JSON.stringify({
+      roomId: credentials.roomId,
+      encryptionKey: credentials.encryptionKey,
+      signalingUrls: resolveSignalingUrls(credentials.signalingUrls),
+      iceServers: resolveIceServers(credentials.iceServers),
+    });
+    if (this.configSignature === nextSig && this.webrtc) return;
+
     if (this.credentials) {
-      this.stopProvider();
-      await this.processingEnvelopes;
-      await this.pollLocal();
+      this.stopTransports();
+      await this.processingIncoming;
+      await this.pollLocal(false);
       await this.persistNow();
     }
-    this.stopProvider();
+    this.stopTransports();
     this.doc.destroy();
-    this.wire.destroy();
     this.doc = new Y.Doc();
-    this.wire = new Y.Doc();
-    this.envelopes = null;
-    this.seen.clear();
-    this.pendingBatches.clear();
-    this.lastPublishedStateKey = null;
-    this.processingEnvelopes = Promise.resolve();
+    this.webrtcPeers.clear();
+    this.peerJsPeers.clear();
+    this.greetedPeers.clear();
+    this.processingIncoming = Promise.resolve();
     this.localPollQueue = Promise.resolve();
     this.localSyncQueued = false;
     this.localDirty = false;
     this.lastSyncedToken = null;
     this.credentials = credentials;
+    this.configSignature = nextSig;
     this.decryptionError = false;
     this.roomKey = await deriveP2PRoomKey(credentials.encryptionKey, credentials.roomId);
     if (this.disposed || this.credentials !== credentials) return;
@@ -212,17 +274,20 @@ export class P2PSyncEngine {
     }
 
     this.attachDocUpdateHandler();
-    this.attachWireObserver();
-    this.startProvider();
-    this.pollTimer = setInterval(() => void this.pollLocal(false), 1000);
+    this.startTransports();
+    // Idle external-write poller (e.g. local MCP writes): skips work while typing debounce is active
+    // or when changeToken is unchanged.
+    this.pollTimer = setInterval(() => {
+      if (this.localDebounceTimer) return;
+      void this.pollLocal(false);
+    }, 1000);
     // Background tray resilience: if a paired desktop instance sits hidden with
     // zero peers for a long stretch and a public signaling socket silently drops,
     // periodically heal the signaling connection so mobile edits arrive immediately.
-    // On mobile/web background tabs, skip reconnect to avoid battery/radio churn.
     this.keepaliveTimer = setInterval(() => {
       if (this.disposed || !this.credentials || !navigator.onLine) return;
       if (!this.allowBackgroundReconnect && typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      if (Math.max(this.yWebrtcPeers, this.peerJsPeers) === 0 && this.provider) {
+      if (this.totalPeers() === 0 && this.webrtc) {
         this.reconnect();
       }
     }, 60_000);
@@ -237,83 +302,116 @@ export class P2PSyncEngine {
   private readonly handleDocUpdate = (update: Uint8Array, origin: unknown): void => {
     if (origin === 'remote' || origin === 'persisted' || !this.credentials || !this.roomKey) return;
     this.schedulePersist();
-    void this.publishUpdate(update);
+    if (this.totalPeers() > 0 && isNonEmptyYjsUpdate(update)) {
+      void this.broadcastDelta(update);
+    }
   };
 
-  private readonly handleWireChange = (): void => this.processWireEnvelopes();
-
-  private attachWireObserver(): void {
-    this.envelopes = this.wire.getArray<unknown>('envelopes');
-    this.envelopes.observeDeep(this.handleWireChange);
-    this.processWireEnvelopes();
+  private async sendHelloToPeer(peerId: string): Promise<void> {
+    const key = this.roomKey;
+    const transport = this.transportForPeer(peerId);
+    if (!key || !transport || this.disposed) return;
+    const sv = Y.encodeStateVector(this.doc);
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_HELLO_SV, sv), key);
+    if (this.disposed || this.roomKey !== key) return;
+    this.greetedPeers.add(peerId);
+    transport.sendToPeer(peerId, packet);
   }
 
-  private processWireEnvelopes(): void {
+  private async sendDeltaToPeer(peerId: string, update: Uint8Array): Promise<void> {
     const key = this.roomKey;
-    if (!this.envelopes || !key) return;
-    const pending = this.envelopes.toArray().filter((item): item is ChunkedEncryptedUpdate => isEnvelope(item) && !this.seen.has(item.id));
-    if (pending.length === 0) return;
-    this.processingEnvelopes = this.processingEnvelopes.then(async () => {
-      const credentials = this.credentials;
-      if (this.disposed || !credentials) return;
+    const transport = this.transportForPeer(peerId);
+    if (!key || !transport || this.disposed || !isNonEmptyYjsUpdate(update)) return;
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_DELTA, update), key);
+    if (this.disposed || this.roomKey !== key) return;
+    transport.sendToPeer(peerId, packet);
+  }
+
+  private async broadcastDelta(update: Uint8Array): Promise<void> {
+    const key = this.roomKey;
+    const transports = this.activeTransports();
+    if (!key || transports.length === 0 || this.disposed || !isNonEmptyYjsUpdate(update)) return;
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_DELTA, update), key);
+    if (this.disposed || this.roomKey !== key) return;
+    for (const transport of transports) transport.broadcast(packet);
+    this.setStatus({ state: this.totalPeers() > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
+  }
+
+  private handleIncomingPacket(peerId: string, packet: Uint8Array): void {
+    const key = this.roomKey;
+    const credentials = this.credentials;
+    if (!key || !credentials || this.disposed) return;
+
+    this.processingIncoming = this.processingIncoming.then(async () => {
+      if (this.disposed || this.credentials !== credentials || this.roomKey !== key) return;
       await this.localPollQueue;
-      if (this.disposed || this.credentials !== credentials) return;
+      if (this.disposed || this.credentials !== credentials || this.roomKey !== key) return;
+
+      // Capture pre-remote baseline and mutation version BEFORE awaiting async decryption so
+      // any local mutation that completes while decrypting is rebased cleanly against pre-remote state.
       this.applyingRemote = true;
       const mutationVersion = this.localMutationVersion;
-      let decryptionFailed = false;
-      let appliedRemoteUpdate = false;
       let localBaseline: Y.Doc | null = null;
       let baselineVector: Uint8Array = new Uint8Array();
+      let shouldRebase = false;
       try {
-        await this.pollLocalInternal();
+        await this.pollLocalInternal(false);
         if (this.credentials !== credentials || this.disposed) return;
         localBaseline = new Y.Doc();
         Y.applyUpdate(localBaseline, Y.encodeStateAsUpdate(this.doc));
         baselineVector = Y.encodeStateVector(this.doc);
-        for (const envelope of pending) {
-          if (this.seen.has(envelope.id)) continue;
-          this.seen.add(envelope.id);
+
+        let plaintext: Uint8Array;
+        try {
+          plaintext = await decryptP2PPacket(packet, key);
+        } catch {
+          this.decryptionError = true;
+          this.setStatus({ state: 'error', message: 'A peer sent an update that could not be decrypted.' });
+          return;
+        }
+        if (this.disposed || this.credentials !== credentials || plaintext.byteLength === 0) return;
+
+        const msgType = plaintext[0];
+        const body = plaintext.subarray(1);
+
+        if (msgType === MSG_HELLO_SV) {
+          let diff: Uint8Array;
           try {
-            const decrypted = await decryptP2PUpdate(envelope, key);
-            if (this.credentials !== credentials || this.disposed) return;
-            if (envelope.batchId && typeof envelope.partIndex === 'number' && typeof envelope.partCount === 'number') {
-              let batch = this.pendingBatches.get(envelope.batchId);
-              if (!batch || batch.partCount !== envelope.partCount) {
-                batch = { partCount: envelope.partCount, parts: new Map() };
-                this.pendingBatches.set(envelope.batchId, batch);
-              }
-              batch.parts.set(envelope.partIndex, decrypted);
-              if (batch.parts.size === batch.partCount) {
-                const ordered: Uint8Array[] = [];
-                for (let index = 0; index < batch.partCount; index += 1) {
-                  const slice = batch.parts.get(index);
-                  if (!slice) break;
-                  ordered.push(slice);
-                }
-                if (ordered.length === batch.partCount) {
-                  this.pendingBatches.delete(envelope.batchId);
-                  Y.applyUpdate(this.doc, concatBytes(ordered), 'remote');
-                  appliedRemoteUpdate = true;
-                }
-              }
-              this.setStatus({ state: 'syncing', message: null });
-            } else {
-              Y.applyUpdate(this.doc, decrypted, 'remote');
-              appliedRemoteUpdate = true;
-              this.setStatus({ state: 'syncing', message: null });
-            }
+            diff = Y.encodeStateAsUpdate(this.doc, body);
           } catch {
-            decryptionFailed = true;
-            this.decryptionError = true;
-            this.setStatus({ state: 'error', message: 'A peer sent an update that could not be decrypted.' });
+            this.setStatus({ state: 'error', message: 'A peer sent an invalid sync state vector.' });
+            return;
+          }
+          if (isNonEmptyYjsUpdate(diff)) {
+            this.setStatus({ state: 'syncing', message: null });
+            await this.sendDeltaToPeer(peerId, diff);
+          }
+          if (!this.greetedPeers.has(peerId)) {
+            await this.sendHelloToPeer(peerId);
+          }
+          this.setStatus({ state: this.totalPeers() > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
+          return;
+        }
+
+        if (msgType === MSG_DELTA) {
+          let applied = false;
+          this.setStatus({ state: 'syncing', message: null });
+          if (isNonEmptyYjsUpdate(body)) {
+            Y.applyUpdate(this.doc, body, 'remote');
+            applied = true;
+          }
+          if (this.localMutationVersion === mutationVersion) {
+            if (applied) await this.materializeRemoteInternal();
+          } else {
+            this.localSyncQueued = true;
+            shouldRebase = true;
           }
         }
-        if (this.localMutationVersion === mutationVersion) {
-          if (!decryptionFailed && appliedRemoteUpdate) await this.materializeRemoteInternal();
-        } else this.localSyncQueued = true;
+      } catch (error) {
+        this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
       } finally {
         this.applyingRemote = false;
-        if (this.disposed || this.credentials !== credentials) {
+        if (!shouldRebase || this.disposed || this.credentials !== credentials) {
           localBaseline?.destroy();
           localBaseline = null;
         }
@@ -321,7 +419,9 @@ export class P2PSyncEngine {
       if (this.localSyncQueued && localBaseline) await this.flushQueuedLocal(localBaseline, baselineVector);
       else localBaseline?.destroy();
     }).catch((error: unknown) => {
-      this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
+      if (!this.disposed && this.credentials === credentials) {
+        this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
+      }
     });
   }
 
@@ -356,114 +456,101 @@ export class P2PSyncEngine {
     }
   }
 
-  private async publishUpdate(update: Uint8Array): Promise<void> {
-    const key = this.roomKey;
-    const envelopes = this.envelopes;
-    if (!key || !envelopes || this.disposed || update.byteLength === 0) return;
-    if (update.byteLength <= MAX_ENVELOPE_BYTES) {
-      const envelope = await encryptP2PUpdate(update, key);
-      if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
-      this.seen.add(envelope.id);
-      envelopes.push([envelope]);
-      return;
+  private handlePeerJoined(source: 'webrtc' | 'peerjs', peerId: string): void {
+    if (this.disposed) return;
+    if (source === 'webrtc') {
+      this.webrtcPeers.add(peerId);
+      if (this.peerJsTimer) {
+        clearTimeout(this.peerJsTimer);
+        this.peerJsTimer = null;
+      }
+    } else {
+      this.peerJsPeers.add(peerId);
     }
-    const batchId = randomBatchId();
-    const partCount = Math.ceil(update.byteLength / MAX_ENVELOPE_BYTES);
-    const batch: ChunkedEncryptedUpdate[] = [];
-    for (let partIndex = 0; partIndex < partCount; partIndex += 1) {
-      const start = partIndex * MAX_ENVELOPE_BYTES;
-      const slice = update.subarray(start, Math.min(update.byteLength, start + MAX_ENVELOPE_BYTES));
-      const base = await encryptP2PUpdate(slice, key);
-      if (this.disposed || this.roomKey !== key || this.envelopes !== envelopes) return;
-      const envelope: ChunkedEncryptedUpdate = { ...base, batchId, partIndex, partCount };
-      this.seen.add(envelope.id);
-      batch.push(envelope);
-    }
-    this.wire.transact(() => {
-      envelopes.push(batch);
+    this.greetedPeers.delete(peerId);
+    const peers = this.totalPeers();
+    this.setStatus({
+      state: 'syncing',
+      peers,
+      lastSyncedAt: this.status.lastSyncedAt ?? Date.now(),
+      message: null,
     });
+    // Flush any edits made while offline, then initiate 1-RTT State-Vector diff handshake.
+    void this.pollLocal(false).then(() => this.sendHelloToPeer(peerId));
   }
 
-  private async publishSnapshot(force = false): Promise<void> {
-    if (!this.roomKey || !this.credentials) return;
-    const stateKey = bytesToBase64(Y.encodeStateVector(this.doc));
-    if (!force && this.lastPublishedStateKey === stateKey) {
-      this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
-      return;
+  private handlePeerLeft(source: 'webrtc' | 'peerjs', peerId: string): void {
+    if (source === 'webrtc') this.webrtcPeers.delete(peerId);
+    else this.peerJsPeers.delete(peerId);
+    this.greetedPeers.delete(peerId);
+    const peers = this.totalPeers();
+    this.setStatus({
+      state: peers > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline',
+      peers,
+      message: null,
+    });
+    if (peers === 0 && !this.peerJs && !this.peerJsTimer && this.shouldUsePeerJsFallback()) {
+      this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2500);
     }
-    this.lastPublishedStateKey = stateKey;
-    await this.publishUpdate(Y.encodeStateAsUpdate(this.doc));
-    this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
   }
 
-  private startProvider(): void {
-    if (!this.credentials || this.provider) return;
+  private shouldUsePeerJsFallback(): boolean {
+    if (!this.credentials) return false;
+    // When the user explicitly configures a custom/local signaling URL (e.g. LAN or local test),
+    // stay on their configured signaling server instead of dialing PeerJS's public cloud broker.
+    return !this.credentials.signalingUrls || this.credentials.signalingUrls.length === 0;
+  }
+
+  private startTransports(): void {
+    if (!this.credentials || this.webrtc) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.setStatus({ state: 'offline', peers: 0, message: null });
       return;
     }
-    const provider = new WebrtcProvider(p2pRoomName(this.credentials.roomId), this.wire, {
-      password: this.credentials.encryptionKey,
-      signaling: SIGNALING_SERVERS,
-      maxConns: 40,
-      peerOpts: { config: { iceServers: STUN_SERVERS.map((urls) => ({ urls })) } },
+    const signalingUrls = resolveSignalingUrls(this.credentials.signalingUrls);
+    const iceServers = resolveIceServers(this.credentials.iceServers);
+    const transport = new WebRtcRoomTransport({
+      roomTopic: p2pRoomName(this.credentials.roomId),
+      signalingUrls,
+      iceServers,
+      onPeerConnected: (peerId) => this.handlePeerJoined('webrtc', peerId),
+      onPeerDisconnected: (peerId) => this.handlePeerLeft('webrtc', peerId),
+      onMessage: (peerId, payload) => this.handleIncomingPacket(peerId, payload),
+      onSignalingStatus: (connected) => {
+        if (this.disposed) return;
+        const peers = this.totalPeers();
+        this.setStatus({
+          state: peers > 0 ? 'synced' : connected || navigator.onLine ? 'waiting' : 'offline',
+          peers,
+          message: null,
+        });
+      },
+      onError: (message) => this.setStatus({ state: 'error', message }),
     });
-    this.provider = provider;
-    provider.on('status', ({ connected }) => {
-      if (connected) {
-        this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', message: null });
-        void this.publishSnapshot();
-      } else {
-        this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', message: null });
-      }
-    });
-    provider.on('synced', ({ synced }) => {
-      if (synced && this.status.peers > 0) this.setStatus({ state: 'synced', lastSyncedAt: Date.now(), message: null });
-    });
-    provider.on('peers', ({ added, removed, webrtcPeers, bcPeers }) => {
-      this.yWebrtcPeers = new Set([...webrtcPeers, ...bcPeers]).size;
-      const peers = Math.max(this.yWebrtcPeers, this.peerJsPeers);
-      if (peers > 0 && this.peerJsTimer) {
-        clearTimeout(this.peerJsTimer);
-        this.peerJsTimer = null;
-      }
-      this.setStatus({ state: peers > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline', peers, lastSyncedAt: peers > 0 ? this.status.lastSyncedAt ?? Date.now() : this.status.lastSyncedAt, message: null });
-      if (added.length > 0) void this.pollLocal(false).then(() => this.publishSnapshot(true));
-      if (removed.length > 0 && peers === 0) {
-        this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
-        if (!this.peerJs && !this.peerJsTimer) this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2000);
-      }
-    });
-    this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2000);
+    this.webrtc = transport;
+    transport.start();
+    this.setStatus({ state: 'waiting', peers: this.totalPeers(), message: null });
+    if (this.shouldUsePeerJsFallback()) {
+      this.peerJsTimer = setTimeout(() => this.startPeerJsFallback(), 2500);
+    }
   }
 
   private startPeerJsFallback(): void {
     this.peerJsTimer = null;
-    if (!this.credentials || this.peerJs || this.yWebrtcPeers > 0 || this.disposed) return;
+    if (!this.credentials || this.peerJs || this.webrtcPeers.size > 0 || this.disposed) return;
+    const iceServers = resolveIceServers(this.credentials.iceServers);
     this.peerJs = new PeerJsRoomTransport({
       roomId: this.credentials.roomId,
-      doc: this.wire,
-      iceServers: STUN_SERVERS.map((urls) => ({ urls })),
-      onPeers: (peers) => {
-        const previous = this.peerJsPeers;
-        this.peerJsPeers = peers;
-        const total = Math.max(peers, this.yWebrtcPeers);
-        this.setStatus({
-          state: total > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline',
-          peers: total,
-          lastSyncedAt: total > 0 ? this.status.lastSyncedAt ?? Date.now() : this.status.lastSyncedAt,
-          message: null,
-        });
-        if (peers > previous) {
-          void this.pollLocal(true).then(() => this.publishSnapshot(true));
-        }
-      },
+      iceServers,
+      onPeerConnected: (peerId) => this.handlePeerJoined('peerjs', peerId),
+      onPeerDisconnected: (peerId) => this.handlePeerLeft('peerjs', peerId),
+      onMessage: (peerId, payload) => this.handleIncomingPacket(peerId, payload),
       onError: (message) => this.setStatus({ state: 'error', message }),
     });
     this.peerJs.start();
   }
 
-  private stopProvider(): void {
+  private stopTransports(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
     if (this.persistTimer) clearTimeout(this.persistTimer);
@@ -473,16 +560,15 @@ export class P2PSyncEngine {
     this.peerJsTimer = null;
     this.peerJs?.stop();
     this.peerJs = null;
-    this.yWebrtcPeers = 0;
-    this.peerJsPeers = 0;
+    this.webrtc?.stop();
+    this.webrtc = null;
+    this.webrtcPeers.clear();
+    this.peerJsPeers.clear();
+    this.greetedPeers.clear();
     this.pollTimer = null;
     this.keepaliveTimer = null;
     this.persistTimer = null;
-    this.provider?.destroy();
-    this.provider = null;
     this.doc.off('update', this.handleDocUpdate);
-    this.envelopes?.unobserveDeep(this.handleWireChange);
-    this.envelopes = null;
   }
 
   private async persistNow(): Promise<void> {
@@ -496,7 +582,8 @@ export class P2PSyncEngine {
     if (!this.credentials || this.persistTimer) return;
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
-      const roomId = this.credentials!.roomId;
+      if (!this.credentials) return;
+      const roomId = this.credentials.roomId;
       void this.store.saveState(roomId, Y.encodeStateAsUpdate(this.doc)).catch(() => undefined);
     }, 300);
   }
@@ -511,7 +598,7 @@ export class P2PSyncEngine {
         this.lastSyncedToken = await this.store.changeToken();
         this.localDirty = false;
       }
-      this.setStatus({ state: this.status.peers > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
+      this.setStatus({ state: this.totalPeers() > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
       window.dispatchEvent(new Event('al-dafter:p2p-synced'));
     } catch (error) {
       this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
@@ -554,7 +641,9 @@ export class P2PSyncEngine {
       if (this.applyingRemote) return;
       await this.pollLocalInternal(force);
     }).catch((error: unknown) => {
-      if (!this.disposed && this.credentials === credentials) this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
+      if (!this.disposed && this.credentials === credentials) {
+        this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
+      }
     });
     this.localPollQueue = run;
     return run;
@@ -569,30 +658,52 @@ export class P2PSyncEngine {
     }
     if (!this.credentials) return;
     if (this.localDebounceTimer) clearTimeout(this.localDebounceTimer);
+    // Avoid blocking the UI thread while actively typing: wait for a pause before snapshotting,
+    // and defer even longer when no peers are connected (flushed immediately on peer connect or close).
+    const delay = this.totalPeers() > 0 ? this.localDebounceMs : this.offlineDebounceMs;
     this.localDebounceTimer = setTimeout(() => {
       this.localDebounceTimer = null;
       void this.pollLocal(false);
-    }, 150);
+    }, delay);
   };
+
+  /** Immediately flush any pending debounced local edits into the Yjs doc and persist to storage. */
+  async flushLocalNow(): Promise<void> {
+    if (!this.credentials || this.disposed) return;
+    await this.processingIncoming;
+    await this.pollLocal(false);
+    await this.persistNow();
+  }
 
   async forceSync(): Promise<void> {
     if (!this.credentials) return;
-    await this.processingEnvelopes;
-    await this.pollLocal();
+    await this.processingIncoming;
+    await this.pollLocal(true);
     this.setStatus({ state: 'syncing', message: null });
-    await this.publishSnapshot(true);
+    const peerIds = Array.from(new Set([...this.webrtcPeers, ...this.peerJsPeers]));
+    for (const peerId of peerIds) {
+      this.greetedPeers.delete(peerId);
+      await this.sendHelloToPeer(peerId);
+    }
+    await this.persistNow();
+    this.setStatus({ state: peerIds.length > 0 ? 'synced' : 'waiting', lastSyncedAt: Date.now(), message: null });
   }
 
   reconnect(): void {
     if (!this.credentials) return;
     this.decryptionError = false;
-    this.provider?.destroy();
-    this.provider = null;
+    this.webrtc?.stop();
+    this.webrtc = null;
     this.peerJs?.stop();
     this.peerJs = null;
-    this.yWebrtcPeers = 0;
-    this.peerJsPeers = 0;
-    this.startProvider();
+    if (this.peerJsTimer) {
+      clearTimeout(this.peerJsTimer);
+      this.peerJsTimer = null;
+    }
+    this.webrtcPeers.clear();
+    this.peerJsPeers.clear();
+    this.greetedPeers.clear();
+    this.startTransports();
     this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
   }
 
@@ -601,41 +712,48 @@ export class P2PSyncEngine {
       clearTimeout(this.peerJsTimer);
       this.peerJsTimer = null;
     }
-    this.provider?.destroy();
-    this.provider = null;
+    this.webrtc?.stop();
+    this.webrtc = null;
     this.peerJs?.stop();
     this.peerJs = null;
-    this.yWebrtcPeers = 0;
-    this.peerJsPeers = 0;
+    this.webrtcPeers.clear();
+    this.peerJsPeers.clear();
+    this.greetedPeers.clear();
     this.setStatus({ state: 'offline', peers: 0, message: null });
   };
 
   private readonly handleOnline = (): void => {
     if (!navigator.onLine) return;
     if (!this.credentials) {
-      this.setStatus({ state: 'offline', message: null });
+      this.setStatus({ state: 'offline', peers: 0, message: null });
       return;
     }
-    if (this.provider) this.reconnect();
+    if (this.webrtc) this.reconnect();
     else {
-      this.startProvider();
-      this.setStatus({ state: 'waiting', message: null });
+      this.startTransports();
+      this.setStatus({ state: 'waiting', peers: 0, message: null });
     }
   };
 
   handleSystemResume(): void {
     if (this.disposed || !this.credentials || !navigator.onLine) return;
-    const activePeers = Math.max(this.yWebrtcPeers, this.peerJsPeers);
-    if (activePeers > 0) {
-      void this.pollLocal(false).then(() => this.publishSnapshot());
-    } else if (this.provider) {
+    if (this.totalPeers() > 0) {
+      void this.forceSync();
+    } else if (this.webrtc) {
       this.reconnect();
     }
   }
 
   private readonly handleVisibilityChange = (): void => {
-    if (this.disposed || !this.credentials || document.visibilityState !== 'visible') return;
-    this.handleSystemResume();
+    if (this.disposed || !this.credentials) return;
+    if (document.visibilityState === 'hidden') {
+      // Flush debounced local edits immediately when backgrounding so no edits are lost.
+      void this.flushLocalNow();
+      return;
+    }
+    if (document.visibilityState === 'visible') {
+      this.handleSystemResume();
+    }
   };
 
   private setStatus(patch: Partial<P2PSyncStatus>): void {
@@ -648,9 +766,8 @@ export class P2PSyncEngine {
 
   dispose(): void {
     this.disposed = true;
-    this.stopProvider();
+    this.stopTransports();
     this.doc.destroy();
-    this.wire.destroy();
     this.listeners.clear();
     window.removeEventListener('offline', this.handleOffline);
     window.removeEventListener('online', this.handleOnline);

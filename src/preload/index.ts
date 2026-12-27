@@ -8,6 +8,12 @@ const api: ALDafterApi = {
   integrity: () => ipcRenderer.invoke('vault:integrity'),
   backup: () => ipcRenderer.invoke('vault:backup'),
   showBackup: (path) => ipcRenderer.invoke('vault:show-backup', path),
+  backups: {
+    list: () => ipcRenderer.invoke('backups:list'),
+    restore: (idOrPath) => ipcRenderer.invoke('backups:restore', idOrPath),
+    restoreSqliteFile: () => ipcRenderer.invoke('backups:restore-sqlite-file'),
+    listAssetIds: () => ipcRenderer.invoke('backups:list-asset-ids'),
+  },
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   linkPreview: (url) => ipcRenderer.invoke('link:preview', url),
   windowChrome: {
@@ -35,6 +41,13 @@ const api: ALDafterApi = {
     hideToTray: () => ipcRenderer.invoke('desktop:hide-to-tray'),
     quit: () => ipcRenderer.invoke('desktop:quit'),
     editAction: (action) => ipcRenderer.invoke('desktop:edit-action', action),
+    showNotification: (input) => ipcRenderer.invoke('desktop:show-notification', input),
+    onNotificationClick: (listener) => {
+      const handler = (_event: unknown, eventId?: string): void => listener(typeof eventId === 'string' ? eventId : undefined);
+      ipcRenderer.on('desktop:notification-clicked', handler);
+      return () => { ipcRenderer.removeListener('desktop:notification-clicked', handler); };
+    },
+    pickImportFolder: () => ipcRenderer.invoke('import:pick-folder'),
     onSystemResume: (listener) => {
       const handler = (): void => listener();
       ipcRenderer.on('app:system-resume', handler);

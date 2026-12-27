@@ -1,8 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type WebContents } from 'electron';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, session, shell, Tray, type WebContents } from 'electron';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, isAbsolute, join, normalize } from 'node:path';
+import { basename, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getDataDir } from '../shared/data/paths.js';
 import { Vault } from '../shared/data/vault.js';
@@ -338,14 +338,76 @@ function createWindow(startHidden = false): void {
     const timer = setTimeout(finish, 2000);
     ipcMain.once('app:flush-before-close-ack', () => { clearTimeout(timer); finish(); });
   });
+  // Default-deny Electron permission handlers: embedded iframes and untrusted
+  // subframes can never silently claim camera, mic, geolocation, USB, or HID.
+  const ALLOWED_APP_PERMISSIONS = new Set(['clipboard-sanitized-write', 'clipboard-read', 'notifications']);
+  const isTrustedAppUrl = (rawUrl: string): boolean => {
+    if (!rawUrl) return false;
+    const clean = rawUrl.split('#')[0]!.split('?')[0]!;
+    if (clean === allowedFileUrl) return true;
+    if (allowedDevUrl && rawUrl.startsWith(new URL(allowedDevUrl).origin)) return true;
+    return false;
+  };
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const requestingUrl = details.requestingUrl || webContents.getURL();
+    callback(isTrustedAppUrl(requestingUrl) && ALLOWED_APP_PERMISSIONS.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    const trusted = requestingOrigin === 'file://' || Boolean(allowedDevUrl && requestingOrigin === new URL(allowedDevUrl).origin);
+    return trusted && ALLOWED_APP_PERMISSIONS.has(permission);
+  });
+
+  // Finalize renderer blob/anchor downloads directly into the OS Downloads folder
+  // with collision-safe filenames so exports never stall waiting on a hidden save prompt
+  // or leave orphan .tmp files behind.
+  session.defaultSession.removeAllListeners('will-download');
+  session.defaultSession.on('will-download', (_event, item) => {
+    try {
+      const downloadsDir = app.getPath('downloads');
+      mkdirSync(downloadsDir, { recursive: true });
+      const rawName = basename(item.getFilename() || 'al-dafter-export').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+      const safeName = rawName && rawName !== '.' && rawName !== '..' ? rawName : 'al-dafter-export';
+      const dot = safeName.lastIndexOf('.');
+      const stem = dot > 0 ? safeName.slice(0, dot) : safeName;
+      const ext = dot > 0 ? safeName.slice(dot) : '';
+      let targetPath = join(downloadsDir, safeName);
+      let suffix = 1;
+      while (existsSync(targetPath) && suffix < 1000) {
+        targetPath = join(downloadsDir, `${stem} (${suffix})${ext}`);
+        suffix += 1;
+      }
+      const rel = relative(resolve(downloadsDir), resolve(targetPath));
+      if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+        item.cancel();
+        return;
+      }
+      item.setSavePath(targetPath);
+    } catch {
+      // Fall back to Electron's default download handling if downloadsDir is unavailable.
+    }
+  });
+
   // A file:// page sends no Referer (or a file Origin), which makes YouTube
   // refuse the player with Error 152/153. Scope a neutral HTTPS app identity
-  // to the player hosts and to user-pasted web embeds; never spoof a host.
+  // strictly to known player/embed hosts; never spoof arbitrary hosts.
+  const ALLOWED_EMBED_HOSTS = [
+    'youtube.com', 'www.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com',
+    'vimeo.com', 'player.vimeo.com', 'loom.com', 'www.loom.com',
+    'figma.com', 'www.figma.com', 'embed.figma.com',
+    'codepen.io', 'codesandbox.io', 'miro.com', 'excalidraw.com',
+    'open.spotify.com', 'w.soundcloud.com', 'docs.google.com', 'maps.google.com', 'gist.github.com',
+  ];
+  const isAllowedEmbedHost = (rawUrl: string): boolean => {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase();
+      return ALLOWED_EMBED_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+    } catch {
+      return false;
+    }
+  };
   session.defaultSession.webRequest.onBeforeSendHeaders(
-    { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*', 'http://*/*', 'https://*/*'] },
+    { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://player.vimeo.com/*'] },
     (details, callback) => {
-      const isPlayerHost = /youtube(-nocookie)?\.com/i.test(details.url) || details.url.includes('player.vimeo.com');
-      if (!isPlayerHost && details.resourceType !== 'subFrame') { callback({ requestHeaders: details.requestHeaders }); return; }
       const requestHeaders = details.requestHeaders;
       requestHeaders.Referer = details.url.includes('vimeo') ? 'https://vimeo.com/' : 'https://al-dafter.app/';
       for (const key of Object.keys(requestHeaders)) {
@@ -354,13 +416,15 @@ function createWindow(startHidden = false): void {
       callback({ requestHeaders });
     },
   );
-  // Web embeds: the user pasted the URL into their own page, so drop the
-  // anti-framing headers (X-Frame-Options / CSP frame-ancestors) on sub-frame
-  // responses only. Every other CSP directive of the framed site still applies.
+  // Only drop anti-framing headers on allowlisted embed providers (not every site
+  // on the internet) so third-party clickjacking protections stay intact.
   session.defaultSession.webRequest.onHeadersReceived(
-    { urls: ['http://*/*', 'https://*/*'] },
+    { urls: ['https://*/*'] },
     (details, callback) => {
-      if (details.resourceType !== 'subFrame' || !details.responseHeaders) { callback({ responseHeaders: details.responseHeaders }); return; }
+      if (details.resourceType !== 'subFrame' || !details.responseHeaders || !isAllowedEmbedHost(details.url)) {
+        callback({ responseHeaders: details.responseHeaders });
+        return;
+      }
       const responseHeaders = { ...details.responseHeaders };
       for (const key of Object.keys(responseHeaders)) {
         const lower = key.toLowerCase();
@@ -448,26 +512,120 @@ function agentConfig(): AgentAccessConfig {
   };
 }
 
+function assertTrustedSender(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): void {
+  const frameUrl = event.senderFrame?.url || event.sender.getURL();
+  const expectedFile = pathToFileURL(join(rendererRoot, 'index.html')).href;
+  const cleanUrl = frameUrl.split('#')[0]!.split('?')[0]!;
+  if (cleanUrl === expectedFile) return;
+  if (process.env.ELECTRON_RENDERER_URL) {
+    try {
+      if (new URL(frameUrl).origin === new URL(process.env.ELECTRON_RENDERER_URL).origin) return;
+    } catch { /* fall through */ }
+  }
+  throw new Error('Untrusted IPC sender rejected.');
+}
+
+function handleTrusted<T extends unknown[], R>(
+  channel: string,
+  handler: (event: Electron.IpcMainInvokeEvent, ...args: T) => R,
+): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedSender(event);
+    return handler(event, ...(args as T));
+  });
+}
+
 function registerIpc(): void {
   cleanupTempPreviews(24 * 60 * 60 * 1000);
-  ipcMain.handle('vault:status', () => requireVault().status());
-  ipcMain.handle('vault:change-version', () => requireVault().getChangeVersion());
-  ipcMain.handle('vault:integrity', () => requireVault().integrityCheck());
-  ipcMain.handle('vault:backup', () => {
+  handleTrusted('vault:status', () => requireVault().status());
+  handleTrusted('vault:change-version', () => requireVault().getChangeVersion());
+  handleTrusted('vault:integrity', () => requireVault().integrityCheck());
+  handleTrusted('vault:backup', () => {
     const path = requireVault().backup();
     return { path, createdAt: Date.now() };
   });
-  ipcMain.handle('vault:show-backup', (_event, path: string) => shell.showItemInFolder(path));
-  ipcMain.handle('app:open-external', (_event, url: string) => {
+  handleTrusted('vault:show-backup', (_event, rawPath: unknown) => {
+    if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.includes('\0')) {
+      throw new Error('Invalid backup path.');
+    }
+    const backupsRoot = resolve(dataDir, 'backups');
+    const resolvedTarget = resolve(rawPath);
+    const rel = relative(backupsRoot, resolvedTarget);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !existsSync(resolvedTarget)) {
+      throw new Error('Backup path must reside inside the AL-Dafter backups folder.');
+    }
+    shell.showItemInFolder(resolvedTarget);
+  });
+  const restoreVaultFromSqlite = (sourcePath: string): { safetyBackupPath: string } => {
+    Vault.validateBackupFile(sourcePath);
+    const current = requireVault();
+    const targetDbPath = current.path;
+    const safetyBackupPath = current.backup();
+    current.close();
+    vault = null;
+    try {
+      for (const sidecar of [`${targetDbPath}-wal`, `${targetDbPath}-shm`]) {
+        if (existsSync(sidecar)) rmSync(sidecar, { force: true });
+      }
+      copyFileSync(sourcePath, targetDbPath);
+      const reopened = Vault.open(dataDir);
+      if (reopened.integrityCheck() !== 'ok') {
+        reopened.close();
+        throw new Error('Restored vault failed integrity verification.');
+      }
+      vault = reopened;
+      refreshTrayMenu();
+      return { safetyBackupPath };
+    } catch (error) {
+      try {
+        for (const sidecar of [`${targetDbPath}-wal`, `${targetDbPath}-shm`]) {
+          if (existsSync(sidecar)) rmSync(sidecar, { force: true });
+        }
+        copyFileSync(safetyBackupPath, targetDbPath);
+        vault = Vault.open(dataDir);
+      } catch {
+        // Leave vault null if rollback also failed; surfaced to caller.
+      }
+      throw error;
+    }
+  };
+  handleTrusted('backups:list', () => requireVault().listBackups());
+  handleTrusted('backups:list-asset-ids', () => requireVault().listAssetMetadata());
+  handleTrusted('backups:restore', (_event, rawPath: unknown) => {
+    if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.includes('\0')) {
+      throw new Error('Invalid backup path.');
+    }
+    const backupsRoot = resolve(dataDir, 'backups');
+    const resolvedTarget = resolve(rawPath);
+    const rel = relative(backupsRoot, resolvedTarget);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !existsSync(resolvedTarget)) {
+      throw new Error('Backup must reside inside the AL-Dafter backups folder.');
+    }
+    return restoreVaultFromSqlite(resolvedTarget);
+  });
+  handleTrusted('backups:restore-sqlite-file', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const picked = await dialog.showOpenDialog(win!, {
+      title: 'Restore AL-Dafter vault from a SQLite backup',
+      properties: ['openFile'],
+      filters: [{ name: 'AL-Dafter SQLite Backup', extensions: ['sqlite', 'db'] }],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const sourcePath = normalize(picked.filePaths[0]);
+    const { safetyBackupPath } = restoreVaultFromSqlite(sourcePath);
+    return { safetyBackupPath, sourcePath };
+  });
+  handleTrusted('app:open-external', (_event, url: string) => {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only web links can be opened.');
     return shell.openExternal(parsed.href);
   });
-  ipcMain.handle('link:preview', (_event, url: unknown) => {
+  handleTrusted('link:preview', (_event, url: unknown) => {
     if (typeof url !== 'string' || !url.trim()) throw new Error('A URL is required.');
     return fetchLinkPreview(url);
   });
   ipcMain.on('window:set-titlebar-theme', (event, theme: unknown) => {
+    try { assertTrustedSender(event); } catch { return; }
     if (theme !== 'dark' && theme !== 'light') return;
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win.isDestroyed() || typeof win.setTitleBarOverlay !== 'function') return;
@@ -482,14 +640,14 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('pages:list', async (event, includeTrashed: boolean) => {
+  handleTrusted('pages:list', async (event, includeTrashed: boolean) => {
     if (process.env.AL_DAFTER_TEST_FAIL_PAGE_LIST_ONCE === '1' && !testPageListFailed && event.sender.getURL().includes('refresh-failure-test')) {
       testPageListFailed = true;
       throw new Error('Temporary page list refresh failure');
     }
     return requireVault().listPages(includeTrashed);
   });
-  ipcMain.handle('pages:get', async (event, payload: { id: string; includeTrashed?: boolean }) => {
+  handleTrusted('pages:get', async (event, payload: { id: string; includeTrashed?: boolean }) => {
     const id = payload.id;
     if (process.env.AL_DAFTER_TEST_FAIL_PAGE_OPEN_ONCE === '1' && !testPageOpenFailed && event.sender.getURL().includes('open-failure-test')) {
       testPageOpenFailed = true;
@@ -505,24 +663,25 @@ function registerIpc(): void {
     }
     return requireVault().getPage(id, payload.includeTrashed);
   });
-  ipcMain.handle('pages:create', (_event, input: { title: string; icon?: string; parentId?: string | null }) => requireVault().createPage(input));
-  ipcMain.handle('pages:import', (_event, input: Parameters<Vault['importPage']>[0]) => requireVault().importPage(input));
-  ipcMain.handle('pages:update', async (_event, payload: { id: string; patch: Parameters<Vault['updatePage']>[1] }) => {
+  handleTrusted('pages:create', (_event, input: { title: string; icon?: string; parentId?: string | null }) => requireVault().createPage(input));
+  handleTrusted('pages:import', (_event, input: Parameters<Vault['importPage']>[0]) => requireVault().importPage(input));
+  handleTrusted('pages:update', async (_event, payload: { id: string; patch: Parameters<Vault['updatePage']>[1] }) => {
     const testDelay = Number(process.env.AL_DAFTER_TEST_PAGE_DELAY_MS ?? 0);
     if (Number.isFinite(testDelay) && testDelay > 0) {
       await new Promise((resolve) => setTimeout(resolve, testDelay));
     }
     return requireVault().updatePage(payload.id, payload.patch);
   });
-  ipcMain.handle('pages:move', (_event, payload: { id: string; parentId: string | null; position?: number | null }) => requireVault().movePage(payload.id, payload.parentId, payload.position));
-  ipcMain.handle('pages:trash', (_event, id: string) => requireVault().trashPage(id));
-  ipcMain.handle('pages:restore', (_event, id: string) => requireVault().restorePage(id));
-  ipcMain.handle('pages:delete', (_event, id: string) => requireVault().deletePage(id));
-  ipcMain.handle('pages:empty-trash', () => requireVault().emptyTrash());
+  handleTrusted('pages:move', (_event, payload: { id: string; parentId: string | null; position?: number | null }) => requireVault().movePage(payload.id, payload.parentId, payload.position));
+  handleTrusted('pages:trash', (_event, id: string) => requireVault().trashPage(id));
+  handleTrusted('pages:restore', (_event, id: string) => requireVault().restorePage(id));
+  handleTrusted('pages:delete', (_event, id: string) => requireVault().deletePage(id));
+  handleTrusted('pages:empty-trash', () => requireVault().emptyTrash());
 
-  ipcMain.handle('blocks:get', (_event, id: string) => requireVault().getBlock(id));
+  handleTrusted('blocks:get', (_event, id: string) => requireVault().getBlock(id));
   ipcMain.on('blocks:flush', (event, pending: Array<{ id: string; content: string; kind?: BlockKind; checked?: boolean; data?: Record<string, unknown>; expectedRevision?: number; reconcile?: { content: string; kind: BlockKind; checked: boolean; data?: Record<string, unknown> } }>) => {
     try {
+      assertTrustedSender(event);
       const revisions: Record<string, number> = {};
       for (const block of pending) {
         let updated;
@@ -545,8 +704,8 @@ function registerIpc(): void {
       event.returnValue = { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
-  ipcMain.handle('blocks:insert', (_event, payload: { pageId: string; blocks: Parameters<Vault['insertBlocks']>[1] }) => requireVault().insertBlocks(payload.pageId, payload.blocks));
-  ipcMain.handle('blocks:update', async (_event, payload: { id: string; patch: Parameters<Vault['updateBlock']>[1] }) => {
+  handleTrusted('blocks:insert', (_event, payload: { pageId: string; blocks: Parameters<Vault['insertBlocks']>[1] }) => requireVault().insertBlocks(payload.pageId, payload.blocks));
+  handleTrusted('blocks:update', async (_event, payload: { id: string; patch: Parameters<Vault['updateBlock']>[1] }) => {
     if (process.env.AL_DAFTER_TEST_FAIL_BLOCK_ONCE === '1' && !testBlockSaveFailed) {
       testBlockSaveFailed = true;
       throw new Error('Temporary save failure');
@@ -563,13 +722,13 @@ function registerIpc(): void {
     }
     return updated;
   });
-  ipcMain.handle('blocks:move', (_event, payload: { id: string; afterId: string | null; options?: Parameters<Vault['moveBlock']>[2] }) => requireVault().moveBlock(payload.id, payload.afterId, payload.options));
-  ipcMain.handle('blocks:delete', (_event, id: string) => requireVault().deleteBlock(id));
+  handleTrusted('blocks:move', (_event, payload: { id: string; afterId: string | null; options?: Parameters<Vault['moveBlock']>[2] }) => requireVault().moveBlock(payload.id, payload.afterId, payload.options));
+  handleTrusted('blocks:delete', (_event, id: string) => requireVault().deleteBlock(id));
 
-  ipcMain.handle('search:query', (_event, payload: { query: string; limit?: number; includeTrashed?: boolean }) => requireVault().search(payload.query, payload.limit, null, payload.includeTrashed));
-  ipcMain.handle('backlinks:list', (_event, pageId: string) => requireVault().backlinks(pageId));
-  ipcMain.handle('graph:links', () => requireVault().graphLinks());
-  ipcMain.handle('export:print-pdf', async (_event, payload: { html: string; fileName: string }) => {
+  handleTrusted('search:query', (_event, payload: { query: string; limit?: number; includeTrashed?: boolean }) => requireVault().search(payload.query, payload.limit, null, payload.includeTrashed));
+  handleTrusted('backlinks:list', (_event, pageId: string) => requireVault().backlinks(pageId));
+  handleTrusted('graph:links', () => requireVault().graphLinks());
+  handleTrusted('export:print-pdf', async (_event, payload: { html: string; fileName: string }) => {
     const result = await dialog.showSaveDialog({
       title: 'Export page as PDF',
       defaultPath: `${payload.fileName.replace(/\.pdf$/i, '')}.pdf`,
@@ -578,7 +737,7 @@ function registerIpc(): void {
     if (result.canceled || !result.filePath) return null;
     const printWindow = new BrowserWindow({
       show: false,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, javascript: false },
     });
     try {
       await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(payload.html)}`);
@@ -589,39 +748,39 @@ function registerIpc(): void {
       printWindow.destroy();
     }
   });
-  ipcMain.handle('databases:list', () => requireVault().listDatabases());
-  ipcMain.handle('databases:get', (_event, id: string) => requireVault().getDatabase(id));
-  ipcMain.handle('databases:create', (_event, input: Parameters<Vault['createDatabase']>[0]) => requireVault().createDatabase(input));
-  ipcMain.handle('databases:set-view', (_event, payload: { id: string; viewType: Parameters<Vault['setDatabaseView']>[1]; viewConfig?: Record<string, unknown> }) => requireVault().setDatabaseView(payload.id, payload.viewType, payload.viewConfig));
-  ipcMain.handle('databases:update', (_event, payload: { id: string; patch: Parameters<Vault['updateDatabase']>[1] }) => requireVault().updateDatabase(payload.id, payload.patch));
-  ipcMain.handle('databases:update-columns', (_event, payload: { id: string; columns: Parameters<Vault['updateDatabaseColumns']>[1]; expectedUpdatedAt?: number }) => requireVault().updateDatabaseColumns(payload.id, payload.columns, payload.expectedUpdatedAt));
-  ipcMain.handle('databases:delete', (_event, id: string) => requireVault().deleteDatabase(id));
-  ipcMain.handle('databaseRows:add', (_event, payload: { databaseId: string; cells?: Record<string, string | number | boolean | null>; appearance?: { cover?: string | null; icon?: string | null } }) => requireVault().addDatabaseRow(payload.databaseId, payload.cells, payload.appearance));
-  ipcMain.handle('databaseRows:update', (_event, payload: { id: string; cells: Record<string, string | number | boolean | null>; expectedRevision?: number; appearance?: { cover?: string | null; icon?: string | null } }) => {
+  handleTrusted('databases:list', () => requireVault().listDatabases());
+  handleTrusted('databases:get', (_event, id: string) => requireVault().getDatabase(id));
+  handleTrusted('databases:create', (_event, input: Parameters<Vault['createDatabase']>[0]) => requireVault().createDatabase(input));
+  handleTrusted('databases:set-view', (_event, payload: { id: string; viewType: Parameters<Vault['setDatabaseView']>[1]; viewConfig?: Record<string, unknown> }) => requireVault().setDatabaseView(payload.id, payload.viewType, payload.viewConfig));
+  handleTrusted('databases:update', (_event, payload: { id: string; patch: Parameters<Vault['updateDatabase']>[1] }) => requireVault().updateDatabase(payload.id, payload.patch));
+  handleTrusted('databases:update-columns', (_event, payload: { id: string; columns: Parameters<Vault['updateDatabaseColumns']>[1]; expectedUpdatedAt?: number }) => requireVault().updateDatabaseColumns(payload.id, payload.columns, payload.expectedUpdatedAt));
+  handleTrusted('databases:delete', (_event, id: string) => requireVault().deleteDatabase(id));
+  handleTrusted('databaseRows:add', (_event, payload: { databaseId: string; cells?: Record<string, string | number | boolean | null>; appearance?: { cover?: string | null; icon?: string | null } }) => requireVault().addDatabaseRow(payload.databaseId, payload.cells, payload.appearance));
+  handleTrusted('databaseRows:update', (_event, payload: { id: string; cells: Record<string, string | number | boolean | null>; expectedRevision?: number; appearance?: { cover?: string | null; icon?: string | null } }) => {
     if (process.env.AL_DAFTER_TEST_FAIL_ROW_UPDATE_ONCE === '1' && !testRowUpdateFailed && payload.cells.status === 'Ideas') {
       testRowUpdateFailed = true;
       throw new Error('Temporary database row save failure');
     }
     return requireVault().updateDatabaseRow(payload.id, payload.cells, payload.expectedRevision, payload.appearance);
   });
-  ipcMain.handle('databaseRows:delete', (_event, id: string) => requireVault().deleteDatabaseRow(id));
+  handleTrusted('databaseRows:delete', (_event, id: string) => requireVault().deleteDatabaseRow(id));
 
-  ipcMain.handle('comments:list', (_event, pageId: string) => requireVault().listComments(pageId));
-  ipcMain.handle('comments:add', (_event, payload: { pageId: string; content: string; parentId?: string | null; anchor?: { blockId: string; text: string } | null }) => requireVault().addComment(payload.pageId, payload.content, payload.parentId ?? null, payload.anchor ?? null));
-  ipcMain.handle('comments:update', (_event, payload: { id: string; content: string }) => requireVault().updateComment(payload.id, payload.content));
-  ipcMain.handle('comments:resolve', (_event, payload: { id: string; resolved: boolean }) => requireVault().setCommentResolved(payload.id, payload.resolved));
-  ipcMain.handle('comments:delete', (_event, id: string) => requireVault().deleteComment(id));
-  ipcMain.handle('comments:toggle-reaction', (_event, payload: { commentId: string; emoji: string; user: string }) => requireVault().toggleCommentReaction(payload.commentId, payload.emoji, payload.user));
+  handleTrusted('comments:list', (_event, pageId: string) => requireVault().listComments(pageId));
+  handleTrusted('comments:add', (_event, payload: { pageId: string; content: string; parentId?: string | null; anchor?: { blockId: string; text: string } | null }) => requireVault().addComment(payload.pageId, payload.content, payload.parentId ?? null, payload.anchor ?? null));
+  handleTrusted('comments:update', (_event, payload: { id: string; content: string }) => requireVault().updateComment(payload.id, payload.content));
+  handleTrusted('comments:resolve', (_event, payload: { id: string; resolved: boolean }) => requireVault().setCommentResolved(payload.id, payload.resolved));
+  handleTrusted('comments:delete', (_event, id: string) => requireVault().deleteComment(id));
+  handleTrusted('comments:toggle-reaction', (_event, payload: { commentId: string; emoji: string; user: string }) => requireVault().toggleCommentReaction(payload.commentId, payload.emoji, payload.user));
 
-  ipcMain.handle('settings:get', (_event, payload: { key: string; fallback: unknown }) => requireVault().getSetting(payload.key, payload.fallback));
-  ipcMain.handle('settings:set', (_event, payload: { key: string; value: unknown }) => {
+  handleTrusted('settings:get', (_event, payload: { key: string; fallback: unknown }) => requireVault().getSetting(payload.key, payload.fallback));
+  handleTrusted('settings:set', (_event, payload: { key: string; value: unknown }) => {
     requireVault().setSetting(payload.key, payload.value);
     if (payload.key === 'app-settings') {
       applyLaunchAtLogin(readDesktopPrefs().launchAtLogin);
       refreshTrayMenu();
     }
   });
-  ipcMain.handle('settings:merge', async (event, payload: { key: string; patch: unknown; fallback: unknown }) => {
+  handleTrusted('settings:merge', async (event, payload: { key: string; patch: unknown; fallback: unknown }) => {
     if (process.env.AL_DAFTER_TEST_FAIL_SETTINGS_ONCE === '1' && !testSettingsMergeFailed && event.sender.getURL().includes('settings-failure-test')) {
       testSettingsMergeFailed = true;
       throw new Error('Temporary settings save failure');
@@ -637,15 +796,15 @@ function registerIpc(): void {
     }
     return merged;
   });
-  ipcMain.handle('agent:config', () => agentConfig());
-  ipcMain.handle('assets:put-chunk', (_event, input: Parameters<Vault['putAssetChunk']>[0]) => requireVault().putAssetChunk(input));
-  ipcMain.handle('assets:get', (_event, id: string) => requireVault().getAsset(id));
-  ipcMain.handle('assets:get-bytes', (_event, id: string) => {
+  handleTrusted('agent:config', () => agentConfig());
+  handleTrusted('assets:put-chunk', (_event, input: Parameters<Vault['putAssetChunk']>[0]) => requireVault().putAssetChunk(input));
+  handleTrusted('assets:get', (_event, id: string) => requireVault().getAsset(id));
+  handleTrusted('assets:get-bytes', (_event, id: string) => {
     const result = requireVault().getAssetBinary(id);
     return result ? { mime: result.mime, size: result.size, bytes: new Uint8Array(result.bytes) } : null;
   });
-  ipcMain.handle('assets:resolve', (_event, id: string) => requireVault().resolveAsset(id));
-  ipcMain.handle('assets:open-in-app', async (_event, payload: { id: string; filename: string }) => {
+  handleTrusted('assets:resolve', (_event, id: string) => requireVault().resolveAsset(id));
+  handleTrusted('assets:open-in-app', async (_event, payload: { id: string; filename: string }) => {
     const id = typeof payload?.id === 'string' ? payload.id : '';
     const rawName = typeof payload?.filename === 'string' ? payload.filename : '';
     const cleanName = basename(rawName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
@@ -674,7 +833,7 @@ function registerIpc(): void {
     if (approved.some((item) => normalize(item) === clean)) return clean;
     return null;
   };
-  ipcMain.handle('assets:pick-local-file', async (event) => {
+  handleTrusted('assets:pick-local-file', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined;
     const picked = await dialog.showOpenDialog(win ?? BrowserWindow.getAllWindows()[0]!, {
       title: 'Link a local file (stored on your disk, not copied into SQLite)',
@@ -700,7 +859,7 @@ function registerIpc(): void {
       headBytes: new Uint8Array(headBuf),
     };
   });
-  ipcMain.handle('assets:read-local-file', (_event, rawPath: string) => {
+  handleTrusted('assets:read-local-file', (_event, rawPath: string) => {
     const approvedPath = isApprovedLocalPath(rawPath);
     if (!approvedPath || !existsSync(approvedPath)) {
       return { exists: false, size: 0, bytes: new Uint8Array(0), partial: false };
@@ -718,7 +877,7 @@ function registerIpc(): void {
     try { readSync(fd, slice, 0, sliceLen, 0); } finally { closeSync(fd); }
     return { exists: true, size: stats.size, bytes: new Uint8Array(slice), partial: true };
   });
-  ipcMain.handle('assets:open-local-file', async (_event, rawPath: string) => {
+  handleTrusted('assets:open-local-file', async (_event, rawPath: string) => {
     const approvedPath = isApprovedLocalPath(rawPath);
     if (!approvedPath || !existsSync(approvedPath)) {
       throw new Error('This linked file could not be found on this device. Click Relink to locate it.');
@@ -730,12 +889,12 @@ function registerIpc(): void {
     if (err) throw new Error(err);
     return { path: approvedPath };
   });
-  ipcMain.handle('assets:delete', (_event, id: string) => requireVault().deleteAsset(id));
-  ipcMain.handle('p2p:load-state', (_event, roomId: string) => {
+  handleTrusted('assets:delete', (_event, id: string) => requireVault().deleteAsset(id));
+  handleTrusted('p2p:load-state', (_event, roomId: string) => {
     const state = requireVault().getSyncState(roomId);
     return state ? Buffer.from(state).toString('base64') : null;
   });
-  ipcMain.handle('p2p:save-state', (_event, payload: { roomId: string; state: string }) => {
+  handleTrusted('p2p:save-state', (_event, payload: { roomId: string; state: string }) => {
     if (typeof payload.state !== 'string' || payload.state.length > 90_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(payload.state)) {
       throw new Error('The sync document state is invalid.');
     }
@@ -743,27 +902,28 @@ function registerIpc(): void {
     if (state.byteLength === 0 || state.byteLength > 64 * 1024 * 1024) throw new Error('The sync document state is invalid.');
     requireVault().setSyncState(payload.roomId, new Uint8Array(state));
   });
-  ipcMain.handle('p2p:snapshot', () => requireVault().getWorkspaceSnapshot());
-  ipcMain.handle('p2p:apply', (_event, snapshot: WorkspaceSnapshot) => requireVault().applyWorkspaceSnapshot(snapshot));
-  ipcMain.handle('p2p:is-initialized', (_event, roomId: string) => requireVault().isP2PInitialized(roomId));
-  ipcMain.handle('p2p:mark-initialized', (_event, roomId: string) => requireVault().markP2PInitialized(roomId));
-  ipcMain.handle('p2p:change-token', () => requireVault().getSyncToken());
-  ipcMain.handle('desktop:get-settings', () => ({
+  handleTrusted('p2p:snapshot', () => requireVault().getWorkspaceSnapshot());
+  handleTrusted('p2p:apply', (_event, snapshot: WorkspaceSnapshot) => requireVault().applyWorkspaceSnapshot(snapshot));
+  handleTrusted('p2p:is-initialized', (_event, roomId: string) => requireVault().isP2PInitialized(roomId));
+  handleTrusted('p2p:mark-initialized', (_event, roomId: string) => requireVault().markP2PInitialized(roomId));
+  handleTrusted('p2p:change-token', () => requireVault().getSyncToken());
+  handleTrusted('desktop:get-settings', () => ({
     ...readDesktopPrefs(),
     traySupported: Boolean(tray),
   }));
-  ipcMain.handle('desktop:set-keep-in-background', (_event, enabled: unknown) => {
+  handleTrusted('desktop:set-keep-in-background', (_event, enabled: unknown) => {
     const next = saveDesktopPrefs({ keepInBackground: enabled === true });
     refreshTrayMenu();
     return { keepInBackground: next.keepInBackground };
   });
-  ipcMain.handle('desktop:set-launch-at-login', (_event, enabled: unknown) => {
+  handleTrusted('desktop:set-launch-at-login', (_event, enabled: unknown) => {
     const next = saveDesktopPrefs({ launchAtLogin: enabled === true });
     applyLaunchAtLogin(next.launchAtLogin);
     refreshTrayMenu();
     return { launchAtLogin: next.launchAtLogin };
   });
-  ipcMain.on('desktop:report-sync-status', (_event, status: unknown) => {
+  ipcMain.on('desktop:report-sync-status', (event, status: unknown) => {
+    try { assertTrustedSender(event); } catch { return; }
     if (!status || typeof status !== 'object') return;
     const raw = status as Partial<P2PSyncStatus>;
     const validStates = new Set(['offline', 'waiting', 'syncing', 'synced', 'error']);
@@ -776,17 +936,17 @@ function registerIpc(): void {
     };
     refreshTrayMenu();
   });
-  ipcMain.handle('desktop:hide-to-tray', () => {
+  handleTrusted('desktop:hide-to-tray', () => {
     if (mainWindow && !mainWindow.isDestroyed() && Boolean(tray)) {
       mainWindow.webContents.send('app:flush-before-close');
       mainWindow.hide();
     }
   });
-  ipcMain.handle('desktop:quit', () => {
+  handleTrusted('desktop:quit', () => {
     isQuitting = true;
     app.quit();
   });
-  ipcMain.handle('desktop:edit-action', (event, action: unknown) => {
+  handleTrusted('desktop:edit-action', (event, action: unknown) => {
     const sender = event.sender;
     if (sender.isDestroyed()) return;
     if (action === 'cut') sender.cut();
@@ -795,10 +955,82 @@ function registerIpc(): void {
     else if (action === 'pastePlain') sender.pasteAndMatchStyle();
     else if (action === 'selectAll') sender.selectAll();
   });
-  ipcMain.handle('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
-  ipcMain.handle('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
-  ipcMain.handle('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
-  ipcMain.handle('updates:install', (event) => {
+  handleTrusted('import:pick-folder', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const picked = await dialog.showOpenDialog(win!, {
+      title: 'Choose an Obsidian vault or Markdown folder to import',
+      properties: ['openDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const rootDir = realpathSync(picked.filePaths[0]);
+    const folderName = basename(rootDir) || 'Imported vault';
+    const files: Array<{ path: string; data: Uint8Array }> = [];
+    const SKIP_DIRS = new Set(['.obsidian', '.git', '.trash', '.svn', 'node_modules', '__MACOSX']);
+    const MAX_FILES = 5_000;
+    const MAX_BYTES = 250 * 1024 * 1024;
+    const MAX_DEPTH = 16;
+    let totalBytes = 0;
+
+    const walk = (dir: string, relPrefix: string, depth: number): void => {
+      if (depth > MAX_DEPTH || files.length >= MAX_FILES) return;
+      let entries;
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (files.length >= MAX_FILES) break;
+        if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
+        const full = join(dir, entry.name);
+        let lstat;
+        try { lstat = lstatSync(full); } catch { continue; }
+        if (lstat.isSymbolicLink()) continue;
+        const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        if (lstat.isDirectory()) {
+          walk(full, relPath, depth + 1);
+        } else if (lstat.isFile()) {
+          if (lstat.size > 50 * 1024 * 1024) continue;
+          if (totalBytes + lstat.size > MAX_BYTES) {
+            throw new Error(`Folder "${folderName}" exceeds the 250 MB import limit.`);
+          }
+          totalBytes += lstat.size;
+          files.push({ path: relPath, data: new Uint8Array(readFileSync(full)) });
+        }
+      }
+    };
+
+    walk(rootDir, '', 0);
+    return { folderName, files };
+  });
+  handleTrusted('desktop:show-notification', (_event, payload: unknown) => {
+    if (!Notification.isSupported() || !payload || typeof payload !== 'object') return false;
+    const raw = payload as { title?: unknown; body?: unknown; silent?: unknown; eventId?: unknown };
+    const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 140) : 'AL-Dafter';
+    const body = typeof raw.body === 'string' ? raw.body.trim().slice(0, 320) : '';
+    const eventId = typeof raw.eventId === 'string' ? raw.eventId.slice(0, 120) : undefined;
+    try {
+      const note = new Notification({
+        title,
+        body,
+        silent: raw.silent === true,
+      });
+      note.on('click', () => {
+        showMainWindow();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('desktop:notification-clicked', eventId);
+        }
+      });
+      note.show();
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  handleTrusted('updates:status', () => updateManager?.getStatus() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
+  handleTrusted('updates:check', async () => updateManager?.check() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
+  handleTrusted('updates:download', async () => updateManager?.download() ?? { supported: false, currentVersion: app.getVersion(), checking: false, downloading: false, progress: 0, available: false, version: null, downloaded: false, error: null });
+  handleTrusted('updates:install', (event) => {
     isQuitting = true;
     return updateManager?.install(() => requestRendererFlush(event.sender));
   });

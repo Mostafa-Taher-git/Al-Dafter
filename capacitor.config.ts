@@ -14,6 +14,9 @@ const config: CapacitorConfig = {
     SystemBars: {
       insetsHandling: 'disable',
     },
+    LocalNotifications: {
+      iconColor: '#2383e2',
+    },
   },
 };
 

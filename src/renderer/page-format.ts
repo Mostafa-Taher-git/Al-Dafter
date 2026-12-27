@@ -5,37 +5,84 @@ import { inlineMathHtml } from '../shared/math.js';
 import type { BlockKind, BlockRecord, NewBlockInput, PageDetail } from '../shared/types.js';
 import { htmlToBlockInputs } from './clipboard';
 
+export interface PageMarkdownOptions {
+  /** Map of workspace page ID -> page title for emitting Obsidian `[[Title]]` wikilinks. */
+  pageTitles?: ReadonlyMap<string, string>;
+  /** Resolve an `asset:<hash>` reference to an exported relative attachment path (e.g. `attachments/photo.png`). */
+  resolveExportAsset?: (ref: string, fallbackName?: string) => string | null;
+  /** Emit YAML frontmatter header (`title`, `created`, `updated`, `favorite`). */
+  includeFrontmatter?: boolean;
+}
+
 function escapeMarkdownText(value: string): string {
   return value.replace(/([\\`*_[\]<>])/g, '\\$1');
 }
 
-function inlineMarkdown(node: Node): string {
+function stripLeadingPageIcon(label: string): string {
+  return label.replace(/^(?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)\s+/u, '').trim();
+}
+
+function inlineHtmlToMarkdownFallback(html: string, options: PageMarkdownOptions): string {
+  const decode = (v: string): string => v
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
+  const out = html
+    .replace(/^<p\b[^>]*>|<\/p>$/gi, '')
+    .replace(/<br\s*\/?>/gi, '  \n')
+    .replace(/<span\b[^>]*class="[^"]*inline-equation[^"]*"[^>]*data-equation="([^"]*)"[^>]*>[\s\S]*?<\/span>/gi, (_m, eq: string) => `$${decode(eq)}$`)
+    .replace(/<a\b[^>]*data-page-id="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, pid: string, inner: string) => {
+      const targetTitle = options.pageTitles?.get(pid);
+      const label = stripLeadingPageIcon(decode(inner.replace(/<[^>]+>/g, '')).trim());
+      if (targetTitle) return label && label !== targetTitle ? `[[${targetTitle}|${label}]]` : `[[${targetTitle}]]`;
+      return `[${label}](#page=${pid})`;
+    })
+    .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, inner: string) => `[${decode(inner.replace(/<[^>]+>/g, ''))}](${decode(href)})`)
+    .replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**')
+    .replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, '*$1*')
+    .replace(/<(?:s|strike|del)\b[^>]*>([\s\S]*?)<\/(?:s|strike|del)>/gi, '~~$1~~')
+    .replace(/<mark\b[^>]*>([\s\S]*?)<\/mark>/gi, '==$1==')
+    .replace(/<span\b[^>]*style="[^"]*background-color\s*:[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '==$1==')
+    .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
+    .replace(/<[^>]+>/g, '');
+  return decode(out).trim();
+}
+
+function inlineMarkdown(node: Node, options: PageMarkdownOptions): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeMarkdownText(node.textContent ?? '');
   if (!(node instanceof HTMLElement)) return '';
   const tag = node.tagName.toLowerCase();
-  const inner = Array.from(node.childNodes).map(inlineMarkdown).join('');
+  const inner = Array.from(node.childNodes).map((child) => inlineMarkdown(child, options)).join('');
   if (tag === 'strong' || tag === 'b') return `**${inner}**`;
   if (tag === 'em' || tag === 'i') return `*${inner}*`;
   if (tag === 'u') return `<u>${inner}</u>`;
   if (tag === 's' || tag === 'strike' || tag === 'del') return `~~${inner}~~`;
   if (tag === 'code') return `\`${node.textContent ?? ''}\``;
   if (tag === 'mark') return `==${inner}==`;
+  if (tag === 'span' && /background-color\s*:/i.test(node.getAttribute('style') ?? '')) return `==${inner}==`;
   if (tag === 'sub') return `<sub>${inner}</sub>`;
   if (tag === 'sup') return `<sup>${inner}</sup>`;
   if (tag === 'br') return '  \n';
   if (tag === 'a') {
+    const pageId = node.getAttribute('data-page-id') ?? /^#page=(.+)$/.exec(node.getAttribute('href') ?? '')?.[1];
+    if (pageId && options.pageTitles?.has(pageId)) {
+      const targetTitle = options.pageTitles.get(pageId)!;
+      const plainLabel = stripLeadingPageIcon((node.textContent ?? '').trim());
+      return plainLabel && plainLabel !== targetTitle ? `[[${targetTitle}|${plainLabel}]]` : `[[${targetTitle}]]`;
+    }
     const href = node.getAttribute('href') ?? '';
     return `[${inner}](${href})`;
   }
   if (tag === 'span' && node.classList.contains('inline-equation')) {
-    return `$$${node.getAttribute('data-equation') ?? node.textContent ?? ''}$$`;
+    return `$${node.getAttribute('data-equation') ?? node.textContent ?? ''}$`;
   }
   return inner;
 }
 
-function contentMarkdown(html: string): string {
+function contentMarkdown(html: string, options: PageMarkdownOptions = {}): string {
+  if (!html) return '';
+  if (typeof DOMParser === 'undefined') return inlineHtmlToMarkdownFallback(html, options);
   const document = new DOMParser().parseFromString(html, 'text/html');
-  return Array.from(document.body.childNodes).map(inlineMarkdown).join('').trim();
+  return Array.from(document.body.childNodes).map((node) => inlineMarkdown(node, options)).join('').trim();
 }
 
 function dataText(block: BlockRecord, key: string): string {
@@ -43,48 +90,116 @@ function dataText(block: BlockRecord, key: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-export function pageToMarkdown(detail: PageDetail): string {
-  const lines: string[] = [`# ${detail.page.title}`, ''];
+function yamlEscape(value: string): string {
+  return /[:#[\]{},&*!?|<>=%@`"'\n]/.test(value) ? JSON.stringify(value) : value;
+}
+
+export function pageToMarkdown(detail: PageDetail, options: PageMarkdownOptions = {}): string {
+  const lines: string[] = [];
+  if (options.includeFrontmatter) {
+    lines.push(
+      '---',
+      `title: ${yamlEscape(detail.page.title || 'Untitled')}`,
+      `created: ${new Date(detail.page.createdAt).toISOString()}`,
+      `updated: ${new Date(detail.page.updatedAt).toISOString()}`,
+      ...(detail.page.favorite ? ['favorite: true'] : []),
+      '---',
+      '',
+    );
+  }
+  lines.push(`# ${detail.page.title}`, '');
+
+  let numberedCounter = 0;
+  let lastBlockKind: BlockKind | null = null;
+
   const writeBlock = (block: BlockRecord): void => {
-    const text = contentMarkdown(block.content);
+    const text = contentMarkdown(block.content, options);
+    const indentLevel = typeof block.data.indent === 'number' && block.data.indent > 0 ? Math.min(5, Math.floor(block.data.indent)) : 0;
+    const indent = '  '.repeat(indentLevel);
+
+    if (block.kind !== 'numbered') {
+      numberedCounter = 0;
+    } else if (lastBlockKind !== 'numbered') {
+      const explicitStart = typeof block.data.start === 'number' && block.data.start > 1 ? Math.floor(block.data.start) : 1;
+      numberedCounter = explicitStart;
+    } else {
+      numberedCounter += 1;
+    }
+    lastBlockKind = block.kind;
+
     switch (block.kind) {
-      case 'heading1': lines.push(`# ${text}`, ''); break;
-      case 'heading2': lines.push(`## ${text}`, ''); break;
-      case 'heading3': lines.push(`### ${text}`, ''); break;
-      case 'heading4': lines.push(`#### ${text}`, ''); break;
-      case 'toggleHeading1': lines.push(`# ${text}`, ''); break;
-      case 'toggleHeading2': lines.push(`## ${text}`, ''); break;
-      case 'toggleHeading3': lines.push(`### ${text}`, ''); break;
-      case 'toggleHeading4': lines.push(`#### ${text}`, ''); break;
-      case 'bulleted': lines.push(`- ${text}`); break;
-      case 'numbered': lines.push(`1. ${text}`); break;
-      case 'checklist': lines.push(`- [${block.checked ? 'x' : ' '}] ${text}`); break;
-      case 'toggle': lines.push(`- ${text}`); break;
-      case 'quote': lines.push(`> ${text}`, ''); break;
-      case 'callout': lines.push(`> ${dataText(block, 'icon') || '💡'} ${text}`, ''); break;
-      case 'code': {
-        const language = dataText(block, 'language');
-        lines.push(`\`\`\`${language === 'Plain text' ? '' : language}`, block.content.replace(/<[^>]*>/g, ''), '```', '');
+      case 'heading1': case 'toggleHeading1': lines.push(`# ${text}`, ''); break;
+      case 'heading2': case 'toggleHeading2': lines.push(`## ${text}`, ''); break;
+      case 'heading3': case 'toggleHeading3': lines.push(`### ${text}`, ''); break;
+      case 'heading4': case 'toggleHeading4': lines.push(`#### ${text}`, ''); break;
+      case 'bulleted': lines.push(`${indent}- ${text}`); break;
+      case 'numbered': lines.push(`${indent}${numberedCounter}. ${text}`); break;
+      case 'checklist': lines.push(`${indent}- [${block.checked ? 'x' : ' '}] ${text}`); break;
+      case 'toggle': lines.push(`${indent}- ${text}`); break;
+      case 'quote': lines.push(`> ${text.replace(/\n/g, '\n> ')}`, ''); break;
+      case 'callout': {
+        const bodyLines = text.split('\n');
+        lines.push(`> [!note] ${bodyLines[0] ?? ''}`);
+        for (const rest of bodyLines.slice(1)) lines.push(`> ${rest}`);
+        lines.push('');
         break;
       }
+      case 'code': {
+        const language = dataText(block, 'language');
+        const codePlain = block.content.replace(/^<p>|<\/p>$/g, '').replace(/<[^>]*>/g, '')
+          .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+        lines.push(`\`\`\`${language === 'Plain text' || language === 'text' ? '' : language}`, codePlain, '```', '');
+        break;
+      }
+      case 'mermaid':
+        lines.push('```mermaid', dataText(block, 'code'), '```', '');
+        break;
       case 'divider': lines.push('---', ''); break;
       case 'equation': lines.push('$$', dataText(block, 'expression'), '$$', ''); break;
-      case 'image': lines.push(`![${dataText(block, 'caption')}](${dataText(block, 'url')})`, ''); break;
-      case 'audio': case 'video': case 'embed': lines.push(`[${text || dataText(block, 'url')}](${dataText(block, 'url')})`, ''); break;
+      case 'image': {
+        const rawUrl = dataText(block, 'url');
+        const exported = options.resolveExportAsset?.(rawUrl, dataText(block, 'name') || 'image.png');
+        if (exported) lines.push(`![[${exported}]]`, '');
+        else lines.push(`![${dataText(block, 'caption')}](${rawUrl})`, '');
+        break;
+      }
+      case 'audio': case 'video': {
+        const rawUrl = dataText(block, 'url');
+        const exported = options.resolveExportAsset?.(rawUrl, dataText(block, 'caption') || `${block.kind}.bin`);
+        if (exported) lines.push(`![[${exported}]]`, '');
+        else lines.push(`[${text || rawUrl}](${rawUrl})`, '');
+        break;
+      }
+      case 'embed': lines.push(`[${text || dataText(block, 'url')}](${dataText(block, 'url')})`, ''); break;
       case 'bookmark': lines.push(`[${dataText(block, 'title') || text}](${dataText(block, 'url')})`, ''); break;
-      case 'file': lines.push(`[${dataText(block, 'name') || text}](${dataText(block, 'url') || dataText(block, 'fileData')})`, ''); break;
+      case 'file': {
+        const rawRef = dataText(block, 'fileData') || dataText(block, 'url');
+        const fileName = dataText(block, 'name') || text || 'attachment';
+        const exported = options.resolveExportAsset?.(rawRef, fileName);
+        if (exported) lines.push(`![[${exported}]]`, '');
+        else lines.push(`[${fileName}](${rawRef})`, '');
+        break;
+      }
+      case 'page': {
+        const targetId = dataText(block, 'pageId');
+        const targetTitle = options.pageTitles?.get(targetId);
+        if (targetTitle) lines.push(`[[${targetTitle}]]`, '');
+        break;
+      }
       case 'table': {
         const rows = Array.isArray(block.data.rows) ? block.data.rows : [];
-        for (const row of rows) {
-          if (!Array.isArray(row)) continue;
-          lines.push(`| ${row.map((cell) => String(cell ?? '').replace(/\|/g, '\\|')).join(' | ')} |`);
-        }
+        rows.forEach((row, rowIndex) => {
+          if (!Array.isArray(row)) return;
+          const cells = row.map((cell) => String(cell ?? '').replace(/\|/g, '\\|'));
+          lines.push(`| ${cells.join(' | ')} |`);
+          if (rowIndex === 0) lines.push(`| ${cells.map(() => '---').join(' | ')} |`);
+        });
         lines.push('');
         break;
       }
       case 'toc': {
         for (const heading of detail.blocks.filter((item) => /^(heading|toggleHeading)[1-4]$/.test(item.kind))) {
-          lines.push(`- [${contentMarkdown(heading.content)}](#${heading.id})`);
+          lines.push(`- [${contentMarkdown(heading.content, options)}](#${heading.id})`);
         }
         lines.push('');
         break;
@@ -95,16 +210,21 @@ export function pageToMarkdown(detail: PageDetail): string {
         for (const child of children) writeBlock(child);
         break;
       }
-      default: if (text) lines.push(text, '');
+      default: if (text) lines.push(`${indent}${text}`, '');
     }
   };
   for (const block of detail.blocks) {
     if (typeof block.data.columnListId === 'string') continue;
     writeBlock(block);
   }
-  if (detail.children.length) {
+  if (detail.children.length && !options.includeFrontmatter) {
     lines.push('## Subpages', '');
-    for (const child of detail.children) lines.push(`- [${child.title || 'Untitled'}](#page=${child.id})`);
+    for (const child of detail.children) {
+      const childLink = options.pageTitles?.has(child.id)
+        ? `[[${child.title || 'Untitled'}]]`
+        : `[${child.title || 'Untitled'}](#page=${child.id})`;
+      lines.push(`- ${childLink}`);
+    }
   }
   return lines.join('\n').trim();
 }

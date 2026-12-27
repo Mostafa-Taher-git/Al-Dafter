@@ -9,10 +9,10 @@ import { Vault, VaultError } from '../src/shared/data/vault.js';
 const dirs: string[] = [];
 const vaults: Vault[] = [];
 const REFERENCE_TITLES = [
-  'New page', 'API keys', 'The Timeline', 'الصلاح', 'Programing',
-  'Studue Web', 'Flutter', 'Tasting Track', 'JAVA', 'Projects', 'Work',
-  'Learning notes', 'Graphic Design', 'Notes & drafts', 'Content Creator',
-  'Simple budgeta', 'Ideas', 'Home server', 'Network', 'Dream setup',
+  'New page', 'The Timeline', 'Programming',
+  'Studue Web', 'Flutter', 'Testing Track', 'Projects', 'Work',
+  'Learning notes', 'Graphic Design', 'Notes & drafts',
+  'Simple budget', 'Ideas',
 ];
 
 function tempDir(): string {
@@ -166,7 +166,7 @@ describe('Vault', () => {
     expect(byTitle.get('Graphic Design')?.cover).toBe('/covers/graphic-design.jpg');
     expect(byTitle.get('Flutter')?.cover).toBe('/covers/flutter.jpg');
     expect(byTitle.get('Ideas')?.cover).toBe('/covers/ideas.jpg');
-    expect(byTitle.get('Programing')?.cover).toBe('/covers/programming.jpg');
+    expect(byTitle.get('Programming')?.cover).toBe('/covers/programming.jpg');
     expect(byTitle.get('Notes & drafts')?.coverPosition).toBeTruthy();
 
     const databases = vault.listDatabases();
@@ -175,12 +175,12 @@ describe('Vault', () => {
     expect(board.viewType).toBe('board');
     expect(board.pageId).toBe(byTitle.get('Notes & drafts')?.id);
     expect(board.columns.find((column) => column.id === 'status')?.options)
-      .toEqual(['Games', 'Heroes Store', 'Writing', 'Gmail']);
-    expect(board.viewConfig.boardColumns).toEqual(['Games', 'Heroes Store', 'Writing', 'Gmail']);
+      .toEqual(['Planning', 'Side Projects', 'Writing', 'Inbox']);
+    expect(board.viewConfig.boardColumns).toEqual(['Planning', 'Side Projects', 'Writing', 'Inbox']);
     const cards = vault.getDatabase(board.id).rows;
     expect(cards).toHaveLength(5);
     expect(new Set(cards.map((card) => card.cells.status)))
-      .toEqual(new Set(['Games', 'Heroes Store', 'Writing', 'Gmail']));
+      .toEqual(new Set(['Planning', 'Side Projects', 'Writing', 'Inbox']));
 
     const gallery = databases.find((database) => database.name === 'Courses')!;
     expect(gallery.viewType).toBe('gallery');
@@ -195,14 +195,18 @@ describe('Vault', () => {
     expect(design.viewType).toBe('table');
     expect(vault.getDatabase(design.id).rows).toHaveLength(4);
     expect(vault.listBlocks(design.pageId!).filter((block) => block.kind === 'checklist')).toHaveLength(7);
-    for (const title of ['Flutter', 'Tasting Track']) {
+    for (const title of ['Flutter', 'Testing Track']) {
       const kinds = vault.listBlocks(byTitle.get(title)!.id).map((block) => block.kind);
       expect(kinds).toEqual(expect.arrayContaining(['bookmark', 'video', 'file']));
     }
     const learningPage = byTitle.get('Learning notes')!;
     expect(vault.listBlocks(learningPage.id).length).toBeGreaterThan(0);
     expect(databases.some((database) => database.pageId === learningPage.id)).toBe(false);
-    expect(vault.getAppMeta('reference_workspace')).toBe('notion-screenshots-v1');
+    expect(vault.getAppMeta('reference_workspace')).toBe('starter-workspace-v2');
+    // Two fresh installs produce identical deterministic starter IDs so P2P pairing never duplicates starter pages.
+    const secondVault = openVault();
+    expect(secondVault.listPages(true).map((p) => p.id)).toEqual(vault.listPages(true).map((p) => p.id));
+    expect(secondVault.listDatabases().map((d) => d.id)).toEqual(vault.listDatabases().map((d) => d.id));
     expect(inspect(vault, "SELECT name FROM sqlite_master WHERE type = 'table'").map((row) => row.name))
       .toEqual(expect.arrayContaining(['comments', 'app_meta']));
     expect(vault.integrityCheck()).toBe('ok');

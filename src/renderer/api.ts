@@ -9,6 +9,7 @@ const NOTIFIED_MUTATIONS = new Set([
   'comments.add', 'comments.update', 'comments.resolve', 'comments.delete', 'comments.toggleReaction',
   'settings.set', 'settings.merge',
   'assets.putChunk', 'assets.delete',
+  'backups.restore', 'backups.restoreSqliteFile',
 ]);
 const TRACKED_MUTATIONS = new Set([...NOTIFIED_MUTATIONS, 'p2p.saveState', 'p2p.apply', 'p2p.markInitialized']);
 
@@ -61,7 +62,7 @@ export async function prepareRuntimeApi(): Promise<ALDafterApi> {
 }
 
 export function getApi(): ALDafterApi {
-  return window.alDafter ?? runtimeApi ?? localApi;
+  return (typeof window !== 'undefined' ? window.alDafter : undefined) ?? runtimeApi ?? localApi;
 }
 
 export let api = wrapMutations(getApi());

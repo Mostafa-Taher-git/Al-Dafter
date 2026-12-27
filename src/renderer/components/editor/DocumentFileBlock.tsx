@@ -383,7 +383,7 @@ export const documentFileSpec = createReactBlockSpec(
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
-            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
             return;
           }
           if (/^https?:\/\//i.test(url)) {

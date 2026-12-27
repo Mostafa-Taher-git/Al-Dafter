@@ -1,5 +1,29 @@
 # AL-Dafter Changelog
 
+## [0.20.0] - 2026-12-27
+
+### Security Hardening, Chunked State-Vector P2P Sync, Zero-Lag Incremental Storage, Full Backup/Restore, Missed & Native Alarms, Obsidian Vault Import/Export & Slim Packaging
+- **Security & Privacy Hardening (`src/mcp/server.ts`, `src/main/index.ts`, `src/main/link-preview.ts`, `src/shared/link-preview.ts`, `src/shared/data/seed.ts`, `SectionLockDialogs.tsx`, `Editor.tsx`, `blocks.tsx`):**
+  - Enforced password-locked section protection across all 24 local MCP server tools (filtering list/search results and blocking reads/writes/deletes on locked pages, descendants, blocks, databases, rows, and comments) and clarified UI/MCP lock copy vs OS disk encryption.
+  - Hardened link preview SSRF protection with full 8-group IPv6 + WHATWG hex IPv4-mapped (`::ffff:7f00:1`) / NAT64 / 6to4 / Teredo blocking, Node `net.BlockList`, and pinned-IP single-lookup `http`/`https` requests.
+  - Added default-deny Electron permission request/check handlers, restricted anti-framing header stripping strictly to allowlisted embed hosts, sandboxed embed `<iframe>`s, enforced trusted-origin IPC sender verification (`handleTrusted`), restricted `vault:show-backup` inside `userData/backups`, and set `javascript: false` on hidden PDF print windows.
+  - Replaced personal-looking demo pages with a clean neutral starter workspace using deterministic SHA-256 UUIDs so freshly paired devices merge 1:1 with zero duplicate starter pages, and added `"semver": "^7.8.6"` override for **`npm audit` = 0 vulnerabilities**.
+- **Chunked State-Vector P2P Sync & Relay Configuration (`p2p-framing.ts`, `webrtc-transport.ts`, `peerjs-transport.ts`, `p2p-crypto.ts`, `p2p-sync.ts`, `P2PSyncPanel.tsx`, `App.tsx`, `tests/e2e/local-signaling.ts`):**
+  - Replaced unchunked `y-webrtc` wire-doc snapshots with a native WebRTC DataChannel mesh (`webrtc-transport.ts`) + shared 16 KB binary chunking (`p2p-framing.ts`) with `bufferedAmount` backpressure, binary AES-256-GCM packets, and encrypted `HELLO_SV` → `DELTA` state-vector handshakes (eliminating 256 KB SCTP rejections, wire-doc bloat, and missed offline edits on reconnect).
+  - Lazy-loaded `p2p-sync.ts` (`vendor-sync`) only when paired, added adaptive typing debouncing (900 ms connected / 5000 ms offline) with `flushLocalNow()` on close/background/update, added collapsible local-device Signaling & STUN/TURN server settings plus a `> 16 MB` local-only attachment notice, and verified multi-Electron WebRTC E2E sync (`tests/e2e/sync.spec.ts`) over a zero-dep local signaling server.
+- **Zero-Lag Incremental `O(1)` IndexedDB Persistence (`src/renderer/local-api.ts`, `src/shared/content.ts`):**
+  - Rewrote IndexedDB v4 persistence from full-store rewrites + full `localStorage` dumps to an `O(changed)` dirty-record delta queue (`PendingDelta`) with `O(1)` lookup indices (`< 60 ms` incremental writes at 20,000 blocks) and raised `SANITIZE_CACHE_MAX` from 10k to 50k.
+- **Full Workspace Backup, Export & Restore + Safe Android Backup Rules (`workspace-backup.ts`, `vault.ts`, `main/index.ts`, `local-api.ts`, `SettingsView.tsx`, `android/.../xml/backup_rules.xml`, `data_extraction_rules.xml`):**
+  - Added portable full-workspace `.zip` export (packing all binary attachments including `> 16 MB` files while stripping device P2P pairing credentials) and SHA-256-verified `.zip` / Desktop `.sqlite` / local snapshot restore UI in **Settings → General**, always taking a mandatory pre-restore safety backup first.
+  - Enabled privacy-preserving Android local device-to-device cable transfer rules while strictly blocking Google Drive cloud backup.
+- **Missed Alarms, Desktop OS Notifications & Native Android Alarms (`src/shared/calendar.ts`, `CalendarAlertOverlay.tsx`, `native-notifications.ts`, `App.tsx`, `main/index.ts`, `AndroidManifest.xml`):**
+  - Added missed-alarm detection (`> 5 min` up to 24h) with persistent 7-day fired-key tracking and queued missed-alert surfacing (so closed-app and sleep-wakeup reminders are never silently dropped).
+  - Added Desktop main-process OS `Notification` support (clicking focuses AL-Dafter from the system tray and opens Meetings) and installed `@capacitor/local-notifications` with Android notification/exact-alarm permissions (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`) so reminders fire natively when AL-Dafter is closed.
+- **Obsidian-Grade Markdown Vault Import & Export (`obsidian-paste.ts`, `notion-import.ts`, `obsidian-export.ts`, `page-format.ts`, `SettingsView.tsx`, `main/index.ts`):**
+  - Upgraded `.md` / `.zip` / folder import to a 2-pass Obsidian-aware pipeline: Desktop direct folder picker (`import:pick-folder`), folder-as-parent-page hierarchy, YAML frontmatter properties & aliases, preserved-case `[[wikilinks]]`, original-format in-place attachment embeds (`![[image.png]]`, `![[doc.pdf]]`, `![[audio.mp3]]`), callouts, `==highlights==`, hidden `%%comments%%`, footnotes, partial tasks (`- [/]`, `- [-]`), ordered list start numbers, rich import summary, and full-vault Obsidian Markdown `.zip` export.
+- **Packaging Slimming, Stability & Documentation (`package.json`, `electron-builder.yml`, `tests/e2e/block-handle-menu.spec.ts`, `assets/CREDITS.md`, `README.md`, `docs/ARCHITECTURE.md`):**
+  - Moved Vite-bundled renderer-only packages to `devDependencies`, removed unused `y-webrtc`, excluded `@capacitor/**` from desktop `app.asar`, hardened `block-handle-menu.spec.ts`, added `assets/CREDITS.md`, and refreshed architecture/README docs.
+
 ## [0.19.0] - 2026-12-25
 
 ### Offline Calendar Events & Reminders, Built-in & Custom Ringtones, EX Table UI/UX Overhaul & Deep Desktop/Mobile QA Hardening

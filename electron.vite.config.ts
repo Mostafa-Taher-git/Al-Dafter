@@ -48,6 +48,12 @@ export default defineConfig({
     build: {
       target: 'chrome83',
       chunkSizeWarningLimit: 1200,
+      modulePreload: {
+        // Keep lazy-loaded sync & P2P chunks out of index.html modulepreload when unpaired.
+        resolveDependencies: (_filename, deps) => deps.filter((dep) => (
+          !dep.includes('vendor-sync') && !dep.includes('vendor-p2p') && !dep.includes('p2p-sync')
+        )),
+      },
       rollupOptions: {
         input: pathFromRoot('src/renderer/index.html'),
         output: {
@@ -81,11 +87,14 @@ export default defineConfig({
               return 'vendor-database';
             }
             if (
-              normalized.includes('/node_modules/yjs/') ||
-              normalized.includes('/node_modules/y-webrtc/') ||
               normalized.includes('/node_modules/peerjs/') ||
-              normalized.includes('/node_modules/lib0/') ||
               normalized.includes('/node_modules/simple-peer/')
+            ) {
+              return 'vendor-p2p';
+            }
+            if (
+              normalized.includes('/node_modules/yjs/') ||
+              normalized.includes('/node_modules/lib0/')
             ) {
               return 'vendor-sync';
             }

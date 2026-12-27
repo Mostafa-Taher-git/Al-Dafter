@@ -41,7 +41,8 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   },
 };
 
-const SANITIZE_CACHE_MAX = 10_000;
+const SANITIZE_CACHE_MAX = 50_000;
+const SANITIZE_CACHE_PRUNE = 5_000;
 const SANITIZE_CACHE_MAX_LEN = 16_384;
 const sanitizeCache = new Map<string, string>();
 
@@ -54,8 +55,12 @@ export function sanitizeContent(html: string): string {
   const clean = sanitizeHtml(html, SANITIZE_OPTIONS);
   if (html.length <= SANITIZE_CACHE_MAX_LEN) {
     if (sanitizeCache.size >= SANITIZE_CACHE_MAX) {
-      const oldest = sanitizeCache.keys().next().value;
-      if (oldest !== undefined) sanitizeCache.delete(oldest);
+      let dropped = 0;
+      for (const key of sanitizeCache.keys()) {
+        sanitizeCache.delete(key);
+        dropped += 1;
+        if (dropped >= SANITIZE_CACHE_PRUNE) break;
+      }
     }
     sanitizeCache.set(html, clean);
   }

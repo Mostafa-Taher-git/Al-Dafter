@@ -528,6 +528,10 @@ export interface AppSettings {
   launchAtLogin?: boolean;
   p2pRoomId?: string;
   p2pEncryptionKey?: string;
+  /** Local-device custom signaling WebSocket URLs (never stored in pairing codes). */
+  p2pSignalingUrls?: string[];
+  /** Local-device custom STUN/TURN servers for restrictive NATs (never stored in pairing codes). */
+  p2pIceServers?: P2PIceServerConfig[];
 }
 
 export interface WorkspaceAsset {
@@ -564,9 +568,19 @@ export interface WorkspaceSnapshot {
   workspaceSettings?: SyncedWorkspaceSettings;
 }
 
+export interface P2PIceServerConfig {
+  urls: string;
+  username?: string;
+  credential?: string;
+}
+
 export interface P2PRoomCredentials {
   roomId: string;
   encryptionKey: string;
+  /** Optional local-device signaling WebSocket URLs (defaults to public signaling). */
+  signalingUrls?: string[];
+  /** Optional local-device STUN/TURN ICE server configuration. */
+  iceServers?: P2PIceServerConfig[];
 }
 
 export type P2PSyncState = 'offline' | 'waiting' | 'syncing' | 'synced' | 'error';
@@ -581,6 +595,23 @@ export interface P2PSyncStatus {
 export interface BackupResult {
   path: string;
   createdAt: number;
+}
+
+export interface BackupEntry {
+  id: string;
+  label: string;
+  path: string;
+  createdAt: number;
+  size: number;
+  kind: 'sqlite' | 'indexeddb';
+  pageCount?: number;
+  blockCount?: number;
+}
+
+export interface AssetSummary {
+  id: string;
+  mime: string;
+  size: number;
 }
 
 export interface UpdateStatus {

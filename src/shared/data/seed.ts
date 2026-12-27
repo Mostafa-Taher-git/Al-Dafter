@@ -1,4 +1,9 @@
-import type { NewBlockInput } from '../types.js';
+import { createHash } from 'node:crypto';
+import type {
+  BlockRecord, CellValue, DatabaseColumn, DatabaseRecord, DatabaseRowRecord,
+  NewBlockInput, PageRecord, WorkspaceSnapshot,
+} from '../types.js';
+import { defaultPageLayout } from '../types.js';
 import type { Vault } from './vault.js';
 
 const COVERS = {
@@ -11,10 +16,18 @@ const COVERS = {
 } as const;
 
 const REFERENCE_SEED_KEY = 'reference_workspace';
-const REFERENCE_SEED_VALUE = 'notion-screenshots-v1';
-const BOARD_COLUMNS = ['Games', 'Heroes Store', 'Writing', 'Gmail'] as const;
+const REFERENCE_SEED_VALUE = 'starter-workspace-v2';
+const SEED_TIMESTAMP = 1_767_225_600_000; // Fixed deterministic epoch so paired fresh installs never conflict or duplicate!
+const BOARD_COLUMNS = ['Planning', 'Side Projects', 'Writing', 'Inbox'] as const;
+
+/** Derive a deterministic RFC 4122-shaped UUID from a stable seed key so fresh devices merge starter items 1:1 instead of duplicating them on P2P pairing. */
+function seedUuid(key: string): string {
+  const hex = createHash('sha256').update(`al-dafter:seed:v2:${key}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 interface ReferencePage {
+  key: string;
   title: string;
   icon: string;
   cover?: string;
@@ -23,54 +36,55 @@ interface ReferencePage {
 }
 
 const REFERENCE_PAGES: ReferencePage[] = [
-  { title: 'New page', icon: '📄' },
-  { title: 'API keys', icon: '📥' },
-  { title: 'The Timeline', icon: '🕒' },
-  { title: 'الصلاح', icon: '🛡️' },
+  { key: 'welcome', title: 'New page', icon: '📄' },
+  { key: 'roadmap', title: 'The Timeline', icon: '🕒' },
   {
-    title: 'Programing',
+    key: 'programming',
+    title: 'Programming',
     icon: '💻',
     cover: COVERS.programming,
     coverPosition: 'center 42%',
   },
   {
+    key: 'study-hub',
     title: 'Studue Web',
     icon: '🌐',
     blocks: [
-      { kind: 'paragraph', content: '<p>Click into a course card to view lecture notes, homework, and course details. Use the New course template when you need to add new courses to your semester.</p>' },
+      { kind: 'paragraph', content: '<p>Click into a course card to view lecture notes, homework, and course details. Use the New button when you need to add new courses to your semester.</p>' },
     ],
   },
   {
+    key: 'flutter',
     title: 'Flutter',
     icon: '💙',
     cover: COVERS.flutter,
     coverPosition: 'center 50%',
     blocks: [
       { kind: 'heading2', content: '<p>Course</p>' },
-      { kind: 'bookmark', content: '<p><a href="https://www.youtube.com/playlist?list=PL8ZeKCwr8uXbW2D0nG4lQ9fF2cYj7kQ2A">Flutter كامل من الصفر للمبتدئين بالعربي</a></p>' },
+      { kind: 'bookmark', content: '<p><a href="https://docs.flutter.dev/">Flutter documentation &amp; guides</a></p>' },
       { kind: 'video', content: '<p><a href="https://www.youtube.com/watch?v=ZxK7S9XbW4A">Flutter widget of the week</a></p>' },
-      { kind: 'callout', content: '<p>💡 Where we stopped — 4</p>' },
+      { kind: 'callout', content: '<p>💡 Where we stopped — Module 4</p>' },
       { kind: 'file', content: '<p><a href="/files/flutter-roadmap.pdf">Flutter learning roadmap.pdf</a></p>' },
     ],
   },
   {
-    title: 'Tasting Track',
+    key: 'testing-track',
+    title: 'Testing Track',
     icon: '🧪',
     cover: COVERS.tasting,
     coverPosition: 'center 35%',
     blocks: [
-      { kind: 'bookmark', content: '<p><a href="https://www.ministryoftesting.com/">Nezam Testing Bootcamp November 2024</a></p>' },
+      { kind: 'bookmark', content: '<p><a href="https://www.ministryoftesting.com/">Software Testing Resources</a></p>' },
       { kind: 'heading2', content: '<p>Syllabus</p>' },
-      { kind: 'file', content: '<p><a href="/files/testing-checklist.pdf">ISTQB_CTFL_Syllabus-v4.0.pdf</a></p>' },
-      { kind: 'heading2', content: '<p>Playlist in Youtube</p>' },
-      { kind: 'paragraph', content: '<p>2022</p>' },
-      { kind: 'video', content: '<p><a href="https://www.youtube.com/watch?v=JytQspLD-eg">ISTQB Foundation Level Chapter 1 | Arabic</a></p>' },
+      { kind: 'file', content: '<p><a href="/files/testing-checklist.pdf">Testing_Checklist_Guide.pdf</a></p>' },
+      { kind: 'heading2', content: '<p>Video notes</p>' },
+      { kind: 'video', content: '<p><a href="https://www.youtube.com/watch?v=JytQspLD-eg">Software Testing Fundamentals</a></p>' },
     ],
   },
-  { title: 'JAVA', icon: '☕' },
-  { title: 'Projects', icon: '🗂️' },
-  { title: 'Work', icon: '💼' },
+  { key: 'projects', title: 'Projects', icon: '🗂️' },
+  { key: 'work', title: 'Work', icon: '💼' },
   {
+    key: 'learning-notes',
     title: 'Learning notes',
     icon: '📚',
     blocks: [
@@ -81,6 +95,7 @@ const REFERENCE_PAGES: ReferencePage[] = [
     ],
   },
   {
+    key: 'graphic-design',
     title: 'Graphic Design',
     icon: '🎨',
     cover: COVERS.design,
@@ -99,6 +114,7 @@ const REFERENCE_PAGES: ReferencePage[] = [
     ],
   },
   {
+    key: 'notes-drafts',
     title: 'Notes & drafts',
     icon: '📝',
     cover: COVERS.notes,
@@ -107,17 +123,17 @@ const REFERENCE_PAGES: ReferencePage[] = [
       { kind: 'paragraph', content: '<p>Click through the different database tabs to see other views.</p>' },
     ],
   },
-  { title: 'Content Creator', icon: '✍️' },
-  { title: 'Simple budgeta', icon: '💰' },
+  { key: 'budget', title: 'Simple budget', icon: '💰' },
   {
+    key: 'ideas',
     title: 'Ideas',
     icon: '💡',
     cover: COVERS.ideas,
     coverPosition: 'center 40%',
     blocks: [
-      { kind: 'bulleted', content: '<p>🖥️ Home server</p>' },
-      { kind: 'bulleted', content: '<p>📶 Network</p>' },
-      { kind: 'bulleted', content: '<p>💻 Dream setup</p>' },
+      { kind: 'bulleted', content: '<p>🖥️ Desk setup</p>' },
+      { kind: 'bulleted', content: '<p>📶 Local network notes</p>' },
+      { kind: 'bulleted', content: '<p>✨ Future workflows</p>' },
       { kind: 'paragraph', content: '<p>A sample page for collecting setup ideas, workflow notes, and future projects.</p>' },
       { kind: 'heading2', content: '<p>Projects</p>' },
       { kind: 'paragraph', content: '<p>Add your next project here.</p>' },
@@ -125,46 +141,159 @@ const REFERENCE_PAGES: ReferencePage[] = [
       { kind: 'paragraph', content: '<p>Keep a list of devices and accessories.</p>' },
     ],
   },
-  { title: 'Home server', icon: '🖥️' },
-  { title: 'Network', icon: '📶' },
-  { title: 'Dream setup', icon: '✨' },
 ];
 
 export function seedReferenceWorkspace(vault: Vault): void {
   if (vault.getAppMeta(REFERENCE_SEED_KEY) === REFERENCE_SEED_VALUE) return;
   if (vault.listPages(true).length > 0) return;
 
-  const pages = new Map<string, string>();
-  for (const reference of REFERENCE_PAGES) {
-    const page = vault.createPage({
+  const pages: PageRecord[] = [];
+  const blocks: BlockRecord[] = [];
+  const databases: DatabaseRecord[] = [];
+  const databaseRows: DatabaseRowRecord[] = [];
+  const pageIdByTitle = new Map<string, string>();
+
+  const makePage = (input: {
+    id: string;
+    title: string;
+    icon: string;
+    cover?: string | null;
+    coverPosition?: string | null;
+    parentId?: string | null;
+    position: number;
+    hiddenInTree?: boolean;
+  }): PageRecord => ({
+    id: input.id,
+    title: input.title,
+    icon: input.icon,
+    cover: input.cover ?? null,
+    coverPosition: input.coverPosition ?? null,
+    parentId: input.parentId ?? null,
+    position: input.position,
+    favorite: false,
+    fontStyle: 'default',
+    smallText: false,
+    fullWidth: false,
+    locked: false,
+    pageDiscussions: true,
+    showBacklinks: true,
+    layout: defaultPageLayout(),
+    revision: 1,
+    createdAt: SEED_TIMESTAMP,
+    updatedAt: SEED_TIMESTAMP,
+    trashedAt: null,
+    hiddenInTree: Boolean(input.hiddenInTree),
+  });
+
+  REFERENCE_PAGES.forEach((reference, pageIndex) => {
+    const pageId = seedUuid(`page:${reference.key}`);
+    pageIdByTitle.set(reference.title, pageId);
+    pages.push(makePage({
+      id: pageId,
       title: reference.title,
       icon: reference.icon,
       cover: reference.cover,
       coverPosition: reference.coverPosition,
+      position: pageIndex,
+    }));
+    (reference.blocks ?? []).forEach((block, blockIndex) => {
+      blocks.push({
+        id: seedUuid(`block:${reference.key}:${blockIndex}`),
+        pageId,
+        kind: block.kind,
+        content: block.content ?? '',
+        checked: Boolean(block.checked),
+        data: block.data ?? {},
+        position: blockIndex,
+        revision: 1,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
+      });
     });
-    pages.set(reference.title, page.page.id);
-    if (reference.blocks?.length) vault.insertBlocks(page.page.id, reference.blocks);
+  });
+
+  // Inline subpage rows inside Programming
+  const progId = pageIdByTitle.get('Programming');
+  if (progId) {
+    const childTitles = ['Studue Web', 'Flutter', 'Testing Track', 'Projects', 'Work'];
+    childTitles.forEach((title, idx) => {
+      const targetId = pageIdByTitle.get(title);
+      if (!targetId) return;
+      blocks.push({
+        id: seedUuid(`block:programming:subpage:${idx}`),
+        pageId: progId,
+        kind: 'page',
+        content: '',
+        checked: false,
+        data: { pageId: targetId },
+        position: idx,
+        revision: 1,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
+      });
+    });
   }
 
-  // Notion renders these as real inline subpage rows (clickable, with hover preview
-  // cards) rather than bulleted text, so link them by id once every page exists.
-  const linkSubpages = (parentTitle: string, childTitles: string[]): void => {
-    const parentId = pages.get(parentTitle);
-    if (!parentId) return;
-    const blocks = childTitles
-      .map((title) => pages.get(title))
-      .filter((id): id is string => Boolean(id))
-      .map((pageId) => ({ kind: 'page' as const, content: '', data: { pageId } }));
-    if (blocks.length > 0) vault.insertBlocks(parentId, blocks);
+  const addSeedDatabase = (input: {
+    key: string;
+    name: string;
+    description: string;
+    icon: string;
+    pageId: string;
+    viewType: DatabaseRecord['viewType'];
+    viewConfig: Record<string, unknown>;
+    columns: DatabaseColumn[];
+    position: number;
+    rows: Array<{ key: string; cells: Record<string, CellValue>; icon?: string; cover?: string | null }>;
+  }): void => {
+    const dbId = seedUuid(`db:${input.key}`);
+    databases.push({
+      id: dbId,
+      name: input.name,
+      description: input.description,
+      icon: input.icon,
+      pageId: input.pageId,
+      viewType: input.viewType,
+      viewConfig: input.viewConfig,
+      columns: input.columns,
+      position: input.position,
+      createdAt: SEED_TIMESTAMP,
+      updatedAt: SEED_TIMESTAMP,
+    });
+    input.rows.forEach((rowInput, rowIndex) => {
+      const rowId = seedUuid(`row:${input.key}:${rowInput.key}`);
+      const rowPageId = seedUuid(`row-page:${input.key}:${rowInput.key}`);
+      const title = typeof rowInput.cells.title === 'string' && rowInput.cells.title.trim() ? rowInput.cells.title.trim() : 'Untitled';
+      pages.push(makePage({
+        id: rowPageId,
+        title,
+        icon: rowInput.icon ?? 'file-text',
+        cover: rowInput.cover ?? null,
+        parentId: input.pageId,
+        position: rowIndex,
+        hiddenInTree: true,
+      }));
+      databaseRows.push({
+        id: rowId,
+        databaseId: dbId,
+        pageId: rowPageId,
+        cells: rowInput.cells,
+        cover: rowInput.cover ?? null,
+        icon: rowInput.icon ?? null,
+        position: rowIndex,
+        revision: 1,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
+      });
+    });
   };
-  linkSubpages('Programing', ['Studue Web', 'Flutter', 'Tasting Track', 'JAVA', 'Projects', 'Work']);
 
-  const notesPageId = pages.get('Notes & drafts')!;
-  const notes = vault.createDatabase({
+  addSeedDatabase({
+    key: 'notes-drafts',
     name: 'Notes & drafts',
-    description: 'A board for game ideas, store work, writing, and email.',
+    description: 'A sample board for planning, side projects, writing, and inbox drafts.',
     icon: '📝',
-    pageId: notesPageId,
+    pageId: pageIdByTitle.get('Notes & drafts')!,
     viewType: 'board',
     viewConfig: { groupBy: 'status', boardColumns: [...BOARD_COLUMNS], cardPreview: 'none' },
     columns: [
@@ -173,29 +302,22 @@ export function seedReferenceWorkspace(vault: Vault): void {
       { id: 'done', name: 'Done', type: 'checkbox' },
       { id: 'updated', name: 'Last edited', type: 'date' },
     ],
+    position: 0,
+    rows: [
+      { key: 'sprint-notes', cells: { title: 'Weekly planning', status: 'Planning', done: false, updated: '2026-11-12' }, icon: '🗺️' },
+      { key: 'game-ideas', cells: { title: 'Game ideas backlog', status: 'Planning', done: true, updated: '2026-11-12' }, icon: '🕹️' },
+      { key: 'sample-story', cells: { title: 'Sample story', status: 'Side Projects', done: false, updated: '2026-11-12' }, icon: '📖' },
+      { key: 'my-world', cells: { title: 'Short essay draft', status: 'Writing', done: false, updated: '2026-11-12' }, icon: '✍️' },
+      { key: 'reading-inbox', cells: { title: 'Reading list', status: 'Inbox', done: true, updated: '2026-11-12' }, icon: '📥' },
+    ],
   });
-  const noteCards: Array<{ title: string; status: (typeof BOARD_COLUMNS)[number]; icon: string; done: boolean }> = [
-    { title: 'Games Accounts', status: 'Games', icon: '🎮', done: false },
-    { title: 'Game ideas backlog', status: 'Games', icon: '🕹️', done: true },
-    { title: 'Sample story', status: 'Heroes Store', icon: '📖', done: false },
-    { title: 'My World', status: 'Writing', icon: '✍️', done: false },
-    { title: 'Accounts', status: 'Gmail', icon: '📧', done: true },
-  ];
-  for (const card of noteCards) {
-    vault.addDatabaseRow(notes.id, {
-      title: card.title,
-      status: card.status,
-      done: card.done,
-      updated: '2026-11-12',
-    }, { icon: card.icon });
-  }
 
-  const studyPageId = pages.get('Studue Web')!;
-  const study = vault.createDatabase({
+  addSeedDatabase({
+    key: 'courses',
     name: 'Courses',
-    description: 'Click a course card to view lecture notes, homework, and course details. Use the New course button to add courses to your semester.',
+    description: 'Click a course card to view lecture notes, homework, and course details. Use the New button to add courses to your semester.',
     icon: '🌐',
-    pageId: studyPageId,
+    pageId: pageIdByTitle.get('Studue Web')!,
     viewType: 'gallery',
     viewConfig: { cover: 'cover', cardSize: 'medium', showStatus: true },
     columns: [
@@ -205,29 +327,20 @@ export function seedReferenceWorkspace(vault: Vault): void {
       { id: 'progress', name: 'Progress', type: 'number' },
       { id: 'done', name: 'Completed', type: 'checkbox' },
     ],
+    position: 1,
+    rows: [
+      { key: 'calculus', cells: { title: 'Calculus I', teacher: 'MATH-UA 121', year: '2023', term: 'Fall', progress: 64, done: false }, cover: '/covers/course-calculus.jpg', icon: '📐' },
+      { key: 'writing', cells: { title: 'Creative Writing: Intro Fiction & Poetry', teacher: 'CRWRI-UA 815', year: '2023', term: 'Fall', progress: 38, done: false }, cover: '/covers/course-writing.jpg', icon: '✍️' },
+      { key: 'cs', cells: { title: 'Intro to Computer Programming', teacher: 'CSCI-UA 2', year: '2023', term: 'Fall', progress: 100, done: true }, cover: '/covers/course-cs.jpg', icon: '💻' },
+    ],
   });
-  const courses = [
-    { title: 'Calculus I', detail: 'MATH-UA 121', cover: '/covers/course-calculus.jpg', icon: '📐', progress: 64, year: '2023', term: 'Fall' },
-    { title: 'Creative Writing: Intro Fiction & Poetry', detail: 'CRWRI-UA 815', cover: '/covers/course-writing.jpg', icon: '✍️', progress: 38, year: '2023', term: 'Fall' },
-    { title: 'Intro to Computer Programming', detail: 'CSCI-UA 2', cover: '/covers/course-cs.jpg', icon: '💻', progress: 100, year: '2023', term: 'Fall' },
-  ];
-  for (const course of courses) {
-    vault.addDatabaseRow(study.id, {
-      title: course.title,
-      teacher: course.detail,
-      year: course.year,
-      term: course.term,
-      progress: course.progress,
-      done: course.progress === 100,
-    }, { cover: course.cover, icon: course.icon });
-  }
 
-  const designPageId = pages.get('Graphic Design')!;
-  const design = vault.createDatabase({
+  addSeedDatabase({
+    key: 'graphic-design',
     name: 'Graphic Design',
     description: 'A simple table for the current design queue.',
     icon: '🎨',
-    pageId: designPageId,
+    pageId: pageIdByTitle.get('Graphic Design')!,
     viewType: 'table',
     viewConfig: { showCheckbox: true, freezeFirstColumn: true },
     columns: [
@@ -236,21 +349,23 @@ export function seedReferenceWorkspace(vault: Vault): void {
       { id: 'due', name: 'Due', type: 'date' },
       { id: 'done', name: 'Done', type: 'checkbox' },
     ],
+    position: 2,
+    rows: [
+      { key: 'logos', cells: { title: 'Logo explorations', status: 'Ideas', due: '', done: false } },
+      { key: 'manipulation', cells: { title: 'Photo compositing', status: 'In progress', due: '', done: false } },
+      { key: 'retouch', cells: { title: 'Color retouching', status: 'Done', due: '', done: true } },
+      { key: 'review', cells: { title: 'Design review checklist', status: 'Ideas', due: '', done: false } },
+    ],
   });
-  const designTasks = [
-    { title: 'Number of logos', status: 'Ideas', due: '', done: false },
-    { title: 'Manipulation', status: 'In progress', due: '', done: false },
-    { title: 'Retouch', status: 'Done', due: '', done: true },
-    { title: 'Total of Design', status: 'Ideas', due: '', done: false },
-  ];
-  for (const task of designTasks) {
-    vault.addDatabaseRow(design.id, {
-      title: task.title,
-      status: task.status,
-      due: task.due,
-      done: task.done,
-    });
-  }
 
+  const snapshot: WorkspaceSnapshot = {
+    pages,
+    blocks,
+    databases,
+    databaseRows,
+    comments: [],
+    assets: [],
+  };
+  vault.applyWorkspaceSnapshot(snapshot);
   vault.setAppMeta(REFERENCE_SEED_KEY, REFERENCE_SEED_VALUE);
 }

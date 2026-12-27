@@ -306,36 +306,37 @@ export interface DueCalendarAlert {
   occurrenceDate: string;
   scheduledAt: number;
   triggerAt: number;
+  missed?: boolean;
 }
 
-/**
- * Find alerts whose trigger time falls within [nowMs - windowMs, nowMs + 15000]
- * and have not yet been fired in `firedKeys`.
- */
-export function getDueCalendarAlerts(
+function resolveEffectiveAlertMinutes(event: CalendarEventEntry): number | null {
+  if (event.completed) return null;
+  if (event.alertMinutes !== null) return event.alertMinutes;
+  if (event.kind === 'reminder' && event.startTime) return 0;
+  return null;
+}
+
+function alertKeyFor(event: CalendarEventEntry, dateIso: string, alertMinutes: number): string {
+  const timeToken = event.allDay ? 'allday' : (event.startTime ?? 'none');
+  return `${event.id}::${dateIso}::${timeToken}::${alertMinutes}`;
+}
+
+function collectOccurrenceTriggers(
   events: readonly CalendarEventEntry[],
   nowMs: number,
-  firedKeys: ReadonlySet<string>,
-  lookbackMs = 5 * 60_000,
+  startDayOffset: number,
+  endDayOffset: number,
 ): DueCalendarAlert[] {
-  const due: DueCalendarAlert[] = [];
+  const results: DueCalendarAlert[] = [];
   const today = new Date(nowMs);
-  // Check yesterday, today, and the next 2 days (covers "1 day before" early alerts!).
   const checkDates: string[] = [];
-  for (let offset = -1; offset <= 2; offset += 1) {
+  for (let offset = startDayOffset; offset <= endDayOffset; offset += 1) {
     const candidate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, 12);
     checkDates.push(toIsoDate(candidate));
   }
 
   for (const event of events) {
-    if (event.completed) continue;
-    // Reminders fire at scheduled time even when alertMinutes === null if they have a time set;
-    // Events only fire when alertMinutes !== null.
-    const alertMinutes = event.alertMinutes !== null
-      ? event.alertMinutes
-      : event.kind === 'reminder' && event.startTime
-        ? 0
-        : null;
+    const alertMinutes = resolveEffectiveAlertMinutes(event);
     if (alertMinutes === null) continue;
 
     for (const dateIso of checkDates) {
@@ -354,15 +355,90 @@ export function getDueCalendarAlerts(
         0,
       ).getTime();
       const triggerAt = scheduledAt - alertMinutes * 60_000;
-      if (triggerAt <= nowMs + 15_000 && triggerAt >= nowMs - lookbackMs) {
-        const key = `${event.id}::${dateIso}::${alertMinutes}`;
-        if (!firedKeys.has(key)) {
-          due.push({ key, event, occurrenceDate: dateIso, scheduledAt, triggerAt });
-        }
-      }
+      results.push({
+        key: alertKeyFor(event, dateIso, alertMinutes),
+        event,
+        occurrenceDate: dateIso,
+        scheduledAt,
+        triggerAt,
+      });
     }
   }
-  return due.sort((a, b) => a.triggerAt - b.triggerAt);
+  return results;
+}
+
+/**
+ * Find live alerts whose trigger time falls within [nowMs - lookbackMs, nowMs + 15000]
+ * and have not yet been fired in `firedKeys`.
+ */
+export function getDueCalendarAlerts(
+  events: readonly CalendarEventEntry[],
+  nowMs: number,
+  firedKeys: ReadonlySet<string>,
+  lookbackMs = 5 * 60_000,
+): DueCalendarAlert[] {
+  return collectOccurrenceTriggers(events, nowMs, -1, 2)
+    .filter((item) => item.triggerAt <= nowMs + 15_000 && item.triggerAt >= nowMs - lookbackMs && !firedKeys.has(item.key))
+    .map((item) => ({ ...item, missed: false }))
+    .sort((a, b) => a.triggerAt - b.triggerAt);
+}
+
+/**
+ * Find alerts that were missed while the app was closed or asleep:
+ * triggerAt falls within [nowMs - maxMissedMs, nowMs - liveLookbackMs) and not yet acknowledged.
+ */
+export function getMissedCalendarAlerts(
+  events: readonly CalendarEventEntry[],
+  nowMs: number,
+  firedKeys: ReadonlySet<string>,
+  liveLookbackMs = 5 * 60_000,
+  maxMissedMs = 24 * 60 * 60_000,
+): DueCalendarAlert[] {
+  const daysBack = Math.max(2, Math.ceil(maxMissedMs / 86_400_000) + 1);
+  return collectOccurrenceTriggers(events, nowMs, -daysBack, 2)
+    .filter((item) => (
+      item.triggerAt < nowMs - liveLookbackMs
+      && item.triggerAt >= nowMs - maxMissedMs
+      // Only treat an alarm as missed if the event already existed when the alarm was scheduled to fire.
+      && item.event.createdAt <= item.triggerAt + 60_000
+      && !firedKeys.has(item.key)
+    ))
+    .map((item) => ({ ...item, missed: true }))
+    .sort((a, b) => a.triggerAt - b.triggerAt);
+}
+
+/**
+ * Compute upcoming future alert triggers over the next `horizonDays` (capped at `maxCount`)
+ * for OS-level native scheduling (Android LocalNotifications).
+ */
+export function getUpcomingCalendarAlerts(
+  events: readonly CalendarEventEntry[],
+  nowMs: number,
+  horizonDays = 30,
+  maxCount = 48,
+): DueCalendarAlert[] {
+  const horizonEnd = nowMs + horizonDays * 86_400_000;
+  const seen = new Set<string>();
+  return collectOccurrenceTriggers(events, nowMs, 0, horizonDays + 2)
+    .filter((item) => {
+      if (item.triggerAt <= nowMs + 5_000 || item.triggerAt > horizonEnd) return false;
+      if (seen.has(item.key)) return false;
+      seen.add(item.key);
+      return true;
+    })
+    .sort((a, b) => a.triggerAt - b.triggerAt)
+    .slice(0, maxCount);
+}
+
+export function formatMissedElapsed(triggerAt: number, nowMs = Date.now()): string {
+  const deltaMin = Math.max(1, Math.round((nowMs - triggerAt) / 60_000));
+  if (deltaMin < 60) return `${deltaMin} ${deltaMin === 1 ? 'min' : 'mins'} ago`;
+  const hours = Math.floor(deltaMin / 60);
+  const mins = deltaMin % 60;
+  if (hours < 24) {
+    return mins > 0 ? `${hours}h ${mins}m ago` : `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  }
+  return 'Over 24h ago';
 }
 
 export function createDefaultCalendarDraft(

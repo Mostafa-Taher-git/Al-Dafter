@@ -1,5 +1,6 @@
-import { test, expect, mkdtempSync, rmSync, tmpdir, join, DatabaseSync, electron, Vault, launch, openSettings, removeTestDir, silentWavDataUrl, seedSprint5Database } from './helpers.js';
-import type { ElectronApplication, Page } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, Vault, launch, openSettings, removeTestDir } from './helpers.js';
+import type { ElectronApplication } from './helpers.js';
+import { startLocalSignalingServer } from './local-signaling.js';
 
 test('opens Notion-style settings and pairs an encrypted sync room', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-e2e-'));
@@ -14,16 +15,12 @@ test('opens Notion-style settings and pairs an encrypted sync room', async () =>
     await page.waitForSelector('.settings-modal');
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await expect(page.locator('#workspace-name')).toHaveValue('My workspace');
-    await page.screenshot({ path: '.impeccable/review/settings-general.png', fullPage: true });
     await page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Peer-to-peer sync', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Create private room', exact: true }).click();
     await expect(page.getByAltText('AL-Dafter private sync pairing QR code')).toBeVisible();
     const pairingCode = (await page.locator('.pairing-details code').last().textContent()) ?? '';
     expect(pairingCode).toMatch(/^ADP2P1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
-    await page.screenshot({ path: '.impeccable/review/settings-sync.png', fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: '.impeccable/review/settings-sync-mobile.png', fullPage: true });
     await expect.poll(() => page.evaluate(async () => {
       const settings = await window.alDafter.settings.get<{ p2pRoomId?: string; p2pEncryptionKey?: string }>('app-settings', {});
       return Boolean(settings.p2pRoomId && settings.p2pEncryptionKey);
@@ -65,8 +62,9 @@ test('opens Notion-style settings and pairs an encrypted sync room', async () =>
   }
 });
 
-test('syncs pages between two Electron peers over encrypted WebRTC', async () => {
-  test.setTimeout(90_000);
+test('syncs large multi-page workspaces over encrypted WebRTC using a local signaling server, without duplicating starter pages, and catches up after reconnect', async () => {
+  test.setTimeout(120_000);
+  const signaling = await startLocalSignalingServer();
   const firstDir = mkdtempSync(join(tmpdir(), 'al-dafter-p2p-first-'));
   const secondDir = mkdtempSync(join(tmpdir(), 'al-dafter-p2p-second-'));
   let firstApp: ElectronApplication | undefined;
@@ -74,10 +72,21 @@ test('syncs pages between two Electron peers over encrypted WebRTC', async () =>
   try {
     const first = await launch(firstDir);
     firstApp = first.app;
-    await first.page.evaluate(async () => {
+    const starterCount = await first.page.evaluate(async () => (await window.alDafter.pages.list(false)).filter((p) => !p.hiddenInTree).length);
+
+    // Seed 40 additional pages (~300 KB total payload > WebRTC 256 KB SCTP cap) + target page.
+    await first.page.evaluate(async (sigUrl: string) => {
+      await window.alDafter.settings.merge('app-settings', { p2pSignalingUrls: [sigUrl] }, {});
       const page = await window.alDafter.pages.create({ title: 'P2P source page', icon: 'file-text' });
       await window.alDafter.blocks.insert(page.page.id, [{ kind: 'paragraph', content: '<p>Encrypted peer content</p>' }]);
-    });
+      for (let i = 0; i < 40; i += 1) {
+        const extra = await window.alDafter.pages.create({ title: `Large Sync Batch ${i}`, icon: '📄' });
+        await window.alDafter.blocks.insert(extra.page.id, [{
+          kind: 'paragraph',
+          content: `<p>${`Batch ${i} payload chunk `.repeat(320)}</p>`,
+        }]);
+      }
+    }, signaling.url);
     await openSettings(first.page);
     await first.page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
     await first.page.getByRole('button', { name: 'Create private room', exact: true }).click();
@@ -86,30 +95,70 @@ test('syncs pages between two Electron peers over encrypted WebRTC', async () =>
 
     const second = await launch(secondDir);
     secondApp = second.app;
+    await second.page.evaluate(async (sigUrl: string) => {
+      await window.alDafter.settings.merge('app-settings', { p2pSignalingUrls: [sigUrl] }, {});
+    }, signaling.url);
     await openSettings(second.page);
     await second.page.getByRole('button', { name: 'Sync & devices', exact: true }).click();
     await second.page.locator('#p2p-pairing-code').fill(pairingCode);
     await second.page.getByRole('button', { name: 'Pair securely', exact: true }).click();
     await second.page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
-    await expect(second.page.locator('.page-tree-row').filter({ hasText: 'P2P source page' })).toBeVisible({ timeout: 60_000 });
+    // 1) Initial large-workspace sync (> 300 KB) converges cleanly with ZERO duplicate starter pages.
+    await expect.poll(() => second.page.evaluate(async () => {
+      const pages = (await window.alDafter.pages.list(false)).filter((p) => !p.hiddenInTree);
+      return {
+        count: pages.length,
+        hasSource: pages.some((p) => p.title === 'P2P source page'),
+        hasBatch39: pages.some((p) => p.title === 'Large Sync Batch 39'),
+      };
+    }), { timeout: 60_000 }).toEqual({
+      count: starterCount + 41,
+      hasSource: true,
+      hasBatch39: true,
+    });
+
     await expect.poll(() => second.page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);
       const page = pages.find((item) => item.title === 'P2P source page');
       if (!page) return '';
       const detail = await window.alDafter.pages.get(page.id);
       return detail.blocks[0]?.content ?? '';
-    }), { timeout: 45_000 }).toContain('Encrypted peer content');
+    }), { timeout: 30_000 }).toContain('Encrypted peer content');
 
+    // 2) Live edit on Peer B propagates back to Peer A.
     await second.page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);
       const page = pages.find((item) => item.title === 'P2P source page');
       if (page) await window.alDafter.pages.update(page.id, { title: 'P2P edited page', expectedRevision: page.revision });
     });
-    await expect(first.page.locator('.page-tree-row').filter({ hasText: 'P2P edited page' })).toBeVisible({ timeout: 45_000 });
+    await expect.poll(() => first.page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      return pages.some((item) => item.title === 'P2P edited page');
+    }), { timeout: 30_000 }).toBe(true);
+
+    // 3) Peer B closes -> Peer A creates a new page -> Peer B reopens and catches up cleanly!
+    await secondApp.close();
+    secondApp = undefined;
+
+    await first.page.evaluate(async () => {
+      const offlinePage = await window.alDafter.pages.create({ title: 'After Reconnect Page', icon: '🔁' });
+      await window.alDafter.blocks.insert(offlinePage.page.id, [{ kind: 'paragraph', content: '<p>Arrived after reconnect</p>' }]);
+    });
+
+    const secondReopened = await launch(secondDir);
+    secondApp = secondReopened.app;
+    await expect.poll(() => secondReopened.page.evaluate(async () => {
+      const pages = await window.alDafter.pages.list(false);
+      const found = pages.find((item) => item.title === 'After Reconnect Page');
+      if (!found) return '';
+      const detail = await window.alDafter.pages.get(found.id);
+      return detail.blocks[0]?.content ?? '';
+    }), { timeout: 45_000 }).toContain('Arrived after reconnect');
   } finally {
     await secondApp?.close();
     await firstApp?.close();
+    await signaling.close();
     removeTestDir(firstDir);
     removeTestDir(secondDir);
   }

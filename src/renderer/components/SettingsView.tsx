@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Bell, BellRing, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Copy, Database, DatabaseBackup,
-  Download, ExternalLink, FileText, FolderInput, FolderLock, Globe2, Grid2X2, HardDrive, Home, Image as ImageIcon, Inbox, KeyRound, Keyboard, Languages,
-  Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, Search,
+  Download, ExternalLink, FileArchive, FileText, FolderInput, FolderLock, FolderOpen, Globe2, Grid2X2, HardDrive, History, Home, Image as ImageIcon, Inbox, KeyRound, Keyboard, Languages,
+  Lock, LockKeyhole, Menu, Monitor, Moon, Network, PanelLeft, PanelLeftClose, Plus, RefreshCw, RotateCcw, Search,
   Settings2, ShieldCheck, ShieldOff, Smile, SquarePen, Star, Sun, Trash2, Unlock, Upload, UserRound, Wifi,
   Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -10,13 +10,16 @@ import { api } from '../api';
 import { AssetImage, uploadAsset } from '../assets';
 import { PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
-import { htmlToPageBlocks, markdownToBlocks } from '../page-format';
-import { importNotionZip, insertBlocksChunked, type ImportProgress } from '../notion-import';
+import { htmlToPageBlocks } from '../page-format';
+import { importNotionZip, importVaultFolder, insertBlocksChunked, type ImportProgress, type VaultImportFileEntry } from '../notion-import';
+import { parseObsidianMarkdownToBlocks, parsedPasteBlocksToNewBlocks } from './editor/obsidian-paste';
 import { importDocx } from '../docx-import';
-import { readZipEntries } from '../zip-import';
+import { exportVaultAsMarkdownZip } from '../obsidian-export';
+import { exportFullWorkspaceBackup, restoreFullWorkspaceBackup } from '../workspace-backup';
+import { formatFileSizeShort } from '../../shared/calendar.js';
 import logo from '../assets/al-dafter-logo.png';
 import type {
-  AgentAccessConfig, AppSettings, BackupResult, CellValue, DatabaseColumn,
+  AgentAccessConfig, AppSettings, BackupEntry, BackupResult, CellValue, DatabaseColumn,
   PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
 import { dedupeSidebarGroups, getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
@@ -51,7 +54,7 @@ interface Props {
 
 type SectionId = 'profile' | 'preferences' | 'notifications' | 'help' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'ringtones' | 'sync' | 'updates';
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases';
-interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; pages?: number; databases?: number; assets?: number; warnings?: string[] }
+interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; folders?: number; pages?: number; databases?: number; assets?: number; resolvedLinks?: number; warnings?: string[] }
 
 interface SectionDefinition {
   id: SectionId;
@@ -176,7 +179,16 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
   }
   if (extension === 'zip') {
     const result = await importNotionZip(file, onProgress);
-    return { kind: 'zip', name: file.name, pages: result.pages, databases: result.databases, assets: result.assets, warnings: result.warnings };
+    return {
+      kind: 'zip',
+      name: file.name,
+      folders: result.folders,
+      pages: result.pages,
+      databases: result.databases,
+      assets: result.assets,
+      resolvedLinks: result.resolvedLinks,
+      warnings: result.warnings,
+    };
   }
   if (!['txt', 'md', 'markdown', 'html', 'htm', 'csv', 'tsv'].includes(extension)) {
     throw new Error(`${file.name} is not a supported import file.`);
@@ -203,18 +215,26 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
     });
     return { kind: 'database', name: file.name, count: rows.length };
   }
-  const parsed = extension === 'html' || extension === 'htm'
-    ? htmlToPageBlocks(text)
-    : { title: '', blocks: markdownToBlocks(text) };
-  // Long Notion/Markdown documents routinely exceed the vault's per-call block
-  // limit, so create the page first and insert its blocks in accepted chunks.
+  let pageTitle = fileTitle(file);
+  let blocks;
+  if (extension === 'html' || extension === 'htm') {
+    const parsedHtml = htmlToPageBlocks(text);
+    if (parsedHtml.title) pageTitle = parsedHtml.title;
+    blocks = parsedHtml.blocks;
+  } else {
+    const parsedMd = parseObsidianMarkdownToBlocks(text, [], { includeFrontmatterSummary: true });
+    if (parsedMd.title) pageTitle = parsedMd.title;
+    blocks = parsedPasteBlocksToNewBlocks(parsedMd.blocks);
+  }
+  // Long Notion/Obsidian Markdown documents routinely exceed the vault's per-call
+  // block limit, so create the page first and insert its blocks in accepted chunks.
   const created = await api.pages.create({
-    title: (parsed.title || fileTitle(file)).slice(0, 500),
+    title: pageTitle.slice(0, 500),
     icon: extension === 'html' || extension === 'htm' ? '🌐' : extension === 'md' || extension === 'markdown' ? '📝' : '📄',
     parentId: null,
   });
-  await insertBlocksChunked(created.page.id, parsed.blocks);
-  return { kind: 'page', name: file.name, count: parsed.blocks.length };
+  await insertBlocksChunked(created.page.id, blocks);
+  return { kind: 'page', name: file.name, count: blocks.length };
 }
 
 function ToggleSwitch({ checked, onChange, label, disabled = false }: {
@@ -459,6 +479,22 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   const [query, setQuery] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const isMobile = useMobilePlatform();
+  const [isNarrowDrawer, setIsNarrowDrawer] = useState(() => (
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 760px)').matches
+      : false
+  ));
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 760px)');
+    const sync = (): void => {
+      setIsNarrowDrawer(mq.matches);
+      if (!mq.matches) setMobileNavOpen(false);
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
   const [profileName, setProfileName] = useState(settings.profileName);
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName);
   const [workspaceIcon, setWorkspaceIcon] = useState(settings.workspaceIcon);
@@ -476,6 +512,8 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   const [agent, setAgent] = useState<AgentAccessConfig | null>(null);
   const [copied, setCopied] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [backupBusyLabel, setBackupBusyLabel] = useState('');
+  const [localBackups, setLocalBackups] = useState<BackupEntry[]>([]);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState('');
   const [workspaceIconSaving, setWorkspaceIconSaving] = useState(false);
@@ -489,6 +527,8 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   const contentHeadingRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const backupRestoreInputRef = useRef<HTMLInputElement>(null);
   const workspaceIconInputRef = useRef<HTMLInputElement>(null);
   const profileDirtyRef = useRef(false);
   const workspaceNameDirtyRef = useRef(false);
@@ -500,9 +540,23 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   useEffect(() => { if (!workspaceNameDirtyRef.current) setWorkspaceName(settings.workspaceName); }, [settings.workspaceName]);
   useEffect(() => { if (!workspaceIconDirtyRef.current) setWorkspaceIcon(settings.workspaceIcon); }, [settings.workspaceIcon]);
 
+  const refreshBackups = useCallback(async (): Promise<void> => {
+    try {
+      const list = await api.backups.list();
+      setLocalBackups(list);
+    } catch {
+      // Ignore if backup listing is temporarily unavailable.
+    }
+  }, []);
+
   useEffect(() => {
-    void Promise.all([api.status(), api.integrity(), api.agentConfig()])
-      .then(([nextStatus, nextIntegrity, nextAgent]) => { setStatus(nextStatus); setIntegrity(nextIntegrity); setAgent(nextAgent); })
+    void Promise.all([api.status(), api.integrity(), api.agentConfig(), api.backups.list().catch(() => [] as BackupEntry[])])
+      .then(([nextStatus, nextIntegrity, nextAgent, nextBackups]) => {
+        setStatus(nextStatus);
+        setIntegrity(nextIntegrity);
+        setAgent(nextAgent);
+        setLocalBackups(nextBackups);
+      })
       .catch((error) => onError(messageOf(error)));
   }, [onDataChanged, onError]);
 
@@ -697,19 +751,194 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
 
   const backup = async (): Promise<void> => {
     setBackingUp(true);
+    setBackupBusyLabel('Creating local backup…');
     try {
       const result: BackupResult = await api.backup();
       if (!result.path.startsWith('AL-Dafter IndexedDB backup')) await api.showBackup(result.path);
+      await refreshBackups();
       onNotice('Local backup created.');
     } catch (error) {
       onError(messageOf(error));
     } finally {
       setBackingUp(false);
+      setBackupBusyLabel('');
+    }
+  };
+
+  const exportFullBackupZip = async (): Promise<void> => {
+    setBackingUp(true);
+    setBackupBusyLabel('Preparing workspace archive…');
+    try {
+      const exported = await exportFullWorkspaceBackup({
+        onProgress: (label) => setBackupBusyLabel(label),
+      });
+      const url = URL.createObjectURL(exported.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = exported.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      onNotice(`Exported full workspace backup (${exported.pageCount} pages, ${exported.assetCount} attachments, ${formatFileSizeShort(exported.totalBytes)}).`);
+    } catch (error) {
+      onError(messageOf(error));
+    } finally {
+      setBackingUp(false);
+      setBackupBusyLabel('');
+    }
+  };
+
+  const restoreFromBackupZip = async (file: File): Promise<void> => {
+    if (!window.confirm('Restore workspace from this backup archive? A safety backup of your current workspace will be created automatically before restoring.')) return;
+    setBackingUp(true);
+    setBackupBusyLabel('Validating backup archive…');
+    try {
+      const result = await restoreFullWorkspaceBackup(file, {
+        onProgress: (label) => setBackupBusyLabel(label),
+      });
+      await onDataChanged();
+      await refreshBackups();
+      onNotice(`Workspace restored (${result.pages} pages, ${result.databases} databases, ${result.assets} attachments). Safety backup saved.`);
+    } catch (error) {
+      onError(messageOf(error));
+    } finally {
+      setBackingUp(false);
+      setBackupBusyLabel('');
+    }
+  };
+
+  const restoreLocalBackup = async (entry: BackupEntry): Promise<void> => {
+    const formattedDate = new Date(entry.createdAt).toLocaleString();
+    if (!window.confirm(`Restore the local backup from ${formattedDate}? A safety backup of your current workspace will be created first.`)) return;
+    setBackingUp(true);
+    setBackupBusyLabel('Creating safety backup and restoring…');
+    try {
+      await api.backups.restore(entry.path);
+      await onDataChanged();
+      await refreshBackups();
+      onNotice('Workspace restored from local backup. A safety backup of your previous data was saved.');
+    } catch (error) {
+      onError(messageOf(error));
+    } finally {
+      setBackingUp(false);
+      setBackupBusyLabel('');
+    }
+  };
+
+  const restoreSqliteFile = async (): Promise<void> => {
+    if (!api.backups.restoreSqliteFile) return;
+    if (!window.confirm('Choose a .sqlite AL-Dafter backup file to restore? A safety backup of your current vault will be created automatically before restoring.')) return;
+    setBackingUp(true);
+    setBackupBusyLabel('Restoring SQLite backup…');
+    try {
+      const result = await api.backups.restoreSqliteFile();
+      if (!result) return;
+      await onDataChanged();
+      await refreshBackups();
+      onNotice('Workspace restored from SQLite backup file. A safety backup of your previous vault was saved.');
+    } catch (error) {
+      onError(messageOf(error));
+    } finally {
+      setBackingUp(false);
+      setBackupBusyLabel('');
     }
   };
 
   const setTabs = (updater: (tabs: SidebarTabId[]) => SidebarTabId[]): void => {
     void onSidebarTabsChange((tabs) => updater(tabs as SidebarTabId[]) as AppSettings['sidebarTabs']);
+  };
+
+  const exportMarkdownVault = async (): Promise<void> => {
+    setBackingUp(true);
+    setBackupBusyLabel('Exporting Markdown vault…');
+    try {
+      const exported = await exportVaultAsMarkdownZip({
+        onProgress: (label) => setBackupBusyLabel(label),
+      });
+      const url = URL.createObjectURL(exported.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = exported.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      onNotice(`Exported Markdown vault (${exported.pages} pages, ${exported.databases} databases, ${exported.assets} attachments).`);
+    } catch (error) {
+      onError(messageOf(error));
+    } finally {
+      setBackingUp(false);
+      setBackupBusyLabel('');
+    }
+  };
+
+  const formatVaultImportSummary = (result: { folders?: number; pages?: number; databases?: number; assets?: number; resolvedLinks?: number; warnings?: string[] }): string => {
+    const parts = [
+      (result.folders ?? 0) > 0 ? `${result.folders} folder${result.folders === 1 ? '' : 's'}` : '',
+      (result.pages ?? 0) > 0 ? `${result.pages} page${result.pages === 1 ? '' : 's'}` : '',
+      (result.databases ?? 0) > 0 ? `${result.databases} database${result.databases === 1 ? '' : 's'}` : '',
+      (result.assets ?? 0) > 0 ? `${result.assets} attachment${result.assets === 1 ? '' : 's'}` : '',
+      (result.resolvedLinks ?? 0) > 0 ? `${result.resolvedLinks} link${result.resolvedLinks === 1 ? '' : 's'} resolved` : '',
+    ].filter(Boolean).join(', ');
+    const warnings = result.warnings ?? [];
+    const warningTail = warnings.length > 0 ? ` (${warnings.length} warning${warnings.length === 1 ? '' : 's'}: ${warnings.slice(0, 2).join(' ')})` : '';
+    return parts ? `Import finished: ${parts}.${warningTail}` : `Import finished.${warningTail}`;
+  };
+
+  const importDesktopOrWebFolder = async (): Promise<void> => {
+    if (importing) return;
+    if (api.desktop?.pickImportFolder) {
+      setImporting(true);
+      setImportProgress('Scanning folder…');
+      try {
+        const picked = await api.desktop.pickImportFolder();
+        if (!picked) return;
+        const result = await importVaultFolder(
+          picked.files,
+          picked.folderName,
+          (progress) => setImportProgress(`${progress.current}/${progress.total} · ${progress.label}`),
+        );
+        await onDataChanged();
+        onNotice(formatVaultImportSummary(result));
+      } catch (error) {
+        onError(messageOf(error));
+      } finally {
+        setImportProgress('');
+        setImporting(false);
+      }
+      return;
+    }
+    folderInputRef.current?.click();
+  };
+
+  const importSelectedWebFolder = async (fileList: File[]): Promise<void> => {
+    if (fileList.length === 0 || importing) return;
+    setImporting(true);
+    setImportProgress('Reading folder files…');
+    try {
+      const entries: VaultImportFileEntry[] = [];
+      let totalBytes = 0;
+      for (const file of fileList) {
+        const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+        totalBytes += file.size;
+        if (totalBytes > 250 * 1024 * 1024) throw new Error('Selected folder exceeds the 250 MB import limit.');
+        entries.push({ path: rel, data: new Uint8Array(await file.arrayBuffer()) });
+      }
+      const folderName = entries[0]?.path.split('/')[0] || 'Imported folder';
+      const result = await importVaultFolder(
+        entries,
+        folderName,
+        (progress) => setImportProgress(`${progress.current}/${progress.total} · ${progress.label}`),
+      );
+      await onDataChanged();
+      onNotice(formatVaultImportSummary(result));
+    } catch (error) {
+      onError(messageOf(error));
+    } finally {
+      setImportProgress('');
+      setImporting(false);
+    }
   };
 
   const pickFiles = (accept: string): void => {
@@ -734,14 +963,18 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
       }
     }
     if (imported.length > 0) await onDataChanged().catch((error) => errors.push(messageOf(error)));
+    const folderCount = imported.reduce((total, item) => total + (item.folders ?? 0), 0);
     const pageCount = imported.reduce((total, item) => total + (item.kind === 'page' ? 1 : item.kind === 'zip' ? (item.pages ?? 0) : 0), 0);
     const databaseCount = imported.reduce((total, item) => total + (item.kind === 'database' ? 1 : item.kind === 'zip' ? (item.databases ?? 0) : 0), 0);
     const rowCount = imported.filter((item) => item.kind === 'database').reduce((total, item) => total + (item.count ?? 0), 0);
     const assetCount = imported.reduce((total, item) => total + (item.kind === 'zip' ? (item.assets ?? 0) : 0), 0);
+    const linkCount = imported.reduce((total, item) => total + (item.resolvedLinks ?? 0), 0);
     const summary = [
+      folderCount > 0 ? `${folderCount} folder${folderCount === 1 ? '' : 's'}` : '',
       pageCount > 0 ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : '',
       databaseCount > 0 ? `${databaseCount} database${databaseCount === 1 ? '' : 's'}${rowCount > 0 ? ` (${rowCount} rows)` : ''}` : '',
-      assetCount > 0 ? `${assetCount} media file${assetCount === 1 ? '' : 's'}` : '',
+      assetCount > 0 ? `${assetCount} attachment${assetCount === 1 ? '' : 's'}` : '',
+      linkCount > 0 ? `${linkCount} link${linkCount === 1 ? '' : 's'} resolved` : '',
       desktop.length > 0 ? `${desktop.length} PDF/Word file${desktop.length === 1 ? '' : 's'} selected for the desktop picker` : '',
     ].filter(Boolean).join(', ');
     const warnings = imported.flatMap((item) => item.warnings ?? []);
@@ -956,13 +1189,91 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 </SettingsGroup>
               )}
             </div>
-            <SettingsGroup title="Local vault" description="Your pages are stored on this computer.">
+            <SettingsGroup title="Local vault & backups" description="Your pages and attachments stay on this device. Export portable backups or restore safely — AL-Dafter always creates a safety backup before restoring.">
               <div className="vault-facts">
                 <div><HardDrive size={17} /><span>Data location</span><code dir="ltr">{status?.dataDir ?? '—'}</code></div>
                 <div><BookOpen size={17} /><span>Pages</span><strong>{status?.pageCount ?? '—'}</strong></div>
                 <div><ShieldCheck size={17} /><span>Integrity</span><strong>{integrity === 'ok' || /^[a-f0-9]{64}$/i.test(integrity) ? 'Healthy' : integrity || 'Checking…'}</strong></div>
               </div>
-              <button type="button" className="secondary-button" disabled={backingUp} onClick={() => void backup()}><DatabaseBackup size={16} />{backingUp ? 'Creating backup…' : 'Create local backup'}</button>
+              <input
+                ref={backupRestoreInputRef}
+                className="visually-hidden"
+                type="file"
+                accept=".zip,application/zip"
+                tabIndex={-1}
+                aria-label="Choose workspace backup archive to restore"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) void restoreFromBackupZip(file);
+                }}
+              />
+              <div className="backup-actions-row">
+                <button type="button" className="secondary-button" disabled={backingUp} onClick={() => void backup()}>
+                  <DatabaseBackup size={16} />{backingUp && backupBusyLabel ? backupBusyLabel : 'Create local backup'}
+                </button>
+                <button type="button" className="secondary-button" disabled={backingUp} onClick={() => void exportFullBackupZip()}>
+                  <FileArchive size={16} />Export full workspace (.zip)
+                </button>
+                <button type="button" className="secondary-button" disabled={backingUp} onClick={() => void exportMarkdownVault()}>
+                  <FileText size={16} />Export Markdown vault (.zip)
+                </button>
+                <button type="button" className="secondary-button" disabled={backingUp} onClick={() => backupRestoreInputRef.current?.click()}>
+                  <RotateCcw size={16} />Restore backup (.zip)
+                </button>
+                {!isMobile && api.backups.restoreSqliteFile && (
+                  <button type="button" className="text-button" disabled={backingUp} onClick={() => void restoreSqliteFile()}>
+                    <FolderOpen size={15} />Restore .sqlite file
+                  </button>
+                )}
+              </div>
+              {localBackups.length > 0 && (
+                <div className="backup-list-section">
+                  <div className="backup-list-heading">
+                    <History size={14} />
+                    <strong>Saved local backups ({localBackups.length})</strong>
+                  </div>
+                  <div className="backup-list" role="list">
+                    {localBackups.slice(0, 8).map((entry) => {
+                      const pageCnt = entry.pageCount ?? 0;
+                      const blockCnt = entry.blockCount ?? 0;
+                      return (
+                      <div className="backup-list-row" key={entry.id} role="listitem">
+                        <div className="backup-list-meta">
+                          <strong dir="ltr">{new Date(entry.createdAt).toLocaleString()}</strong>
+                          <span dir="ltr">
+                            {entry.kind === 'sqlite'
+                              ? `${formatFileSizeShort(entry.size)} · SQLite`
+                              : `${pageCnt} ${pageCnt === 1 ? 'page' : 'pages'} · ${blockCnt} ${blockCnt === 1 ? 'block' : 'blocks'} · Local snapshot`}
+                          </span>
+                        </div>
+                        <div className="backup-list-actions">
+                          {entry.kind === 'sqlite' && (
+                            <button
+                              type="button"
+                              className="icon-button small"
+                              aria-label={`Show backup ${entry.label} in folder`}
+                              title="Show in folder"
+                              onClick={() => void api.showBackup(entry.path)}
+                            >
+                              <FolderOpen size={14} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="secondary-button small"
+                            disabled={backingUp}
+                            onClick={() => void restoreLocalBackup(entry)}
+                          >
+                            <RotateCcw size={13} />Restore
+                          </button>
+                        </div>
+                      </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </SettingsGroup>
           </>
         );
@@ -1148,22 +1459,44 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
       case 'import':
         return (
           <>
-            <SettingsGroup title="Import files" description="Add files from your computer. Nothing is uploaded to a cloud service.">
+            <SettingsGroup title="Import files & vaults" description="Bring Obsidian vaults, Notion exports, Markdown folders, or individual files into this private workspace. Nothing leaves your device.">
               <div className="import-ready-badge"><Check size={13} />Local import ready</div>
               <div className={`import-dropzone ${dragging ? 'is-dragging' : ''}`} onDragEnter={(event) => { event.preventDefault(); if (!importing) setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { const related = event.relatedTarget; if (!(related instanceof Node) || !event.currentTarget.contains(related)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); if (!importing) void importFiles(Array.from(event.dataTransfer.files)); }}>
-                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Markdown, text, HTML, CSV, DOCX or ZIP</p><button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? (importProgress ? `Importing ${importProgress}` : 'Importing…') : 'Choose files'}</button>
+                <span className="import-dropzone-icon"><Upload size={23} /></span><strong>Drag and drop files here</strong><p>Obsidian &amp; Notion ZIPs, Markdown, HTML, CSV, or DOCX</p>
+                <div className="backup-actions-row">
+                  <button type="button" className="secondary-button" disabled={importing} onClick={() => pickFiles(ALL_IMPORT_ACCEPT)}>{importing ? (importProgress ? `Importing ${importProgress}` : 'Importing…') : 'Choose files'}</button>
+                  <button type="button" className="secondary-button" disabled={importing} onClick={() => void importDesktopOrWebFolder()}><FolderOpen size={15} />Import Obsidian / folder</button>
+                </div>
               </div>
               <input ref={fileInputRef} className="visually-hidden" type="file" multiple tabIndex={-1} aria-label="Choose files to import" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importFiles(files); }} />
+              <input
+                ref={folderInputRef}
+                className="visually-hidden"
+                type="file"
+                multiple
+                tabIndex={-1}
+                aria-label="Choose Markdown folder to import"
+                {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void importSelectedWebFolder(files); }}
+              />
               <div className="import-format-grid">
-                <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong>.md / .txt</strong><small>Markdown &amp; plain text pages</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong>.html</strong><small>HTML documents</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong>.csv / .tsv</strong><small>Spreadsheet into a table database</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles(`.docx,${DOCX_MIME}`)}><BookOpen size={20} /><span><strong>.docx</strong><small>Rich documents as native blocks</small></span><ChevronRight size={15} /></button>
-                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong>.zip</strong><small>Workspace &amp; Notion archives</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => void importDesktopOrWebFolder()}><FolderOpen size={20} /><span><strong dir="auto">Obsidian vault / folder</strong><small dir="auto">Nested folders, YAML, wikilinks &amp; media</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.zip,application/zip')}><FolderInput size={20} /><span><strong dir="ltr">.zip archive</strong><small dir="auto">Obsidian vaults &amp; Notion exports</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.txt,.md,.markdown,text/plain,text/markdown')}><FileText size={20} /><span><strong dir="ltr">.md / .txt</strong><small dir="auto">Obsidian &amp; GFM Markdown notes</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.html,.htm,text/html')}><Globe2 size={20} /><span><strong dir="ltr">.html</strong><small dir="auto">HTML documents</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles('.csv,.tsv,text/csv,text/tab-separated-values')}><Database size={20} /><span><strong dir="ltr">.csv / .tsv</strong><small dir="auto">Spreadsheet into a table database</small></span><ChevronRight size={15} /></button>
+                <button type="button" disabled={importing} onClick={() => pickFiles(`.docx,${DOCX_MIME}`)}><BookOpen size={20} /><span><strong dir="ltr">.docx</strong><small dir="auto">Rich documents as native blocks</small></span><ChevronRight size={15} /></button>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="Export portable Markdown" description="Export your entire AL-Dafter workspace as an Obsidian-compatible folder of Markdown files, wikilinks, CSV databases, and attachments.">
+              <div className="backup-actions-row">
+                <button type="button" className="secondary-button" disabled={backingUp} onClick={() => void exportMarkdownVault()}>
+                  <Download size={15} />{backingUp && backupBusyLabel ? backupBusyLabel : 'Export Markdown vault (.zip)'}
+                </button>
               </div>
             </SettingsGroup>
             <SettingsGroup title="Before you import">
-              <div className="settings-info-card"><FolderInput size={18} /><div><strong>Imports are added, not merged</strong><p>Markdown, text, HTML, DOCX and ZIP contents create new pages. CSV and TSV create a new database. Everything is processed on this device.</p></div></div>
+              <div className="settings-info-card"><FolderInput size={18} /><div><strong>Imports preserve folders, links &amp; attachments</strong><p>Markdown folders and ZIP vaults recreate nested folders as parent pages, resolve wikilinks and aliases, and embed images, PDFs, and audio files in place using their original format.</p></div></div>
             </SettingsGroup>
           </>
         );
@@ -1215,7 +1548,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
           setPasswordDialog(null);
           return;
         }
-        if (isMobile && mobileNavOpen) {
+        if (isNarrowDrawer && mobileNavOpen) {
           event.preventDefault();
           setMobileNavOpen(false);
           menuRef.current?.focus();
@@ -1229,8 +1562,8 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
         </header>
 
         <div className="settings-modal-body">
-          {mobileNavOpen && <button type="button" className="settings-nav-backdrop" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)} />}
-          <aside id="settings-navigation" className={`settings-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Settings navigation" inert={isMobile && !mobileNavOpen ? true : undefined}>
+          {isNarrowDrawer && mobileNavOpen && <button type="button" className="settings-nav-backdrop" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)} />}
+          <aside id="settings-navigation" className={`settings-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Settings navigation" inert={isNarrowDrawer && !mobileNavOpen ? true : undefined}>
             <div className="settings-nav-profile"><ProfileAvatar letter={initials(profileName)} /><div><strong dir="auto">{profileName || 'Local user'}</strong><span>Local profile</span></div><button type="button" className="icon-button small settings-nav-close" aria-label="Close settings navigation" onClick={() => setMobileNavOpen(false)}>{settings.language === 'ar' ? <ArrowRight size={17} /> : <ArrowLeft size={17} />}</button></div>
             <label className="settings-search"><Search size={15} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search settings" aria-label="Search settings" />{query && <button type="button" aria-label="Clear settings search" onClick={() => setQuery('')}><X size={13} /></button>}</label>
             <nav className="settings-nav-links">

@@ -1,6 +1,8 @@
 import type {
   AgentAccessConfig,
   AppSettings,
+  AssetSummary,
+  BackupEntry,
   BackupResult,
   BacklinkRecord,
   BlockKind,
@@ -31,6 +33,12 @@ export interface ALDafterApi {
   integrity(): Promise<string>;
   backup(): Promise<BackupResult>;
   showBackup(path: string): Promise<void>;
+  backups: {
+    list(): Promise<BackupEntry[]>;
+    restore(idOrPath: string): Promise<{ safetyBackupPath: string }>;
+    restoreSqliteFile?(): Promise<{ safetyBackupPath: string; sourcePath: string } | null>;
+    listAssetIds(): Promise<AssetSummary[]>;
+  };
   openExternal(url: string): Promise<void>;
   /** Resolve link metadata for pasted URLs (SSRF-guarded, offline-graceful in main). */
   linkPreview(url: string): Promise<import('./link-preview.js').LinkPreview>;
@@ -47,6 +55,9 @@ export interface ALDafterApi {
     hideToTray(): Promise<void>;
     quit(): Promise<void>;
     editAction(action: 'cut' | 'copy' | 'paste' | 'pastePlain' | 'selectAll'): Promise<void>;
+    showNotification?(input: { title: string; body?: string; silent?: boolean; eventId?: string }): Promise<boolean>;
+    onNotificationClick?(listener: (eventId?: string) => void): () => void;
+    pickImportFolder?(): Promise<{ folderName: string; files: Array<{ path: string; data: Uint8Array }> } | null>;
     onSystemResume(listener: () => void): () => void;
     onSettingsChanged(listener: (patch: { keepInBackground?: boolean; launchAtLogin?: boolean }) => void): () => void;
   };

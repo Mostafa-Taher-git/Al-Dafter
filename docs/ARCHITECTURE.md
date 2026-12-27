@@ -6,9 +6,9 @@ AL-Dafter is a local-first workspace with three runtime surfaces sharing one ren
 
 | Surface | Shell | Persistent storage | Update path |
 | --- | --- | --- | --- |
-| Windows / Linux | Electron 45.5.0 | SQLite in OS `userData` | electron-updater over GitHub HTTPS |
-| Android | Capacitor 8.6.3 | IndexedDB in the app sandbox | Native APK release |
-| HTTPS / PWA | Browser | IndexedDB plus localStorage recovery copy | SHA-256 verified web OTA ZIP |
+| Windows / Linux | Electron 45.5.0 | SQLite v13 (WAL + binary BLOB assets) in OS `userData` | electron-updater over GitHub HTTPS |
+| Android | Capacitor 8.6.3 | IndexedDB v4 (incremental delta writes + binary assets) | Native APK release |
+| HTTPS / PWA | Browser | IndexedDB v4 (incremental delta writes + binary assets) | SHA-256 verified web OTA ZIP |
 
 The renderer never talks to a custom backend. Electron uses a narrow preload API; browser and Capacitor runtimes use an IndexedDB implementation of the same `ALDafterApi` contract.
 
@@ -18,13 +18,12 @@ flowchart LR
   API -->|Electron IPC| MAIN[Main process]
   MAIN --> SQLITE[(SQLite userData)]
   API -->|Browser / Capacitor| LOCAL[local-api.ts]
-  LOCAL --> IDB[(IndexedDB)]
-  LOCAL --> RECOVERY[(localStorage recovery copy)]
-  MAIN --> SYNC[P2PSyncEngine]
+  LOCAL --> IDB[(IndexedDB v4 delta writes)]
+  MAIN --> SYNC[P2PSyncEngine - lazy]
   LOCAL --> SYNC
   SYNC --> CRDT[(Y.Doc)]
-  SYNC --> CRYPTO[AES-256-GCM envelopes]
-  CRYPTO --> WEBRTC[y-webrtc / PeerJS]
+  SYNC --> CRYPTO[AES-256-GCM binary packets]
+  CRYPTO --> WEBRTC[Chunked 16KB WebRTC / PeerJS]
   WEBRTC <--> PEERS[Paired devices]
   MAIN --> UPDATER[electron-updater]
   UI --> SW[Service worker OTA client]
@@ -62,7 +61,7 @@ Important details:
 
 - `Editor.tsx` debounces edits, flushes on blur/page hide/app shutdown, and preserves optimistic revisions.
 - `src/shared/data/vault.ts` wraps SQLite writes in transactions and uses optimistic revision checks.
-- `src/renderer/local-api.ts` replaces all IndexedDB stores in one atomic transaction.
+- `src/renderer/local-api.ts` persists mutations through an `O(changed)` incremental dirty-record delta queue (`PendingDelta`) into IndexedDB v4 with `O(1)` lookup maps, avoiding full-store rewrites and unbounded `localStorage` dumps.
 - `src/renderer/api.ts` wraps successful mutations with `al-dafter:local-mutation`; P2P methods are excluded to prevent feedback loops.
 - `src/shared/crdt.ts` uses common-prefix/suffix edits for `Y.Text`, nested maps for block metadata and row cells, and ordered arrays for database columns.
 - Local polling is serialized ahead of remote envelope application. A snapshot read that began before a remote update cannot resume afterward and delete newly received entities.
@@ -99,12 +98,11 @@ sequenceDiagram
 
 Transport behavior:
 
-- Primary: y-webrtc with public STUN and public signaling relays.
-- Fallback: PeerJS public cloud starts after two seconds without y-webrtc peers.
-- PeerJS uses a room-derived host ID. The host relays client updates to other clients; clients do not echo received updates back, preventing relay loops.
-- Only encrypted envelopes enter the wire Yjs document. Signaling services never receive workspace content.
-- A decryption failure leaves the sync status in an error state until reconnect or reconfiguration.
-- Local mutations that complete during remote decryption are rebased from a pre-remote Yjs baseline before the merged snapshot is materialized.
+- Primary: native `RTCPeerConnection` + `RTCDataChannel` mesh (`src/renderer/webrtc-transport.ts`) with 16 KB binary chunking (`src/renderer/p2p-framing.ts`) and `bufferedAmount` backpressure so large sync payloads never trip WebRTC's 256 KB SCTP message ceiling.
+- Protocol: encrypted state-vector handshake (`HELLO_SV` → incremental `DELTA`) prevents full-snapshot wire bloat and catches up all offline edits across disconnects/reconnects.
+- Fallback & relay configuration: PeerJS public cloud starts after two seconds without direct WebRTC peers (sharing the same 16 KB framing); users may optionally configure local-device custom Signaling WebSocket URLs and STUN/TURN servers in **Settings → Sync & devices**.
+- Lazy initialization: `p2p-sync.ts` and `vendor-sync` are dynamically imported only when a room is paired; adaptive typing debouncing (900 ms connected / 5000 ms offline) prevents mid-typing freezes.
+- Local mutations that complete during remote decryption are rebased from a pre-remote Yjs baseline captured before `decryptP2PPacket` awaits.
 
 ## 4. Dual-layer update flow
 
@@ -158,7 +156,7 @@ flowchart TD
 
 ### Electron SQLite
 
-`Vault.open(dataDir)` opens `al-dafter-notion.sqlite` with foreign keys and WAL. Schema v8 adds chunked local assets alongside per-room CRDT state:
+`Vault.open(dataDir)` opens `al-dafter-notion.sqlite` with foreign keys, WAL, and schema **v13** (binary BLOB `asset_chunks`, hot-path indexes, and `sync_docs`):
 
 ```sql
 CREATE TABLE IF NOT EXISTS sync_docs (
@@ -174,21 +172,28 @@ CREATE TABLE IF NOT EXISTS assets (
   chunks_json TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS asset_chunks (
+  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (asset_id, chunk_index)
+);
 ```
 
-Core tables: `pages`, `blocks`, `databases`, `database_rows`, `comments`, `settings`, `app_meta`, `sync_docs`, `assets`.
+Core tables: `pages`, `blocks`, `databases`, `database_rows`, `comments`, `settings`, `app_meta`, `sync_docs`, `assets`, `asset_chunks`.
 
-Asset IDs are SHA-256 content hashes. SQLite and IndexedDB verify the assembled bytes before returning an asset, reject chunk indexes above 1,023, and support explicit zero-byte assets. Partial chunk sets may persist while a transfer is in progress.
+Asset IDs are SHA-256 content hashes. Attachments up to 100 MiB are stored locally in binary chunks; assets `<= 16 MiB` auto-sync over P2P while `> 16 MiB` local-only files are preserved across snapshots and included in full `.zip` workspace backups.
 
 Per-room initialization uses `p2p_initialized_<roomId>` in `app_meta`, preventing a newly paired room from inheriting another room's initialization state.
 
 ### Browser / Capacitor IndexedDB
 
-Database: `al-dafter-local-v1`.
+Database: `al-dafter-local-v1` (version **4**).
 
-Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, `meta`, `syncDocs`, `backups`, `assets`.
+Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, `meta`, `syncDocs`, `backups`, `assets`, `assetMeta`, `assetChunks`.
 
-`persist()` clears and repopulates every workspace store in one read/write transaction. `backup()` first flushes that transaction, then writes a timestamped full snapshot to the `backups` store and retains the 10 newest entries. A synchronous localStorage copy provides recovery if IndexedDB is unavailable or an older backup has a newer change version.
+Incremental edits write only dirty records (`PendingDelta`) in a minimal IndexedDB transaction (`O(changed)`), flushing immediately on `beforeunload`/`pagehide`/`visibilitychange`. Full workspace `.zip` backups (`src/renderer/workspace-backup.ts`) and local snapshot restores always create a mandatory pre-restore safety backup first. Android manifest backup rules (`backup_rules.xml`, `data_extraction_rules.xml`) strictly block Google Drive cloud backup while permitting direct local cable device-to-device transfer.
 
 ## 6. Codebase map
 
@@ -233,13 +238,16 @@ Stores: `pages`, `blocks`, `databases`, `databaseRows`, `comments`, `settings`, 
 
 ## 7. Security boundaries
 
-- Renderer → main: validated IPC payloads, context isolation, sandbox, no Node integration.
+- Renderer → main: trusted-origin IPC sender checks (`assertTrustedSender`), validated payloads, context isolation, sandbox, default-deny Electron permission handlers, and no Node integration.
+- Embeds & PDF print: anti-framing header stripping is restricted to allowlisted embed hosts only; embed `<iframe>`s are sandboxed; hidden PDF print windows run with `javascript: false`.
+- Link previews: single-lookup DNS resolution with Node `net.BlockList` + full IPv6/IPv4-mapped hex validation + pinned-IP HTTP/HTTPS requests prevent SSRF and DNS rebinding.
+- Local MCP server: password-locked sidebar sections are enforced across all 24 MCP tools (blocking listing, search, reading, and mutation of locked pages, subpages, blocks, databases, rows, and comments).
 - Local storage → sync: snapshots normalized and HTML-sanitized before entering Yjs.
 - Asset reference → bytes: SHA-256 verified after chunk assembly; hostile chunk indexes and oversized maps are rejected before allocation.
-- Pairing secret → wire: AES-256-GCM authenticated encryption; wrong-key rooms cannot decrypt updates.
+- Pairing secret → wire: AES-256-GCM authenticated binary encryption; wrong-key rooms cannot decrypt packets; portable `.zip` backups strip device pairing credentials.
 - GitHub → updater: HTTPS release metadata, checksum/size validation, no custom signing keys.
 - GitHub → web OTA: HTTPS allowlisted hosts, ZIP and per-asset SHA-256 validation, staged activation.
-- Update → user data: SQLite backup must succeed before native install; web edits flush before OTA apply.
+- Update / restore → user data: SQLite / IndexedDB safety backup must succeed before native install or workspace restore.
 
 ## 8. Known limitations
 

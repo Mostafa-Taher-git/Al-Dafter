@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as Y from 'yjs';
 
 const mock = vi.hoisted(() => ({ peers: new Map<string, any>() }));
 
@@ -8,6 +7,7 @@ vi.mock('peerjs', () => {
     open = false;
     counterpart!: MockDataConnection;
     private handlers = new Map<string, Array<(value?: unknown) => void>>();
+    constructor(readonly peer: string) {}
     on(event: string, handler: (value?: unknown) => void): this {
       this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
       return this;
@@ -40,8 +40,8 @@ vi.mock('peerjs', () => {
     }
     connect(remoteId: string): MockDataConnection {
       const remote = mock.peers.get(remoteId);
-      const outgoing = new MockDataConnection();
-      const incoming = new MockDataConnection();
+      const outgoing = new MockDataConnection(remoteId);
+      const incoming = new MockDataConnection(this.id);
       outgoing.counterpart = incoming;
       incoming.counterpart = outgoing;
       queueMicrotask(() => {
@@ -70,61 +70,80 @@ vi.mock('peerjs', () => {
 
 import { PeerJsRoomTransport } from '../src/renderer/peerjs-transport.js';
 
-function transport(roomId: string, doc: Y.Doc, onPeers: (peers: number) => void, onError: (message: string) => void): PeerJsRoomTransport {
-  return new PeerJsRoomTransport({ roomId, doc, onPeers, onError });
-}
-
 beforeEach(() => mock.peers.clear());
 afterEach(() => mock.peers.clear());
 
 describe('PeerJS room transport', () => {
-  it('relays client updates through the host without echoing them back', async () => {
+  it('relays multi-chunk binary payloads through the host without echoing them back to the sender', async () => {
     const roomId = 'room-relay-test';
-    const hostDoc = new Y.Doc();
-    const firstDoc = new Y.Doc();
-    const secondDoc = new Y.Doc();
     const errors: string[] = [];
-    let hostPeers = 0;
-    let firstPeers = 0;
-    let secondPeers = 0;
-    const host = transport(roomId, hostDoc, (peers) => { hostPeers = peers; }, (message) => errors.push(message));
-    const first = transport(roomId, firstDoc, (peers) => { firstPeers = peers; }, (message) => errors.push(message));
-    const second = transport(roomId, secondDoc, (peers) => { secondPeers = peers; }, (message) => errors.push(message));
+    const hostConnected = new Set<string>();
+    const firstConnected = new Set<string>();
+    const secondConnected = new Set<string>();
+    const hostMessages: Uint8Array[] = [];
+    const firstMessages: Uint8Array[] = [];
+    const secondMessages: Uint8Array[] = [];
+
+    const host = new PeerJsRoomTransport({
+      roomId,
+      onPeerConnected: (peerId) => hostConnected.add(peerId),
+      onPeerDisconnected: (peerId) => hostConnected.delete(peerId),
+      onMessage: (_peerId, payload) => hostMessages.push(payload),
+      onError: (message) => errors.push(message),
+    });
+    const first = new PeerJsRoomTransport({
+      roomId,
+      onPeerConnected: (peerId) => firstConnected.add(peerId),
+      onPeerDisconnected: (peerId) => firstConnected.delete(peerId),
+      onMessage: (_peerId, payload) => firstMessages.push(payload),
+      onError: (message) => errors.push(message),
+    });
+    const second = new PeerJsRoomTransport({
+      roomId,
+      onPeerConnected: (peerId) => secondConnected.add(peerId),
+      onPeerDisconnected: (peerId) => secondConnected.delete(peerId),
+      onMessage: (_peerId, payload) => secondMessages.push(payload),
+      onError: (message) => errors.push(message),
+    });
+
     try {
       host.start();
       first.start();
       second.start();
       await vi.waitFor(() => {
         expect(mock.peers.size).toBe(3);
-        expect(hostPeers).toBe(2);
-        expect(firstPeers).toBe(1);
-        expect(secondPeers).toBe(1);
+        expect(hostConnected.size).toBe(2);
+        expect(firstConnected.size).toBe(1);
+        expect(secondConnected.size).toBe(1);
       });
-      const hostText = hostDoc.getText('content');
-      const firstText = firstDoc.getText('content');
-      const secondText = secondDoc.getText('content');
-      hostText.insert(0, 'host');
-      firstText.insert(0, 'first');
+
+      // Multi-chunk (> 40 KB) binary payload from first client -> host + second client, NOT echoed back to first!
+      const largePayload = new Uint8Array(48_000);
+      for (let i = 0; i < largePayload.length; i += 1) largePayload[i] = i & 0xff;
+      first.broadcast(largePayload);
+
       await vi.waitFor(() => {
-        expect(hostText.toString()).toContain('host');
-        expect(hostText.toString()).toContain('first');
-        expect(firstText.toString()).toBe(hostText.toString());
-        expect(secondText.toString()).toBe(hostText.toString());
+        expect(hostMessages).toHaveLength(1);
+        expect(secondMessages).toHaveLength(1);
       });
-      const merged = hostText.toString();
-      firstText.insert(firstText.length, '!');
+      expect(hostMessages[0]).toEqual(largePayload);
+      expect(secondMessages[0]).toEqual(largePayload);
+      expect(firstMessages).toHaveLength(0);
+
+      // Host broadcast reaches both clients.
+      const hostPayload = new Uint8Array([1, 2, 3, 4, 5]);
+      host.broadcast(hostPayload);
       await vi.waitFor(() => {
-        expect(hostText.toString()).toBe(`${merged}!`);
-        expect(secondText.toString()).toBe(`${merged}!`);
+        expect(firstMessages).toHaveLength(1);
+        expect(secondMessages).toHaveLength(2);
       });
+      expect(firstMessages[0]).toEqual(hostPayload);
+      expect(secondMessages[1]).toEqual(hostPayload);
       expect(errors).toEqual([]);
     } finally {
       host.stop();
       first.stop();
       second.stop();
-      hostDoc.destroy();
-      firstDoc.destroy();
-      secondDoc.destroy();
     }
   });
 });

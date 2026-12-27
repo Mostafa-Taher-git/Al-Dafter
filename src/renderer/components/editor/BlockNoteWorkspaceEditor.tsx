@@ -1055,7 +1055,7 @@ function NotionBlockHandleMenu({
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       triggerDownload(objectUrl);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
       return;
     }
     triggerDownload(href);

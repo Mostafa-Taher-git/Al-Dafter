@@ -778,7 +778,7 @@ export function Editor({
         >
           <div className="image-lightbox-frame">
             {fullscreenBlock.kind === 'embed'
-              ? <iframe src={fullscreenUrl} title="Full-screen embed" allow="fullscreen; encrypted-media" />
+              ? <iframe src={fullscreenUrl} title="Full-screen embed" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media" />
               : <img src={fullscreenUrl} alt="" />}
           </div>
           <button type="button" className="image-lightbox-close" aria-label="Close full-screen" onClick={() => setFullscreenBlock(null)}>✕</button>

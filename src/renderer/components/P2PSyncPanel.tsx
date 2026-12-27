@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Check, Copy, KeyRound, Link2, LoaderCircle, LockKeyhole, Monitor, QrCode, RefreshCw, ScanLine, ShieldCheck, Smartphone, Unplug, Wifi } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, KeyRound, Link2, LoaderCircle, LockKeyhole, Monitor, QrCode, RefreshCw, ScanLine, Server, ShieldCheck, Smartphone, Unplug, Wifi } from 'lucide-react';
 import { credentialsToPairingCode, generateP2PRoom, pairingCodeToCredentials } from '../../shared/p2p.js';
-import type { AppSettings, P2PSyncStatus } from '../../shared/types.js';
+import { DEFAULT_SIGNALING_SERVERS, DEFAULT_STUN_SERVERS, validateIceServer, validateSignalingUrl } from '../p2p-sync.js';
+import type { AppSettings, P2PIceServerConfig, P2PSyncStatus } from '../../shared/types.js';
 import { SyncStatusPill, syncStatusLabel } from './SyncStatusPill.js';
 
 async function decodeQrImage(file: File): Promise<string> {
@@ -40,7 +41,73 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
   const [joinValue, setJoinValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmUnpair, setConfirmUnpair] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const [signalingDraft, setSignalingDraft] = useState((settings.p2pSignalingUrls ?? []).join('\n'));
+  const [turnUrlDraft, setTurnUrlDraft] = useState(settings.p2pIceServers?.[0]?.urls ?? '');
+  const [turnUserDraft, setTurnUserDraft] = useState(settings.p2pIceServers?.[0]?.username ?? '');
+  const [turnPassDraft, setTurnPassDraft] = useState(settings.p2pIceServers?.[0]?.credential ?? '');
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSignalingDraft((settings.p2pSignalingUrls ?? []).join('\n'));
+    setTurnUrlDraft(settings.p2pIceServers?.[0]?.urls ?? '');
+    setTurnUserDraft(settings.p2pIceServers?.[0]?.username ?? '');
+    setTurnPassDraft(settings.p2pIceServers?.[0]?.credential ?? '');
+  }, [settings.p2pIceServers, settings.p2pSignalingUrls]);
+
+  const saveNetworkConfig = async (): Promise<void> => {
+    if (busy) return;
+    const rawLines = signalingDraft.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const validSignaling: string[] = [];
+    for (const line of rawLines) {
+      const checked = validateSignalingUrl(line);
+      if (!checked) {
+        onError(`Invalid signaling URL: "${line}". Use wss:// (or ws:// for localhost/LAN).`);
+        return;
+      }
+      validSignaling.push(checked);
+    }
+    const iceServers: P2PIceServerConfig[] = [];
+    if (turnUrlDraft.trim()) {
+      const candidate: P2PIceServerConfig = {
+        urls: turnUrlDraft.trim(),
+        ...(turnUserDraft.trim() ? { username: turnUserDraft.trim() } : {}),
+        ...(turnPassDraft.trim() ? { credential: turnPassDraft.trim() } : {}),
+      };
+      if (!validateIceServer(candidate)) {
+        onError('Invalid STUN/TURN URL. Use stun:, turn:, or turns: followed by host:port.');
+        return;
+      }
+      iceServers.push(candidate);
+    }
+    setBusy(true);
+    try {
+      const saved = await onSettings({
+        p2pSignalingUrls: validSignaling,
+        p2pIceServers: iceServers,
+      });
+      if (saved) onNotice('Network & relay settings saved for this device.');
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  };
+
+  const resetNetworkConfig = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const saved = await onSettings({ p2pSignalingUrls: [], p2pIceServers: [] });
+      if (saved) {
+        setSignalingDraft('');
+        setTurnUrlDraft('');
+        setTurnUserDraft('');
+        setTurnPassDraft('');
+        onNotice('Restored default signaling and STUN servers.');
+      }
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -151,9 +218,9 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
             <div className="pairing-card">
               <span className="pairing-expired-icon"><QrCode size={30} /></span>
               <div className="pairing-details">
-                <label htmlFor="p2p-pairing-code">Pairing code</label>
-                <textarea id="p2p-pairing-code" value={joinValue} onChange={(event) => setJoinValue(event.target.value)} rows={3} placeholder="ADP2P1.…" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-                <small>The code contains the room ID and secret encryption key. Treat it like a password.</small>
+                <label htmlFor="p2p-pairing-code" dir="auto">Pairing code</label>
+                <textarea id="p2p-pairing-code" dir="ltr" value={joinValue} onChange={(event) => setJoinValue(event.target.value)} rows={3} placeholder="ADP2P1.…" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+                <small dir="auto">The code contains the room ID and secret encryption key. Treat it like a password.</small>
                 <div className="settings-actions-row">
                   <button type="button" className="primary-button" disabled={busy || !joinValue.trim()} onClick={() => void joinRoom(joinValue)}><Link2 size={15} />Pair securely</button>
                   <button type="button" className="secondary-button" disabled={busy} onClick={() => void scanQr()}>{busy ? <LoaderCircle size={15} className="is-spinning" /> : <ScanLine size={15} />}{Capacitor.isNativePlatform() ? 'Scan QR code' : 'Import QR image'}</button>
@@ -219,7 +286,81 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
         </>
       )}
       <section className="settings-group">
-        <div className="settings-info-card"><Check size={18} /><div><strong>Existing links stay intact</strong><p>Inline @ mentions, [[ page links, backlinks, synced blocks, and database relations continue to use the same local data models underneath Yjs.</p></div></div>
+        <button
+          type="button"
+          className="secondary-button p2p-network-toggle"
+          aria-expanded={networkOpen}
+          onClick={() => setNetworkOpen((open) => !open)}
+        >
+          {networkOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          <Server size={15} />
+          <span dir="auto">Network &amp; relay servers (Signaling / STUN / TURN)</span>
+        </button>
+        {networkOpen && (
+          <div className="pairing-card p2p-network-card">
+            <div className="pairing-details" style={{ width: '100%' }}>
+              <label htmlFor="p2p-signaling-urls" dir="auto">Custom signaling servers (one wss:// URL per line)</label>
+              <textarea
+                id="p2p-signaling-urls"
+                dir="ltr"
+                value={signalingDraft}
+                onChange={(event) => setSignalingDraft(event.target.value)}
+                rows={2}
+                placeholder={DEFAULT_SIGNALING_SERVERS[0]}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+              <small dir="auto">Leave blank to use default signaling (<code dir="ltr">{DEFAULT_SIGNALING_SERVERS[0]}</code>). Custom servers stay local to this device and are never included in pairing codes.</small>
+              <label htmlFor="p2p-turn-url" dir="auto" style={{ marginTop: 8 }}>Optional STUN / TURN relay URL (for strict NAT / firewalls)</label>
+              <input
+                id="p2p-turn-url"
+                className="p2p-network-input"
+                dir="ltr"
+                type="text"
+                value={turnUrlDraft}
+                onChange={(event) => setTurnUrlDraft(event.target.value)}
+                placeholder="turn:relay.example.com:3478"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+              <div className="p2p-turn-creds-grid">
+                <input
+                  className="p2p-network-input"
+                  dir="ltr"
+                  type="text"
+                  value={turnUserDraft}
+                  onChange={(event) => setTurnUserDraft(event.target.value)}
+                  placeholder="TURN username (optional)"
+                  aria-label="TURN username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+                <input
+                  className="p2p-network-input"
+                  dir="ltr"
+                  type="password"
+                  value={turnPassDraft}
+                  onChange={(event) => setTurnPassDraft(event.target.value)}
+                  placeholder="TURN credential (optional)"
+                  aria-label="TURN credential"
+                  autoComplete="off"
+                />
+              </div>
+              <small dir="auto">Default STUN servers (<code dir="ltr">{DEFAULT_STUN_SERVERS.join(', ')}</code>) remain active as fallback.</small>
+              <div className="settings-actions-row">
+                <button type="button" className="primary-button" disabled={busy} onClick={() => void saveNetworkConfig()}>Save servers</button>
+                <button type="button" className="secondary-button" disabled={busy} onClick={() => void resetNetworkConfig()}>Reset defaults</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="settings-group">
+        <div className="settings-info-card"><Check size={18} /><div><strong dir="auto">Chunked state-vector sync &amp; 16 MB file limit</strong><p dir="auto">Peers exchange encrypted state-vector diffs in 16 KB chunks so large workspaces sync reliably. Local attachments up to 16 MB sync automatically; files larger than 16 MB stay local on this device only.</p></div></div>
       </section>
     </>
   );

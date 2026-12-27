@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterEach, describe, expect, it } from 'vitest';
+import { Vault } from '../src/shared/data/vault.js';
+import { hashSectionPassword } from '../src/shared/section-lock.js';
 
 const dirs: string[] = [];
 const bin = join(process.cwd(), 'bin', 'al-dafter-mcp.js');
@@ -151,3 +153,99 @@ for (const era of ['legacy', 'modern'] as const) {
     }, 30000);
   });
 }
+
+describe('MCP section password lock enforcement', () => {
+  it('excludes and blocks pages, child pages, blocks, comments, and databases inside password-locked sections', async () => {
+    const dir = tempDir();
+    const vault = Vault.open(dir);
+    let secretPageId = '';
+    let childPageId = '';
+    let secretBlockId = '';
+    let secretDbId = '';
+    let secretRowId = '';
+    let secretCommentId = '';
+    let publicPageId = '';
+    try {
+      const secret = vault.createPage({ title: 'Locked Vault Dossier', icon: '🔐' });
+      secretPageId = secret.page.id;
+      const [blk] = vault.insertBlocks(secretPageId, [{ kind: 'paragraph', content: '<p>TOP_SECRET_MCP_CANARY_98765</p>' }]);
+      secretBlockId = blk!.id;
+      const child = vault.createPage({ title: 'Locked Nested Child', parentId: secretPageId });
+      childPageId = child.page.id;
+      vault.insertBlocks(childPageId, [{ kind: 'paragraph', content: '<p>CHILD_SECRET_CANARY_54321</p>' }]);
+      const db = vault.createDatabase({ name: 'Locked Secrets DB', pageId: secretPageId, viewType: 'table' });
+      secretDbId = db.id;
+      secretRowId = vault.addDatabaseRow(secretDbId, { title: 'Secret Row' }).id;
+      secretCommentId = vault.addComment(secretPageId, 'Secret comment text').id;
+
+      const pub = vault.createPage({ title: 'Public Notes', icon: '📄' });
+      publicPageId = pub.page.id;
+      vault.insertBlocks(publicPageId, [{ kind: 'paragraph', content: '<p>PUBLIC_CANARY_11111</p>' }]);
+
+      const lock = await hashSectionPassword('supersecret');
+      vault.setSetting('app-settings', {
+        sidebarGroups: [
+          { id: 'sec-locked', name: 'Private Vault', pageIds: [secretPageId], passwordLock: lock },
+        ],
+      });
+    } finally {
+      vault.close();
+    }
+
+    const client = new Client({ name: 'al-dafter-lock-test', version: '1.0.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [bin],
+      cwd: process.cwd(),
+      env: { ...getDefaultEnvironment(), AL_DAFTER_DATA_DIR: dir },
+      stderr: 'pipe',
+    });
+
+    try {
+      await client.connect(transport);
+      // List & search must exclude locked pages & child pages while returning public pages.
+      const listed = data(await client.callTool({ name: 'al_dafter_list_pages', arguments: {} }));
+      const listedIds = (listed.pages as Array<{ id: string }>).map((p) => p.id);
+      expect(listedIds).toContain(publicPageId);
+      expect(listedIds).not.toContain(secretPageId);
+      expect(listedIds).not.toContain(childPageId);
+
+      const searchSecret = data(await client.callTool({ name: 'al_dafter_search_pages', arguments: { query: 'TOP_SECRET_MCP_CANARY_98765' } }));
+      expect(searchSecret.results).toEqual([]);
+      const searchChild = data(await client.callTool({ name: 'al_dafter_search_pages', arguments: { query: 'CHILD_SECRET_CANARY_54321' } }));
+      expect(searchChild.results).toEqual([]);
+      const searchPublic = data(await client.callTool({ name: 'al_dafter_search_pages', arguments: { query: 'PUBLIC_CANARY_11111' } }));
+      expect((searchPublic.results as unknown[]).length).toBe(1);
+
+      // Direct read & write tools on locked pages/children/blocks/comments/databases must fail closed.
+      for (const call of [
+        { name: 'al_dafter_get_page', arguments: { pageId: secretPageId } },
+        { name: 'al_dafter_get_page', arguments: { pageId: childPageId } },
+        { name: 'al_dafter_update_page', arguments: { pageId: secretPageId, title: 'Hijacked' } },
+        { name: 'al_dafter_create_page', arguments: { title: 'Under locked', parentId: secretPageId } },
+        { name: 'al_dafter_move_page', arguments: { pageId: secretPageId, parentId: null } },
+        { name: 'al_dafter_move_page', arguments: { pageId: publicPageId, parentId: secretPageId } },
+        { name: 'al_dafter_trash_page', arguments: { pageId: secretPageId } },
+        { name: 'al_dafter_append_block', arguments: { pageId: secretPageId, kind: 'paragraph', content: 'Injected' } },
+        { name: 'al_dafter_update_block', arguments: { blockId: secretBlockId, content: 'Injected' } },
+        { name: 'al_dafter_delete_block', arguments: { blockId: secretBlockId } },
+        { name: 'al_dafter_get_database', arguments: { databaseId: secretDbId } },
+        { name: 'al_dafter_add_database_row', arguments: { databaseId: secretDbId, cells: { title: 'Injected' } } },
+        { name: 'al_dafter_update_database_row', arguments: { rowId: secretRowId, cells: { title: 'Injected' } } },
+        { name: 'al_dafter_delete_database_row', arguments: { rowId: secretRowId } },
+        { name: 'al_dafter_list_comments', arguments: { pageId: secretPageId } },
+        { name: 'al_dafter_add_comment', arguments: { pageId: secretPageId, content: 'Injected' } },
+        { name: 'al_dafter_update_comment', arguments: { commentId: secretCommentId, content: 'Injected' } },
+        { name: 'al_dafter_delete_comment', arguments: { commentId: secretCommentId } },
+      ]) {
+        const res = await client.callTool(call);
+        expect(res.isError, `${call.name} should reject locked section`).toBe(true);
+      }
+
+      const dbs = data(await client.callTool({ name: 'al_dafter_list_databases', arguments: {} }));
+      expect((dbs.databases as Array<{ id: string }>).map((d) => d.id)).not.toContain(secretDbId);
+    } finally {
+      await client.close();
+    }
+  }, 30000);
+});

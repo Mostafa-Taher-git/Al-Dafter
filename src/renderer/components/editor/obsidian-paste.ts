@@ -1,19 +1,50 @@
 import { isBlockedEmoji } from '../../../shared/emoji-filter.js';
+import type { NewBlockInput } from '../../../shared/types.js';
+import { blockNoteToBlockRecords } from './blocknote-persistence.js';
 import { safeCodeLanguage } from './code-languages.js';
 
 /**
- * Obsidian-aware Markdown → BlockNote partial-block parser for clipboard paste.
+ * Obsidian-aware Markdown → BlockNote partial-block parser for clipboard paste
+ * and file/vault import.
  *
- * Handles full `.md` files copied from Obsidian, VS Code, GitHub, or any text
+ * Handles full `.md` files from Obsidian, Notion, VS Code, GitHub, or any text
  * editor cleanly and deterministically without ever throwing on unrecognized
  * code-block languages, YAML frontmatter, Obsidian callouts, highlights,
- * wikilinks, Mermaid diagrams, KaTeX math blocks, RTL HTML wrappers, or tables.
+ * wikilinks, embedded attachments, footnotes, partial tasks, ordered list starts,
+ * Mermaid diagrams, KaTeX math blocks, RTL HTML wrappers, or tables.
  */
 
 export interface PastePageRef {
   id: string;
   title: string;
   icon?: string;
+  /** Optional relative vault path (without extension) and YAML frontmatter aliases for wikilink lookup. */
+  path?: string;
+  aliases?: string[];
+}
+
+export interface ResolvedAttachment {
+  kind: 'image' | 'audio' | 'video' | 'file';
+  url: string;
+  name: string;
+  mime?: string;
+  size?: number;
+}
+
+export interface FrontmatterData {
+  title: string | null;
+  aliases: string[];
+  tags: string[];
+  properties: Record<string, string>;
+}
+
+export interface ObsidianParseOptions {
+  /** Resolve local attachment targets like `![[photo.png]]` or `![alt](./doc.pdf)` in place. */
+  resolveAttachment?: (target: string) => ResolvedAttachment | null;
+  /** When true, render non-title YAML frontmatter properties/tags as a compact metadata callout. */
+  includeFrontmatterSummary?: boolean;
+  /** Optional counter callback fired when an internal page link resolves to a workspace page. */
+  onResolvedLink?: () => void;
 }
 
 export interface ParsedPasteBlock {
@@ -27,6 +58,7 @@ export interface ObsidianMarkdownParseResult {
   title: string | null;
   blocks: ParsedPasteBlock[];
   hadFrontmatter: boolean;
+  frontmatter: FrontmatterData;
 }
 
 interface InlineStyle {
@@ -91,31 +123,91 @@ function decodeBasicEntities(value: string): string {
     .replace(/&#39;|&apos;/gi, "'");
 }
 
-function stripFrontmatter(source: string): { body: string; title: string | null; hadFrontmatter: boolean } {
+function stripYamlQuotes(value: string): string {
+  return value.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
+function parseYamlInlineList(raw: string): string[] {
+  const inner = raw.trim().replace(/^\[/, '').replace(/\]$/, '');
+  if (!inner.trim()) return [];
+  return inner.split(',').map((item) => stripYamlQuotes(item)).filter(Boolean);
+}
+
+/** Parse YAML frontmatter block cleanly into title, aliases, tags, and remaining key/value properties. */
+export function parseYamlFrontmatter(source: string): {
+  body: string;
+  hadFrontmatter: boolean;
+  frontmatter: FrontmatterData;
+} {
+  const empty: FrontmatterData = { title: null, aliases: [], tags: [], properties: {} };
   const match = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(source);
-  if (!match) return { body: source, title: null, hadFrontmatter: false };
+  if (!match) return { body: source, hadFrontmatter: false, frontmatter: empty };
   const yaml = match[1] ?? '';
+  const rawLines = yaml.split('\n');
+  const trimmedLines = rawLines.map((line) => line.trim()).filter(Boolean);
   // Guard against a standalone horizontal rule followed later by another horizontal rule:
   // real YAML frontmatter has at least one `key:` entry and no markdown heading lines.
-  const lines = yaml.split('\n').map((line) => line.trim()).filter(Boolean);
-  const looksLikeYaml = lines.length > 0
-    && lines.some((line) => /^[A-Za-z0-9_\u0600-\u06FF-]+\s*:/.test(line))
-    && !lines.some((line) => /^#{1,6}\s/.test(line));
-  if (!looksLikeYaml) return { body: source, title: null, hadFrontmatter: false };
+  const looksLikeYaml = trimmedLines.length > 0
+    && trimmedLines.some((line) => /^[A-Za-z0-9_\u0600-\u06FF-]+\s*:/.test(line))
+    && !trimmedLines.some((line) => /^#{1,6}\s/.test(line));
+  if (!looksLikeYaml) return { body: source, hadFrontmatter: false, frontmatter: empty };
 
   let title: string | null = null;
-  for (const line of lines) {
-    const titleMatch = /^title\s*:\s*(.+)$/i.exec(line);
-    if (titleMatch?.[1]) {
-      const raw = titleMatch[1].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
-      if (raw) title = raw.slice(0, 500);
-      break;
+  const aliases: string[] = [];
+  const tags: string[] = [];
+  const properties: Record<string, string> = {};
+  let currentListKey: string | null = null;
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const listItemMatch = /^-\s+(.+)$/.exec(trimmed);
+    if (listItemMatch && currentListKey) {
+      const value = stripYamlQuotes(listItemMatch[1]!);
+      if (value) {
+        if (currentListKey === 'aliases' || currentListKey === 'alias') aliases.push(value);
+        else if (currentListKey === 'tags' || currentListKey === 'tag') tags.push(value.replace(/^#/, ''));
+        else properties[currentListKey] = properties[currentListKey] ? `${properties[currentListKey]}, ${value}` : value;
+      }
+      continue;
+    }
+    const kvMatch = /^([A-Za-z0-9_\u0600-\u06FF-]+)\s*:\s*(.*)$/.exec(trimmed);
+    if (!kvMatch) {
+      currentListKey = null;
+      continue;
+    }
+    const rawKey = kvMatch[1]!;
+    const key = rawKey.toLowerCase();
+    const rawVal = (kvMatch[2] ?? '').trim();
+    if (!rawVal) {
+      currentListKey = key;
+      continue;
+    }
+    currentListKey = null;
+    if (key === 'title') {
+      const cleaned = stripYamlQuotes(rawVal);
+      if (cleaned) title = cleaned.slice(0, 500);
+    } else if (key === 'aliases' || key === 'alias') {
+      const items = rawVal.startsWith('[') ? parseYamlInlineList(rawVal) : [stripYamlQuotes(rawVal)];
+      for (const item of items) if (item) aliases.push(item);
+    } else if (key === 'tags' || key === 'tag') {
+      const items = rawVal.startsWith('[') ? parseYamlInlineList(rawVal) : rawVal.split(/[,\s]+/).map(stripYamlQuotes);
+      for (const item of items) if (item) tags.push(item.replace(/^#/, ''));
+    } else {
+      const cleaned = rawVal.startsWith('[') ? parseYamlInlineList(rawVal).join(', ') : stripYamlQuotes(rawVal);
+      if (cleaned) properties[rawKey] = cleaned;
     }
   }
+
   return {
     body: source.slice(match[0].length),
-    title,
     hadFrontmatter: true,
+    frontmatter: {
+      title,
+      aliases: Array.from(new Set(aliases)),
+      tags: Array.from(new Set(tags)),
+      properties,
+    },
   };
 }
 
@@ -168,13 +260,91 @@ function stripObsidianCommentsOutsideCode(source: string): string {
   return out.join('\n');
 }
 
+function normalizeLookupKey(raw: string): string {
+  let decoded = raw.trim();
+  try { decoded = decodeURIComponent(decoded); } catch { /* ignore invalid % escapes */ }
+  return decoded
+    .replace(/^\.?\//, '')
+    .replace(/\.(md|markdown|html|htm|txt)$/i, '')
+    .trim()
+    .toLowerCase();
+}
+
 function buildPageLookup(pages: readonly PastePageRef[]): Map<string, PastePageRef> {
   const map = new Map<string, PastePageRef>();
+  const register = (key: string | undefined, page: PastePageRef): void => {
+    if (!key) return;
+    const normalized = normalizeLookupKey(key);
+    if (normalized && !map.has(normalized)) map.set(normalized, page);
+  };
   for (const page of pages) {
-    const key = page.title.trim().toLowerCase();
-    if (key && !map.has(key)) map.set(key, page);
+    register(page.path, page);
+    register(page.title, page);
+    if (page.path) {
+      const stem = page.path.split('/').pop();
+      register(stem, page);
+    }
+    for (const alias of page.aliases ?? []) register(alias, page);
   }
   return map;
+}
+
+function lookupPageTarget(rawTarget: string, pageLookup: Map<string, PastePageRef>): PastePageRef | undefined {
+  const clean = rawTarget.split('#')[0]?.split('^')[0]?.trim() ?? '';
+  if (!clean) return undefined;
+  const direct = pageLookup.get(normalizeLookupKey(clean));
+  if (direct) return direct;
+  const stem = clean.split('/').pop()?.trim();
+  if (stem) return pageLookup.get(normalizeLookupKey(stem));
+  return undefined;
+}
+
+function extractFootnotesOutsideCode(source: string): {
+  body: string;
+  footnotes: Array<{ id: string; text: string }>;
+} {
+  const lines = source.split('\n');
+  const out: string[] = [];
+  const footnotes: Array<{ id: string; text: string }> = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const fenceMatch = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch) {
+      const seq = fenceMatch[1]!;
+      if (!inFence) {
+        inFence = true;
+        fenceChar = seq[0]!;
+        fenceLen = seq.length;
+      } else if (seq[0] === fenceChar && seq.length >= fenceLen && /^[ \t]*$/.test(line.slice(fenceMatch[0].length))) {
+        inFence = false;
+      }
+      out.push(line);
+      i += 1;
+      continue;
+    }
+    if (!inFence) {
+      const fnMatch = /^\[\^([^\]\s]+)\]:[ \t]+(.*)$/.exec(line);
+      if (fnMatch) {
+        const fnId = fnMatch[1]!;
+        const fnLines: string[] = [fnMatch[2] ?? ''];
+        i += 1;
+        while (i < lines.length && /^(?:[ ]{2,}|\t)/.test(lines[i]!)) {
+          fnLines.push(lines[i]!.trim());
+          i += 1;
+        }
+        footnotes.push({ id: fnId, text: fnLines.join(' ').trim() });
+        continue;
+      }
+    }
+    out.push(line);
+    i += 1;
+  }
+  return { body: out.join('\n'), footnotes };
 }
 
 function pushStyledText(out: InlineNode[], text: string, styles: InlineStyle): void {
@@ -221,6 +391,7 @@ export function parseMarkdownInline(
   raw: string,
   pageLookup: Map<string, PastePageRef>,
   styles: InlineStyle = {},
+  options: ObsidianParseOptions = {},
 ): InlineNode[] {
   const text = raw.replace(/<br\s*\/?>/gi, '\n');
   const out: InlineNode[] = [];
@@ -288,7 +459,7 @@ export function parseMarkdownInline(
       }
     }
 
-    // Obsidian wikilink / embed: ![[Page|Alias]] or [[Page#Heading|Alias]]
+    // Obsidian wikilink / embed: ![[Page|Alias]] or [[Folder/Page#Heading|Alias]]
     if ((ch === '!' && text.startsWith('![[', i)) || text.startsWith('[[', i)) {
       const isEmbed = ch === '!';
       const start = i + (isEmbed ? 3 : 2);
@@ -296,23 +467,37 @@ export function parseMarkdownInline(
       if (close !== -1 && !text.slice(start, close).includes('\n')) {
         const inner = text.slice(start, close).trim();
         const [rawTarget = '', rawAlias = ''] = inner.split('|');
-        const targetTitle = rawTarget.split('#')[0]?.trim() ?? '';
+        const targetPart = rawTarget.split('#')[0]?.split('^')[0]?.trim() ?? '';
         const alias = rawAlias.trim();
-        const matched = targetTitle ? pageLookup.get(targetTitle.toLowerCase()) : undefined;
+        const displayDefault = targetPart.split('/').pop()?.trim() || targetPart || inner;
+        const matched = targetPart ? lookupPageTarget(targetPart, pageLookup) : undefined;
         if (matched) {
+          options.onResolvedLink?.();
           out.push({
             type: 'pageLink',
             props: {
               pageId: matched.id,
-              title: alias || matched.title || targetTitle,
+              title: alias || displayDefault || matched.title,
               icon: matched.icon ?? '',
             },
           });
         } else {
-          const fallbackLabel = alias || targetTitle || inner;
+          // Preserve exact author casing (e.g. [[Alpha]] -> "Alpha", never lowercased).
+          const fallbackLabel = alias || displayDefault;
           pushStyledText(out, fallbackLabel, styles);
         }
         i = close + 2;
+        continue;
+      }
+    }
+
+    // Footnote reference [^1]
+    if (ch === '[' && text[i + 1] === '^') {
+      const fnEnd = text.indexOf(']', i + 2);
+      if (fnEnd !== -1 && text[fnEnd + 1] !== ':' && !/[\s\n]/.test(text.slice(i + 2, fnEnd))) {
+        const label = text.slice(i + 2, fnEnd);
+        pushStyledText(out, `[${label}]`, { ...styles, italic: true });
+        i = fnEnd + 1;
         continue;
       }
     }
@@ -351,9 +536,26 @@ export function parseMarkdownInline(
         if (parenDepth === 0) {
           const label = text.slice(i + 1, closeBracket);
           const rawUrl = text.slice(closeBracket + 2, urlEnd).trim().replace(/^<(.+)>$/, '$1').split(/\s+/)[0] ?? '';
+          // Resolve local markdown/HTML relative links against imported vault pages.
+          if (!/^[a-z][a-z0-9+.-]*:/i.test(rawUrl) && !rawUrl.startsWith('#')) {
+            const matchedPage = lookupPageTarget(rawUrl, pageLookup);
+            if (matchedPage) {
+              options.onResolvedLink?.();
+              out.push({
+                type: 'pageLink',
+                props: {
+                  pageId: matchedPage.id,
+                  title: label.trim() || matchedPage.title,
+                  icon: matchedPage.icon ?? '',
+                },
+              });
+              i = urlEnd + 1;
+              continue;
+            }
+          }
           const href = safeHref(rawUrl);
           if (href) {
-            const inner = parseMarkdownInline(label, pageLookup, styles);
+            const inner = parseMarkdownInline(label, pageLookup, styles, options);
             // BlockNote links hold StyledText items only (flatten nested custom inline nodes).
             const linkText = inner.filter((node) => node.type === 'text');
             out.push({
@@ -365,7 +567,7 @@ export function parseMarkdownInline(
             continue;
           }
           if (/^[a-z][a-z0-9+.-]*:/i.test(rawUrl)) {
-            out.push(...parseMarkdownInline(label, pageLookup, styles));
+            out.push(...parseMarkdownInline(label, pageLookup, styles, options));
             i = urlEnd + 1;
             continue;
           }
@@ -552,18 +754,31 @@ interface ParsedListMatch {
   indent: number;
   kind: 'bullet' | 'numbered' | 'checklist';
   checked: boolean;
+  start?: number;
+  taskStatus?: string;
   text: string;
 }
 
 function matchListItem(line: string): ParsedListMatch | null {
   const expanded = line.replace(/\t/g, '  ');
-  const taskMatch = /^([ ]*)[-*+][ ]+\[([ xX])\][ ]+(.*)$/.exec(expanded);
+  // Support standard [ ] / [x] plus Obsidian extended task states ([/], [-], [>], [!], [?]).
+  const taskMatch = /^([ ]*)[-*+][ ]+\[([ xX/\->!?])\][ ]+(.*)$/.exec(expanded);
   if (taskMatch) {
+    const marker = taskMatch[2]!;
+    const rawText = taskMatch[3] ?? '';
+    const checked = marker.toLowerCase() === 'x';
+    const prefix = marker === '/' ? '◐ '
+      : marker === '-' ? '✕ '
+        : marker === '>' ? '→ '
+          : marker === '!' ? '! '
+            : marker === '?' ? '? '
+              : '';
     return {
       indent: taskMatch[1]!.length,
       kind: 'checklist',
-      checked: taskMatch[2]!.toLowerCase() === 'x',
-      text: taskMatch[3] ?? '',
+      checked,
+      taskStatus: marker,
+      text: prefix ? `${prefix}${rawText}` : rawText,
     };
   }
   const bulletMatch = /^([ ]*)[-*+][ ]+(.*)$/.exec(expanded);
@@ -575,16 +790,52 @@ function matchListItem(line: string): ParsedListMatch | null {
       text: bulletMatch[2] ?? '',
     };
   }
-  const numMatch = /^([ ]*)\d+[.)][ ]+(.*)$/.exec(expanded);
+  const numMatch = /^([ ]*)(\d+)[.)][ ]+(.*)$/.exec(expanded);
   if (numMatch) {
     return {
       indent: numMatch[1]!.length,
       kind: 'numbered',
       checked: false,
-      text: numMatch[2] ?? '',
+      start: Number.parseInt(numMatch[2]!, 10),
+      text: numMatch[3] ?? '',
     };
   }
   return null;
+}
+
+function attachmentToBlock(attachment: ResolvedAttachment, captionOrSize = ''): ParsedPasteBlock {
+  const widthNum = /^\d{2,4}(?:x\d{2,4})?$/i.test(captionOrSize.trim())
+    ? Number.parseInt(captionOrSize.trim().split(/x/i)[0]!, 10)
+    : undefined;
+  const caption = widthNum ? '' : captionOrSize.trim();
+  if (attachment.kind === 'image') {
+    return {
+      type: 'image',
+      props: {
+        url: attachment.url,
+        name: attachment.name,
+        caption,
+        ...(widthNum && widthNum >= 60 && widthNum <= 1600 ? { previewWidth: widthNum } : {}),
+      },
+    };
+  }
+  if (attachment.kind === 'audio') {
+    return { type: 'audio', props: { url: attachment.url, caption: caption || attachment.name } };
+  }
+  if (attachment.kind === 'video') {
+    return { type: 'video', props: { url: attachment.url, caption: caption || attachment.name } };
+  }
+  return {
+    type: 'file',
+    props: {
+      url: attachment.url,
+      name: attachment.name,
+      caption,
+      displayMode: 'inline',
+      ...(attachment.mime ? { fileMime: attachment.mime } : {}),
+      ...(typeof attachment.size === 'number' ? { fileSize: attachment.size } : {}),
+    },
+  };
 }
 
 function unwrapContainerHtmlTags(source: string): string {
@@ -594,7 +845,11 @@ function unwrapContainerHtmlTags(source: string): string {
     .replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, '\n$1\n');
 }
 
-function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>): ParsedPasteBlock[] {
+function parseBlockLines(
+  lines: string[],
+  pageLookup: Map<string, PastePageRef>,
+  options: ObsidianParseOptions = {},
+): ParsedPasteBlock[] {
   const blocks: ParsedPasteBlock[] = [];
   let i = 0;
 
@@ -624,11 +879,11 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
         .replace(/<summary\b[^>]*>[\s\S]*?<\/summary>/i, '')
         .replace(/<\/details>[\s\S]*$/i, '')
         .trim();
-      const children = innerRaw ? parseBlockLines(innerRaw.split('\n'), pageLookup) : [];
+      const children = innerRaw ? parseBlockLines(innerRaw.split('\n'), pageLookup, options) : [];
       blocks.push({
         type: 'toggle',
         props: { collapsed: false, headingLevel: 0 },
-        content: parseMarkdownInline(summaryText, pageLookup),
+        content: parseMarkdownInline(summaryText, pageLookup, {}, options),
         ...(children.length > 0 ? { children } : {}),
       });
       i = end + 1;
@@ -698,7 +953,7 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
       blocks.push({
         type: 'heading',
         props: { level },
-        content: parseMarkdownInline(headingMatch[2]!.trim(), pageLookup),
+        content: parseMarkdownInline(headingMatch[2]!.trim(), pageLookup, {}, options),
       });
       i += 1;
       continue;
@@ -729,19 +984,19 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
         const bodyTrimmed = bodyLines.join('\n').trim();
         const hasComplexBody = bodyLines.some((item) => Boolean(matchListItem(item) || isFenceStart(item) || /^[ \t]{0,3}#{1,6}\s/.test(item)));
         if (hasComplexBody) {
-          const children = parseBlockLines(bodyLines, pageLookup);
+          const children = parseBlockLines(bodyLines, pageLookup, options);
           blocks.push({
             type: 'callout',
             props: { icon: safeCalloutIcon(style.icon), color: style.color },
-            content: parseMarkdownInline(`**${headingText}**`, pageLookup),
+            content: parseMarkdownInline(`**${headingText}**`, pageLookup, {}, options),
             ...(children.length > 0 ? { children } : {}),
           });
         } else {
           const contentNodes: InlineNode[] = [];
-          contentNodes.push(...parseMarkdownInline(headingText, pageLookup, { bold: true }));
+          contentNodes.push(...parseMarkdownInline(headingText, pageLookup, { bold: true }, options));
           if (bodyTrimmed) {
             pushStyledText(contentNodes, '\n', {});
-            contentNodes.push(...parseMarkdownInline(bodyTrimmed, pageLookup));
+            contentNodes.push(...parseMarkdownInline(bodyTrimmed, pageLookup, {}, options));
           }
           blocks.push({
             type: 'callout',
@@ -753,7 +1008,7 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
         const quoteText = quoteLines.join('\n').trim();
         blocks.push({
           type: 'quote',
-          content: parseMarkdownInline(quoteText, pageLookup),
+          content: parseMarkdownInline(quoteText, pageLookup, {}, options),
         });
       }
       continue;
@@ -778,7 +1033,7 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
           const alignment = alignments[colIndex] ?? 'left';
           return {
             type: 'tableCell',
-            content: parseMarkdownInline(cellText, pageLookup),
+            content: parseMarkdownInline(cellText, pageLookup, {}, options),
             props: { textColor: 'default', backgroundColor: 'default', textAlignment: alignment },
           };
         }),
@@ -790,17 +1045,56 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
       continue;
     }
 
-    // 8. Standalone Image line ![alt](https://...)
-    const standaloneImg = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(trimmed);
+    // 8a. Standalone Obsidian embedded attachment or page: ![[file.png]] / ![[file.png|300]] / ![[doc.pdf]] / ![[audio.mp3]]
+    const standaloneWikiEmbed = /^!\[\[([^\]\n]+)\]\]$/.exec(trimmed);
+    if (standaloneWikiEmbed) {
+      const inner = standaloneWikiEmbed[1]!.trim();
+      const [rawTarget = '', rawAlias = ''] = inner.split('|');
+      const target = rawTarget.split('#')[0]?.trim() ?? '';
+      const resolved = target && options.resolveAttachment ? options.resolveAttachment(target) : null;
+      if (resolved) {
+        blocks.push(attachmentToBlock(resolved, rawAlias));
+        i += 1;
+        continue;
+      }
+      // Fall through if it's an embedded note `![[OtherPage]]` -> handled cleanly as a pageLink paragraph.
+    }
+
+    // 8b. Standalone Markdown Image / Attachment line ![alt](target)
+    const standaloneImg = /^!\[([^\]]*)\]\(([^)\n]+?)(?:\s+"[^"]*")?\)$/.exec(trimmed);
     if (standaloneImg) {
-      const href = safeHref(standaloneImg[2] ?? '');
+      const alt = standaloneImg[1]?.trim() ?? '';
+      const rawTarget = (standaloneImg[2] ?? '').trim().replace(/^<(.+)>$/, '$1');
+      if (options.resolveAttachment && !/^https?:\/\//i.test(rawTarget)) {
+        const resolved = options.resolveAttachment(rawTarget);
+        if (resolved) {
+          blocks.push(attachmentToBlock(resolved, alt));
+          i += 1;
+          continue;
+        }
+      }
+      const href = safeHref(rawTarget);
       if (href && /^https?:\/\//i.test(href)) {
         blocks.push({
           type: 'image',
-          props: { url: href, caption: standaloneImg[1]?.trim() ?? '' },
+          props: { url: href, caption: alt },
         });
         i += 1;
         continue;
+      }
+    }
+
+    // 8c. Standalone local file link [label](attachments/doc.pdf)
+    const standaloneLink = /^\[([^\]]+)\]\(([^)\n]+?)\)$/.exec(trimmed);
+    if (standaloneLink && options.resolveAttachment) {
+      const rawTarget = (standaloneLink[2] ?? '').trim().replace(/^<(.+)>$/, '$1');
+      if (!/^https?:\/\//i.test(rawTarget) && !rawTarget.startsWith('#')) {
+        const resolved = options.resolveAttachment(rawTarget);
+        if (resolved) {
+          blocks.push(attachmentToBlock(resolved, standaloneLink[1]?.trim() ?? ''));
+          i += 1;
+          continue;
+        }
       }
     }
 
@@ -812,8 +1106,9 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
       while (i < lines.length) {
         const current = lines[i]!;
         if (!current.trim()) {
-          // Allow single blank line between loose list items if next non-empty line is also a list item
-          if (i + 1 < lines.length && matchListItem(lines[i + 1]!)) {
+          // Allow single blank line between loose list items ONLY if next item is the same list kind.
+          const nextItem = i + 1 < lines.length ? matchListItem(lines[i + 1]!) : null;
+          if (nextItem && nextItem.kind === firstList.kind) {
             i += 1;
             continue;
           }
@@ -826,7 +1121,7 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
             const top = stack[stack.length - 1]!.block;
             const existing = Array.isArray(top.content) ? (top.content as InlineNode[]) : [];
             pushStyledText(existing, '\n', {});
-            existing.push(...parseMarkdownInline(current.trim(), pageLookup));
+            existing.push(...parseMarkdownInline(current.trim(), pageLookup, {}, options));
             top.content = existing;
             i += 1;
             continue;
@@ -834,10 +1129,18 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
           break;
         }
         const block: ParsedPasteBlock = matched.kind === 'checklist'
-          ? { type: 'checkListItem', props: { checked: matched.checked }, content: parseMarkdownInline(matched.text, pageLookup) }
+          ? {
+            type: 'checkListItem',
+            props: { checked: matched.checked },
+            content: parseMarkdownInline(matched.text, pageLookup, matched.taskStatus === '-' ? { strike: true } : {}, options),
+          }
           : matched.kind === 'numbered'
-            ? { type: 'numberedListItem', content: parseMarkdownInline(matched.text, pageLookup) }
-            : { type: 'bulletListItem', content: parseMarkdownInline(matched.text, pageLookup) };
+            ? {
+              type: 'numberedListItem',
+              ...(typeof matched.start === 'number' && matched.start > 1 && roots.length === 0 && stack.length === 0 ? { props: { start: matched.start } } : {}),
+              content: parseMarkdownInline(matched.text, pageLookup, {}, options),
+            }
+            : { type: 'bulletListItem', content: parseMarkdownInline(matched.text, pageLookup, {}, options) };
         while (stack.length > 0 && stack[stack.length - 1]!.indent >= matched.indent) {
           stack.pop();
         }
@@ -861,7 +1164,7 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
       blocks.push({
         type: 'heading',
         props: { level: marker === '=' ? 1 : 2 },
-        content: parseMarkdownInline(trimmed, pageLookup),
+        content: parseMarkdownInline(trimmed, pageLookup, {}, options),
       });
       i += 2;
       continue;
@@ -881,6 +1184,8 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
         || /^[ \t]{0,3}>/.test(next)
         || /^<details\b/i.test(nextTrimmed)
         || nextTrimmed.startsWith('$$')
+        || /^!\[\[[^\]\n]+\]\]$/.test(nextTrimmed)
+        || /^!\[[^\]]*\]\([^)\n]+\)$/.test(nextTrimmed)
         || Boolean(matchListItem(next))
         || (nextTrimmed.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1]!))
       ) {
@@ -893,7 +1198,7 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
     if (paraText) {
       blocks.push({
         type: 'paragraph',
-        content: parseMarkdownInline(paraText, pageLookup),
+        content: parseMarkdownInline(paraText, pageLookup, {}, options),
       });
     }
   }
@@ -907,15 +1212,46 @@ function parseBlockLines(lines: string[], pageLookup: Map<string, PastePageRef>)
 export function parseObsidianMarkdownToBlocks(
   markdown: string,
   pages: readonly PastePageRef[] = [],
+  options: ObsidianParseOptions = {},
 ): ObsidianMarkdownParseResult {
   const normalized = markdown.replace(/\r\n?/g, '\n');
-  const { body: withoutFrontmatter, title: frontmatterTitle, hadFrontmatter } = stripFrontmatter(normalized);
+  const { body: withoutFrontmatter, hadFrontmatter, frontmatter } = parseYamlFrontmatter(normalized);
   const withoutComments = stripObsidianCommentsOutsideCode(withoutFrontmatter);
-  const unwrapped = unwrapContainerHtmlTags(withoutComments);
+  const { body: withoutFootnotes, footnotes } = extractFootnotesOutsideCode(withoutComments);
+  const unwrapped = unwrapContainerHtmlTags(withoutFootnotes);
   const pageLookup = buildPageLookup(pages);
-  const blocks = parseBlockLines(unwrapped.split('\n'), pageLookup);
+  const blocks = parseBlockLines(unwrapped.split('\n'), pageLookup, options);
 
-  let derivedTitle = frontmatterTitle;
+  // Optionally preserve non-title YAML frontmatter properties & tags as a compact metadata callout.
+  if (options.includeFrontmatterSummary && hadFrontmatter) {
+    const metaParts: string[] = [];
+    if (frontmatter.tags.length > 0) metaParts.push(`Tags: ${frontmatter.tags.map((t) => `#${t}`).join(' ')}`);
+    if (frontmatter.aliases.length > 0) metaParts.push(`Aliases: ${frontmatter.aliases.join(', ')}`);
+    for (const [k, v] of Object.entries(frontmatter.properties)) {
+      metaParts.push(`${k}: ${v}`);
+    }
+    if (metaParts.length > 0) {
+      blocks.unshift({
+        type: 'callout',
+        props: { icon: '🏷️', color: 'gray' },
+        content: parseMarkdownInline(metaParts.join(' · '), pageLookup, {}, options),
+      });
+    }
+  }
+
+  // Append footnote definitions cleanly at the bottom of the document.
+  if (footnotes.length > 0) {
+    blocks.push({ type: 'divider' });
+    for (const fn of footnotes) {
+      const nodes: InlineNode[] = [];
+      pushStyledText(nodes, `[${fn.id}]`, { bold: true });
+      pushStyledText(nodes, ' ', {});
+      nodes.push(...parseMarkdownInline(fn.text, pageLookup, {}, options));
+      blocks.push({ type: 'paragraph', content: nodes });
+    }
+  }
+
+  let derivedTitle = frontmatter.title;
   if (!derivedTitle && blocks[0]?.type === 'heading' && blocks[0].props?.level === 1 && Array.isArray(blocks[0].content)) {
     const h1Text = (blocks[0].content as InlineNode[])
       .map((item) => typeof item.text === 'string' ? item.text : '')
@@ -924,7 +1260,29 @@ export function parseObsidianMarkdownToBlocks(
     if (h1Text) derivedTitle = h1Text.slice(0, 500);
   }
 
-  return { title: derivedTitle, blocks, hadFrontmatter };
+  return { title: derivedTitle, blocks, hadFrontmatter, frontmatter };
+}
+
+interface NumberedImportBlock {
+  id: string;
+  type: string;
+  props: Record<string, unknown>;
+  content: unknown;
+  children: NumberedImportBlock[];
+}
+
+/** Convert parsed Obsidian/BlockNote partial blocks directly into vault NewBlockInput records. */
+export function parsedPasteBlocksToNewBlocks(blocks: ParsedPasteBlock[]): NewBlockInput[] {
+  let seq = 0;
+  const assignIds = (items: ParsedPasteBlock[]): NumberedImportBlock[] =>
+    items.map((item) => ({
+      id: `imp-${++seq}`,
+      type: item.type,
+      props: item.props ?? {},
+      content: item.content ?? [],
+      children: item.children ? assignIds(item.children) : [],
+    }));
+  return blockNoteToBlockRecords(assignIds(blocks), 'import');
 }
 
 /**

@@ -1,6 +1,6 @@
 # AL-Dafter
 
-**Status: Public Beta (`v0.17.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
+**Status: Public Beta (`v0.20.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
 
 AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
 
@@ -16,18 +16,16 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 | --- | --- | --- |
 | ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
 
-## Highlights (`v0.17.0` — Public Beta)
+## Highlights (`v0.20.0` — Public Beta)
 
-- **BlockNote Editor & Notion `/` Slash Menu:** Seamless click-to-type editing with canonical Notion block names, floating visual hover preview cards, authentic heading scale, sticky Page Outline Rail, block text/background colors, Toggle headings 1–4, real CSS Grid 2–5 columns, Callouts with emoji/color pickers, offline KaTeX math (`Block equation` + `Inline equation`), offline Mermaid flowcharts, `Tabs`, sandboxed `HTML`, synced blocks, `Table of contents`, `Breadcrumb`, and a transparent freely resizable **Whiteboard**.
-- **Excel-like `Text Table` Block:** Renameable inline table block (`•••` table menu, Hide/Show title, SQLite + Yjs CRDT sync) with typed columns (`Text`, `Number`, `Select`, `Multi-select`, `Checkbox`, `Date`, `URL`), Sort/Filter/Search, 1:1 aligned single-line `Calculate` footer (`Count`, `Sum`, `Average`, `Min`, `Max`), interactive typed bulk-edit pill, portaled column/row menus, and Tab/Enter/Arrow keyboard editing — storing plain values directly inside the block with **zero extra workspace pages**.
-- **Simple BlockNote Tables & Embedded Database Gutter:** Dark/light themed simple BlockNote tables, desktop-only Notion `+` and `⋮⋮` left-margin gutter beside embedded databases (`+` adds/focuses a block below; `⋮⋮` opens the full database actions menu), and strictly separated runtime mobile touch polish for all table and database views.
-- **URL `"Paste as"` Menu:** Pasting any `http(s)://` URL opens a floating Notion popover to choose **`Mention`** (inline chip with hover preview card), **`Embed video` / `Embed`** (resizable player with YouTube/Vimeo support), **`Bookmark`** (horizontal metadata card), or plain **`URL`**, backed by an SSRF-guarded, offline-graceful metadata fetcher.
-- **Databases (TanStack Table + Virtual + dnd-kit):** Virtualized Table, tinted Board (10 Notion colors, strict property grouping, drag-and-drop), Gallery (cover/content preview canvas), List, Feed, Calendar, and Timeline views; inline editable titles, view-tab menus, nested filters, multi-sort, property visibility, and aggregations.
-- **Frameless Two-Tier Shell & Notion Modals:** Integrated window tabs with native titlebar overlay, Side Peek aligned cleanly below Row 1, dedicated icons for the four protected core views (`Home`, `Graph`, `Library`, `Meetings`), Sidebar ↔ Editor drag-and-drop, split `New Tab` (`Ctrl+T`) switcher, 1:1 split-preview `Search` (`Ctrl+K`) with compact toggle, and a live-reactive full-page **`Customize layout`** editor.
-- **Extension-Based Offline Import:** Direct local import for **`.md` / `.txt`**, **`.html`**, **`.csv` / `.tsv`**, **`.docx`** (offline XML/media parser), and **`.zip`** (chunked Notion workspace exports with nested folders, media, and CSV databases).
-- **32,000-Page Scalability:** Verified with permanent 16,000-page (`npm run bench:16k`) and 32,000-page / 96,000-block (`npm run bench:32k`) benchmarks, bounded sidebar/graph rendering, virtualized Library & tables, and indexed SQLite WAL storage.
-- **Serverless Encrypted P2P Sync:** Direct Yjs + WebRTC sync with AES-256-GCM encryption (PBKDF2-SHA256) and QR/text pairing, including chunked local assets and Home dashboard settings.
-- **Local MCP Server for External Agents:** 24 stdio MCP tools (`@modelcontextprotocol/server`, modern + legacy protocol support) so any external AI agent can read, search, and edit your local workspace without adding AI inside AL-Dafter.
+- **Hardened Local-First Security & Privacy:** Section password locks (PBKDF2-SHA256) are enforced across both the UI and all 24 local MCP server tools; Electron runs default-deny media/geolocation permission handlers, strict IPC sender origin checks, allowlisted embed anti-framing, sandboxed iframes, `javascript: false` PDF print rendering, and SSRF pinned-IP `net.BlockList` validation (blocking IPv4-mapped IPv6 hex bypasses & DNS rebinding). `npm audit` passes with **0 vulnerabilities**.
+- **Chunked State-Vector Encrypted P2P Sync:** Direct WebRTC DataChannel sync with AES-256-GCM binary encryption, 16 KB chunked framing + `bufferedAmount` backpressure (large 300+ KB syncs never trip SCTP limits), stateful `HELLO_SV` → `DELTA` catch-up across reconnects, lazy-loaded sync bundle, configurable custom Signaling & STUN/TURN servers, and deterministic starter-workspace IDs (zero duplicate pages on pairing).
+- **Zero-Lag Typing & Incremental `O(1)` Storage:** Adaptive P2P sync debouncing eliminates typing freezes on Desktop; Web/Android IndexedDB v4 uses dirty-record delta writes (`< 60 ms` at 20,000 blocks) with no full-workspace `localStorage` serialization bottlenecks.
+- **Full Workspace Backup, Export & Restore:** Export the entire workspace (including `> 16 MB` binary attachments, excluding pairing secrets) to a portable SHA-256-verified `.zip`, restore from `.zip`, Desktop `.sqlite`, or automatic local snapshots (always creating a mandatory pre-restore safety backup first), with privacy-preserving Android local device-transfer backup rules that block Google Drive cloud uploads.
+- **Offline Calendar, Missed Alarms & Native OS Notifications:** Offline Calendar Events & Reminders with 5 built-in Web Audio rings + custom ringtones (`<= 512 KB`), missed-alarm surfacing (up to 24h after closed/sleep wakeup) with persistent acknowledgment, Desktop OS `Notification` support (restoring from system tray on click), and Android native OS `@capacitor/local-notifications` exact-alarm scheduling.
+- **Obsidian-Grade Markdown Vault Import & Export:** Direct folder picker on Desktop (plus `.zip` & single `.md` import) with 2-pass folder-as-parent-page import, YAML frontmatter properties & aliases, preserved-case `[[wikilinks]]`, in-place original-format attachment embeds (`![[image.png]]`, `![[doc.pdf]]`, `![[audio.mp3]]`), callouts, `==highlights==`, hidden `%%comments%%`, footnotes, partial tasks, ordered list start numbers, and one-click full-vault Obsidian Markdown `.zip` export.
+- **BlockNote Editor, Multi-Sheet `EX Table` & Offline Pro Viewers:** BlockNote editor with `/` menu, sticky Outline Rail, transparent Whiteboard, multi-sheet formula-powered `EX Table`, offline PDF/Office/Adobe/SVG viewers, virtualized TanStack Databases (Table/Board/Gallery/List/Feed/Calendar/Timeline), frameless two-tier shell, and 32,000-page verified SQLite WAL scalability.
+- **Local MCP Server for External Agents:** 24 stdio MCP tools (`@modelcontextprotocol/server`, modern + legacy protocol support) respecting password-locked sections, so external AI agents can read, search, and edit unlocked pages locally without adding AI inside AL-Dafter.
 
 ## Download
 
@@ -83,7 +81,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 
 ## MCP agent access (ready for any agent)
 
-AL-Dafter ships a local **stdio MCP server** (`v0.17.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments.
+AL-Dafter ships a local **stdio MCP server** (`v0.20.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments — while enforcing password-locked section boundaries across every tool.
 
 Build and run directly:
 

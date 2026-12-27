@@ -366,7 +366,7 @@ export const embedSpec = createReactBlockSpec(
           )}
           {valid && (embedUrl ? (
             <div className="embed-block-preview embed-loom">
-              <iframe className="embed-iframe" src={embedUrl} title="Web embed" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+              <iframe className="embed-iframe" src={embedUrl} title="Web embed" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
             </div>
           ) : isDirectVideo ? (
             <video className="embed-direct-video" controls src={draft} />
@@ -392,7 +392,7 @@ export const embedSpec = createReactBlockSpec(
           {fullscreen && (
             <div className="embed-fullscreen-overlay" role="dialog" aria-label="Embed full screen">
               <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" onClick={() => setFullscreen(false)}>✕</button>
-              {embedUrl ? <iframe className="embed-fullscreen-frame" src={embedUrl} title="Embed full screen" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /> : null}
+              {embedUrl ? <iframe className="embed-fullscreen-frame" src={embedUrl} title="Embed full screen" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /> : null}
             </div>
           )}
           {valid && (

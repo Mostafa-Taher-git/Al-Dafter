@@ -9,7 +9,10 @@ function collectErrors(page: Page): string[] {
 }
 
 async function openHandleMenu(page: Page, blockIndex = 0): Promise<void> {
-  await page.locator('.bn-inline-content').nth(blockIndex).hover();
+  const block = page.locator('.bn-inline-content').nth(blockIndex);
+  await expect(block).toBeVisible();
+  await block.scrollIntoViewIfNeeded();
+  await block.hover({ position: { x: 20, y: 10 } });
   const handle = page.locator('.bn-side-menu button').filter({ has: page.locator('[data-test="dragHandle"]') }).first();
   await expect(handle).toBeVisible();
   await handle.click();
@@ -148,8 +151,9 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
     for (const width of [1440, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(250);
-      await page.locator('.bn-inline-content').first().hover();
+      await page.locator('.bn-inline-content').first().hover({ position: { x: 20, y: 10 } });
       const grip = page.locator('.bn-side-menu .bn-button').last();
+      await expect(grip).toBeVisible();
       const gripRect = (await grip.boundingBox())!;
       await grip.click();
       const menu = page.locator('.notion-block-menu');

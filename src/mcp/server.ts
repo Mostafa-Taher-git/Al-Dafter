@@ -2,8 +2,10 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
 import { htmlToPlainText, markdownToHtml } from '../shared/content.js';
+import { normalizeWorkspaceSettings } from '../shared/crdt.js';
 import { Vault } from '../shared/data/vault.js';
-import type { BlockKind, CellValue } from '../shared/types.js';
+import { dedupeSidebarGroups, getLockedSectionForDatabase, getLockedSectionForPage } from '../shared/section-lock.js';
+import type { BlockKind, CellValue, DatabaseRecord, PageRecord, SidebarGroup } from '../shared/types.js';
 
 const blockKind = z.enum([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
@@ -37,20 +39,57 @@ function withVault<T>(operation: (vault: Vault) => T): T {
   }
 }
 
+const EMPTY_UNLOCKED = new Map<string, number>();
+
+function lockedGroups(vault: Vault): SidebarGroup[] {
+  const settings = vault.getSetting<Record<string, unknown>>('app-settings', {});
+  const normalized = normalizeWorkspaceSettings(settings);
+  const groups = dedupeSidebarGroups(normalized?.sidebarGroups ?? []);
+  return groups.filter((group) => Boolean(group.passwordLock));
+}
+
+function isPageLockedInMcp(vault: Vault, pageId: string, allPages?: PageRecord[], groups?: SidebarGroup[]): boolean {
+  const locked = groups ?? lockedGroups(vault);
+  if (locked.length === 0) return false;
+  const pages = allPages ?? vault.listPages(true);
+  return Boolean(getLockedSectionForPage(pageId, pages, locked, EMPTY_UNLOCKED));
+}
+
+function assertPageUnlocked(vault: Vault, pageId: string): void {
+  if (isPageLockedInMcp(vault, pageId)) {
+    throw new Error('This page belongs to a password-locked section and cannot be accessed through MCP.');
+  }
+}
+
+function assertDatabaseUnlocked(vault: Vault, database: Pick<DatabaseRecord, 'pageId'> | string): void {
+  const locked = lockedGroups(vault);
+  if (locked.length === 0) return;
+  const record = typeof database === 'string' ? vault.getDatabase(database).database : database;
+  const pages = vault.listPages(true);
+  if (getLockedSectionForDatabase(record, pages, locked, EMPTY_UNLOCKED)) {
+    throw new Error('This database belongs to a password-locked section and cannot be accessed through MCP.');
+  }
+}
+
 function pageView(vault: Vault, pageId: string) {
+  assertPageUnlocked(vault, pageId);
   const detail = vault.getPage(pageId);
+  const locked = lockedGroups(vault);
+  const allPages = locked.length > 0 ? vault.listPages(true) : [];
   return {
     page: detail.page,
     blocks: detail.blocks.map((block) => ({
       ...block,
       plainText: htmlToPlainText(block.content),
     })),
-    children: detail.children,
+    children: locked.length > 0
+      ? detail.children.filter((child) => !getLockedSectionForPage(child.id, allPages, locked, EMPTY_UNLOCKED))
+      : detail.children,
   };
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: 'al-dafter', version: '0.17.0' });
+  const server = new McpServer({ name: 'al-dafter', version: '0.20.0' });
 
   server.registerTool('al_dafter_status', {
     title: 'Vault status',
@@ -65,17 +104,29 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_search_pages', {
     title: 'Search pages',
-    description: 'Search page titles and block text. Arabic search ignores diacritics and common letter variants.',
+    description: 'Search unlocked page titles and block text. Password-locked sections are excluded. Arabic search ignores diacritics and common letter variants.',
     inputSchema: z.object({ query: z.string().max(500), limit: z.number().int().min(1).max(100).default(20) }),
     annotations: readOnly,
   }, async ({ query, limit }) => {
-    try { return success({ results: withVault((vault) => vault.search(query, limit)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        results: withVault((vault) => {
+          const locked = lockedGroups(vault);
+          if (locked.length === 0) return vault.search(query, limit);
+          const allPages = vault.listPages(true);
+          // Fetch enough candidates so filtering locked pages still returns up to `limit` unlocked hits.
+          const raw = vault.search(query, Math.min(200, Math.max(limit * 3, limit + 40)));
+          return raw
+            .filter((hit) => !getLockedSectionForPage(hit.page.id, allPages, locked, EMPTY_UNLOCKED))
+            .slice(0, limit);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_list_pages', {
     title: 'List pages',
-    description: 'List pages in hierarchy order. Optionally include trashed pages, filter by parent page, or paginate large workspaces with limit and offset.',
+    description: 'List unlocked pages in hierarchy order. Password-locked sections are excluded. Optionally include trashed pages, filter by parent page, or paginate large workspaces with limit and offset.',
     inputSchema: z.object({
       includeTrashed: z.boolean().default(false),
       parentId: z.string().nullable().optional(),
@@ -86,8 +137,11 @@ export function createServer(): McpServer {
   }, async ({ includeTrashed, parentId, limit, offset }) => {
     try {
       return success(withVault((vault) => {
+        const locked = lockedGroups(vault);
+        const allPages = vault.listPages(true);
         const filtered = vault.listPages(includeTrashed)
-          .filter((page) => parentId === undefined || page.parentId === parentId);
+          .filter((page) => parentId === undefined || page.parentId === parentId)
+          .filter((page) => locked.length === 0 || !getLockedSectionForPage(page.id, allPages, locked, EMPTY_UNLOCKED));
         const pages = limit === undefined ? filtered.slice(offset) : filtered.slice(offset, offset + limit);
         return { pages, total: filtered.length, offset, limit: limit ?? null };
       }));
@@ -119,6 +173,7 @@ export function createServer(): McpServer {
   }, async ({ title, parentId, icon, cover, coverPosition, content }) => {
     try {
       return success(withVault((vault) => {
+        if (parentId) assertPageUnlocked(vault, parentId);
         const created = vault.createPage({ title, parentId: parentId ?? null, icon, cover, coverPosition });
         if (content?.trim()) vault.insertBlocks(created.page.id, [{ kind: 'paragraph', content: markdownToHtml(content) }]);
         return pageView(vault, created.page.id);
@@ -146,7 +201,7 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async ({ pageId, ...patch }) => {
-    try { return success({ page: withVault((vault) => vault.updatePage(pageId, patch)) }); }
+    try { return success({ page: withVault((vault) => { assertPageUnlocked(vault, pageId); return vault.updatePage(pageId, patch); }) }); }
     catch (error) { return failure(error); }
   });
 
@@ -160,8 +215,15 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async ({ pageId, parentId, position }) => {
-    try { return success({ page: withVault((vault) => vault.movePage(pageId, parentId, position)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        page: withVault((vault) => {
+          assertPageUnlocked(vault, pageId);
+          if (parentId) assertPageUnlocked(vault, parentId);
+          return vault.movePage(pageId, parentId, position);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_trash_page', {
@@ -170,7 +232,7 @@ export function createServer(): McpServer {
     inputSchema: z.object({ pageId: z.string().min(1) }),
     annotations: destructive,
   }, async ({ pageId }) => {
-    try { withVault((vault) => vault.trashPage(pageId)); return success({ pageId, trashed: true }); }
+    try { withVault((vault) => { assertPageUnlocked(vault, pageId); vault.trashPage(pageId); }); return success({ pageId, trashed: true }); }
     catch (error) { return failure(error); }
   });
 
@@ -180,7 +242,7 @@ export function createServer(): McpServer {
     inputSchema: z.object({ pageId: z.string().min(1) }),
     annotations: write,
   }, async ({ pageId }) => {
-    try { return success({ page: withVault((vault) => vault.restorePage(pageId)) }); }
+    try { return success({ page: withVault((vault) => { assertPageUnlocked(vault, pageId); return vault.restorePage(pageId); }) }); }
     catch (error) { return failure(error); }
   });
 
@@ -199,6 +261,7 @@ export function createServer(): McpServer {
   }, async ({ pageId, kind, content, checked, data, afterId }) => {
     try {
       return success(withVault((vault) => {
+        assertPageUnlocked(vault, pageId);
         const [block] = vault.insertBlocks(pageId, [{ kind, content: markdownToHtml(content), checked, data, afterId }]);
         return { block, page: pageView(vault, pageId).page };
       }));
@@ -219,9 +282,13 @@ export function createServer(): McpServer {
     annotations: write,
   }, async ({ blockId, content, ...patch }) => {
     try {
-      return success(withVault((vault) => ({
-        block: vault.updateBlock(blockId, { ...patch, content: content === undefined ? undefined : markdownToHtml(content) }),
-      })));
+      return success(withVault((vault) => {
+        const existing = vault.getBlock(blockId);
+        assertPageUnlocked(vault, existing.pageId);
+        return {
+          block: vault.updateBlock(blockId, { ...patch, content: content === undefined ? undefined : markdownToHtml(content) }),
+        };
+      }));
     } catch (error) { return failure(error); }
   });
 
@@ -231,18 +298,33 @@ export function createServer(): McpServer {
     inputSchema: z.object({ blockId: z.string().min(1) }),
     annotations: destructive,
   }, async ({ blockId }) => {
-    try { withVault((vault) => vault.deleteBlock(blockId)); return success({ blockId, deleted: true }); }
-    catch (error) { return failure(error); }
+    try {
+      withVault((vault) => {
+        const existing = vault.getBlock(blockId);
+        assertPageUnlocked(vault, existing.pageId);
+        vault.deleteBlock(blockId);
+      });
+      return success({ blockId, deleted: true });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_list_databases', {
     title: 'List databases',
-    description: 'List local databases and their column schemas.',
+    description: 'List local databases and their column schemas. Databases in password-locked sections are excluded.',
     inputSchema: z.object({}),
     annotations: readOnly,
   }, async () => {
-    try { return success({ databases: withVault((vault) => vault.listDatabases()) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        databases: withVault((vault) => {
+          const locked = lockedGroups(vault);
+          const databases = vault.listDatabases();
+          if (locked.length === 0) return databases;
+          const allPages = vault.listPages(true);
+          return databases.filter((db) => !getLockedSectionForDatabase(db, allPages, locked, EMPTY_UNLOCKED));
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_add_database_row', {
@@ -255,8 +337,14 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async ({ databaseId, cells, appearance }) => {
-    try { return success({ row: withVault((vault) => vault.addDatabaseRow(databaseId, cells as Record<string, CellValue>, appearance)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        row: withVault((vault) => {
+          assertDatabaseUnlocked(vault, databaseId);
+          return vault.addDatabaseRow(databaseId, cells as Record<string, CellValue>, appearance);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_create_database', {
@@ -279,8 +367,14 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async (input) => {
-    try { return success({ database: withVault((vault) => vault.createDatabase(input)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        database: withVault((vault) => {
+          if (input.pageId) assertPageUnlocked(vault, input.pageId);
+          return vault.createDatabase(input);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_get_database', {
@@ -289,8 +383,15 @@ export function createServer(): McpServer {
     inputSchema: z.object({ databaseId: z.string().min(1) }),
     annotations: readOnly,
   }, async ({ databaseId }) => {
-    try { return success({ detail: withVault((vault) => vault.getDatabase(databaseId)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        detail: withVault((vault) => {
+          const detail = vault.getDatabase(databaseId);
+          assertDatabaseUnlocked(vault, detail.database);
+          return detail;
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_set_database_view', {
@@ -303,8 +404,14 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async ({ databaseId, viewType, viewConfig }) => {
-    try { return success({ database: withVault((vault) => vault.setDatabaseView(databaseId, viewType, viewConfig)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        database: withVault((vault) => {
+          assertDatabaseUnlocked(vault, databaseId);
+          return vault.setDatabaseView(databaseId, viewType, viewConfig);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_update_database_columns', {
@@ -323,8 +430,14 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async ({ databaseId, columns, expectedUpdatedAt }) => {
-    try { return success({ database: withVault((vault) => vault.updateDatabaseColumns(databaseId, columns, expectedUpdatedAt)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        database: withVault((vault) => {
+          assertDatabaseUnlocked(vault, databaseId);
+          return vault.updateDatabaseColumns(databaseId, columns, expectedUpdatedAt);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_update_database_row', {
@@ -338,8 +451,16 @@ export function createServer(): McpServer {
     }),
     annotations: write,
   }, async ({ rowId, cells, expectedRevision, appearance }) => {
-    try { return success({ row: withVault((vault) => vault.updateDatabaseRow(rowId, cells as Record<string, CellValue>, expectedRevision, appearance)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        row: withVault((vault) => {
+          const row = vault.getDatabaseRow(rowId);
+          assertDatabaseUnlocked(vault, row.databaseId);
+          if (row.pageId) assertPageUnlocked(vault, row.pageId);
+          return vault.updateDatabaseRow(rowId, cells as Record<string, CellValue>, expectedRevision, appearance);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_delete_database_row', {
@@ -348,8 +469,15 @@ export function createServer(): McpServer {
     inputSchema: z.object({ rowId: z.string().min(1) }),
     annotations: destructive,
   }, async ({ rowId }) => {
-    try { withVault((vault) => vault.deleteDatabaseRow(rowId)); return success({ rowId, deleted: true }); }
-    catch (error) { return failure(error); }
+    try {
+      withVault((vault) => {
+        const row = vault.getDatabaseRow(rowId);
+        assertDatabaseUnlocked(vault, row.databaseId);
+        if (row.pageId) assertPageUnlocked(vault, row.pageId);
+        vault.deleteDatabaseRow(rowId);
+      });
+      return success({ rowId, deleted: true });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_list_comments', {
@@ -358,7 +486,7 @@ export function createServer(): McpServer {
     inputSchema: z.object({ pageId: z.string().min(1) }),
     annotations: readOnly,
   }, async ({ pageId }) => {
-    try { return success({ comments: withVault((vault) => vault.listComments(pageId)) }); }
+    try { return success({ comments: withVault((vault) => { assertPageUnlocked(vault, pageId); return vault.listComments(pageId); }) }); }
     catch (error) { return failure(error); }
   });
 
@@ -368,7 +496,7 @@ export function createServer(): McpServer {
     inputSchema: z.object({ pageId: z.string().min(1), content: z.string().min(1).max(20_000), parentId: z.string().nullable().optional() }),
     annotations: write,
   }, async ({ pageId, content, parentId }) => {
-    try { return success({ comment: withVault((vault) => vault.addComment(pageId, content, parentId ?? null)) }); }
+    try { return success({ comment: withVault((vault) => { assertPageUnlocked(vault, pageId); return vault.addComment(pageId, content, parentId ?? null); }) }); }
     catch (error) { return failure(error); }
   });
 
@@ -378,8 +506,15 @@ export function createServer(): McpServer {
     inputSchema: z.object({ commentId: z.string().min(1), content: z.string().min(1).max(20_000).optional(), resolved: z.boolean().optional() }),
     annotations: write,
   }, async ({ commentId, content, resolved }) => {
-    try { return success({ comment: withVault((vault) => resolved === undefined ? vault.updateComment(commentId, content ?? '') : vault.setCommentResolved(commentId, resolved)) }); }
-    catch (error) { return failure(error); }
+    try {
+      return success({
+        comment: withVault((vault) => {
+          const existing = vault.getComment(commentId);
+          assertPageUnlocked(vault, existing.pageId);
+          return resolved === undefined ? vault.updateComment(commentId, content ?? '') : vault.setCommentResolved(commentId, resolved);
+        }),
+      });
+    } catch (error) { return failure(error); }
   });
 
   server.registerTool('al_dafter_delete_comment', {
@@ -388,8 +523,14 @@ export function createServer(): McpServer {
     inputSchema: z.object({ commentId: z.string().min(1) }),
     annotations: destructive,
   }, async ({ commentId }) => {
-    try { withVault((vault) => vault.deleteComment(commentId)); return success({ commentId, deleted: true }); }
-    catch (error) { return failure(error); }
+    try {
+      withVault((vault) => {
+        const existing = vault.getComment(commentId);
+        assertPageUnlocked(vault, existing.pageId);
+        vault.deleteComment(commentId);
+      });
+      return success({ commentId, deleted: true });
+    } catch (error) { return failure(error); }
   });
 
   return server;

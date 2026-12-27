@@ -3,7 +3,8 @@ import * as Y from 'yjs';
 import { MAX_CUSTOM_RINGTONES, MAX_RINGTONE_SIZE } from '../src/shared/asset-limits.js';
 import {
   BUILTIN_RINGTONES, createDefaultCalendarDraft, eventOccursOnDate, formatAlertLabel,
-  formatRepeatLabel, getDueCalendarAlerts, getEventsForDate,
+  formatMissedElapsed, formatRepeatLabel, getDueCalendarAlerts, getEventsForDate,
+  getMissedCalendarAlerts, getUpcomingCalendarAlerts,
 } from '../src/shared/calendar.js';
 import {
   applySnapshotToDoc, emptyWorkspaceSnapshot, normalizeCalendarEventList,
@@ -139,6 +140,83 @@ describe('Calendar events, recurrence, alerts, and ringtone limits', () => {
     expect(formatAlertLabel(30, 'reminder')).toBe('30 mins before');
     expect(formatAlertLabel(null, 'reminder')).toBe('No early alert');
     expect(formatRepeatLabel('week', 2)).toBe('Every 2 weeks');
+  });
+
+  it('surfaces missed alarms (> 5 min up to 24h) instead of silently dropping them and schedules upcoming OS alerts', () => {
+    const base = createDefaultCalendarDraft('reminder', new Date(2026, 11, 25));
+    const createdEarlier = new Date(2026, 11, 25, 6, 0, 0).getTime();
+    const missedReminder: CalendarEventEntry = {
+      ...base,
+      id: 'rem-missed',
+      kind: 'reminder',
+      title: 'Pay electricity bill',
+      startDate: '2026-12-25',
+      endDate: '2026-12-25',
+      startTime: '08:00',
+      alertMinutes: 0,
+      repeatUnit: 'none',
+      repeatInterval: 1,
+      createdAt: createdEarlier,
+      updatedAt: createdEarlier,
+    };
+    const newlyLoggedPast: CalendarEventEntry = {
+      ...base,
+      id: 'ev-just-logged',
+      kind: 'event',
+      title: 'Retroactive note',
+      startDate: '2026-12-25',
+      endDate: '2026-12-25',
+      startTime: '09:00',
+      alertMinutes: 10,
+      createdAt: new Date(2026, 11, 25, 10, 0, 0).getTime(),
+      updatedAt: new Date(2026, 11, 25, 10, 0, 0).getTime(),
+    };
+    const oldMissed: CalendarEventEntry = {
+      ...base,
+      id: 'rem-ancient',
+      kind: 'reminder',
+      title: 'Two days ago',
+      startDate: '2026-12-23',
+      endDate: '2026-12-23',
+      startTime: '08:00',
+      alertMinutes: 0,
+      createdAt: new Date(2026, 11, 22, 12, 0, 0).getTime(),
+      updatedAt: new Date(2026, 11, 22, 12, 0, 0).getTime(),
+    };
+    const futureRecurring: CalendarEventEntry = {
+      ...base,
+      id: 'ev-daily',
+      kind: 'event',
+      title: 'Daily Review',
+      startDate: '2026-12-25',
+      endDate: '2026-12-25',
+      startTime: '18:00',
+      alertMinutes: 15,
+      repeatUnit: 'day',
+      repeatInterval: 1,
+      createdAt: createdEarlier,
+      updatedAt: createdEarlier,
+    };
+
+    // User opens app 2 hours after 08:00 reminder (10:00).
+    const nowAt1000 = new Date(2026, 11, 25, 10, 0, 0).getTime();
+    const fired = new Set<string>();
+    expect(getDueCalendarAlerts([missedReminder, newlyLoggedPast, oldMissed], nowAt1000, fired)).toHaveLength(0);
+    const missed = getMissedCalendarAlerts([missedReminder, newlyLoggedPast, oldMissed], nowAt1000, fired);
+    expect(missed).toHaveLength(1);
+    expect(missed[0]!.event.id).toBe('rem-missed');
+    expect(missed[0]!.missed).toBe(true);
+    expect(formatMissedElapsed(missed[0]!.triggerAt, nowAt1000)).toBe('2 hours ago');
+
+    // Once acknowledged/fired, it never re-surfaces on restart.
+    fired.add(missed[0]!.key);
+    expect(getMissedCalendarAlerts([missedReminder], nowAt1000, fired)).toHaveLength(0);
+
+    // Upcoming alerts for native OS scheduling span up to 30 days and cap at 48.
+    const upcoming = getUpcomingCalendarAlerts([futureRecurring], nowAt1000, 30, 48);
+    expect(upcoming.length).toBeGreaterThanOrEqual(30);
+    expect(upcoming.length).toBeLessThanOrEqual(48);
+    expect(upcoming[0]!.occurrenceDate).toBe('2026-12-25');
   });
 
   it('round-trips customRingtones, calendarEvents, and defaultRingtoneId cleanly through Yjs CRDT', () => {

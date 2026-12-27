@@ -6,7 +6,8 @@ import { api, waitForPendingMutations } from './api';
 import { NotionPopover } from './components/RadixUI';
 import type {
   AppSettings, BlockKind, BlockMoveOptions, BlockRecord, CalendarEventEntry, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
-import { getDueCalendarAlerts } from '../shared/calendar.js';
+import { formatMissedElapsed, getDueCalendarAlerts, getMissedCalendarAlerts } from '../shared/calendar.js';
+import { syncNativeCalendarNotifications } from './native-notifications';
 import { normalizeCalendarEventList } from '../shared/crdt.js';
 import { Sidebar, type SidebarTemplate } from './components/Sidebar';
 import { Topbar, workspaceTabId, type WorkspaceTabItem } from './components/Topbar';
@@ -25,7 +26,7 @@ const DatabaseView = lazy(() => import('./components/DatabaseView').then((mod) =
 const GraphView = lazy(() => import('./components/GraphView').then((mod) => ({ default: mod.GraphView })));
 const MeetingsView = lazy(() => import('./components/MeetingsView').then((mod) => ({ default: mod.MeetingsView })));
 import { OperationHistory, type HistoryOperation } from './history';
-import { createApiP2PStore, P2PSyncEngine } from './p2p-sync';
+import type { P2PSyncEngine } from './p2p-sync';
 import { PageListView, SearchDialog, ShareDialog, pageToMarkdown } from './components/Overlays';
 import { CustomEmojiProvider } from './custom-emoji-context';
 import { CoverAlbumProvider } from './cover-album-context';
@@ -107,7 +108,9 @@ export default function App(): React.ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' | 'ringtones'>('general');
   const [activeCalendarAlert, setActiveCalendarAlert] = useState<ActiveCalendarAlert | null>(null);
+  const [queuedCalendarAlerts, setQueuedCalendarAlerts] = useState<ActiveCalendarAlert[]>([]);
   const firedCalendarAlertsRef = useRef<Set<string>>(new Set());
+  const firedAlertsLoadedRef = useRef(false);
   const snoozedAlertsRef = useRef<Map<string, { event: CalendarEventEntry; occurrenceDate: string; fireAt: number }>>(new Map());
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -415,25 +418,46 @@ export default function App(): React.ReactElement {
     await Promise.all([refreshPages(), refreshDatabases(), refreshSettings()]);
   }, [refreshDatabases, refreshPages, refreshSettings]);
 
+  const signalingKey = JSON.stringify(settings.p2pSignalingUrls ?? []);
+  const iceKey = JSON.stringify(settings.p2pIceServers ?? []);
+
   useEffect(() => {
-    const engine = new P2PSyncEngine(createApiP2PStore(api), { allowBackgroundReconnect: Boolean(api.desktop) });
-    p2pEngineRef.current = engine;
-    const unsubscribe = engine.subscribe((next) => {
-      setP2pStatus(next);
-      api.desktop?.reportSyncStatus(next);
+    const roomId = settings.p2pRoomId?.trim() ?? '';
+    const encryptionKey = settings.p2pEncryptionKey?.trim() ?? '';
+    if (!roomId || !encryptionKey) {
+      const offlineStatus: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
+      setP2pStatus(offlineStatus);
+      api.desktop?.reportSyncStatus(offlineStatus);
+      return;
+    }
+    let cancelled = false;
+    let engine: P2PSyncEngine | null = null;
+    let unsubscribe: (() => void) | null = null;
+    let unsubResume: (() => void) | undefined;
+    void import('./p2p-sync').then(({ createApiP2PStore, P2PSyncEngine: SyncEngine }) => {
+      if (cancelled) return;
+      engine = new SyncEngine(createApiP2PStore(api), { allowBackgroundReconnect: Boolean(api.desktop) });
+      p2pEngineRef.current = engine;
+      unsubscribe = engine.subscribe((next) => {
+        setP2pStatus(next);
+        api.desktop?.reportSyncStatus(next);
+      });
+      unsubResume = api.desktop?.onSystemResume(() => engine?.handleSystemResume());
+      const signalingUrls = settings.p2pSignalingUrls?.length ? settings.p2pSignalingUrls : undefined;
+      const iceServers = settings.p2pIceServers?.length ? settings.p2pIceServers : undefined;
+      void engine.configure({ roomId, encryptionKey, signalingUrls, iceServers })
+        .catch((error) => showError(error instanceof Error ? error.message : String(error)));
+    }).catch((error) => {
+      if (!cancelled) showError(error instanceof Error ? error.message : String(error));
     });
-    const unsubResume = api.desktop?.onSystemResume(() => engine.handleSystemResume());
-    const credentials = settings.p2pRoomId && settings.p2pEncryptionKey
-      ? { roomId: settings.p2pRoomId, encryptionKey: settings.p2pEncryptionKey }
-      : null;
-    void engine.configure(credentials).catch((error) => showError(error instanceof Error ? error.message : String(error)));
     return () => {
+      cancelled = true;
       unsubResume?.();
-      unsubscribe();
-      engine.dispose();
-      if (p2pEngineRef.current === engine) p2pEngineRef.current = null;
+      unsubscribe?.();
+      engine?.dispose();
+      if (engine && p2pEngineRef.current === engine) p2pEngineRef.current = null;
     };
-  }, [settings.p2pRoomId, settings.p2pEncryptionKey, showError]);
+  }, [iceKey, settings.p2pEncryptionKey, settings.p2pRoomId, showError, signalingKey]);
 
   useEffect(() => {
     return api.desktop?.onSettingsChanged((patch) => {
@@ -1290,6 +1314,7 @@ export default function App(): React.ReactElement {
         document.dispatchEvent(new Event('al-dafter:flush-blocks'));
         await Promise.all([pageMutationRef.current, settingsMutationRef.current]);
         await waitForPendingMutations();
+        await p2pEngineRef.current?.flushLocalNow();
         if (editorDirtyRef.current) throw new Error('The editor still has unsaved changes. Save them before installing the update.');
         api.updates.ackFlushRequest();
       } catch (error) {
@@ -1310,6 +1335,10 @@ export default function App(): React.ReactElement {
           if (!editorDirtyRef.current && saveDepthRef.current === 0 && settingsSaveDepthRef.current === 0) break;
           await new Promise((resolve) => setTimeout(resolve, 60));
         }
+        await Promise.race([
+          p2pEngineRef.current?.flushLocalNow() ?? Promise.resolve(),
+          new Promise((resolve) => setTimeout(resolve, 400)),
+        ]);
       } finally {
         api.lifecycle?.ackBeforeClose();
       }
@@ -1569,7 +1598,14 @@ export default function App(): React.ReactElement {
         : [entry, ...list];
       return { calendarEvents: next };
     });
-    if (saved) showNotice(entry.kind === 'reminder' ? 'Reminder saved.' : 'Event saved.');
+    if (saved) {
+      showNotice(entry.kind === 'reminder' ? 'Reminder saved.' : 'Event saved.');
+      const wantsAlert = entry.alertMinutes !== null || (entry.kind === 'reminder' && Boolean(entry.startTime));
+      if (wantsAlert) {
+        const latest = normalizeCalendarEventList(settingsRef.current.calendarEvents) ?? [entry];
+        void syncNativeCalendarNotifications(latest, { requestPermissionIfNeeded: true });
+      }
+    }
   }, [showNotice, updateSettings]);
 
   const deleteCalendarEvent = useCallback(async (id: string): Promise<void> => {
@@ -1627,22 +1663,114 @@ export default function App(): React.ReactElement {
     }
   }, [addTab, changeEditorDirty, closeMobileSidebar, insertBlocksBatched, openPage, pages, recordHistory, refreshPages, saveCalendarEvent, showError]);
 
+  const advanceCalendarAlert = useCallback((): void => {
+    stopRingtone();
+    setQueuedCalendarAlerts((queue) => {
+      if (queue.length === 0) {
+        setActiveCalendarAlert(null);
+        return queue;
+      }
+      const [next, ...rest] = queue;
+      setActiveCalendarAlert(next ?? null);
+      return rest;
+    });
+  }, []);
+
   useEffect(() => {
-    const fireAlert = (key: string, event: CalendarEventEntry, occurrenceDate: string, scheduledAt: number): void => {
+    const FIRED_STORAGE_KEY = 'al-dafter:fired-calendar-alerts-v1';
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+    if (!firedAlertsLoadedRef.current) {
+      firedAlertsLoadedRef.current = true;
+      try {
+        const raw = window.localStorage.getItem(FIRED_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, number>;
+          const cutoff = Date.now() - SEVEN_DAYS_MS;
+          const pruned: Record<string, number> = {};
+          for (const [k, ts] of Object.entries(parsed)) {
+            if (typeof ts === 'number' && ts >= cutoff) {
+              pruned[k] = ts;
+              firedCalendarAlertsRef.current.add(k);
+            }
+          }
+          window.localStorage.setItem(FIRED_STORAGE_KEY, JSON.stringify(pruned));
+        }
+      } catch { /* ignore private/unavailable localStorage */ }
+    }
+
+    const persistFiredKey = (key: string): void => {
       firedCalendarAlertsRef.current.add(key);
+      try {
+        const raw = window.localStorage.getItem(FIRED_STORAGE_KEY);
+        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        const nowTs = Date.now();
+        const cutoff = nowTs - SEVEN_DAYS_MS;
+        for (const existing of Object.keys(map)) {
+          if ((map[existing] ?? 0) < cutoff) delete map[existing];
+        }
+        map[key] = nowTs;
+        window.localStorage.setItem(FIRED_STORAGE_KEY, JSON.stringify(map));
+      } catch { /* ignore storage quota errors */ }
+    };
+
+    const enqueueOverlayAlert = (next: ActiveCalendarAlert): void => {
+      setActiveCalendarAlert((current) => {
+        if (!current) return next;
+        if (current.key === next.key) return current;
+        setQueuedCalendarAlerts((queue) => (queue.some((item) => item.key === next.key) ? queue : [...queue, next]));
+        return current;
+      });
+    };
+
+    const sendOsNotification = (title: string, body: string, eventId: string, silent: boolean): void => {
+      if (!settingsRef.current.notificationsEnabled) return;
+      if (api.desktop?.showNotification) {
+        void api.desktop.showNotification({ title, body, silent, eventId });
+        return;
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body, silent });
+        } catch { /* ignore notification errors on unsupported hosts */ }
+      }
+    };
+
+    const fireAlert = (
+      key: string,
+      event: CalendarEventEntry,
+      occurrenceDate: string,
+      scheduledAt: number,
+      triggerAt: number,
+      missed = false,
+    ): void => {
+      persistFiredKey(key);
       const customRings = settingsRef.current.customRingtones ?? [];
+      const prefix = missed
+        ? (event.kind === 'reminder' ? 'Missed reminder' : 'Missed event')
+        : (event.kind === 'reminder' ? 'Reminder' : 'Event');
+      const label = `${prefix}: ${event.title}`;
+      const bodyText = missed
+        ? `${formatMissedElapsed(triggerAt)} · ${event.location || event.notes || occurrenceDate}`
+        : (event.location || event.notes || occurrenceDate);
+
+      if (missed) {
+        // Surface missed alarms cleanly via CalendarAlertOverlay without spawning an overlapping bottom toast.
+        enqueueOverlayAlert({ key, event, occurrenceDate, scheduledAt, triggerAt, missed: true });
+        return;
+      }
+
       const loop = event.alertStyle === 'fullscreen_long';
       void playRingtone(event.ringtoneId, customRings, { loop });
       if (event.alertStyle === 'fullscreen_short' || event.alertStyle === 'fullscreen_long') {
-        setActiveCalendarAlert({ key, event, occurrenceDate, scheduledAt });
-      } else {
-        const label = `${event.kind === 'reminder' ? 'Reminder' : 'Event'}: ${event.title}`;
-        showNotice(label);
-        if (settingsRef.current.notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try {
-            new Notification(label, { body: event.location || event.notes || occurrenceDate });
-          } catch { /* ignore notification errors on unsupported hosts */ }
+        enqueueOverlayAlert({ key, event, occurrenceDate, scheduledAt, triggerAt, missed: false });
+        // Also deliver a native Desktop OS notification if the window is minimized/hidden in tray.
+        if (document.visibilityState === 'hidden') {
+          sendOsNotification(label, bodyText, event.id, true);
         }
+      } else {
+        showNotice(label);
+        sendOsNotification(label, bodyText, event.id, true);
       }
     };
 
@@ -1651,23 +1779,39 @@ export default function App(): React.ReactElement {
       for (const [snoozeKey, snoozed] of Array.from(snoozedAlertsRef.current.entries())) {
         if (snoozed.fireAt <= now) {
           snoozedAlertsRef.current.delete(snoozeKey);
-          fireAlert(snoozeKey, snoozed.event, snoozed.occurrenceDate, snoozed.fireAt);
+          fireAlert(snoozeKey, snoozed.event, snoozed.occurrenceDate, snoozed.fireAt, snoozed.fireAt, false);
         }
       }
       const due = getDueCalendarAlerts(calendarEvents, now, firedCalendarAlertsRef.current);
       for (const item of due) {
-        fireAlert(item.key, item.event, item.occurrenceDate, item.scheduledAt);
+        fireAlert(item.key, item.event, item.occurrenceDate, item.scheduledAt, item.triggerAt, false);
+      }
+      const missed = getMissedCalendarAlerts(calendarEvents, now, firedCalendarAlertsRef.current);
+      for (const item of missed) {
+        fireAlert(item.key, item.event, item.occurrenceDate, item.scheduledAt, item.triggerAt, true);
       }
     };
+
+    // Run immediately on startup/data change so missed alarms surface right away.
+    checkDue();
+    void syncNativeCalendarNotifications(calendarEvents, {
+      onOpenMeetings: () => openSpecial('meetings'),
+    });
 
     const timer = window.setInterval(checkDue, 15_000);
     const onVis = (): void => { if (document.visibilityState === 'visible') checkDue(); };
     document.addEventListener('visibilitychange', onVis);
+    const unsubscribeResume = api.desktop?.onSystemResume ? api.desktop.onSystemResume(() => checkDue()) : undefined;
+    const unsubscribeNoteClick = api.desktop?.onNotificationClick
+      ? api.desktop.onNotificationClick(() => openSpecial('meetings'))
+      : undefined;
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVis);
+      unsubscribeResume?.();
+      unsubscribeNoteClick?.();
     };
-  }, [calendarEvents, showNotice]);
+  }, [calendarEvents, openSpecial, showNotice]);
 
   const addSidebarGroup = (): void => {
     const name = window.prompt('Name this sidebar section', 'New section')?.trim();
@@ -2982,9 +3126,9 @@ export default function App(): React.ReactElement {
       />
       <CalendarAlertOverlay
         alert={activeCalendarAlert}
-        onDismiss={() => { stopRingtone(); setActiveCalendarAlert(null); }}
+        queuedCount={queuedCalendarAlerts.length}
+        onDismiss={advanceCalendarAlert}
         onSnooze={(minutes) => {
-          stopRingtone();
           if (activeCalendarAlert) {
             const snoozeKey = `${activeCalendarAlert.key}::snooze::${Date.now()}`;
             snoozedAlertsRef.current.set(snoozeKey, {
@@ -2994,16 +3138,18 @@ export default function App(): React.ReactElement {
             });
             showNotice(`Snoozed "${activeCalendarAlert.event.title}" for ${minutes} minutes.`);
           }
-          setActiveCalendarAlert(null);
+          advanceCalendarAlert();
         }}
         onComplete={(eventId) => {
-          stopRingtone();
-          setActiveCalendarAlert(null);
+          advanceCalendarAlert();
           void toggleReminderComplete(eventId);
         }}
+        onOpenNotes={(pageId) => {
+          advanceCalendarAlert();
+          void openPage(pageId);
+        }}
         onOpenMeetings={() => {
-          stopRingtone();
-          setActiveCalendarAlert(null);
+          advanceCalendarAlert();
           openSpecial('meetings');
         }}
       />
