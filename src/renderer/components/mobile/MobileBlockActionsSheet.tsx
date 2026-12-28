@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AlDafterEditor } from '../editor/schema.js';
 import { BLOCK_COLORS, BLOCK_TURN_INTO } from '../editor/block-transforms.js';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 
 const MOBILE_NON_CONVERTIBLE = new Set([
   'divider', 'equation', 'whiteboard', 'table', 'textTable', 'bookmark',
@@ -60,7 +60,7 @@ export function MobileBlockActionsSheet({
   const close = (): void => setOpen(false);
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={(next) => { if (next) openSheet(); else close(); }}
       className="mobile-block-actions"
@@ -130,6 +130,6 @@ export function MobileBlockActionsSheet({
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { close(); onComment(); }}>Comment</button>
       </div>
       <div className="mobile-action-footer">Last edited · {profileName}</div>
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }

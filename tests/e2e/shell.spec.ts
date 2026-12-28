@@ -454,7 +454,7 @@ test('records initial Home in history before the first page is created', async (
   try {
     const seed = Vault.open(dataDir);
     seed.close();
-    const database = new DatabaseSync(join(dataDir, 'al-dafter-notion.sqlite'));
+    const database = new DatabaseSync(join(dataDir, 'al-dafter.sqlite'));
     database.exec('PRAGMA foreign_keys = OFF; DELETE FROM blocks; DELETE FROM comments; DELETE FROM database_rows; DELETE FROM databases; DELETE FROM pages; DELETE FROM app_meta;');
     database.close();
     const launched = await launch(dataDir);

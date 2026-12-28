@@ -1,8 +1,8 @@
 import { createElement, Fragment } from 'react';
 import { describe, expect, it } from 'vitest';
-import { readOptions } from '../src/renderer/components/NotionSelect.js';
+import { readOptions } from '../src/renderer/components/WorkspaceSelect.js';
 
-describe('NotionSelect option labels', () => {
+describe('WorkspaceSelect option labels', () => {
   it('joins array children instead of falling back to the raw value', () => {
     const options = readOptions(createElement('option', { value: 'row:abc' }, 'Calculus I', ' (row)'));
     expect(options).toEqual([{ value: 'row:abc', label: 'Calculus I (row)', disabled: false }]);

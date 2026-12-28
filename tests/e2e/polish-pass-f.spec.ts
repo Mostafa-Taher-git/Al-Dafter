@@ -15,18 +15,18 @@ test('slash menu shows canonical Notion names, a hover preview card and the offl
     await openFirstPage(page);
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/');
-    const menu = page.locator('.notion-slash-menu');
+    const menu = page.locator('.ws-slash-menu');
     await expect(menu).toBeVisible();
     for (const name of ['Text', 'Heading 1', 'Toggle list', 'Page', 'Web bookmark', 'Block equation', 'Embed', 'EX Table', 'Toggle heading 1']) {
       await expect(menu.getByRole('option', { name, exact: true }).first()).toBeVisible();
     }
     for (const group of ['Basic blocks', 'Media', 'Database', 'Advanced blocks', 'Inline', 'Embeds']) {
-      await expect(menu.locator('.notion-slash-group').filter({ hasText: group }).first()).toBeVisible();
+      await expect(menu.locator('.ws-slash-group').filter({ hasText: group }).first()).toBeVisible();
     }
     await expect(menu.getByText(/Ask AI|AI block|Notetaker|Beta|Google Drive|Slack|Jira|Brew/i)).toHaveCount(0);
-    await expect(menu.locator('.notion-slash-footer')).toContainText('Close menu');
-    await expect(menu.locator('.notion-slash-footer kbd')).toHaveText('esc');
-    const preview = page.locator('.notion-slash-preview');
+    await expect(menu.locator('.ws-slash-footer')).toContainText('Close menu');
+    await expect(menu.locator('.ws-slash-footer kbd')).toHaveText('esc');
+    const preview = page.locator('.ws-slash-preview');
     await expect(preview).toBeVisible();
     await expect(preview.locator('strong')).toHaveText('Text');
     await menu.getByRole('option', { name: 'Table', exact: true }).first().hover();
@@ -61,7 +61,7 @@ test('blocks round-trip: toggle headings, collapse, colors, real columns, callou
         { kind: 'htmlEmbed', data: { html: '<p id="hello">Hello local HTML</p>', preview: true } },
         { kind: 'mermaid', data: { code: 'graph TD\n A[Start] --> B[Finish]', preview: true } },
         { kind: 'tabs', data: { labels: JSON.stringify(['One', 'Two']), contents: JSON.stringify(['First tab body', 'Second tab body']), active: 0 } },
-        { kind: 'paragraph', content: '<p>Inline <span class="notion-inline-date" data-date="2026-05-29" data-label="Launch">Launch</span> and <span class="inline-equation" data-equation="x^2">x²</span></p>' },
+        { kind: 'paragraph', content: '<p>Inline <span class="ws-inline-date" data-date="2026-05-29" data-label="Launch">Launch</span> and <span class="inline-equation" data-equation="x^2">x²</span></p>' },
         { kind: 'table', data: { tableJson: JSON.stringify({ type: 'tableContent', rows: [
           { cells: [{ type: 'tableCell', content: [{ type: 'text', text: 'Bold cell', styles: { bold: true } }], props: { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' } }] },
           { cells: [{ type: 'tableCell', content: [{ type: 'text', text: 'Edit me', styles: {} }], props: { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' } }] },
@@ -156,14 +156,14 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
 
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/ex table');
-    await page.locator('.notion-slash-item').filter({ hasText: 'EX Table' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'EX Table' }).first().click();
     const table = page.locator('.text-table-block');
     await expect(table).toBeVisible();
 
     await table.getByLabel('Name cell').first().fill('Alpha row');
     await table.getByRole('button', { name: 'Add column' }).click();
     // Column creation portals to <body> using the unified Notion New Property picker (Pass P + v0.21.0).
-    const columnMenu = page.locator('.notion-prop-add-popover');
+    const columnMenu = page.locator('.ws-prop-add-popover');
     await expect(columnMenu).toBeVisible();
     await columnMenu.getByLabel('Property name').fill('Score');
     await columnMenu.getByRole('button', { name: 'Number', exact: true }).click();

@@ -2,7 +2,7 @@ import { AlarmClock, AlertTriangle, Bell, CalendarDays, Check, Clock, FileText, 
 import { calendarColorHex, formatDateChip, formatMissedElapsed, formatTimeDisplay } from '../../shared/calendar.js';
 import type { CalendarEventEntry } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
-import { NotionDialog } from './RadixUI';
+import { WorkspaceDialog } from './RadixUI';
 
 export interface ActiveCalendarAlert {
   key: string;
@@ -36,7 +36,7 @@ export function CalendarAlertOverlay({
   const isLong = !missed && event.alertStyle === 'fullscreen_long';
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open) onDismiss(); }}
       className={`calendar-alert-modal${missed ? ' is-missed' : ''}`}
@@ -98,6 +98,6 @@ export function CalendarAlertOverlay({
           <VolumeX size={14} />Dismiss
         </button>
       </div>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }

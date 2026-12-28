@@ -4,8 +4,8 @@ import type { CellValue, DatabaseColumn } from '../../shared/types.js';
 import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass, formatNumberCell } from './database-shared';
 import { computeProgressPercent, optionColorCssVar, sortColumnOptions } from '../../shared/property-format.js';
 import { weekStartsOnMonday } from '../settings-snapshot';
-import { NotionSelect } from './NotionSelect';
-import { NotionPopover } from './RadixUI';
+import { WorkspaceSelect } from './WorkspaceSelect';
+import { WorkspacePopover } from './RadixUI';
 
 /** Notion-style option picker: clean pill badge (no native select arrows) + popover + option creation. */
 function StatusSelect({
@@ -49,7 +49,7 @@ function StatusSelect({
 
   return (
     <span className="status-select-wrap">
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={setOpen}
         className="status-select-popover"
@@ -122,7 +122,7 @@ function StatusSelect({
             />
             {newOption.trim() && <button type="button" onClick={() => void addOption()} aria-label="Add option"><Plus size={13} /></button>}
           </span>
-      </NotionPopover>
+      </WorkspacePopover>
     </span>
   );
 }
@@ -140,7 +140,7 @@ function DateCell({ column, value, onSave }: { column: DatabaseColumn; value: Ce
 
   return (
     <span className="date-cell-wrap">
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={setOpen}
         className="date-cell-popover"
@@ -171,7 +171,7 @@ function DateCell({ column, value, onSave }: { column: DatabaseColumn; value: Ce
             <button type="button" onClick={() => { onSave(dateKey(new Date())); setOpen(false); }}>Today</button>
             <button type="button" onClick={() => { onSave(''); setOpen(false); }}>Clear</button>
           </span>
-      </NotionPopover>
+      </WorkspacePopover>
     </span>
   );
 }

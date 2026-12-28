@@ -15,10 +15,10 @@ import {
   TEMPLATES, databaseDescription, plainText,
 } from './page-chrome.js';
 import type { EditorProps } from './page-chrome.js';
-import { NotionDialog, NotionPopover, NotionTooltip } from './RadixUI';
+import { WorkspaceDialog, WorkspacePopover, WorkspaceTooltip } from './RadixUI';
 import { FindInPageBar } from './FindInPage.js';
 import { BlockNoteWorkspaceEditor } from './editor/BlockNoteWorkspaceEditor.js';
-import { parseObsidianMarkdownToBlocks } from './editor/obsidian-paste.js';
+import { parseRichMarkdownToBlocks } from './editor/markdown-paste.js';
 
 
 interface GetStartedItem { id: string; label: string; icon: React.ReactNode; onSelect: () => void }
@@ -69,12 +69,12 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
   return (
     <div className="get-started-icons" ref={containerRef}>
       {visible.map((item) => (
-        <NotionTooltip key={item.id} label={item.label} side="top">
+        <WorkspaceTooltip key={item.id} label={item.label} side="top">
           <button type="button" className="get-started-circle" aria-label={item.label} onClick={item.onSelect}>{item.icon}</button>
-        </NotionTooltip>
+        </WorkspaceTooltip>
       ))}
       {overflow.length > 0 && (
-        <NotionPopover
+        <WorkspacePopover
           open={overflowOpen}
           onOpenChange={setOverflowOpen}
           className="get-started-overflow-menu"
@@ -90,7 +90,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
               <span>{item.label}</span>
             </button>
           ))}
-        </NotionPopover>
+        </WorkspacePopover>
       )}
     </div>
   );
@@ -354,7 +354,7 @@ export function Editor({
   const fullscreenUrl = useAssetUrl(fullscreenBlock ? fullscreenBlock.url : null);
 
   const coverPicker = coverMenu && coverAnchor ? (
-    <NotionPopover
+    <WorkspacePopover
       open
       onOpenChange={(open) => { if (!open) setCoverMenu(false); }}
       anchor={coverAnchor}
@@ -440,7 +440,7 @@ export function Editor({
       )}
       </div>
       <input ref={coverInputRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Upload cover image" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) uploadCover(file); }} />
-    </NotionPopover>
+    </WorkspacePopover>
   ) : null;
 
   // Place the caret in the BlockNote document and focus its real editable
@@ -582,7 +582,7 @@ export function Editor({
                 const titleIsEmptyOrDefault = !currentTrimmed || currentTrimmed === 'Untitled' || allSelected;
                 if (!titleIsEmptyOrDefault) return;
                 event.preventDefault();
-                const parsed = parseObsidianMarkdownToBlocks(rawText, pages);
+                const parsed = parseRichMarkdownToBlocks(rawText, pages);
                 let bodyBlocks = parsed.blocks;
                 if (parsed.title) {
                   titleGenerationRef.current += 1;
@@ -768,7 +768,7 @@ export function Editor({
       })()}
 
       {fullscreenBlock && fullscreenUrl && (
-        <NotionDialog
+        <WorkspaceDialog
           open
           onOpenChange={(open) => { if (!open) setFullscreenBlock(null); }}
           className="image-lightbox"
@@ -782,7 +782,7 @@ export function Editor({
               : <img src={fullscreenUrl} alt="" />}
           </div>
           <button type="button" className="image-lightbox-close" aria-label="Close full-screen" onClick={() => setFullscreenBlock(null)}>✕</button>
-        </NotionDialog>
+        </WorkspaceDialog>
       )}
     </article>
   );
@@ -792,7 +792,7 @@ export function Editor({
 function AlbumCover({ cover, alt }: { cover: string; alt: string }): React.ReactElement {
   const isAsset = cover.startsWith('asset:');
   const resolved = useAssetUrl(isAsset ? cover : null);
-  const src = isAsset ? resolved : cover;
+  const src = isAsset ? resolved : coverUrl(cover);
   if (!src) return <div className="album-thumb-loading" aria-label={alt} />;
   return <img src={src} alt={alt} loading="lazy" />;
 }

@@ -9,7 +9,7 @@ import { ArrowDownUp, Check, ChevronRight, Eye, MoreHorizontal, Plus, Trash2 } f
 import type { CellValue, DatabaseColumn, DatabaseRowRecord } from '../../../shared/types.js';
 import { AssetImage } from '../../assets';
 import { PageIcon } from '../PageIcon';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import type { SavedDatabaseView } from '../database-shared';
 import type { SubitemSettings } from '../subitems';
 import { subitemDisplayFor } from '../subitems';
@@ -346,7 +346,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                 onClick={(event) => setHiddenGroupsAnchor((current) => current ? null : event.currentTarget)}
               ><Eye size={13} /><span>Hidden groups ({hiddenColumnGroups.length})</span></button>
               {hiddenGroupsAnchor && (
-                <NotionPopover
+                <WorkspacePopover
                   open
                   onOpenChange={(open) => { if (!open) setHiddenGroupsAnchor(null); }}
                   anchor={hiddenGroupsAnchor}
@@ -371,7 +371,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                       <Eye size={13} className="hidden-group-show" />
                     </button>
                   ))}
-                </NotionPopover>
+                </WorkspacePopover>
               )}
             </div>
           )}
@@ -451,7 +451,7 @@ function BoardColumn({
         <button type="button" className="icon-button small" onClick={onAddRow} aria-label={`Add to ${label}`} title={`Add to ${columnKey}`}><Plus size={14} /></button>
         <button type="button" className="icon-button small" title="Column options" aria-label={`${columnKey} options`} onClick={(event) => onOpenMenu(event.currentTarget)}><MoreHorizontal size={14} /></button>
         {menuOpen && menuAnchor && (
-          <NotionPopover
+          <WorkspacePopover
             open
             onOpenChange={onMenuOpenChange}
             anchor={menuAnchor}
@@ -496,7 +496,7 @@ function BoardColumn({
                 <Trash2 size={14} />{canDeleteOption ? 'Delete group option' : 'Delete group'}
               </button>
             )}
-          </NotionPopover>
+          </WorkspacePopover>
         )}
       </header>
       <SortableContext items={columnRows.map((row) => row.id)} strategy={verticalListSortingStrategy}>

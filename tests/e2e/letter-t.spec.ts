@@ -26,9 +26,9 @@ test('embeds Typeform survey links as an iframe', async () => {
     const block = page.locator('.bn-inline-content').nth(1);
     await block.click();
     await page.keyboard.type('/embed');
-    const menu = page.locator('.notion-slash-menu');
+    const menu = page.locator('.ws-slash-menu');
     await expect(menu).toBeVisible();
-    await menu.locator('.notion-slash-item').filter({ hasText: 'Embed' }).first().click();
+    await menu.locator('.ws-slash-item').filter({ hasText: 'Embed' }).first().click();
     const input = page.getByRole('textbox', { name: 'Web embed URL' });
     await input.fill('https://form.typeform.com/to/AbC123xy');
     await expect(page.locator('iframe.embed-iframe[src="https://form.typeform.com/to/AbC123xy"]')).toBeVisible();

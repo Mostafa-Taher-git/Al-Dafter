@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import * as Y from 'yjs';
 import { PeerJsRoomTransport } from './peerjs-transport.js';
 import { WebRtcRoomTransport } from './webrtc-transport.js';
@@ -5,8 +6,9 @@ import type { SyncPeerTransport } from './p2p-framing.js';
 import { applySnapshotToDoc, normalizeWorkspaceSettings, snapshotFromDoc } from '../shared/crdt.js';
 import { decryptP2PPacket, deriveP2PRoomKey, encryptP2PPacket } from '../shared/p2p-crypto.js';
 import { p2pRoomName } from '../shared/p2p.js';
-import type { AppSettings, P2PIceServerConfig, P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
+import type { AppSettings, P2PDeviceKind, P2PIceServerConfig, P2PPeerDevice, P2PRoomCredentials, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
 import type { ALDafterApi } from '../shared/api.js';
+import { isMobilePlatform } from './viewport.js';
 
 export interface P2PSyncStore {
   loadState(roomId: string): Promise<Uint8Array | null>;
@@ -24,8 +26,61 @@ export const DEFAULT_STUN_SERVERS = ['stun:stun.l.google.com:19302', 'stun:globa
 
 const MSG_HELLO_SV = 0x01;
 const MSG_DELTA = 0x02;
+const MSG_PEER_INFO = 0x03;
 const DEFAULT_CONNECTED_DEBOUNCE_MS = 900;
 const DEFAULT_OFFLINE_DEBOUNCE_MS = 5_000;
+
+const ALLOWED_PEER_KINDS = new Set<P2PDeviceKind>(['desktop', 'mobile', 'web']);
+const ALLOWED_PEER_PLATFORMS = new Set([
+  'Windows', 'Linux', 'macOS', 'Desktop',
+  'Android', 'iOS', 'Mobile',
+  'Web browser', 'Browser',
+]);
+
+/**
+ * Coarse local device category shared ONLY inside AES-256-GCM encrypted P2P
+ * DataChannels (never in plaintext signaling; zero hostnames, IPs, or device IDs).
+ */
+export function detectLocalDeviceInfo(): { kind: P2PDeviceKind; platform: string } {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const hasDesktopBridge = typeof window !== 'undefined' && Boolean((window as { alDafter?: unknown }).alDafter);
+  let isNativeMobile = false;
+  try { isNativeMobile = Capacitor.isNativePlatform(); } catch { isNativeMobile = false; }
+
+  if (isNativeMobile || (!hasDesktopBridge && isMobilePlatform())) {
+    if (/android/i.test(ua)) return { kind: 'mobile', platform: 'Android' };
+    if (/iphone|ipad|ipod|ios/i.test(ua)) return { kind: 'mobile', platform: 'iOS' };
+    return { kind: 'mobile', platform: 'Mobile' };
+  }
+  if (hasDesktopBridge) {
+    if (/win/i.test(ua)) return { kind: 'desktop', platform: 'Windows' };
+    if (/mac/i.test(ua)) return { kind: 'desktop', platform: 'macOS' };
+    if (/linux|x11/i.test(ua)) return { kind: 'desktop', platform: 'Linux' };
+    return { kind: 'desktop', platform: 'Desktop' };
+  }
+  return { kind: 'web', platform: 'Web browser' };
+}
+
+export function encodePeerInfoPayload(info: { kind: P2PDeviceKind; platform: string }): Uint8Array {
+  const kind: P2PDeviceKind = ALLOWED_PEER_KINDS.has(info.kind) ? info.kind : 'unknown';
+  const platform = ALLOWED_PEER_PLATFORMS.has(info.platform) ? info.platform : 'Paired device';
+  return new TextEncoder().encode(JSON.stringify({ kind, platform }));
+}
+
+export function decodePeerInfoPayload(bytes: Uint8Array): { kind: P2PDeviceKind; platform: string } | null {
+  if (bytes.byteLength === 0 || bytes.byteLength > 256) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { kind?: unknown; platform?: unknown };
+    if (typeof parsed?.kind !== 'string' || !ALLOWED_PEER_KINDS.has(parsed.kind as P2PDeviceKind)) return null;
+    const kind = parsed.kind as P2PDeviceKind;
+    const platform = typeof parsed.platform === 'string' && ALLOWED_PEER_PLATFORMS.has(parsed.platform)
+      ? parsed.platform
+      : (kind === 'desktop' ? 'Desktop' : kind === 'mobile' ? 'Mobile' : 'Web browser');
+    return { kind, platform };
+  } catch {
+    return null;
+  }
+}
 
 export function validateSignalingUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -145,12 +200,13 @@ export class P2PSyncEngine {
   private readonly webrtcPeers = new Set<string>();
   private readonly peerJsPeers = new Set<string>();
   private readonly greetedPeers = new Set<string>();
+  private readonly peerInfoById = new Map<string, { kind: P2PDeviceKind; platform: string }>();
   private roomKey: CryptoKey | null = null;
   private credentials: P2PRoomCredentials | null = null;
   private configSignature = '';
   private readonly listeners = new Set<(status: P2PSyncStatus) => void>();
   private readonly store: P2PSyncStore;
-  private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null };
+  private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null, peerDevices: [] };
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -182,7 +238,7 @@ export class P2PSyncEngine {
   }
 
   getStatus(): P2PSyncStatus {
-    return { ...this.status };
+    return { ...this.status, peerDevices: this.status.peerDevices ? [...this.status.peerDevices] : [] };
   }
 
   subscribe(listener: (status: P2PSyncStatus) => void): () => void {
@@ -193,6 +249,21 @@ export class P2PSyncEngine {
 
   private totalPeers(): number {
     return new Set([...this.webrtcPeers, ...this.peerJsPeers]).size;
+  }
+
+  private buildPeerDevices(): P2PPeerDevice[] {
+    const order: Record<P2PDeviceKind, number> = { desktop: 0, mobile: 1, web: 2, unknown: 3 };
+    const ids = Array.from(new Set([...this.webrtcPeers, ...this.peerJsPeers]));
+    return ids
+      .map((peerId): P2PPeerDevice => {
+        const info = this.peerInfoById.get(peerId);
+        return {
+          peerId,
+          kind: info?.kind ?? 'unknown',
+          platform: info?.platform ?? 'Paired device',
+        };
+      })
+      .sort((a, b) => (order[a.kind] - order[b.kind]) || a.platform.localeCompare(b.platform) || a.peerId.localeCompare(b.peerId));
   }
 
   private transportForPeer(peerId: string): SyncPeerTransport | null {
@@ -245,6 +316,7 @@ export class P2PSyncEngine {
     this.webrtcPeers.clear();
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
+    this.peerInfoById.clear();
     this.processingIncoming = Promise.resolve();
     this.localPollQueue = Promise.resolve();
     this.localSyncQueued = false;
@@ -316,6 +388,17 @@ export class P2PSyncEngine {
     if (this.disposed || this.roomKey !== key) return;
     this.greetedPeers.add(peerId);
     transport.sendToPeer(peerId, packet);
+    void this.sendPeerInfoToPeer(peerId);
+  }
+
+  private async sendPeerInfoToPeer(peerId: string): Promise<void> {
+    const key = this.roomKey;
+    const transport = this.transportForPeer(peerId);
+    if (!key || !transport || this.disposed) return;
+    const infoBytes = encodePeerInfoPayload(detectLocalDeviceInfo());
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_PEER_INFO, infoBytes), key);
+    if (this.disposed || this.roomKey !== key) return;
+    transport.sendToPeer(peerId, packet);
   }
 
   private async sendDeltaToPeer(peerId: string, update: Uint8Array): Promise<void> {
@@ -373,6 +456,15 @@ export class P2PSyncEngine {
 
         const msgType = plaintext[0];
         const body = plaintext.subarray(1);
+
+        if (msgType === MSG_PEER_INFO) {
+          const info = decodePeerInfoPayload(body);
+          if (info) {
+            this.peerInfoById.set(peerId, info);
+            this.setStatus({ peers: this.totalPeers() });
+          }
+          return;
+        }
 
         if (msgType === MSG_HELLO_SV) {
           let diff: Uint8Array;
@@ -483,6 +575,9 @@ export class P2PSyncEngine {
     if (source === 'webrtc') this.webrtcPeers.delete(peerId);
     else this.peerJsPeers.delete(peerId);
     this.greetedPeers.delete(peerId);
+    if (!this.webrtcPeers.has(peerId) && !this.peerJsPeers.has(peerId)) {
+      this.peerInfoById.delete(peerId);
+    }
     const peers = this.totalPeers();
     this.setStatus({
       state: peers > 0 ? 'synced' : navigator.onLine ? 'waiting' : 'offline',
@@ -565,6 +660,7 @@ export class P2PSyncEngine {
     this.webrtcPeers.clear();
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
+    this.peerInfoById.clear();
     this.pollTimer = null;
     this.keepaliveTimer = null;
     this.persistTimer = null;
@@ -703,6 +799,7 @@ export class P2PSyncEngine {
     this.webrtcPeers.clear();
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
+    this.peerInfoById.clear();
     this.startTransports();
     this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
   }
@@ -719,6 +816,7 @@ export class P2PSyncEngine {
     this.webrtcPeers.clear();
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
+    this.peerInfoById.clear();
     this.setStatus({ state: 'offline', peers: 0, message: null });
   };
 
@@ -758,7 +856,7 @@ export class P2PSyncEngine {
 
   private setStatus(patch: Partial<P2PSyncStatus>): void {
     if (this.decryptionError && patch.state !== 'error') return;
-    this.status = { ...this.status, ...patch };
+    this.status = { ...this.status, ...patch, peerDevices: this.buildPeerDevices() };
     const detail = this.getStatus();
     for (const listener of this.listeners) listener(detail);
     window.dispatchEvent(new CustomEvent('al-dafter:p2p-status', { detail }));

@@ -10,7 +10,7 @@
         {
           "name": "Color & Gradient — 8",
           "shortName": "8",
-          "value": "/covers/notion-gallery/gradients-01.jpg",
+          "value": "/covers/gallery/gradients-01.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 16750
@@ -18,7 +18,7 @@
         {
           "name": "Color & Gradient — 4",
           "shortName": "4",
-          "value": "/covers/notion-gallery/gradients-02.jpg",
+          "value": "/covers/gallery/gradients-02.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 8679
@@ -26,7 +26,7 @@
         {
           "name": "Color & Gradient — 2",
           "shortName": "2",
-          "value": "/covers/notion-gallery/gradients-03.jpg",
+          "value": "/covers/gallery/gradients-03.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 13795
@@ -34,7 +34,7 @@
         {
           "name": "Color & Gradient — 11",
           "shortName": "11",
-          "value": "/covers/notion-gallery/gradients-04.jpg",
+          "value": "/covers/gallery/gradients-04.jpg",
           "width": 1000,
           "height": 1000,
           "bytes": 14980
@@ -42,7 +42,7 @@
         {
           "name": "Color & Gradient — 10",
           "shortName": "10",
-          "value": "/covers/notion-gallery/gradients-05.jpg",
+          "value": "/covers/gallery/gradients-05.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 26301
@@ -50,7 +50,7 @@
         {
           "name": "Color & Gradient — 5",
           "shortName": "5",
-          "value": "/covers/notion-gallery/gradients-06.jpg",
+          "value": "/covers/gallery/gradients-06.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 15729
@@ -58,7 +58,7 @@
         {
           "name": "Color & Gradient — 3",
           "shortName": "3",
-          "value": "/covers/notion-gallery/gradients-07.jpg",
+          "value": "/covers/gallery/gradients-07.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 13496
@@ -72,7 +72,7 @@
         {
           "name": "James Webb Telescope — 1",
           "shortName": "1",
-          "value": "/covers/notion-gallery/webb-01.jpg",
+          "value": "/covers/gallery/webb-01.jpg",
           "width": 1440,
           "height": 833,
           "bytes": 227643
@@ -80,7 +80,7 @@
         {
           "name": "James Webb Telescope — 2",
           "shortName": "2",
-          "value": "/covers/notion-gallery/webb-02.jpg",
+          "value": "/covers/gallery/webb-02.jpg",
           "width": 1440,
           "height": 1380,
           "bytes": 161672
@@ -88,7 +88,7 @@
         {
           "name": "James Webb Telescope — 3",
           "shortName": "3",
-          "value": "/covers/notion-gallery/webb-03.jpg",
+          "value": "/covers/gallery/webb-03.jpg",
           "width": 1440,
           "height": 1341,
           "bytes": 139738
@@ -96,7 +96,7 @@
         {
           "name": "James Webb Telescope — 4",
           "shortName": "4",
-          "value": "/covers/notion-gallery/webb-04.jpg",
+          "value": "/covers/gallery/webb-04.jpg",
           "width": 1440,
           "height": 1470,
           "bytes": 158316
@@ -110,7 +110,7 @@
         {
           "name": "NASA Archive — The Blue Marble",
           "shortName": "The Blue Marble",
-          "value": "/covers/notion-gallery/nasa-01.jpg",
+          "value": "/covers/gallery/nasa-01.jpg",
           "width": 1440,
           "height": 1080,
           "bytes": 140254
@@ -118,7 +118,7 @@
         {
           "name": "NASA Archive — Transonic Tunnel",
           "shortName": "Transonic Tunnel",
-          "value": "/covers/notion-gallery/nasa-02.jpg",
+          "value": "/covers/gallery/nasa-02.jpg",
           "width": 1440,
           "height": 1162,
           "bytes": 143328
@@ -126,7 +126,7 @@
         {
           "name": "NASA Archive — Multi Axis Gimbal Rig",
           "shortName": "Multi Axis Gimbal Rig",
-          "value": "/covers/notion-gallery/nasa-03.jpg",
+          "value": "/covers/gallery/nasa-03.jpg",
           "width": 1440,
           "height": 1800,
           "bytes": 351234
@@ -134,7 +134,7 @@
         {
           "name": "NASA Archive — Eva During Skylab 3",
           "shortName": "Eva During Skylab 3",
-          "value": "/covers/notion-gallery/nasa-04.jpg",
+          "value": "/covers/gallery/nasa-04.jpg",
           "width": 1440,
           "height": 1470,
           "bytes": 184211
@@ -142,7 +142,7 @@
         {
           "name": "NASA Archive — Eagle In Lunar Orbit",
           "shortName": "Eagle In Lunar Orbit",
-          "value": "/covers/notion-gallery/nasa-05.jpg",
+          "value": "/covers/gallery/nasa-05.jpg",
           "width": 1440,
           "height": 1435,
           "bytes": 80643
@@ -150,7 +150,7 @@
         {
           "name": "NASA Archive — Buzz Aldrin On The Moon",
           "shortName": "Buzz Aldrin On The Moon",
-          "value": "/covers/notion-gallery/nasa-06.jpg",
+          "value": "/covers/gallery/nasa-06.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 359279
@@ -158,7 +158,7 @@
         {
           "name": "NASA Archive — Ibm Type 704",
           "shortName": "Ibm Type 704",
-          "value": "/covers/notion-gallery/nasa-07.jpg",
+          "value": "/covers/gallery/nasa-07.jpg",
           "width": 1440,
           "height": 1141,
           "bytes": 196339
@@ -166,7 +166,7 @@
         {
           "name": "NASA Archive — Wrights First Flight",
           "shortName": "Wrights First Flight",
-          "value": "/covers/notion-gallery/nasa-08.jpg",
+          "value": "/covers/gallery/nasa-08.jpg",
           "width": 1440,
           "height": 933,
           "bytes": 95071
@@ -180,7 +180,7 @@
         {
           "name": "Artemis II — 1",
           "shortName": "1",
-          "value": "/covers/notion-gallery/artemis-01.jpg",
+          "value": "/covers/gallery/artemis-01.jpg",
           "width": 1440,
           "height": 960,
           "bytes": 8843
@@ -188,7 +188,7 @@
         {
           "name": "Artemis II — 2",
           "shortName": "2",
-          "value": "/covers/notion-gallery/artemis-02.jpg",
+          "value": "/covers/gallery/artemis-02.jpg",
           "width": 1440,
           "height": 960,
           "bytes": 75657
@@ -196,7 +196,7 @@
         {
           "name": "Artemis II — 3",
           "shortName": "3",
-          "value": "/covers/notion-gallery/artemis-03.jpg",
+          "value": "/covers/gallery/artemis-03.jpg",
           "width": 1440,
           "height": 960,
           "bytes": 162869
@@ -204,7 +204,7 @@
         {
           "name": "Artemis II — 4",
           "shortName": "4",
-          "value": "/covers/notion-gallery/artemis-04.jpg",
+          "value": "/covers/gallery/artemis-04.jpg",
           "width": 1440,
           "height": 960,
           "bytes": 203146
@@ -218,7 +218,7 @@
         {
           "name": "The MET Museum — William Morris 1877 Willow",
           "shortName": "William Morris 1877 Willow",
-          "value": "/covers/notion-gallery/met-01.jpg",
+          "value": "/covers/gallery/met-01.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 363189
@@ -226,7 +226,7 @@
         {
           "name": "The MET Museum — William Morris 1875",
           "shortName": "William Morris 1875",
-          "value": "/covers/notion-gallery/met-02.jpg",
+          "value": "/covers/gallery/met-02.jpg",
           "width": 1440,
           "height": 822,
           "bytes": 369377
@@ -234,7 +234,7 @@
         {
           "name": "The MET Museum — William Morris 1878",
           "shortName": "William Morris 1878",
-          "value": "/covers/notion-gallery/met-03.jpg",
+          "value": "/covers/gallery/met-03.jpg",
           "width": 1440,
           "height": 1033,
           "bytes": 331972
@@ -242,7 +242,7 @@
         {
           "name": "The MET Museum — Silk Kashan Carpet",
           "shortName": "Silk Kashan Carpet",
-          "value": "/covers/notion-gallery/met-04.jpg",
+          "value": "/covers/gallery/met-04.jpg",
           "width": 1440,
           "height": 1440,
           "bytes": 560692
@@ -250,7 +250,7 @@
         {
           "name": "The MET Museum — Vincent Van Gogh Ginoux",
           "shortName": "Vincent Van Gogh Ginoux",
-          "value": "/covers/notion-gallery/met-05.jpg",
+          "value": "/covers/gallery/met-05.jpg",
           "width": 1440,
           "height": 1823,
           "bytes": 352310
@@ -258,7 +258,7 @@
         {
           "name": "The MET Museum — Winslow Homer Maine Coast",
           "shortName": "Winslow Homer Maine Coast",
-          "value": "/covers/notion-gallery/met-06.jpg",
+          "value": "/covers/gallery/met-06.jpg",
           "width": 1440,
           "height": 932,
           "bytes": 189864
@@ -266,7 +266,7 @@
         {
           "name": "The MET Museum — Frederic Edwin Church 1871",
           "shortName": "Frederic Edwin Church 1871",
-          "value": "/covers/notion-gallery/met-07.jpg",
+          "value": "/covers/gallery/met-07.jpg",
           "width": 1440,
           "height": 877,
           "bytes": 141095
@@ -274,7 +274,7 @@
         {
           "name": "The MET Museum — Joseph Hidley 1870",
           "shortName": "Joseph Hidley 1870",
-          "value": "/covers/notion-gallery/met-08.jpg",
+          "value": "/covers/gallery/met-08.jpg",
           "width": 1440,
           "height": 995,
           "bytes": 185860
@@ -288,7 +288,7 @@
         {
           "name": "Rijksmuseum — Vermeer The Milkmaid",
           "shortName": "Vermeer The Milkmaid",
-          "value": "/covers/notion-gallery/rijksmuseum-01.jpg",
+          "value": "/covers/gallery/rijksmuseum-01.jpg",
           "width": 1440,
           "height": 1622,
           "bytes": 305821
@@ -296,7 +296,7 @@
         {
           "name": "Rijksmuseum — Jansz 1649",
           "shortName": "Jansz 1649",
-          "value": "/covers/notion-gallery/rijksmuseum-02.jpg",
+          "value": "/covers/gallery/rijksmuseum-02.jpg",
           "width": 1440,
           "height": 948,
           "bytes": 129283
@@ -304,7 +304,7 @@
         {
           "name": "Rijksmuseum — Rembrandt 1642",
           "shortName": "Rembrandt 1642",
-          "value": "/covers/notion-gallery/rijksmuseum-03.jpg",
+          "value": "/covers/gallery/rijksmuseum-03.jpg",
           "width": 1440,
           "height": 1172,
           "bytes": 175858
@@ -312,7 +312,7 @@
         {
           "name": "Rijksmuseum — Jansz 1636",
           "shortName": "Jansz 1636",
-          "value": "/covers/notion-gallery/rijksmuseum-04.jpg",
+          "value": "/covers/gallery/rijksmuseum-04.jpg",
           "width": 1440,
           "height": 2467,
           "bytes": 374903
@@ -320,7 +320,7 @@
         {
           "name": "Rijksmuseum — Jansz 1641",
           "shortName": "Jansz 1641",
-          "value": "/covers/notion-gallery/rijksmuseum-05.jpg",
+          "value": "/covers/gallery/rijksmuseum-05.jpg",
           "width": 1440,
           "height": 1848,
           "bytes": 292559
@@ -328,7 +328,7 @@
         {
           "name": "Rijksmuseum — Jan Lievens 1627",
           "shortName": "Jan Lievens 1627",
-          "value": "/covers/notion-gallery/rijksmuseum-06.jpg",
+          "value": "/covers/gallery/rijksmuseum-06.jpg",
           "width": 1440,
           "height": 1081,
           "bytes": 122293
@@ -342,7 +342,7 @@
         {
           "name": "Japanese Prints — 1",
           "shortName": "1",
-          "value": "/covers/notion-gallery/woodcuts-01.jpg",
+          "value": "/covers/gallery/woodcuts-01.jpg",
           "width": 1440,
           "height": 973,
           "bytes": 285295
@@ -350,7 +350,7 @@
         {
           "name": "Japanese Prints — 2",
           "shortName": "2",
-          "value": "/covers/notion-gallery/woodcuts-02.jpg",
+          "value": "/covers/gallery/woodcuts-02.jpg",
           "width": 1440,
           "height": 947,
           "bytes": 196835
@@ -358,7 +358,7 @@
         {
           "name": "Japanese Prints — 3",
           "shortName": "3",
-          "value": "/covers/notion-gallery/woodcuts-03.jpg",
+          "value": "/covers/gallery/woodcuts-03.jpg",
           "width": 1440,
           "height": 969,
           "bytes": 269736
@@ -366,7 +366,7 @@
         {
           "name": "Japanese Prints — 4",
           "shortName": "4",
-          "value": "/covers/notion-gallery/woodcuts-04.jpg",
+          "value": "/covers/gallery/woodcuts-04.jpg",
           "width": 1440,
           "height": 955,
           "bytes": 257793
@@ -374,7 +374,7 @@
         {
           "name": "Japanese Prints — 5",
           "shortName": "5",
-          "value": "/covers/notion-gallery/woodcuts-05.jpg",
+          "value": "/covers/gallery/woodcuts-05.jpg",
           "width": 1440,
           "height": 948,
           "bytes": 231272
@@ -382,7 +382,7 @@
         {
           "name": "Japanese Prints — 6",
           "shortName": "6",
-          "value": "/covers/notion-gallery/woodcuts-06.jpg",
+          "value": "/covers/gallery/woodcuts-06.jpg",
           "width": 1440,
           "height": 1044,
           "bytes": 233737
@@ -396,7 +396,7 @@
         {
           "name": "Hudson River School — The Oxbow",
           "shortName": "The Oxbow",
-          "value": "/covers/notion-gallery/hudsonriverschool-01.jpg",
+          "value": "/covers/gallery/hudsonriverschool-01.jpg",
           "width": 1440,
           "height": 984,
           "bytes": 132241
@@ -404,7 +404,7 @@
         {
           "name": "Hudson River School — Lake George",
           "shortName": "Lake George",
-          "value": "/covers/notion-gallery/hudsonriverschool-02.jpg",
+          "value": "/covers/gallery/hudsonriverschool-02.jpg",
           "width": 1440,
           "height": 974,
           "bytes": 106660
@@ -412,7 +412,7 @@
         {
           "name": "Hudson River School — Rocky Mountains Landers Peak",
           "shortName": "Rocky Mountains Landers Peak",
-          "value": "/covers/notion-gallery/hudsonriverschool-03.jpg",
+          "value": "/covers/gallery/hudsonriverschool-03.jpg",
           "width": 1440,
           "height": 863,
           "bytes": 128397
@@ -420,7 +420,7 @@
         {
           "name": "Hudson River School — Thanatopsis",
           "shortName": "Thanatopsis",
-          "value": "/covers/notion-gallery/hudsonriverschool-04.jpg",
+          "value": "/covers/gallery/hudsonriverschool-04.jpg",
           "width": 1440,
           "height": 941,
           "bytes": 148107

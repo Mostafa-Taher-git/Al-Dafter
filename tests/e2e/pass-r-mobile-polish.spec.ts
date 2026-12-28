@@ -71,7 +71,7 @@ test('Pass R mobile: categorized Insert sheet, safe Text Table insert from Code 
     // 4) P1-3 regression: clicking/editing a Text Table cell focuses the input cleanly and NEVER opens desktop Block actions.
     const firstCell = textTable.locator('.text-table-input').first();
     await firstCell.click();
-    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
     await firstCell.fill('Edited on mobile');
     await expect(firstCell).toHaveValue('Edited on mobile');
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -45,7 +45,7 @@ function createV1Vault(
   options: { populate?: boolean; partiallyMigrated?: boolean } = {},
 ): void {
   const { populate = true, partiallyMigrated = false } = options;
-  const db = new DatabaseSync(join(dir, 'al-dafter-notion.sqlite'));
+  const db = new DatabaseSync(join(dir, 'al-dafter.sqlite'));
   try {
     db.exec('PRAGMA foreign_keys = ON');
     db.exec(`
@@ -150,8 +150,33 @@ describe('Vault', () => {
     const legacyPath = join(dir, 'al-dafter-v2.sqlite');
     writeFileSync(legacyPath, 'legacy vault must remain untouched');
     const vault = openVault(dir);
-    expect(basename(vault.path)).toBe('al-dafter-notion.sqlite');
+    expect(basename(vault.path)).toBe('al-dafter.sqlite');
     expect(readFileSync(legacyPath, 'utf8')).toBe('legacy vault must remain untouched');
+  });
+
+  it('migrates an existing legacy al-dafter-notion.sqlite vault to al-dafter.sqlite without losing data', () => {
+    const dir = tempDir();
+    const seeded = openVault(dir);
+    const created = seeded.createPage({ title: 'Migrated Legacy Note' });
+    seeded.insertBlocks(created.page.id, [{ kind: 'paragraph', content: '<p>Preserved across filename rename</p>' }]);
+    seeded.close();
+
+    // Simulate a pre-v0.23.0 installation whose vault file is still named al-dafter-notion.sqlite
+    const modernPath = join(dir, 'al-dafter.sqlite');
+    const legacyPath = join(dir, 'al-dafter-notion.sqlite');
+    renameSync(modernPath, legacyPath);
+    for (const sidecar of ['-wal', '-shm']) {
+      if (existsSync(`${modernPath}${sidecar}`)) renameSync(`${modernPath}${sidecar}`, `${legacyPath}${sidecar}`);
+    }
+
+    const reopened = openVault(dir);
+    expect(basename(reopened.path)).toBe('al-dafter.sqlite');
+    expect(existsSync(modernPath)).toBe(true);
+    expect(existsSync(legacyPath)).toBe(false);
+    expect(reopened.getPage(created.page.id).page.title).toBe('Migrated Legacy Note');
+    expect(reopened.getPage(created.page.id).blocks.some((b) => b.content.includes('Preserved across filename rename'))).toBe(true);
+    expect(reopened.listBackups().some((b) => b.label.startsWith('al-dafter-pre-rename-'))).toBe(true);
+    expect(reopened.integrityCheck()).toBe('ok');
   });
 
   it('seeds the reference workspace with covers, board, gallery, and media blocks', () => {
@@ -215,7 +240,7 @@ describe('Vault', () => {
   it('truncates derived row-page titles during v1 migration', () => {
     const dir = tempDir();
     createV1Vault(dir);
-    const db = new DatabaseSync(join(dir, 'al-dafter-notion.sqlite'));
+    const db = new DatabaseSync(join(dir, 'al-dafter.sqlite'));
     db.prepare('UPDATE database_rows SET cells_json = ? WHERE id = ?').run(JSON.stringify({ title: 'x'.repeat(600) }), 'legacy-row');
     db.close();
     const vault = openVault(dir);
@@ -806,7 +831,7 @@ describe('Vault', () => {
     const first = openVault(dir);
     const page = first.createPage({ title: 'Keep during migration' });
     first.close();
-    const v3 = new DatabaseSync(join(dir, 'al-dafter-notion.sqlite'));
+    const v3 = new DatabaseSync(join(dir, 'al-dafter.sqlite'));
     v3.exec('DROP TABLE sync_docs; PRAGMA user_version = 3');
     v3.close();
 

@@ -68,7 +68,7 @@ test('Phase 3 Adobe viewers render multi-layer PSD (+ Layers inspector), Adobe X
     await page.locator('.editor-title').fill('Adobe Creative QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
-    await page.locator('.notion-slash-item').filter({ has: page.locator('.notion-slash-title', { hasText: /^File$/ }) }).first().click();
+    await page.locator('.ws-slash-item').filter({ has: page.locator('.ws-slash-title', { hasText: /^File$/ }) }).first().click();
     await page.locator('.doc-file-empty').getByLabel('Choose document or file').setInputFiles({
       name: 'Poster-Master.psd',
       mimeType: 'image/vnd.adobe.photoshop',
@@ -88,7 +88,7 @@ test('Phase 3 Adobe viewers render multi-layer PSD (+ Layers inspector), Adobe X
     await page.locator('.editor-title').fill('XD Prototype QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
-    await page.locator('.notion-slash-item').filter({ has: page.locator('.notion-slash-title', { hasText: /^File$/ }) }).first().click();
+    await page.locator('.ws-slash-item').filter({ has: page.locator('.ws-slash-title', { hasText: /^File$/ }) }).first().click();
     await page.locator('.doc-file-empty').getByLabel('Choose document or file').setInputFiles({
       name: 'App-Flows.xd',
       mimeType: 'application/octet-stream',

@@ -120,9 +120,9 @@ test('light theme keeps slash, paste and Text Table surfaces opaque', async () =
 
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/');
-    const menu = page.locator('.notion-slash-menu');
+    const menu = page.locator('.ws-slash-menu');
     await expect(menu).toBeVisible();
-    for (const surface of [menu, page.locator('.notion-slash-preview-card')]) {
+    for (const surface of [menu, page.locator('.ws-slash-preview-card')]) {
       const background = await surface.evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(background).not.toBe('rgba(0, 0, 0, 0)');
       expect(background).not.toBe('transparent');
@@ -140,7 +140,7 @@ test('light theme keeps slash, paste and Text Table surfaces opaque', async () =
     await page.locator('.bn-inline-content').last().fill('');
 
     await page.keyboard.type('/text table');
-    await page.locator('.notion-slash-item').filter({ hasText: 'EX Table' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'EX Table' }).first().click();
     const table = page.locator('.text-table-block');
     await expect(table).toBeVisible();
     const tableBackground = await table.evaluate((element) => getComputedStyle(element).backgroundColor);

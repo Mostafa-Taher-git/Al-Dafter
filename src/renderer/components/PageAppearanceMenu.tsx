@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { ALargeSmall, ArrowLeftRight, Link2, Lock, MessageSquare } from 'lucide-react';
 import type { PageFontStyle, PagePatch, PageRecord } from '../../shared/types.js';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 
 interface Props {
   page: PageRecord;
@@ -27,7 +27,7 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
   const change = (patch: PagePatch): void => { void onChange(patch); };
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       anchor={anchor}
@@ -72,6 +72,6 @@ export function PageAppearanceMenu({ page, style, onClose, onChange }: Props): R
       <button type="button" className="appearance-row" role="switch" aria-checked={page.locked} onClick={() => change({ locked: !page.locked })}>
         <Lock size={17} /><span>Lock page</span><span className={`appearance-switch ${page.locked ? 'is-on' : ''}`}><span /></span>
       </button>
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }

@@ -26,7 +26,7 @@ test('shell family: tooltip, Inbox, footer menus and topbar ••• are real R
     await graph.hover();
     const tooltip = page.getByRole('tooltip');
     await expect(tooltip).toContainText('Graph');
-    await expect(portaled(page, '.notion-tooltip')).toBeVisible();
+    await expect(portaled(page, '.ws-tooltip')).toBeVisible();
     await page.mouse.move(700, 500);
 
     // Inbox popover.

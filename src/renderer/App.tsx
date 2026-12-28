@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Copy, LayoutTemplate, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
-import { NotionPopover } from './components/RadixUI';
+import { WorkspacePopover } from './components/RadixUI';
 import type {
   AppSettings, BlockKind, BlockMoveOptions, BlockRecord, CalendarEventEntry, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
 import { formatMissedElapsed, getDueCalendarAlerts, getMissedCalendarAlerts } from '../shared/calendar.js';
@@ -2848,7 +2848,7 @@ export default function App(): React.ReactElement {
             <ChevronDown size={13} />
           </button>
           {peekParentOpen && peekParentAnchorRef.current && (
-            <NotionPopover
+            <WorkspacePopover
               open
               onOpenChange={(open) => { if (!open) setPeekParentOpen(false); }}
               anchor={rectAnchor(peekParentAnchorRef.current)}
@@ -2865,7 +2865,7 @@ export default function App(): React.ReactElement {
                   <span aria-hidden="true">{item.icon || '▤'}</span>{item.title || 'Untitled'}
                 </button>
               ))}
-            </NotionPopover>
+            </WorkspacePopover>
           )}
         </div>
         <span className="peek-header-spacer" />
@@ -2878,7 +2878,7 @@ export default function App(): React.ReactElement {
             <MoreHorizontal size={16} />
           </button>
           {peekMoreOpen && peekMoreAnchorRef.current && (
-            <NotionPopover
+            <WorkspacePopover
               open
               onOpenChange={(open) => { if (!open) setPeekMoreOpen(false); }}
               anchor={rectAnchor(peekMoreAnchorRef.current)}
@@ -2896,7 +2896,7 @@ export default function App(): React.ReactElement {
                 if (rect) setCustomizeLayoutFor({ pageId: peek.pageId, anchor: { left: Math.max(8, rect.right - 300), top: rect.bottom + 6 } });
               }}><LayoutTemplate size={14} />Customize layout</button>
               <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setPeekMoreOpen(false); void trashPage(peek.pageId); }}><Trash2 size={14} />Move to Trash</button>
-            </NotionPopover>
+            </WorkspacePopover>
           )}
         </div>
         <span className="peek-mode-switch">

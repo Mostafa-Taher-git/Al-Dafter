@@ -91,7 +91,7 @@ test('Round 3 Part 2: gutter vertical alignment, clean shortcut-free menus, red-
     const paraOuter = page.locator(`.bn-block-outer[data-id="${seeded.blocks.paragraph}"]`).first();
     await paraOuter.hover({ position: { x: 40, y: 10 } });
     await page.locator('.bn-side-menu [data-test="dragHandle"]').first().click();
-    const blockMenu = page.locator('.notion-block-menu');
+    const blockMenu = page.locator('.ws-block-menu');
     await expect(blockMenu).toBeVisible();
     await expect(blockMenu.locator('kbd, small, input')).toHaveCount(0);
     const blockDelete = blockMenu.getByRole('menuitem', { name: 'Delete', exact: true });
@@ -255,7 +255,7 @@ test('Round 3 Part 2: EX Table multi-sheet formulas, cross-sheet live recalc, sh
     // Insert via /ex table slash command.
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/ex table');
-    await page.locator('.notion-slash-item').filter({ hasText: 'EX Table' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'EX Table' }).first().click();
     const ex = page.locator('.text-table-block').first();
     await expect(ex).toBeVisible();
 

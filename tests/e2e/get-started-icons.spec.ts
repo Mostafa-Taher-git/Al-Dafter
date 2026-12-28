@@ -28,7 +28,7 @@ test('get-started shows seven circular icons with tooltips and windows overflow 
     expect(circle.width).toBeGreaterThanOrEqual(30);
     // Hover tooltip.
     await bar.getByRole('button', { name: 'Database', exact: true }).hover();
-    await expect(page.locator('.notion-tooltip')).toContainText('Database');
+    await expect(page.locator('.ws-tooltip')).toContainText('Database');
 
     // Narrow viewport: the overflow circle appears and every item stays reachable.
     await page.setViewportSize({ width: 320, height: 720 });

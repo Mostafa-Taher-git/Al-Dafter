@@ -2,7 +2,7 @@ import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseFilterGroup, DatabaseFilterOperator,
   DatabaseFilterRule, DatabaseRowRecord, DatabaseSort,
 } from './types.js';
-import { formatNotionNumber } from './property-format.js';
+import { formatPropertyNumber } from './property-format.js';
 
 const OPERATORS = new Set<DatabaseFilterOperator>([
   'is', 'isNot', 'contains', 'doesNotContain', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty',
@@ -357,10 +357,10 @@ function formatNumber(value: number): string {
 function formatColumnNumber(value: number, column: DatabaseColumn): string {
   if (!Number.isFinite(value)) return '—';
   if (column.format && column.format !== 'number') {
-    return formatNotionNumber(value, { format: column.format, decimalPlaces: column.decimalPlaces });
+    return formatPropertyNumber(value, { format: column.format, decimalPlaces: column.decimalPlaces });
   }
   if (column.decimalPlaces !== undefined) {
-    return formatNotionNumber(value, { format: 'number', decimalPlaces: column.decimalPlaces });
+    return formatPropertyNumber(value, { format: 'number', decimalPlaces: column.decimalPlaces });
   }
   return formatNumber(value);
 }

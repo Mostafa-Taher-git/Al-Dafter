@@ -162,7 +162,7 @@ test('robustness, security and viewport matrix', async () => {
     // HTML embeds run sandboxed without same-origin access.
     await page.locator('.bn-inline-content').last().click();
     await page.keyboard.type('/html');
-    await page.locator('.notion-slash-item').filter({ hasText: 'HTML' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'HTML' }).first().click();
     const frame = page.locator('.html-block-frame');
     await expect(frame).toBeVisible();
     expect(await frame.getAttribute('sandbox')).toBe('allow-scripts');

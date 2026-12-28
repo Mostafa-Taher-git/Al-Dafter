@@ -1,5 +1,18 @@
 # AL-Dafter Changelog
 
+## [0.23.0] - 2026-12-28
+
+### First-Party AL-Dafter Codebase Ownership & Encrypted P2P Peer Device Identification
+- **SQLite Vault Filename & Crash-Safe Legacy Migration (`src/shared/data/paths.ts`, `src/shared/data/vault.ts`, `src/main/index.ts`):**
+  - Renamed the SQLite database file from `al-dafter-notion.sqlite` to `al-dafter.sqlite`.
+  - Added automatic, crash-safe `Vault.migrateLegacyDatabaseFile()` on startup: existing pre-`v0.23.0` vaults replay any pending `-wal`, write a clean copy via `VACUUM INTO`, verify `PRAGMA integrity_check === 'ok'`, atomically rename into `al-dafter.sqlite`, archive a safety backup in `backups/al-dafter-pre-rename-<stamp>.sqlite`, and remove the legacy file with zero data loss.
+- **First-Party Component, Module, Asset & CSS Ownership Refactor:**
+  - Renamed 18 tracked files and asset folders to first-party AL-Dafter names (`WorkspaceSelect`, `WorkspaceMoveToPopover`, `WorkspaceRenamePopover`, `PropertyMenu`, `EditorFormattingToolbar`, `markdown-paste`, `markdown-export`, `workspace-import`, `workspace-import-shared`, `covers/gallery/`, `covers/space/`, and unit/E2E test specs) and refactored internal TypeScript symbols and `.ws-*` CSS classes across the codebase while preserving developer comments, documentation, and factual external-format import labels.
+  - Added canonical legacy cover path normalization (`normalizeBundledCoverPath` in `src/renderer/assets.tsx`, shared by `useAssetUrl`, `coverUrl`, and album views) and legacy `notion-inline-date` HTML span acceptance in `blocknote-persistence.ts`, so pre-`v0.23.0` saved covers and inline dates continue rendering seamlessly without modifying user data.
+- **Encrypted P2P Peer Device Identification (`src/shared/types.ts`, `src/renderer/p2p-sync.ts`, `src/renderer/components/P2PSyncPanel.tsx`, `src/renderer/styles.css`):**
+  - Added `MSG_PEER_INFO` (`0x03`) transmitted strictly inside the existing AES-256-GCM encrypted WebRTC DataChannel immediately after `MSG_HELLO_SV`, sharing only allowlisted coarse `{ kind, platform }` metadata (`desktop`/`mobile`/`web` + `Windows`/`Linux`/`macOS`/`Android`/`iOS`/`Web browser`; zero hostnames, IPs, or hardware IDs) and remaining 100% backwards-compatible with pre-`v0.23.0` peers.
+  - Upgraded **Settings → Sync & devices → Connected devices** so `"This device"` displays its real icon and coarse platform label, and every connected remote peer renders as an individual device card (`Desktop · Windows`, `Desktop · Linux`, `Mobile · Android`, `Web browser`, or `Paired device` with `#1`/`#2` disambiguation when multiple identical device types connect), with inline non-wrapping mobile card headers and RTL BiDi isolation.
+
 ## [0.22.0] - 2026-12-28
 
 ### Desktop Custom Drive / Folder Storage & Same-Drive Installation/Updates (Windows & Linux)

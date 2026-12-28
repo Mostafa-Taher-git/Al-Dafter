@@ -12,12 +12,12 @@ import type {
   DatabaseNumberShowAs,
   DatabaseOptionSort,
   DatabaseTimeFormat,
-  NotionOptionColor,
+  OptionColor,
 } from '../../../shared/types.js';
 import {
   DATE_FORMAT_OPTIONS,
-  NOTION_BAR_COLORS,
-  NOTION_OPTION_COLORS,
+  PROPERTY_BAR_COLORS,
+  PROPERTY_OPTION_COLORS,
   NUMBER_FORMAT_OPTIONS,
   normalizeNumberFormat,
   numberFormatLabel,
@@ -27,12 +27,12 @@ import {
 } from '../../../shared/property-format.js';
 import { COLUMN_TYPE_ICONS, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES, TITLE_COLUMN_ICON } from '../database-shared';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { shouldAutoFocusInput, useMobilePlatform } from '../../viewport';
 import { PropertyIconGlyph, PropertyIconPicker } from './PropertyIconPicker';
 
-/** Unified column shape accepted by NotionPropertyMenu (DatabaseColumn or ExTableColumn adapter). */
+/** Unified column shape accepted by PropertyMenu (DatabaseColumn or ExTableColumn adapter). */
 export interface UnifiedPropertyColumn {
   id: string;
   name: string;
@@ -41,13 +41,13 @@ export interface UnifiedPropertyColumn {
   icon?: string;
   description?: string;
   options?: string[];
-  optionColors?: Record<string, NotionOptionColor>;
+  optionColors?: Record<string, OptionColor>;
   optionSort?: DatabaseOptionSort;
   width?: number;
   format?: DatabaseNumberFormat;
   decimalPlaces?: number;
   showAs?: DatabaseNumberShowAs;
-  barColor?: NotionOptionColor;
+  barColor?: OptionColor;
   barDivideBy?: number;
   barShowNumber?: boolean;
   dateFormat?: DatabaseDateFormat;
@@ -67,7 +67,7 @@ export interface PropertyCalculateChoice {
   label: string;
 }
 
-export interface NotionPropertyMenuProps {
+export interface PropertyMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchor: Element | { getBoundingClientRect: () => DOMRect } | null;
@@ -135,7 +135,7 @@ function rectAnchor(rect: DOMRect): { getBoundingClientRect: () => DOMRect } {
  * `Change type >` flyout, Filter, Sort >, Group, Calculate >, Freeze, Hide, Wrap content,
  * Insert left/right, Duplicate property, and Delete property — with ZERO AI or permission items.
  */
-export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactElement {
+export function PropertyMenu(props: PropertyMenuProps): React.ReactElement {
   const {
     open, onOpenChange, anchor, mode, column, availableTypes,
     sortDirection = null, isGrouped = false, currentCalculation = '', calculateOptions,
@@ -252,11 +252,11 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
       closeAll();
     };
     return (
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={onOpenChange}
         anchor={anchor ?? undefined}
-        className="property-editor notion-prop-add-popover"
+        className="property-editor ws-prop-add-popover"
         role="dialog"
         ariaLabel="Property settings"
         side="bottom"
@@ -313,7 +313,7 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
             </button>
           ))}
         </div>
-      </NotionPopover>
+      </WorkspacePopover>
     );
   }
 
@@ -327,7 +327,7 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
         ? 'percent'
         : 'number';
   const currentShowAs: DatabaseNumberShowAs = column.showAs ?? 'number';
-  const currentBarColor: NotionOptionColor = column.barColor ?? 'green';
+  const currentBarColor: OptionColor = column.barColor ?? 'green';
   const currentDivideBy = column.barDivideBy ?? 100;
   const currentBarShowNumber = column.barShowNumber !== false;
   const currentOptionSort: DatabaseOptionSort = column.optionSort ?? 'manual';
@@ -355,8 +355,8 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
     onPatch({ options: list, optionSort: 'manual' });
   };
 
-  const setOptionColor = (option: string, color: NotionOptionColor): void => {
-    const nextColors: Record<string, NotionOptionColor> = { ...(column.optionColors ?? {}), [option]: color };
+  const setOptionColor = (option: string, color: OptionColor): void => {
+    const nextColors: Record<string, OptionColor> = { ...(column.optionColors ?? {}), [option]: color };
     onPatch({ optionColors: nextColors });
   };
 
@@ -505,7 +505,7 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
                       </button>
                       <div className="prop-edit-section-label">Colors</div>
                       <div className="prop-option-colors" role="radiogroup" aria-label={`Color for ${option}`}>
-                        {NOTION_OPTION_COLORS.map((colorChoice) => (
+                        {PROPERTY_OPTION_COLORS.map((colorChoice) => (
                           <button
                             key={colorChoice.id}
                             type="button"
@@ -650,7 +650,7 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
               <div className="prop-bar-setting-row">
                 <span>Color</span>
                 <div className="prop-bar-color-dots" role="radiogroup" aria-label="Progress color">
-                  {NOTION_BAR_COLORS.map((colorChoice) => (
+                  {PROPERTY_BAR_COLORS.map((colorChoice) => (
                     <button
                       key={colorChoice.id}
                       type="button"
@@ -901,11 +901,11 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
 
   return (
     <>
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={(next) => { if (!next) closeAll(); else onOpenChange(true); }}
         anchor={anchor ?? undefined}
-        className="notion-prop-menu"
+        className="ws-prop-menu"
         role="menu"
         ariaLabel={`${column.name} property menu`}
         side="bottom"
@@ -919,7 +919,7 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
         }}
         onPointerDownOutside={(event) => {
           const target = event.target as HTMLElement | null;
-          if (iconPickerOpen || confirmDeleteOpen || target?.closest('.notion-prop-flyout, .prop-icon-picker, .confirm-dialog')) {
+          if (iconPickerOpen || confirmDeleteOpen || target?.closest('.ws-prop-flyout, .prop-icon-picker, .confirm-dialog')) {
             event.preventDefault();
           }
         }}
@@ -1201,17 +1201,17 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
             )}
           </>
         )}
-      </NotionPopover>
+      </WorkspacePopover>
 
       {/* Desktop Right Flyouts */}
       {!isMobile && open && (
         <>
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'edit'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'edit' ? null : curr)); }}
             anchor={flyout?.id === 'edit' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.edit}
-            className="notion-prop-flyout notion-prop-edit-flyout"
+            className="ws-prop-flyout ws-prop-edit-flyout"
             role="dialog"
             ariaLabel={`Edit ${column.name} property`}
             side="right"
@@ -1223,14 +1223,14 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderEditPropertyPanel()}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'type'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'type' ? null : curr)); }}
             anchor={flyout?.id === 'type' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.type}
-            className="notion-prop-flyout notion-prop-type-flyout"
+            className="ws-prop-flyout ws-prop-type-flyout"
             role="menu"
             ariaLabel="Change property type"
             side="right"
@@ -1242,14 +1242,14 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderChangeTypePanel()}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'sort'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'sort' ? null : curr)); }}
             anchor={flyout?.id === 'sort' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.sort}
-            className="notion-prop-flyout notion-prop-compact-flyout"
+            className="ws-prop-flyout ws-prop-compact-flyout"
             role="menu"
             ariaLabel="Sort column"
             side="right"
@@ -1261,14 +1261,14 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderSortPanel()}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'calc'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'calc' ? null : curr)); }}
             anchor={flyout?.id === 'calc' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.calc}
-            className="notion-prop-flyout notion-prop-compact-flyout"
+            className="ws-prop-flyout ws-prop-compact-flyout"
             role="menu"
             ariaLabel="Calculate column"
             side="right"
@@ -1280,7 +1280,7 @@ export function NotionPropertyMenu(props: NotionPropertyMenuProps): React.ReactE
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderCalcPanel()}
-          </NotionPopover>
+          </WorkspacePopover>
         </>
       )}
 

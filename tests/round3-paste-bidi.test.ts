@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseObsidianMarkdownToBlocks, shouldUseObsidianMarkdownPaste } from '../src/renderer/components/editor/obsidian-paste.js';
+import { parseRichMarkdownToBlocks, shouldUseRichMarkdownPaste } from '../src/renderer/components/editor/markdown-paste.js';
 import { safeCodeLanguage } from '../src/renderer/components/editor/code-languages.js';
 import { detectTextDirection, hasArabicScript, resolveBlockDirection } from '../src/renderer/components/editor/bidi.js';
 import { Vault } from '../src/shared/data/vault.js';
@@ -73,7 +73,7 @@ Inside toggle body
 [Safe link](https://obsidian.md) and [Blocked](javascript:alert(1))
 `;
 
-    const result = parseObsidianMarkdownToBlocks(md, [
+    const result = parseRichMarkdownToBlocks(md, [
       { id: 'page-123', title: 'Linked Target', icon: '📘' },
     ]);
 
@@ -132,14 +132,14 @@ Inside toggle body
   });
 
   it('decides cleanly when to use Obsidian markdown paste vs inline/HTML paste', () => {
-    expect(shouldUseObsidianMarkdownPaste('https://example.com/page')).toBe(false);
-    expect(shouldUseObsidianMarkdownPaste('plain word')).toBe(false);
-    expect(shouldUseObsidianMarkdownPaste('# Heading\n\nParagraph')).toBe(true);
-    expect(shouldUseObsidianMarkdownPaste('line 1\nline 2')).toBe(true);
-    expect(shouldUseObsidianMarkdownPaste('plain word', '<p><strong>rich</strong></p>')).toBe(false);
-    expect(shouldUseObsidianMarkdownPaste('# Title\n- item', '<div class="cm-line"># Title</div>')).toBe(true);
-    expect(shouldUseObsidianMarkdownPaste('Text with ==highlight==')).toBe(true);
-    expect(shouldUseObsidianMarkdownPaste('Link to [[Another Page]]')).toBe(true);
+    expect(shouldUseRichMarkdownPaste('https://example.com/page')).toBe(false);
+    expect(shouldUseRichMarkdownPaste('plain word')).toBe(false);
+    expect(shouldUseRichMarkdownPaste('# Heading\n\nParagraph')).toBe(true);
+    expect(shouldUseRichMarkdownPaste('line 1\nline 2')).toBe(true);
+    expect(shouldUseRichMarkdownPaste('plain word', '<p><strong>rich</strong></p>')).toBe(false);
+    expect(shouldUseRichMarkdownPaste('# Title\n- item', '<div class="cm-line"># Title</div>')).toBe(true);
+    expect(shouldUseRichMarkdownPaste('Text with ==highlight==')).toBe(true);
+    expect(shouldUseRichMarkdownPaste('Link to [[Another Page]]')).toBe(true);
   });
 });
 

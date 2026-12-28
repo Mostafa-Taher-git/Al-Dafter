@@ -67,11 +67,11 @@ async function openBlockMenu(page: Page, blockId: string): Promise<void> {
   const handle = page.locator('.bn-side-menu [data-test="dragHandle"]').first();
   await expect(handle).toBeVisible();
   await handle.click();
-  await expect(page.locator('.notion-block-menu')).toBeVisible();
+  await expect(page.locator('.ws-block-menu')).toBeVisible();
 }
 
 async function menuLabels(page: Page): Promise<string[]> {
-  return page.locator('.notion-block-menu').getByRole('menuitem').evaluateAll((items) => items.map((item) => (item.textContent || '').trim().replace(/\s+/g, ' ')));
+  return page.locator('.ws-block-menu').getByRole('menuitem').evaluateAll((items) => items.map((item) => (item.textContent || '').trim().replace(/\s+/g, ' ')));
 }
 
 test('block grip menu matches the owner-transcribed Notion families', async () => {
@@ -129,7 +129,7 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     // File (PDF): Color (background only), Replace, Download, Caption, Open in browser, Rename,
     // then the standard items - no Full screen, no Turn into, no copy-original.
     await openBlockMenu(page, ids.file);
-    await expect(page.locator('.notion-block-menu input')).toHaveCount(0);
+    await expect(page.locator('.ws-block-menu input')).toHaveCount(0);
     labels = await menuLabels(page);
     const file = labels.join('|');
     expect(file).toContain('Color');
@@ -143,8 +143,8 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     expect(index('Open in browser')).toBeLessThan(index('Rename'));
     expect(index('Rename')).toBeLessThan(index('Copy link to block'));
     // Media blocks only support background color (never Text color).
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Color/ }).hover();
-    const fileColorMenu = page.locator('.notion-color-submenu');
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Color/ }).hover();
+    const fileColorMenu = page.locator('.ws-color-submenu');
     await expect(fileColorMenu).toBeVisible();
     await expect(fileColorMenu.getByText('Background color', { exact: true })).toBeVisible();
     await expect(fileColorMenu.getByText('Text color', { exact: true })).toHaveCount(0);
@@ -179,14 +179,14 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     expect(index('Move to')).toBeLessThan(index('Move to Trash'));
 
     // Add to Favorites acts on the linked page.
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Add to Favorites/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Add to Favorites/ }).click();
     await expect.poll(() => page.evaluate(async (id) => (await window.alDafter.pages.get(id)).page.favorite, ids.childId)).toBe(true);
     await openBlockMenu(page, ids.pageBlock);
-    await expect(page.locator('.notion-block-menu').getByRole('menuitem', { name: /Remove from Favorites/ })).toBeVisible();
+    await expect(page.locator('.ws-block-menu').getByRole('menuitem', { name: /Remove from Favorites/ })).toBeVisible();
 
     // Rename rewrites the linked page title and the inline block label.
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: 'Rename' }).click();
-    const renameInput = page.locator('.notion-rename-popover input');
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: 'Rename' }).click();
+    const renameInput = page.locator('.ws-rename-popover input');
     await expect(renameInput).toBeVisible();
     await renameInput.fill('Families renamed');
     await renameInput.press('Enter');
@@ -196,7 +196,7 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
     // Duplicate copies the LINKED page and inserts a new page block, without
     // navigating away from the page being edited.
     await openBlockMenu(page, ids.pageBlock);
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: 'Duplicate' }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: 'Duplicate' }).click();
     await expect.poll(() => page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);
       return pages.filter((item) => item.title === 'Families renamed copy').length;
@@ -206,7 +206,7 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
 
     // Move to Trash trashes the linked page and removes the block.
     await openBlockMenu(page, ids.pageBlock);
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: 'Move to Trash' }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: 'Move to Trash' }).click();
     await expect.poll(() => page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id, true).catch(() => null);
       return detail?.page?.trashedAt ?? null;

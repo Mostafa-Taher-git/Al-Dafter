@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Check, MoreHorizontal, Pencil, Plus, Search, Smile,
 import { uploadAsset } from '../assets';
 import { deriveEmojiName, useCustomEmoji } from '../custom-emoji-context';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { shouldAutoFocusInput } from '../viewport';
 
 function formatAddedDate(timestamp: number): string {
@@ -269,7 +269,7 @@ export function WorkspaceEmojiPanel({ onError }: { onError: (message: string) =>
                   </td>
                   <td className="emoji-col-date">{formatAddedDate(entry.addedAt)}</td>
                   <td className="emoji-col-actions">
-                    <NotionPopover
+                    <WorkspacePopover
                       open={menuFor === entry.name}
                       onOpenChange={(open) => setMenuFor(open ? entry.name : null)}
                       className="database-popover emoji-row-menu"
@@ -303,7 +303,7 @@ export function WorkspaceEmojiPanel({ onError }: { onError: (message: string) =>
                       >
                         <Trash2 size={14} />Delete
                       </button>
-                    </NotionPopover>
+                    </WorkspacePopover>
                   </td>
                 </tr>
               ))}

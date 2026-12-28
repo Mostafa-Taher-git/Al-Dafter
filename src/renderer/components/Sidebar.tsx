@@ -13,8 +13,8 @@ import { PageIcon } from './PageIcon';
 import { MovePageDialog } from './MovePageDialog';
 import { SidebarPageMenu } from './SidebarPageMenu';
 import { SyncStatusPill } from './SyncStatusPill.js';
-import { NotionSelect } from './NotionSelect';
-import { NotionPopover, NotionTooltip } from './RadixUI';
+import { WorkspaceSelect } from './WorkspaceSelect';
+import { WorkspacePopover, WorkspaceTooltip } from './RadixUI';
 import { endPageDrag, getActivePageDrag, hasPageDrag, readPageDrag, startPageDrag, type PageDragPayload } from '../page-drag';
 import { isDescendantOf } from '../workspace-helpers';
 import { useMobilePlatform } from '../viewport';
@@ -343,7 +343,7 @@ function SidebarFooter({
 
   return (
     <footer ref={footerRef} className="sidebar-footer" aria-label="Notebook footer" data-popover-open={activeMenu !== null}>
-      <NotionPopover
+      <WorkspacePopover
         open={activeMenu === 'workspace'}
         onOpenChange={(open) => setActiveMenu(open ? 'workspace' : null)}
         className="sidebar-popover workspace-popover"
@@ -379,9 +379,9 @@ function SidebarFooter({
         <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sidebar'); }}><SlidersHorizontal size={16} />Customize sidebar</button>
         <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('sync'); }}><Network size={16} />Sync &amp; devices</button>
         <div className="sidebar-popover-note">Stored on this device · No account required</div>
-      </NotionPopover>
+      </WorkspacePopover>
 
-      <NotionPopover
+      <WorkspacePopover
         open={activeMenu === 'help'}
         onOpenChange={(open) => setActiveMenu(open ? 'help' : null)}
         className="sidebar-popover help-popover"
@@ -413,9 +413,9 @@ function SidebarFooter({
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); void api.openExternal('https://github.com/Mostafa-Taher-git/Al-Dafter/issues/new'); }}><ExternalLink size={16} />Report an issue</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onOpenSettings('updates'); }}><Settings size={16} />Update settings</button>
           <button type="button" role="menuitem" onClick={() => { setActiveMenu(null); onExport(); }}><Download size={16} />Export &amp; backup</button>
-      </NotionPopover>
+      </WorkspacePopover>
 
-      <NotionPopover
+      <WorkspacePopover
         open={activeMenu === 'quick'}
         onOpenChange={(open) => { setActiveMenu(open ? 'quick' : null); if (open) setQuickPanel('root'); }}
         className="sidebar-popover quick-popover"
@@ -463,7 +463,7 @@ function SidebarFooter({
             })}
           </>
         )}
-      </NotionPopover>
+      </WorkspacePopover>
     </footer>
   );
 }
@@ -808,7 +808,7 @@ function SidebarBase({
         </button>
         <span className="sidebar-header-spacer" />
         <div className="sidebar-inbox-wrap">
-          <NotionPopover
+          <WorkspacePopover
             open={inboxOpen}
             onOpenChange={setInboxOpen}
             className="sidebar-popover inbox-popover"
@@ -844,7 +844,7 @@ function SidebarBase({
             return (
               <>
                 <div className="sidebar-popover-title"><Inbox size={15} />Inbox{unreadCount > 0 && <span className="inbox-unread-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}</div>
-                <NotionSelect
+                <WorkspaceSelect
                   className="inbox-filter"
                   aria-label="Inbox filter"
                   value={inboxFilter}
@@ -852,7 +852,7 @@ function SidebarBase({
                 >
                   <option value="all">All</option>
                   <option value="unread">Unread only</option>
-                </NotionSelect>
+                </WorkspaceSelect>
                 <div className="inbox-list" role="list" aria-label="Notifications">
                   {visible.length === 0 && <div className="inbox-empty"><Check size={15} /><span>{emptyCopy}</span></div>}
                   {visible.map((item) => (
@@ -882,7 +882,7 @@ function SidebarBase({
               </>
             );
           })()}
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
         <button type="button" className="sidebar-header-button" onClick={() => onNewPage(null)} aria-label="New page" title="New page">
           <SquarePen size={17} />
@@ -896,26 +896,26 @@ function SidebarBase({
       </button>
 
       <nav className="sidebar-nav" aria-label="Main navigation">
-        <NotionTooltip label="Home" shortcut="Alt+1">
+        <WorkspaceTooltip label="Home" shortcut="Alt+1">
           <button type="button" className={special === 'home' ? 'is-active' : ''} onClick={onOpenHome} aria-label="Home">
             <HomeIcon size={16} strokeWidth={1.8} /><span>Home</span>
           </button>
-        </NotionTooltip>
-        <NotionTooltip label="Graph" shortcut="Alt+2">
+        </WorkspaceTooltip>
+        <WorkspaceTooltip label="Graph" shortcut="Alt+2">
           <button type="button" className={special === 'graph' ? 'is-active' : ''} onClick={onOpenGraph} aria-label="Graph">
             <Network size={16} strokeWidth={1.8} /><span>Graph</span>
           </button>
-        </NotionTooltip>
-        <NotionTooltip label="Library">
+        </WorkspaceTooltip>
+        <WorkspaceTooltip label="Library">
           <button type="button" className={special === 'library' ? 'is-active' : ''} onClick={onOpenLibrary} aria-label="Library">
             <BookOpen size={16} /><span>Library</span>
           </button>
-        </NotionTooltip>
-        <NotionTooltip label="Meetings" shortcut="Alt+3">
+        </WorkspaceTooltip>
+        <WorkspaceTooltip label="Meetings" shortcut="Alt+3">
           <button type="button" className={special === 'meetings' ? 'is-active' : ''} onClick={onOpenMeetings} aria-label="Meetings">
             <CalendarDays size={16} strokeWidth={1.8} /><span>Meetings</span>
           </button>
-        </NotionTooltip>
+        </WorkspaceTooltip>
       </nav>
 
       <SidebarDragContext.Provider value={dragApi}>
@@ -1107,7 +1107,7 @@ function SidebarBase({
       };
       const confirming = databaseMenuConfirm === database.id;
       return (
-        <NotionPopover
+        <WorkspacePopover
           open
           onOpenChange={(open) => { if (!open) { setDatabaseMenu(null); setDatabaseMenuConfirm(null); } }}
           anchor={anchor}
@@ -1133,7 +1133,7 @@ function SidebarBase({
             <Trash2 size={15} />{confirming ? 'Confirm delete' : 'Delete database'}
           </button>
           {confirming ? <div className="sidebar-popover-note">Deletes this database and every row in it. This cannot be undone.</div> : null}
-        </NotionPopover>
+        </WorkspacePopover>
       );
     })()}
     {movingPage && (

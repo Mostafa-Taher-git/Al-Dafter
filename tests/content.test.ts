@@ -11,7 +11,7 @@ describe('content helpers', () => {
   });
 
   it('preserves canonical mention tokens and safe KaTeX markup', () => {
-    const clean = sanitizeContent('<p><a class="notion-page-mention-token" data-page-id="page-1" href="#page=page-1">Home</a><span class="inline-equation" data-equation="x^2" style="vertical-align: -0.25em"><math><msup><mi>x</mi><mn>2</mn></msup></math></span></p>');
+    const clean = sanitizeContent('<p><a class="ws-page-mention-token" data-page-id="page-1" href="#page=page-1">Home</a><span class="inline-equation" data-equation="x^2" style="vertical-align: -0.25em"><math><msup><mi>x</mi><mn>2</mn></msup></math></span></p>');
     expect(clean).toContain('data-page-id="page-1"');
     expect(clean).toContain('data-equation="x^2"');
     expect(clean).toContain('vertical-align:-0.25em');

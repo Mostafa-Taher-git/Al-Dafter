@@ -28,8 +28,8 @@ const INLINE_KINDS = new Set<BlockKind>([
   'quote', 'callout', 'code', 'syncedBlock',
 ]);
 
-const MENTION_CLASS = 'notion-page-mention-token';
-const PAGE_LINK_CLASS = 'notion-page-mention-token is-page-link';
+const MENTION_CLASS = 'ws-page-mention-token';
+const PAGE_LINK_CLASS = 'ws-page-mention-token is-page-link';
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -142,7 +142,10 @@ function parseInlineTokens(tokens: Token[], start: number, end: number, base: In
     }
     if (token.tag === 'span' && !token.close) {
       const className = token.attributes.class ?? '';
-      const selfContained = className.includes('inline-equation') || className.includes('notion-inline-date');
+      // Accept legacy `notion-inline-date` from pre-v0.23.0 vaults alongside `ws-inline-date`.
+      const selfContained = className.includes('inline-equation')
+        || className.includes('ws-inline-date')
+        || className.includes('notion-inline-date');
       if (selfContained) {
         if (className.includes('inline-equation')) {
           output.push({ type: 'inlineEquation', props: { expression: token.attributes['data-equation'] ?? '' } });
@@ -303,7 +306,7 @@ export function inlineToHtml(content: unknown): string {
       const date = String(props.date ?? '');
       const label = String(props.label ?? '');
       const reminder = String(props.reminder ?? '');
-      parts.push(`<span class="notion-inline-date" data-date="${escapeHtml(date)}" data-label="${escapeHtml(label)}" data-reminder="${escapeHtml(reminder)}">📅 ${escapeHtml(label || date || 'Date')}</span>`);
+      parts.push(`<span class="ws-inline-date" data-date="${escapeHtml(date)}" data-label="${escapeHtml(label)}" data-reminder="${escapeHtml(reminder)}">📅 ${escapeHtml(label || date || 'Date')}</span>`);
       continue;
     }
     if (typeof raw.text === 'string') parts.push(styledTextToHtml(raw));

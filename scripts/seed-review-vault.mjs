@@ -24,8 +24,8 @@ import { _electron as electron } from '@playwright/test';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, '..');
-const COVERS_DIR = join(REPO_ROOT, 'src', 'renderer', 'public', 'covers', 'notion-gallery');
-const COVER_PREFIX = '/covers/notion-gallery/';
+const COVERS_DIR = join(REPO_ROOT, 'src', 'renderer', 'public', 'covers', 'gallery');
+const COVER_PREFIX = '/covers/gallery/';
 
 function usage() {
   console.log('Usage: node scripts/seed-review-vault.mjs --source <json> --target <dir> [--shots <dir>] [--whiteboard "Title A,Title B"] [--keep-open]');
@@ -310,7 +310,7 @@ async function launchApp(target) {
 async function prepareCleanTarget(target) {
   const first = await launchApp(target);
   await first.app.close();
-  const db = new DatabaseSync(join(target, 'al-dafter-notion.sqlite'));
+  const db = new DatabaseSync(join(target, 'al-dafter.sqlite'));
   try {
     db.exec('PRAGMA foreign_keys = OFF');
     for (const table of ['database_rows', 'databases', 'blocks', 'comments', 'assets', 'sync_docs', 'pages']) {

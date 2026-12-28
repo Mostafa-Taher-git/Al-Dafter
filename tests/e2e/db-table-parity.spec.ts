@@ -6,7 +6,7 @@ async function openPageById(page: Page, id: string): Promise<void> {
 }
 
 test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored menus, blue highlight, Rename popover, Move To tree, Property Menu + Bar/Ring + Row Gutter)', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-notion-db-parity-'));
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-db-table-parity-'));
   let app: ElectronApplication | undefined;
   try {
     const launched = await launch(dataDir);
@@ -71,7 +71,7 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
 
     // Move to shows hierarchical Suggested tree with expandable Archive Folder -> Nested Subpage
     await dbMenu.getByRole('menuitem', { name: /Move to/ }).click();
-    const moveFlyout = page.locator('.database-title-flyout .notion-move-card');
+    const moveFlyout = page.locator('.database-title-flyout .ws-move-card');
     await expect(moveFlyout).toBeVisible();
     await expect(moveFlyout.getByPlaceholder('Move page to...')).toBeVisible();
     await moveFlyout.getByRole('button', { name: 'Expand Archive Folder' }).click();
@@ -79,11 +79,11 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
 
     // Rename from menu opens the distinct floating Rename popover (icon button + input)
     await dbMenu.getByRole('menuitem', { name: 'Rename', exact: true }).click();
-    const renamePopover = page.locator('.notion-rename-popover');
+    const renamePopover = page.locator('.ws-rename-popover');
     await expect(renamePopover).toBeVisible();
-    await expect(renamePopover.locator('.notion-rename-icon-btn')).toBeVisible();
-    await renamePopover.locator('.notion-rename-input').fill('Monthly Expenses');
-    await renamePopover.locator('.notion-rename-input').press('Enter');
+    await expect(renamePopover.locator('.ws-rename-icon-btn')).toBeVisible();
+    await renamePopover.locator('.ws-rename-input').fill('Monthly Expenses');
+    await renamePopover.locator('.ws-rename-input').press('Enter');
     await expect(renamePopover).toHaveCount(0);
     await expect(dbView.locator('.database-section-title')).toHaveText('Monthly Expenses');
 
@@ -136,7 +136,7 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     await expect(rowGrip).toBeVisible();
     const rowGripRect = (await rowGrip.boundingBox())!;
     await rowGrip.click();
-    const rowMenu = page.locator('.notion-row-menu');
+    const rowMenu = page.locator('.ws-row-menu');
     await expect(rowMenu).toBeVisible();
     await expect(firstRow).toHaveClass(/is-menu-selected/);
     const rowMenuRect = (await rowMenu.boundingBox())!;
@@ -180,7 +180,7 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     const exRenameDialog = page.getByRole('dialog', { name: 'Rename EX table' });
     await expect(exRenameDialog).toBeVisible();
     await expect(exRenameDialog.getByRole('button', { name: 'Change icon' })).toBeVisible();
-    await exRenameDialog.locator('.notion-rename-input').fill('Budget Sheet Q4');
+    await exRenameDialog.locator('.ws-rename-input').fill('Budget Sheet Q4');
     await page.keyboard.press('Enter');
     await expect(exRenameDialog).toHaveCount(0);
     await expect(exBlock.locator('.text-table-name')).toHaveText('Budget Sheet Q4');

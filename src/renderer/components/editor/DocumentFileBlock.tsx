@@ -10,7 +10,7 @@ import { detectFileFormat, formatFileSize, inspectFileSignature } from '../../..
 import { api } from '../../api';
 import { AssetImage, loadAssetBytes, uploadAsset, uploadBytesAsset } from '../../assets';
 import { useMobilePlatform } from '../../viewport';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import { useEditorUI } from './editor-context';
 import { getLazyDocumentViewer, hasRegisteredViewer } from './viewers/registry';
 import type { DocumentMeta, FileDisplayMode } from './viewers/types';
@@ -627,7 +627,7 @@ export const documentFileSpec = createReactBlockSpec(
       };
 
       const modeSwitcher = (
-        <NotionPopover
+        <WorkspacePopover
           open={modeMenuOpen}
           onOpenChange={setModeMenuOpen}
           className="doc-mode-menu"
@@ -665,7 +665,7 @@ export const documentFileSpec = createReactBlockSpec(
               );
             })}
           </div>
-        </NotionPopover>
+        </WorkspacePopover>
       );
 
       const viewerBody = (isFull: boolean): React.ReactElement | null => {

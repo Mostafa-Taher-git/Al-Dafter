@@ -5,15 +5,15 @@ import {
   Copy, DollarSign, Eye, Filter, GripVertical, Hash, Link, List, MoreHorizontal,
   Pencil, Percent, Plus, Search, Sigma, SortAsc, SquareCheck, Table2, Trash2, X,
 } from 'lucide-react';
-import { NotionSelect } from '../NotionSelect';
+import { WorkspaceSelect } from '../WorkspaceSelect';
 import { PageIcon } from '../PageIcon';
-import { NotionPopover, NotionTooltip } from '../RadixUI';
-import { NotionRenamePopover } from '../NotionRenamePopover';
-import { NotionPropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from '../database/NotionPropertyMenu';
+import { WorkspacePopover, WorkspaceTooltip } from '../RadixUI';
+import { WorkspaceRenamePopover } from '../WorkspaceRenamePopover';
+import { PropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from '../database/PropertyMenu';
 import { PropertyIconGlyph } from '../database/PropertyIconPicker';
 import {
   computeProgressPercent,
-  formatNotionDate,
+  formatPropertyDate,
   optionColorCssVar,
   resolveOptionToneClass,
   sortColumnOptions,
@@ -180,7 +180,7 @@ function ExOptionCell({
   };
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={(next) => { setOpen(next); if (next) onSelectCell(); }}
       className="status-select-popover"
@@ -263,7 +263,7 @@ function ExOptionCell({
           </button>
         )}
       </span>
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }
 
@@ -371,7 +371,7 @@ function ExCellInput({
     : evaluated.isFormula || isNumericType
       ? (rawValue.trim() === '' ? '' : formattedVal)
       : column.type === 'date' && rawValue.trim() && column.dateFormat
-        ? (formatNotionDate(rawValue, column.dateFormat) || rawValue)
+        ? (formatPropertyDate(rawValue, column.dateFormat) || rawValue)
         : rawValue;
 
   return (
@@ -1202,7 +1202,7 @@ export const exTableSpec = createReactBlockSpec(
                   {data.name || 'EX Table'}
                 </button>
               ))}
-              <NotionPopover
+              <WorkspacePopover
                 open={tableMenuOpen}
                 onOpenChange={setTableMenuOpen}
                 onCloseAutoFocus={(event) => {
@@ -1211,7 +1211,7 @@ export const exTableSpec = createReactBlockSpec(
                     pendingRenameRef.current = false;
                   }
                 }}
-                className="notion-block-menu text-table-popover text-table-menu-popover"
+                className="ws-block-menu text-table-popover text-table-menu-popover"
                 role="menu"
                 ariaLabel="EX table menu"
                 align="start"
@@ -1227,19 +1227,19 @@ export const exTableSpec = createReactBlockSpec(
                   </button>
                 }
               >
-                <div className="notion-block-menu-type">EX Table</div>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { pendingRenameRef.current = true; setTableMenuOpen(false); openRenamePopover(true); }}><span className="notion-block-menu-glyph"><Pencil size={13} /></span><span>Rename</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { setTableMenuOpen(false); addRow(); }}><span className="notion-block-menu-glyph"><Plus size={13} /></span><span>Add row</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { setTableMenuOpen(false); addColumn(); }}><span className="notion-block-menu-glyph"><Plus size={13} /></span><span>Add column</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { setTableMenuOpen(false); addSheet(); }}><span className="notion-block-menu-glyph"><Table2 size={13} /></span><span>Add sheet</span></button>
+                <div className="ws-block-menu-type">EX Table</div>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { pendingRenameRef.current = true; setTableMenuOpen(false); openRenamePopover(true); }}><span className="ws-block-menu-glyph"><Pencil size={13} /></span><span>Rename</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); addRow(); }}><span className="ws-block-menu-glyph"><Plus size={13} /></span><span>Add row</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); addColumn(); }}><span className="ws-block-menu-glyph"><Plus size={13} /></span><span>Add column</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); addSheet(); }}><span className="ws-block-menu-glyph"><Table2 size={13} /></span><span>Add sheet</span></button>
                 <div className="prop-menu-divider" />
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { setTableMenuOpen(false); setSearch(''); updateActiveSheet((s) => ({ ...s, filter: null, sort: null })); }}><span className="notion-block-menu-glyph"><X size={13} /></span><span>Clear filters &amp; sort</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { setTableMenuOpen(false); updateActiveSheet((s) => ({ ...s, columns: s.columns.map((column) => ({ ...column, width: undefined })) })); }}><span className="notion-block-menu-glyph"><SortAsc size={13} /></span><span>Reset column widths</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { setTableMenuOpen(false); commit({ ...dataRef.current, hideTitle: !dataRef.current.hideTitle }); }}><span className="notion-block-menu-glyph"><Eye size={13} /></span><span>{data.hideTitle ? 'Show title' : 'Hide title'}</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); setSearch(''); updateActiveSheet((s) => ({ ...s, filter: null, sort: null })); }}><span className="ws-block-menu-glyph"><X size={13} /></span><span>Clear filters &amp; sort</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); updateActiveSheet((s) => ({ ...s, columns: s.columns.map((column) => ({ ...column, width: undefined })) })); }}><span className="ws-block-menu-glyph"><SortAsc size={13} /></span><span>Reset column widths</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); commit({ ...dataRef.current, hideTitle: !dataRef.current.hideTitle }); }}><span className="ws-block-menu-glyph"><Eye size={13} /></span><span>{data.hideTitle ? 'Show title' : 'Hide title'}</span></button>
                 <div className="prop-menu-divider" />
-                <button type="button" role="menuitem" className="notion-block-menu-item danger-menu-item text-table-danger" onClick={() => { setTableMenuOpen(false); editor.removeBlocks([block.id]); }}><span className="notion-block-menu-glyph"><Trash2 size={13} /></span><span>Delete</span></button>
-              </NotionPopover>
-              <NotionRenamePopover
+                <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item text-table-danger" onClick={() => { setTableMenuOpen(false); editor.removeBlocks([block.id]); }}><span className="ws-block-menu-glyph"><Trash2 size={13} /></span><span>Delete</span></button>
+              </WorkspacePopover>
+              <WorkspaceRenamePopover
                 open={renamePopoverOpen}
                 onOpenChange={setRenamePopoverOpen}
                 anchor={titleGroupRef.current ?? undefined}
@@ -1292,7 +1292,7 @@ export const exTableSpec = createReactBlockSpec(
                   <Search size={14} />
                 </button>
               )}
-              <NotionPopover
+              <WorkspacePopover
                 open={filterOpen}
                 onOpenChange={setFilterOpen}
                 className="text-table-popover"
@@ -1306,7 +1306,7 @@ export const exTableSpec = createReactBlockSpec(
                 }
               >
                 <strong>Filter</strong>
-                <NotionSelect
+                <WorkspaceSelect
                   aria-label="Filter column"
                   value={sheet.filter?.columnId ?? ''}
                   onChange={(event) => updateActiveSheet((current) => ({
@@ -1316,7 +1316,7 @@ export const exTableSpec = createReactBlockSpec(
                 >
                   <option value="">No filter</option>
                   {sheet.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                </NotionSelect>
+                </WorkspaceSelect>
                 {sheet.filter && (
                   <input
                     className="text-table-popover-input"
@@ -1329,8 +1329,8 @@ export const exTableSpec = createReactBlockSpec(
                     aria-label="Filter value"
                   />
                 )}
-              </NotionPopover>
-              <NotionPopover
+              </WorkspacePopover>
+              <WorkspacePopover
                 open={sortOpen}
                 onOpenChange={setSortOpen}
                 className="text-table-popover"
@@ -1344,7 +1344,7 @@ export const exTableSpec = createReactBlockSpec(
                 }
               >
                 <strong>Sort</strong>
-                <NotionSelect
+                <WorkspaceSelect
                   aria-label="Sort column"
                   value={sheet.sort?.columnId ?? ''}
                   onChange={(event) => updateActiveSheet((current) => ({
@@ -1354,7 +1354,7 @@ export const exTableSpec = createReactBlockSpec(
                 >
                   <option value="">No sort</option>
                   {sheet.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                </NotionSelect>
+                </WorkspaceSelect>
                 {sheet.sort && (
                   <button
                     type="button"
@@ -1368,8 +1368,8 @@ export const exTableSpec = createReactBlockSpec(
                     {sheet.sort.desc ? 'Descending' : 'Ascending'}
                   </button>
                 )}
-              </NotionPopover>
-              <NotionPopover
+              </WorkspacePopover>
+              <WorkspacePopover
                 open={viewOpen}
                 onOpenChange={setViewOpen}
                 className="text-table-popover"
@@ -1399,7 +1399,7 @@ export const exTableSpec = createReactBlockSpec(
                     {column.name}
                   </label>
                 ))}
-              </NotionPopover>
+              </WorkspacePopover>
               <button type="button" className="ex-table-new-btn" onClick={addRow} aria-label="New EX table row">
                 <Plus size={13} /><span>New</span>
               </button>
@@ -1558,7 +1558,7 @@ export const exTableSpec = createReactBlockSpec(
                         <div className="table-row-gutter">
                           {!isMobile && (
                             <>
-                              <NotionTooltip label="Add row below" side="bottom">
+                              <WorkspaceTooltip label="Add row below" side="bottom">
                                 <button
                                   type="button"
                                   className="table-row-gutter-btn table-row-add-btn"
@@ -1567,8 +1567,8 @@ export const exTableSpec = createReactBlockSpec(
                                 >
                                   <Plus size={12} />
                                 </button>
-                              </NotionTooltip>
-                              <NotionTooltip label="Drag to move · Click to open menu" side="bottom" disabled={isMenuOpenHere}>
+                              </WorkspaceTooltip>
+                              <WorkspaceTooltip label="Drag to move · Click to open menu" side="bottom" disabled={isMenuOpenHere}>
                                 <button
                                   type="button"
                                   className="table-row-gutter-btn table-row-grip-btn"
@@ -1592,7 +1592,7 @@ export const exTableSpec = createReactBlockSpec(
                                 >
                                   <GripVertical size={12} />
                                 </button>
-                              </NotionTooltip>
+                              </WorkspaceTooltip>
                             </>
                           )}
                           <input
@@ -1666,7 +1666,7 @@ export const exTableSpec = createReactBlockSpec(
                     {visibleColumns.map((column) => (
                       <td key={column.id}>
                         <div className="text-table-calc-cell">
-                          <NotionSelect
+                          <WorkspaceSelect
                             aria-label={`Calculate ${column.name}`}
                             className="text-table-calc-select"
                             value={sheet.aggregate?.[column.id] ?? ''}
@@ -1685,7 +1685,7 @@ export const exTableSpec = createReactBlockSpec(
                             <option value="average">Average</option>
                             <option value="min">Min</option>
                             <option value="max">Max</option>
-                          </NotionSelect>
+                          </WorkspaceSelect>
                           {sheet.aggregate?.[column.id] && (
                             <span className="text-table-calc-value" dir="ltr">
                               {aggregateEvaluatedColumn(sheet, rows, column, sheet.aggregate[column.id]!, evaluator)}
@@ -1764,7 +1764,7 @@ export const exTableSpec = createReactBlockSpec(
                 const target = data.sheets.find((s) => s.id === sheetMenuId);
                 if (!target) return null;
                 return (
-                  <NotionPopover
+                  <WorkspacePopover
                     open
                     onOpenChange={(open) => { if (!open) setSheetMenuId(null); }}
                     anchor={sheetMenuAnchor}
@@ -1789,7 +1789,7 @@ export const exTableSpec = createReactBlockSpec(
                     >
                       <Trash2 size={13} />Delete sheet
                     </button>
-                  </NotionPopover>
+                  </WorkspacePopover>
                 );
               })()}
             </div>
@@ -1835,15 +1835,15 @@ export const exTableSpec = createReactBlockSpec(
                 return (
                   <>
                     {bulkColumn?.type === 'checkbox' ? (
-                      <NotionSelect aria-label="Bulk edit value" value={bulkValue || 'false'} onChange={(event) => setBulkValue(event.target.value)}>
+                      <WorkspaceSelect aria-label="Bulk edit value" value={bulkValue || 'false'} onChange={(event) => setBulkValue(event.target.value)}>
                         <option value="true">Checked</option>
                         <option value="false">Unchecked</option>
-                      </NotionSelect>
+                      </WorkspaceSelect>
                     ) : (bulkColumn?.type === 'status' || bulkColumn?.type === 'select') && (bulkColumn.options?.length ?? 0) > 0 ? (
-                      <NotionSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
+                      <WorkspaceSelect aria-label="Bulk edit value" value={bulkValue} onChange={(event) => setBulkValue(event.target.value)}>
                         <option value="">Empty</option>
                         {(bulkColumn.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                      </NotionSelect>
+                      </WorkspaceSelect>
                     ) : (
                       <input
                         type={bulkColumn?.type === 'date' ? 'date' : 'text'}
@@ -1892,7 +1892,7 @@ export const exTableSpec = createReactBlockSpec(
               ? (sheet.sort.desc ? 'desc' : 'asc')
               : null;
             return (
-              <NotionPropertyMenu
+              <PropertyMenu
                 open
                 onOpenChange={(open) => { if (!open) setColumnMenu(null); }}
                 anchor={columnMenu.anchor}
@@ -1982,11 +1982,11 @@ export const exTableSpec = createReactBlockSpec(
               ? (window.innerWidth - anchorRect.right >= 240 ? 'right' as const : 'left' as const)
               : (anchorRect.left >= 240 ? 'left' as const : 'right' as const);
             return (
-              <NotionPopover
+              <WorkspacePopover
                 open
                 onOpenChange={(open) => { if (!open) { setRowMenu(null); setRowMenuAnchor(null); } }}
                 anchor={rowMenuAnchor}
-                className="notion-block-menu text-table-row-menu"
+                className="ws-block-menu text-table-row-menu"
                 role="menu"
                 ariaLabel="Row actions"
                 side={rowMenuSide}
@@ -1994,14 +1994,14 @@ export const exTableSpec = createReactBlockSpec(
                 sideOffset={6}
                 mobileSheet
               >
-                <div className="notion-block-menu-type">{rowNumLabel}</div>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { insertRowAt(rowMenu, 'above'); setRowMenu(null); setRowMenuAnchor(null); }}><span className="notion-block-menu-glyph"><Plus size={13} /></span><span>Insert row above</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { insertRowAt(rowMenu, 'below'); setRowMenu(null); setRowMenuAnchor(null); }}><span className="notion-block-menu-glyph"><Plus size={13} /></span><span>Insert row below</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { duplicateRow(rowMenu); setRowMenu(null); setRowMenuAnchor(null); }}><span className="notion-block-menu-glyph"><Copy size={13} /></span><span>Duplicate row</span></button>
-                <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { clearRowValues(rowMenu); setRowMenu(null); setRowMenuAnchor(null); }}><span className="notion-block-menu-glyph"><X size={13} /></span><span>Clear row values</span></button>
+                <div className="ws-block-menu-type">{rowNumLabel}</div>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { insertRowAt(rowMenu, 'above'); setRowMenu(null); setRowMenuAnchor(null); }}><span className="ws-block-menu-glyph"><Plus size={13} /></span><span>Insert row above</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { insertRowAt(rowMenu, 'below'); setRowMenu(null); setRowMenuAnchor(null); }}><span className="ws-block-menu-glyph"><Plus size={13} /></span><span>Insert row below</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { duplicateRow(rowMenu); setRowMenu(null); setRowMenuAnchor(null); }}><span className="ws-block-menu-glyph"><Copy size={13} /></span><span>Duplicate row</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { clearRowValues(rowMenu); setRowMenu(null); setRowMenuAnchor(null); }}><span className="ws-block-menu-glyph"><X size={13} /></span><span>Clear row values</span></button>
                 <div className="prop-menu-divider" />
-                <button type="button" role="menuitem" className="notion-block-menu-item danger-menu-item text-table-danger" onClick={() => { deleteRow(rowMenu); setRowMenu(null); setRowMenuAnchor(null); }}><span className="notion-block-menu-glyph"><Trash2 size={13} /></span><span>Delete row</span></button>
-              </NotionPopover>
+                <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item text-table-danger" onClick={() => { deleteRow(rowMenu); setRowMenu(null); setRowMenuAnchor(null); }}><span className="ws-block-menu-glyph"><Trash2 size={13} /></span><span>Delete row</span></button>
+              </WorkspacePopover>
             );
           })()}
         </div>

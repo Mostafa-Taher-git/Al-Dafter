@@ -5,7 +5,7 @@ import { PAGE_ICON_OPTIONS, PAGE_VECTOR_ICONS, PageIcon } from './PageIcon';
 import { emojiKey, isUnicodeEmoji, searchPickerEmojis, type SearchableEmojiItem } from './emoji-search';
 import { uploadAsset } from '../assets';
 import { deriveEmojiName, useCustomEmoji } from '../custom-emoji-context';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { shouldAutoFocusInput } from '../viewport';
 import { filterAllowedEmojis, isBlockedEmoji } from '../../shared/emoji-filter';
 
@@ -278,7 +278,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
   };
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       anchor={anchor ?? undefined}
@@ -369,7 +369,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       {tab === 'emoji' && !addingCustom && (
         <>
           {skinOpen && (
-            <NotionPopover
+            <WorkspacePopover
               open
               onOpenChange={(open) => { if (!open) setSkinOpen(false); }}
               anchor={skinAnchor ?? undefined}
@@ -391,7 +391,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
                   ✋{tone.modifier}
                 </button>
               ))}
-            </NotionPopover>
+            </WorkspacePopover>
           )}
           <div className="icon-picker-scroll">
             {(isSearching || category !== 'custom') && (
@@ -541,6 +541,6 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       <input ref={inputRef} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabIndex={-1} aria-label="Upload custom icon" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} />
       <input ref={customFileInputRef} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabIndex={-1} aria-label="Upload custom emoji image" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadCustomDraft(file); }} />
       {value && <span className="visually-hidden">Current icon: {value}</span>}
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }

@@ -7,8 +7,8 @@ import type { DatabaseColumn, DatabaseRowRecord, PageRecord } from '../../../sha
 import { api } from '../../api';
 import { COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, TITLE_COLUMN_ICON } from '../database-shared';
 import { IconPicker } from '../IconPicker';
-import { NotionMoveToContent } from '../NotionMoveToPopover';
-import { NotionPopover } from '../RadixUI';
+import { WorkspaceMoveToContent } from '../WorkspaceMoveToPopover';
+import { WorkspacePopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { useMobilePlatform } from '../../viewport';
 import { PropertyIconGlyph } from './PropertyIconPicker';
@@ -179,13 +179,13 @@ export function DatabaseRowMenu({
           key={col.id}
           type="button"
           role="menuitem"
-          className="notion-block-menu-item"
+          className="ws-block-menu-item"
           onClick={() => {
             closeAll();
             onFocusCell?.(row.id, col.id);
           }}
         >
-          <span className="notion-block-menu-glyph" aria-hidden="true">
+          <span className="ws-block-menu-glyph" aria-hidden="true">
             {PropertyIconGlyph({ icon: col.icon, size: 13 }) ?? (col.id === titleColumnId ? TITLE_COLUMN_ICON : COLUMN_TYPE_ICONS[col.type])}
           </span>
           <span>{col.name}</span>
@@ -201,19 +201,19 @@ export function DatabaseRowMenu({
           <button
             type="button"
             role="menuitem"
-            className="notion-block-menu-item"
+            className="ws-block-menu-item"
             onClick={() => { closeAll(); onOpenPeek(row.pageId!, 'side'); }}
           >
-            <span className="notion-block-menu-glyph" aria-hidden="true"><PanelRightOpen size={13} /></span>
+            <span className="ws-block-menu-glyph" aria-hidden="true"><PanelRightOpen size={13} /></span>
             <span>Side peek</span>
           </button>
           <button
             type="button"
             role="menuitem"
-            className="notion-block-menu-item"
+            className="ws-block-menu-item"
             onClick={() => { closeAll(); onOpenPeek(row.pageId!, 'center'); }}
           >
-            <span className="notion-block-menu-glyph" aria-hidden="true"><Columns3 size={13} /></span>
+            <span className="ws-block-menu-glyph" aria-hidden="true"><Columns3 size={13} /></span>
             <span>Center peek</span>
           </button>
         </>
@@ -222,10 +222,10 @@ export function DatabaseRowMenu({
         <button
           type="button"
           role="menuitem"
-          className="notion-block-menu-item"
+          className="ws-block-menu-item"
           onClick={() => { closeAll(); onOpenPage(row.pageId!); }}
         >
-          <span className="notion-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span>
+          <span className="ws-block-menu-glyph" aria-hidden="true"><Maximize2 size={13} /></span>
           <span>Full page</span>
         </button>
       )}
@@ -234,11 +234,11 @@ export function DatabaseRowMenu({
 
   return (
     <>
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={(next) => { if (!next) closeAll(); else onOpenChange(true); }}
         anchor={anchor ?? undefined}
-        className="notion-block-menu notion-row-menu"
+        className="ws-block-menu ws-row-menu"
         role="menu"
         ariaLabel="Row actions"
         side={menuSide}
@@ -253,14 +253,14 @@ export function DatabaseRowMenu({
         }}
         onPointerDownOutside={(event) => {
           const target = event.target as HTMLElement | null;
-          if (iconOpen || target?.closest('.notion-block-flyout, .icon-picker')) event.preventDefault();
+          if (iconOpen || target?.closest('.ws-block-flyout, .icon-picker')) event.preventDefault();
         }}
       >
-        <div className="notion-block-menu-type">Page</div>
+        <div className="ws-block-menu-type">Page</div>
 
         {row.pageId && (
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={toggleFavorite}>
-            <span className="notion-block-menu-glyph" aria-hidden="true"><Star size={13} /></span>
+          <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleFavorite}>
+            <span className="ws-block-menu-glyph" aria-hidden="true"><Star size={13} /></span>
             <span>{favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span>
           </button>
         )}
@@ -268,14 +268,14 @@ export function DatabaseRowMenu({
         <button
           type="button"
           role="menuitem"
-          className="notion-block-menu-item"
+          className="ws-block-menu-item"
           onClick={(event) => {
             setFlyout(null);
             setIconAnchor(event.currentTarget);
             setIconOpen(true);
           }}
         >
-          <span className="notion-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span>
+          <span className="ws-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span>
           <span>Edit icon</span>
         </button>
 
@@ -284,17 +284,17 @@ export function DatabaseRowMenu({
             <button
               type="button"
               role="menuitem"
-              className="notion-block-menu-item"
+              className="ws-block-menu-item"
               data-submenu-trigger="editProp"
               aria-expanded={isMobile ? mobileSection === 'editProp' : flyout?.id === 'editProp'}
               onMouseEnter={isMobile ? undefined : (event) => flyoutIntent.handleTriggerEnter('editProp', event)}
               onClick={(event) => triggerSub('editProp', event.currentTarget)}
             >
-              <span className="notion-block-menu-glyph" aria-hidden="true"><SlidersHorizontal size={13} /></span>
+              <span className="ws-block-menu-glyph" aria-hidden="true"><SlidersHorizontal size={13} /></span>
               <span>Edit property</span>
               {isMobile && mobileSection === 'editProp'
-                ? <ChevronDown size={13} className="notion-block-menu-chevron" />
-                : <ChevronRight size={13} className="notion-block-menu-chevron" />}
+                ? <ChevronDown size={13} className="ws-block-menu-chevron" />
+                : <ChevronRight size={13} className="ws-block-menu-chevron" />}
             </button>
             {isMobile && mobileSection === 'editProp' && (
               <div className="prop-mobile-inline-sub">{renderEditPropList()}</div>
@@ -307,17 +307,17 @@ export function DatabaseRowMenu({
             <button
               type="button"
               role="menuitem"
-              className="notion-block-menu-item"
+              className="ws-block-menu-item"
               data-submenu-trigger="openIn"
               aria-expanded={isMobile ? mobileSection === 'openIn' : flyout?.id === 'openIn'}
               onMouseEnter={isMobile ? undefined : (event) => flyoutIntent.handleTriggerEnter('openIn', event)}
               onClick={(event) => triggerSub('openIn', event.currentTarget)}
             >
-              <span className="notion-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span>
+              <span className="ws-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span>
               <span>Open in</span>
               {isMobile && mobileSection === 'openIn'
-                ? <ChevronDown size={13} className="notion-block-menu-chevron" />
-                : <ChevronRight size={13} className="notion-block-menu-chevron" />}
+                ? <ChevronDown size={13} className="ws-block-menu-chevron" />
+                : <ChevronRight size={13} className="ws-block-menu-chevron" />}
             </button>
             {isMobile && mobileSection === 'openIn' && (
               <div className="prop-mobile-inline-sub">{renderOpenInList()}</div>
@@ -329,32 +329,32 @@ export function DatabaseRowMenu({
           <button
             type="button"
             role="menuitem"
-            className="notion-block-menu-item"
+            className="ws-block-menu-item"
             onClick={() => {
               closeAll();
               if (onOpenPeek) onOpenPeek(row.pageId!, 'side');
               else onOpenPage?.(row.pageId!);
             }}
           >
-            <span className="notion-block-menu-glyph" aria-hidden="true"><MessageSquare size={13} /></span>
+            <span className="ws-block-menu-glyph" aria-hidden="true"><MessageSquare size={13} /></span>
             <span>Comment</span>
           </button>
         )}
 
         <div className="prop-menu-divider" />
 
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyLink}>
-          <span className="notion-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={copyLink}>
+          <span className="ws-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span>
           <span>Copy link</span>
         </button>
 
         <button
           type="button"
           role="menuitem"
-          className="notion-block-menu-item"
+          className="ws-block-menu-item"
           onClick={() => { closeAll(); void onDuplicateRow(row); }}
         >
-          <span className="notion-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span>
+          <span className="ws-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span>
           <span>Duplicate</span>
         </button>
 
@@ -363,21 +363,21 @@ export function DatabaseRowMenu({
             <button
               type="button"
               role="menuitem"
-              className="notion-block-menu-item"
+              className="ws-block-menu-item"
               data-submenu-trigger="moveTo"
               aria-expanded={isMobile ? mobileSection === 'moveTo' : flyout?.id === 'moveTo'}
               onMouseEnter={isMobile ? undefined : (event) => flyoutIntent.handleTriggerEnter('moveTo', event)}
               onClick={(event) => triggerSub('moveTo', event.currentTarget)}
             >
-              <span className="notion-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span>
+              <span className="ws-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span>
               <span>Move to</span>
               {isMobile && mobileSection === 'moveTo'
-                ? <ChevronDown size={13} className="notion-block-menu-chevron" />
-                : <ChevronRight size={13} className="notion-block-menu-chevron" />}
+                ? <ChevronDown size={13} className="ws-block-menu-chevron" />
+                : <ChevronRight size={13} className="ws-block-menu-chevron" />}
             </button>
             {isMobile && mobileSection === 'moveTo' && (
               <div className="prop-mobile-inline-sub">
-                <NotionMoveToContent
+                <WorkspaceMoveToContent
                   pages={pages}
                   excludeIds={excludeIds}
                   allowRoot
@@ -392,29 +392,29 @@ export function DatabaseRowMenu({
         <button
           type="button"
           role="menuitem"
-          className="notion-block-menu-item danger-menu-item is-danger"
+          className="ws-block-menu-item danger-menu-item is-danger"
           onClick={() => { closeAll(); void onDeleteRow(row.id); }}
         >
-          <span className="notion-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span>
+          <span className="ws-block-menu-glyph" aria-hidden="true"><Trash2 size={13} /></span>
           <span>Move to Trash</span>
         </button>
 
-        <div className="notion-block-menu-footer">
-          <span className="notion-block-menu-footer-label">Last edited</span>
-          <span className="notion-block-menu-footer-meta">
+        <div className="ws-block-menu-footer">
+          <span className="ws-block-menu-footer-label">Last edited</span>
+          <span className="ws-block-menu-footer-meta">
             {profileName || 'Local user'} · {new Date(row.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
           </span>
         </div>
-      </NotionPopover>
+      </WorkspacePopover>
 
       {!isMobile && open && (
         <>
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'editProp'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'editProp' ? null : curr)); }}
             anchor={flyout?.id === 'editProp' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.editProp}
-            className="bn-drag-handle-submenu notion-block-flyout notion-row-flyout"
+            className="bn-drag-handle-submenu ws-block-flyout ws-row-flyout"
             role="menu"
             ariaLabel="Edit property"
             side="right"
@@ -425,14 +425,14 @@ export function DatabaseRowMenu({
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderEditPropList()}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'openIn'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'openIn' ? null : curr)); }}
             anchor={flyout?.id === 'openIn' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.openIn}
-            className="bn-drag-handle-submenu notion-block-flyout notion-row-flyout"
+            className="bn-drag-handle-submenu ws-block-flyout ws-row-flyout"
             role="menu"
             ariaLabel="Open in"
             side="right"
@@ -443,14 +443,14 @@ export function DatabaseRowMenu({
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderOpenInList()}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={flyout?.id === 'moveTo'}
             onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'moveTo' ? null : curr)); }}
             anchor={flyout?.id === 'moveTo' ? rectAnchor(flyout.rect) : null}
             contentRef={flyoutRefCallbacks.moveTo}
-            className="bn-drag-handle-submenu notion-block-flyout notion-move-submenu"
+            className="bn-drag-handle-submenu ws-block-flyout ws-move-submenu"
             role="dialog"
             ariaLabel="Move page to"
             side="right"
@@ -460,14 +460,14 @@ export function DatabaseRowMenu({
             onOpenAutoFocus={(event) => event.preventDefault()}
             onFocusOutside={(event) => event.preventDefault()}
           >
-            <NotionMoveToContent
+            <WorkspaceMoveToContent
               pages={pages}
               excludeIds={excludeIds}
               allowRoot
               placeholder="Move page to..."
               onSelect={moveRowPageTo}
             />
-          </NotionPopover>
+          </WorkspacePopover>
         </>
       )}
 

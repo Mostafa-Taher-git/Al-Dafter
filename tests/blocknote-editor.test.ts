@@ -95,8 +95,8 @@ describe('BlockNote ↔ BlockRecord persistence', () => {
 
   it('preserves @ mentions and [[ page links for backlinks', () => {
     const records = roundTrip([
-      makeBlock('paragraph', '<p><a href="#page=page-a" data-page-id="page-a" class="notion-page-mention-token">📄 Alpha</a></p>', {}, false, 0),
-      makeBlock('paragraph', '<p><a href="#page=page-b" data-page-id="page-b" class="notion-page-mention-token is-page-link">Beta</a></p>', {}, false, 1),
+      makeBlock('paragraph', '<p><a href="#page=page-a" data-page-id="page-a" class="ws-page-mention-token">📄 Alpha</a></p>', {}, false, 0),
+      makeBlock('paragraph', '<p><a href="#page=page-b" data-page-id="page-b" class="ws-page-mention-token is-page-link">Beta</a></p>', {}, false, 1),
     ]);
     expect(records[0]!.content).toContain('data-page-id="page-a"');
     expect(records[0]!.content).toContain('href="#page=page-a"');

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createReactInlineContentSpec } from '@blocknote/react';
 import { CalendarDays } from 'lucide-react';
 import { PageIcon } from '../PageIcon';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import { api } from '../../api';
 import { renderMath } from '../../../shared/math.js';
 import { useEditorUI } from './editor-context';
@@ -11,7 +11,7 @@ function PageChip({ pageId, title, icon }: { pageId: string; title: string; icon
   const ui = useEditorUI();
   return (
     <span
-      className="notion-page-mention-token bn-inline-page-token"
+      className="ws-page-mention-token bn-inline-page-token"
       data-page-id={pageId}
       contentEditable={false}
       role="link"
@@ -82,7 +82,7 @@ export const dateReminderSpec = createReactInlineContentSpec(
       };
       const saved = date || label;
       return (
-        <NotionPopover
+        <WorkspacePopover
           open={open}
           onOpenChange={openMenu}
           className="inline-date-popover"
@@ -104,7 +104,7 @@ export const dateReminderSpec = createReactInlineContentSpec(
             <button type="button" onClick={() => { updateInlineContent({ type: 'dateReminder', props: { date: '', label: '', reminder: '' } } as never); setOpen(false); }}>Clear</button>
             <button type="button" className="primary-button" onClick={() => { updateInlineContent({ type: 'dateReminder', props: draft } as never); setOpen(false); }}>Save</button>
           </div>
-        </NotionPopover>
+        </WorkspacePopover>
       );
     },
   },
@@ -125,7 +125,7 @@ export const dateReminderSpec = createReactInlineContentSpec(
       const [draft, setDraft] = useState(expression);
       const rendered = renderMath(expression, false);
       return (
-        <NotionPopover
+        <WorkspacePopover
           open={open}
           onOpenChange={(next) => { if (next) setDraft(expression); setOpen(next); }}
           className="inline-equation-popover"
@@ -147,7 +147,7 @@ export const dateReminderSpec = createReactInlineContentSpec(
             <button type="button" onClick={() => setOpen(false)}>Cancel</button>
             <button type="button" className="primary-button" onClick={() => { updateInlineContent({ type: 'inlineEquation', props: { expression: draft } } as never); setOpen(false); }}>Apply</button>
           </div>
-        </NotionPopover>
+        </WorkspacePopover>
       );
     },
   },

@@ -21,11 +21,11 @@ export const Z_INDEX = {
   toast: 700,
 } as const;
 
-export function NotionTooltipProvider({ children }: { children: ReactNode }): ReactElement {
+export function WorkspaceTooltipProvider({ children }: { children: ReactNode }): ReactElement {
   return <Tooltip.Provider delayDuration={300}>{children}</Tooltip.Provider>;
 }
 
-export function NotionTooltip({ label, shortcut, children, side = 'bottom', disabled = false }: {
+export function WorkspaceTooltip({ label, shortcut, children, side = 'bottom', disabled = false }: {
   label: string;
   shortcut?: string;
   children: ReactElement;
@@ -36,17 +36,17 @@ export function NotionTooltip({ label, shortcut, children, side = 'bottom', disa
     <Tooltip.Root open={disabled ? false : undefined}>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="notion-tooltip" side={side} sideOffset={6} collisionPadding={8}>
+        <Tooltip.Content className="ws-tooltip" side={side} sideOffset={6} collisionPadding={8}>
           <span>{label}</span>
           {shortcut && <kbd>{shortcut}</kbd>}
-          <Tooltip.Arrow className="notion-tooltip-arrow" />
+          <Tooltip.Arrow className="ws-tooltip-arrow" />
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
   );
 }
 
-export interface NotionDialogProps {
+export interface WorkspaceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -70,10 +70,10 @@ export interface NotionDialogProps {
  */
 const ModalLayerContext = createContext<HTMLElement | null>(null);
 
-export function NotionDialog({
+export function WorkspaceDialog({
   open, onOpenChange, children, className, overlayClassName, ariaLabel, ariaLabelledBy,
   title, titleClassName = 'visually-hidden', description, contentStyle, initialFocusRef, onEscapeKeyDown,
-}: NotionDialogProps): ReactElement {
+}: WorkspaceDialogProps): ReactElement {
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -103,7 +103,7 @@ export function NotionDialog({
   );
 }
 
-export interface NotionAlertDialogProps {
+export interface WorkspaceAlertDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -117,10 +117,10 @@ export interface NotionAlertDialogProps {
   confirmClassName?: string;
 }
 
-export function NotionAlertDialog({
+export function WorkspaceAlertDialog({
   open, onOpenChange, title, children, className, overlayClassName,
   confirmLabel = 'Delete', cancelLabel = 'Cancel', onConfirm, onCancel, confirmClassName,
-}: NotionAlertDialogProps): ReactElement {
+}: WorkspaceAlertDialogProps): ReactElement {
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!next) onCancel?.(); onOpenChange(next); }}>
       <AlertDialog.Portal>
@@ -143,7 +143,7 @@ export function NotionAlertDialog({
   );
 }
 
-export interface NotionPopoverProps {
+export interface WorkspacePopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -184,12 +184,12 @@ function useIsMobileViewport(enabled: boolean): boolean {
   return enabled && mobile;
 }
 
-export function NotionPopover({
+export function WorkspacePopover({
   open, onOpenChange, children, className, ariaLabel, role, anchor, trigger,
   side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onMouseEnter, onMouseLeave, onMouseMove, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true, collisionPadding,
-}: NotionPopoverProps): ReactElement {
+}: WorkspacePopoverProps): ReactElement {
   const resolvedCollisionPadding = collisionPadding ?? (
-    className && /\b(database-popover|property-editor|notion-prop-menu|notion-prop-flyout|notion-rename-popover|notion-move-popover|prop-icon-picker)\b/.test(className) && !isMobilePlatform()
+    className && /\b(database-popover|property-editor|ws-prop-menu|ws-prop-flyout|ws-rename-popover|ws-move-popover|prop-icon-picker)\b/.test(className) && !isMobilePlatform()
       ? { top: 86, right: 10, bottom: 10, left: 10 }
       : 8
   );
@@ -326,7 +326,7 @@ export function NotionPopover({
   );
 }
 
-export interface NotionDropdownMenuProps {
+export interface WorkspaceDropdownMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -338,7 +338,7 @@ export interface NotionDropdownMenuProps {
   contentStyle?: CSSProperties;
 }
 
-function NotionDropdownMenuRoot({ open, onOpenChange, children, trigger, className, ariaLabel, side = 'bottom', align = 'start', contentStyle }: NotionDropdownMenuProps): ReactElement {
+function WorkspaceDropdownMenuRoot({ open, onOpenChange, children, trigger, className, ariaLabel, side = 'bottom', align = 'start', contentStyle }: WorkspaceDropdownMenuProps): ReactElement {
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger> : null}
@@ -361,7 +361,7 @@ function NotionDropdownMenuRoot({ open, onOpenChange, children, trigger, classNa
   );
 }
 
-export const NotionDropdownMenu = Object.assign(NotionDropdownMenuRoot, {
+export const WorkspaceDropdownMenu = Object.assign(WorkspaceDropdownMenuRoot, {
   Item: DropdownMenu.Item,
   Separator: DropdownMenu.Separator,
   Group: DropdownMenu.Group,

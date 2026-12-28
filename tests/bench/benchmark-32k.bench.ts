@@ -19,7 +19,7 @@ const BLOCKS_PER_PAGE = 20;
 const ARABIC = ['مشروع', 'ملاحظات', 'تقرير', 'اجتماع', 'فكرة', 'مهمة', 'خطة', 'مرجع'];
 
 function seedVault(): void {
-  if (existsSync(join(DATA_DIR, 'al-dafter-notion.sqlite'))) return;
+  if (existsSync(join(DATA_DIR, 'al-dafter.sqlite'))) return;
   mkdirSync(DATA_DIR, { recursive: true });
   const vault = Vault.open(DATA_DIR);
   try {

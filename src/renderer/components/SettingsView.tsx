@@ -11,10 +11,10 @@ import { AssetImage, uploadAsset } from '../assets';
 import { PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { htmlToPageBlocks } from '../page-format';
-import { importNotionZip, importVaultFolder, insertBlocksChunked, type ImportProgress, type VaultImportFileEntry } from '../notion-import';
-import { parseObsidianMarkdownToBlocks, parsedPasteBlocksToNewBlocks } from './editor/obsidian-paste';
+import { importWorkspaceZip, importVaultFolder, insertBlocksChunked, type ImportProgress, type VaultImportFileEntry } from '../workspace-import';
+import { parseRichMarkdownToBlocks, parsedPasteBlocksToNewBlocks } from './editor/markdown-paste';
 import { importDocx } from '../docx-import';
-import { exportVaultAsMarkdownZip } from '../obsidian-export';
+import { exportVaultAsMarkdownZip } from '../markdown-export';
 import { exportFullWorkspaceBackup, restoreFullWorkspaceBackup } from '../workspace-backup';
 import { formatFileSizeShort } from '../../shared/calendar.js';
 import logo from '../assets/al-dafter-logo.png';
@@ -28,8 +28,8 @@ import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { WorkspaceRingtonePanel } from './WorkspaceRingtonePanel';
 import { SectionPasswordDialog, type SectionPasswordDialogMode } from './SectionLockDialogs';
-import { NotionSelect } from './NotionSelect';
-import { NotionAlertDialog, NotionDialog } from './RadixUI';
+import { WorkspaceSelect } from './WorkspaceSelect';
+import { WorkspaceAlertDialog, WorkspaceDialog } from './RadixUI';
 import { useMobilePlatform } from '../viewport';
 import { isUnicodeEmoji } from './emoji-search';
 
@@ -178,7 +178,7 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
     return { kind: 'page', name: file.name, count: result.blocks.length, warnings: result.warnings };
   }
   if (extension === 'zip') {
-    const result = await importNotionZip(file, onProgress);
+    const result = await importWorkspaceZip(file, onProgress);
     return {
       kind: 'zip',
       name: file.name,
@@ -222,7 +222,7 @@ async function importOne(file: File, onProgress?: (progress: ImportProgress) => 
     if (parsedHtml.title) pageTitle = parsedHtml.title;
     blocks = parsedHtml.blocks;
   } else {
-    const parsedMd = parseObsidianMarkdownToBlocks(text, [], { includeFrontmatterSummary: true });
+    const parsedMd = parseRichMarkdownToBlocks(text, [], { includeFrontmatterSummary: true });
     // Only an explicit YAML frontmatter `title:` overrides the imported filename;
     // an inline H1 stays as the document's heading block.
     if (parsedMd.frontmatter.title) pageTitle = parsedMd.frontmatter.title;
@@ -1041,7 +1041,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
             </SettingsGroup>
             <SettingsGroup title="Language & region">
               <SettingRow title="Interface direction" description="Choose left-to-right or right-to-left layout for the whole interface. Typed content keeps its own reading direction.">
-                <NotionSelect value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></NotionSelect>
+                <WorkspaceSelect value={settings.language} onChange={(event) => void onSettings({ language: event.target.value as AppSettings['language'] })} aria-label="Interface direction"><option value="en">English · LTR</option><option value="ar">العربية · RTL</option></WorkspaceSelect>
               </SettingRow>
               <SettingRow title="Start week on Monday" description="Date pickers and calendar views begin the week on Monday instead of Sunday.">
                 <ToggleSwitch checked={settings.weekStartsOnMonday === true} onChange={() => void onSettings({ weekStartsOnMonday: !(settings.weekStartsOnMonday === true) })} label="Start week on Monday" />
@@ -1153,12 +1153,12 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                 </div>
               </SettingsGroup>
               <SettingsGroup title="Developer Mode" description="Local ID tools: show the developer bar with the current page ID and copy IDs from the block menu.">
-                <SettingRow title="Turn on Developer Mode" description="A separate setting per device, like Notion's.">
+                <SettingRow title="Turn on Developer Mode" description="Stored locally on this device only.">
                   <ToggleSwitch checked={settings.developerMode === true} onChange={() => void onSettings({ developerMode: !(settings.developerMode === true) })} label="Turn on Developer Mode" />
                 </SettingRow>
               </SettingsGroup>
               <SettingsGroup title="Custom landing page" description="Choose the exact page AL-Dafter opens every time it starts.">
-                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><NotionSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => (!page.hiddenInTree || page.id === settings.landingPageId) && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{isUnicodeEmoji(page.icon) ? `${page.icon} ` : ''}{page.title || 'Untitled'}</option>)}</NotionSelect><small>Always opened on startup unless a direct page link is opened.</small></label>
+                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><WorkspaceSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => (!page.hiddenInTree || page.id === settings.landingPageId) && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{isUnicodeEmoji(page.icon) ? `${page.icon} ` : ''}{page.title || 'Untitled'}</option>)}</WorkspaceSelect><small>Always opened on startup unless a direct page link is opened.</small></label>
                 <div className="settings-info-card"><BookOpen size={18} /><div><strong>Consistent start on every device</strong><p>Opens Home by default, or your chosen page. Synced across paired devices.</p></div></div>
               </SettingsGroup>
               {!isMobile && api.desktop && (
@@ -1291,7 +1291,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                       )}
                     </div>
                   </div>
-                  <NotionAlertDialog
+                  <WorkspaceAlertDialog
                     open={storageConfirm !== null}
                     onOpenChange={(open) => { if (!open) setStorageConfirm(null); }}
                     title={storageConfirm === 'move-data'
@@ -1343,7 +1343,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
                         ? 'AL-Dafter will copy itself to your chosen drive as AL-Dafter.AppImage, update your desktop application launcher, and relaunch from the new drive so future updates stay on that drive.'
                         : 'AL-Dafter will flush open editors, create a safety backup, copy your SQLite vault and backups to the destination folder, keep your previous folder intact as a backup, and restart automatically.'}
                     </p>
-                  </NotionAlertDialog>
+                  </WorkspaceAlertDialog>
                 </div>
               )}
               <input
@@ -1680,7 +1680,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
 
   return (
     <>
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => {
         if (!open) {
@@ -1737,7 +1737,7 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
             <footer className="settings-content-footer"><span>AL-Dafter</span><span>Local-first workspace</span></footer>
           </main>
         </div>
-    </NotionDialog>
+    </WorkspaceDialog>
     <SectionPasswordDialog
       section={passwordDialog ? sidebarGroups.find((item) => item.id === passwordDialog.sectionId) ?? null : null}
       mode={passwordDialog?.mode ?? 'set'}

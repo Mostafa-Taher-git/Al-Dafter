@@ -8,7 +8,7 @@ import type { DatabaseRecord, PageDetail, PageRecord, SidebarGroup } from '../..
 import { sanitizeContent } from '../../shared/content.js';
 import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
-import { NotionDialog, NotionPopover } from './RadixUI';
+import { WorkspaceDialog, WorkspacePopover } from './RadixUI';
 import { pageAncestors, pageMatchesGroup, pageInParent, recencyBucket } from '../workspace-helpers.js';
 
 export interface NewTabDialogProps {
@@ -323,7 +323,7 @@ export function NewTabDialog({
   })();
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       className="new-tab-dialog"
@@ -350,7 +350,7 @@ export function NewTabDialog({
 
       <div className="new-tab-filterbar">
         <button type="button" className={`new-tab-filter ${titleOnly ? 'is-active' : ''}`} onClick={() => setTitleOnly((value) => !value)} aria-pressed={titleOnly}><ALargeSmall size={14} />Title only</button>
-        <NotionPopover
+        <WorkspacePopover
           open={inOpen}
           onOpenChange={setInOpen}
           className="new-tab-filter-popover"
@@ -366,8 +366,8 @@ export function NewTabDialog({
           {pages.filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedMap)).slice(0, 20).map((page) => (
             <button type="button" role="menuitem" key={page.id} onClick={() => { setInFilter({ type: 'page', id: page.id }); setInOpen(false); }}><PageIcon name={page.icon} size={14} />{page.title || 'Untitled'}</button>
           ))}
-        </NotionPopover>
-        <NotionPopover
+        </WorkspacePopover>
+        <WorkspacePopover
           open={filterOpen}
           onOpenChange={setFilterOpen}
           className="new-tab-filter-popover"
@@ -381,7 +381,7 @@ export function NewTabDialog({
               {type === 'all' ? 'Everything' : type === 'favorites' ? 'Favorites' : type === 'pages' ? 'Pages' : 'Databases'}
             </button>
           ))}
-        </NotionPopover>
+        </WorkspacePopover>
         <span className="new-tab-filter-summary">{inLabel === 'All' ? '' : `In ${inLabel}`}</span>
       </div>
 
@@ -443,6 +443,6 @@ export function NewTabDialog({
         <span><kbd>Ctrl</kbd><kbd>K</kbd> Search</span>
         <span><kbd>Esc</kbd> Close</span>
       </footer>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }

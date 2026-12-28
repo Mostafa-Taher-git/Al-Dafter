@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { strFromU8, strToU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { localApi, prepareLocalApi } from '../src/renderer/local-api.js';
-import { importVaultEntries } from '../src/renderer/notion-import.js';
-import { exportVaultAsMarkdownZip } from '../src/renderer/obsidian-export.js';
+import { importVaultEntries } from '../src/renderer/workspace-import.js';
+import { exportVaultAsMarkdownZip } from '../src/renderer/markdown-export.js';
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();

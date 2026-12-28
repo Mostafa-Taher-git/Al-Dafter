@@ -3,7 +3,7 @@ import { Eye, EyeOff, KeyRound, Lock, ShieldCheck, Unlock, X } from 'lucide-reac
 import type { SectionPasswordLock, SidebarGroup } from '../../shared/types.js';
 import { hashSectionPassword, verifySectionPassword } from '../../shared/section-lock.js';
 import { shouldAutoFocusInput } from '../viewport';
-import { NotionDialog } from './RadixUI';
+import { WorkspaceDialog } from './RadixUI';
 
 export interface SectionUnlockDialogProps {
   section: SidebarGroup | null;
@@ -50,7 +50,7 @@ export function SectionUnlockDialog({ section, reason, onClose, onUnlocked }: Se
   };
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open && !checking) onClose(); }}
       ariaLabel={`Unlock ${section.name}`}
@@ -101,7 +101,7 @@ export function SectionUnlockDialog({ section, reason, onClose, onUnlocked }: Se
           </button>
         </div>
       </form>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }
 
@@ -198,7 +198,7 @@ export function SectionPasswordDialog({ section, mode, onClose, onSaveLock }: Se
   const inputType = showPasswords ? 'text' : 'password';
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open && !saving) onClose(); }}
       ariaLabel={title}
@@ -286,6 +286,6 @@ export function SectionPasswordDialog({ section, mode, onClose, onSaveLock }: Se
           </button>
         </div>
       </form>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }

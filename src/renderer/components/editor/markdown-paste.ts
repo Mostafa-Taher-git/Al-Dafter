@@ -38,7 +38,7 @@ export interface FrontmatterData {
   properties: Record<string, string>;
 }
 
-export interface ObsidianParseOptions {
+export interface RichMarkdownParseOptions {
   /** Resolve local attachment targets like `![[photo.png]]` or `![alt](./doc.pdf)` in place. */
   resolveAttachment?: (target: string) => ResolvedAttachment | null;
   /** When true, render non-title YAML frontmatter properties/tags as a compact metadata callout. */
@@ -54,7 +54,7 @@ export interface ParsedPasteBlock {
   children?: ParsedPasteBlock[];
 }
 
-export interface ObsidianMarkdownParseResult {
+export interface RichMarkdownParseResult {
   title: string | null;
   blocks: ParsedPasteBlock[];
   hadFrontmatter: boolean;
@@ -211,7 +211,7 @@ export function parseYamlFrontmatter(source: string): {
   };
 }
 
-function stripObsidianCommentsOutsideCode(source: string): string {
+function stripMarkdownCommentsOutsideCode(source: string): string {
   const lines = source.split('\n');
   const out: string[] = [];
   let inFence = false;
@@ -391,7 +391,7 @@ export function parseMarkdownInline(
   raw: string,
   pageLookup: Map<string, PastePageRef>,
   styles: InlineStyle = {},
-  options: ObsidianParseOptions = {},
+  options: RichMarkdownParseOptions = {},
 ): InlineNode[] {
   const text = raw.replace(/<br\s*\/?>/gi, '\n');
   const out: InlineNode[] = [];
@@ -848,7 +848,7 @@ function unwrapContainerHtmlTags(source: string): string {
 function parseBlockLines(
   lines: string[],
   pageLookup: Map<string, PastePageRef>,
-  options: ObsidianParseOptions = {},
+  options: RichMarkdownParseOptions = {},
 ): ParsedPasteBlock[] {
   const blocks: ParsedPasteBlock[] = [];
   let i = 0;
@@ -1209,14 +1209,14 @@ function parseBlockLines(
 /**
  * Parse full Obsidian / GFM Markdown text into BlockNote partial blocks.
  */
-export function parseObsidianMarkdownToBlocks(
+export function parseRichMarkdownToBlocks(
   markdown: string,
   pages: readonly PastePageRef[] = [],
-  options: ObsidianParseOptions = {},
-): ObsidianMarkdownParseResult {
+  options: RichMarkdownParseOptions = {},
+): RichMarkdownParseResult {
   const normalized = markdown.replace(/\r\n?/g, '\n');
   const { body: withoutFrontmatter, hadFrontmatter, frontmatter } = parseYamlFrontmatter(normalized);
-  const withoutComments = stripObsidianCommentsOutsideCode(withoutFrontmatter);
+  const withoutComments = stripMarkdownCommentsOutsideCode(withoutFrontmatter);
   const { body: withoutFootnotes, footnotes } = extractFootnotesOutsideCode(withoutComments);
   const unwrapped = unwrapContainerHtmlTags(withoutFootnotes);
   const pageLookup = buildPageLookup(pages);
@@ -1289,7 +1289,7 @@ export function parsedPasteBlocksToNewBlocks(blocks: ParsedPasteBlock[]): NewBlo
  * Decide whether clipboard plain text should go through our Obsidian Markdown
  * paste pipeline rather than plain inline text or HTML paste.
  */
-export function shouldUseObsidianMarkdownPaste(plainText: string, htmlText = ''): boolean {
+export function shouldUseRichMarkdownPaste(plainText: string, htmlText = ''): boolean {
   const text = plainText.replace(/\r\n?/g, '\n');
   const trimmed = text.trim();
   if (!trimmed) return false;

@@ -5,7 +5,7 @@ import { BUILTIN_RINGTONES, formatFileSizeShort } from '../../shared/calendar.js
 import { fileExtension } from '../../shared/file-signatures.js';
 import { deriveRingtoneName, useRingtones } from '../ringtone-context';
 import { shouldAutoFocusInput } from '../viewport';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 
 function formatAddedDate(timestamp: number): string {
   if (!timestamp || !Number.isFinite(timestamp)) return '—';
@@ -284,7 +284,7 @@ export function WorkspaceRingtonePanel({ onError }: { onError: (message: string)
                       Set default
                     </button>
                   )}
-                  <NotionPopover
+                  <WorkspacePopover
                     open={menuFor === entry.id}
                     onOpenChange={(open) => setMenuFor(open ? entry.id : null)}
                     className="album-entry-menu"
@@ -304,7 +304,7 @@ export function WorkspaceRingtonePanel({ onError }: { onError: (message: string)
                     <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMenuFor(null); void removeRingtone(entry.id); }}>
                       <Trash2 size={13} />Delete
                     </button>
-                  </NotionPopover>
+                  </WorkspacePopover>
                 </div>
               );
             })}

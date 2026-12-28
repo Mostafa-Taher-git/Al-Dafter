@@ -2,11 +2,48 @@ import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Check, ChevronDown, ChevronRight, Copy, KeyRound, Link2, LoaderCircle, LockKeyhole, Monitor, QrCode, RefreshCw, ScanLine, Server, ShieldCheck, Smartphone, Unplug, Wifi } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Globe2, KeyRound, Link2, LoaderCircle, LockKeyhole, Monitor, QrCode, RefreshCw, ScanLine, Server, ShieldCheck, Smartphone, Unplug, Wifi } from 'lucide-react';
 import { credentialsToPairingCode, generateP2PRoom, pairingCodeToCredentials } from '../../shared/p2p.js';
-import { DEFAULT_SIGNALING_SERVERS, DEFAULT_STUN_SERVERS, validateIceServer, validateSignalingUrl } from '../p2p-sync.js';
-import type { AppSettings, P2PIceServerConfig, P2PSyncStatus } from '../../shared/types.js';
+import { DEFAULT_SIGNALING_SERVERS, DEFAULT_STUN_SERVERS, detectLocalDeviceInfo, validateIceServer, validateSignalingUrl } from '../p2p-sync.js';
+import type { AppSettings, P2PDeviceKind, P2PIceServerConfig, P2PPeerDevice, P2PSyncStatus } from '../../shared/types.js';
 import { SyncStatusPill, syncStatusLabel } from './SyncStatusPill.js';
+
+function DeviceKindIcon({ kind }: { kind: P2PDeviceKind }): React.ReactElement {
+  if (kind === 'desktop') return <Monitor size={19} />;
+  if (kind === 'mobile') return <Smartphone size={19} />;
+  if (kind === 'web') return <Globe2 size={19} />;
+  return <Wifi size={19} />;
+}
+
+export function formatDeviceLabel(kind: P2PDeviceKind, platform: string): string {
+  if (kind === 'desktop') return platform && platform !== 'Desktop' ? `Desktop · ${platform}` : 'Desktop';
+  if (kind === 'mobile') return platform && platform !== 'Mobile' ? `Mobile · ${platform}` : 'Mobile';
+  if (kind === 'web') return 'Web browser';
+  return 'Paired device';
+}
+
+export function buildPeerDisplayList(peerDevices: P2PPeerDevice[] | undefined, peerCount: number): Array<P2PPeerDevice & { displayLabel: string }> {
+  const remotePeers: P2PPeerDevice[] = Array.isArray(peerDevices) && peerDevices.length > 0
+    ? peerDevices
+    : Array.from({ length: Math.max(0, peerCount) }, (_, index) => ({
+        peerId: `peer-${index + 1}`,
+        kind: 'unknown' as const,
+        platform: 'Paired device',
+      }));
+  const labelTotals = new Map<string, number>();
+  for (const peer of remotePeers) {
+    const base = formatDeviceLabel(peer.kind, peer.platform);
+    labelTotals.set(base, (labelTotals.get(base) ?? 0) + 1);
+  }
+  const labelSeen = new Map<string, number>();
+  return remotePeers.map((peer) => {
+    const base = formatDeviceLabel(peer.kind, peer.platform);
+    const count = (labelSeen.get(base) ?? 0) + 1;
+    labelSeen.set(base, count);
+    const displayLabel = (labelTotals.get(base) ?? 0) > 1 ? `${base} #${count}` : base;
+    return { ...peer, displayLabel };
+  });
+}
 
 async function decodeQrImage(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -191,7 +228,7 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
     <>
       <section className="settings-group">
         <h2>Peer-to-peer sync</h2>
-        <p className="settings-group-description">Pair devices directly without an account, cloud database, or AL-Dafter server.</p>
+        <p className="settings-group-description" dir="auto">Pair devices directly without an account, cloud database, or AL-Dafter server.</p>
         <div className="sync-status-card">
           <span className="sync-status-icon"><Wifi size={21} /></span>
           <div><strong>{syncStatusLabel(status)}</strong><p>{statusDescription}</p></div>
@@ -209,12 +246,12 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
         <>
           <section className="settings-group">
             <h2>Create a sync room</h2>
-            <p className="settings-group-description">Generate a room ID and encryption key on this device, then pair the others once.</p>
+            <p className="settings-group-description" dir="auto">Generate a room ID and encryption key on this device, then pair the others once.</p>
             <div className="settings-actions-row"><button type="button" className="primary-button" disabled={busy} onClick={() => void createRoom()}>{busy ? <LoaderCircle size={16} className="is-spinning" /> : <KeyRound size={16} />}Create private room</button></div>
           </section>
           <section className="settings-group">
             <h2>Pair with an existing room</h2>
-            <p className="settings-group-description">Paste the pairing code, scan a QR code on mobile, or import a QR image on desktop.</p>
+            <p className="settings-group-description" dir="auto">Paste the pairing code, scan a QR code on mobile, or import a QR image on desktop.</p>
             <div className="pairing-card">
               <span className="pairing-expired-icon"><QrCode size={30} /></span>
               <div className="pairing-details">
@@ -238,14 +275,14 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
         <>
           <section className="settings-group">
             <h2>Pair a new device</h2>
-            <p className="settings-group-description">Scan the QR code or copy the text pairing code. Paired devices reconnect automatically whenever AL-Dafter is open.</p>
+            <p className="settings-group-description" dir="auto">Scan the QR code or copy the text pairing code. Paired devices reconnect automatically whenever AL-Dafter is open.</p>
             <div className="pairing-card">
               {qrDataUrl ? <img src={qrDataUrl} alt="AL-Dafter private sync pairing QR code" /> : <span className="pairing-expired-icon"><QrCode size={30} /></span>}
               <div className="pairing-details">
-                <strong>Private sync room</strong>
-                <p>Room ID: <code dir="ltr">{room.roomId}</code></p>
+                <strong dir="auto">Private sync room</strong>
+                <p dir="auto">Room ID: <code dir="ltr">{room.roomId}</code></p>
                 <code dir="ltr">{pairingCode}</code>
-                <small>This code contains the encryption key. Anyone with it can join this sync room.</small>
+                <small dir="auto">This code contains the encryption key. Anyone with it can join this sync room.</small>
                 <button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(pairingCode).then(() => onNotice('Pairing code copied.')).catch(() => onError('Could not copy the pairing code.'))}><Copy size={15} />Copy pairing code</button>
               </div>
             </div>
@@ -257,30 +294,55 @@ export function P2PSyncPanel({ settings, status, onSettings, onReconnect, onForc
 
           <section className="settings-group">
             <h2>Connected devices</h2>
-            <p className="settings-group-description">Peers are discovered through encrypted WebRTC signaling and connect directly.</p>
-            <div className="device-list">
-              <article className="device-card">
-                <div className="device-card-header">
-                  <span className="device-icon"><Monitor size={19} /></span>
-                  <div className="device-identity"><strong>This device</strong><span>Local workspace · Online</span></div>
-                  <span className="sync-status-pill is-compact" title="This device"><span className="sync-status-dot" style={{ background: '#4b9b6f' }} /></span>
+            <p className="settings-group-description" dir="auto">
+              {status.peers > 0
+                ? `${status.peers} paired ${status.peers === 1 ? 'peer' : 'peers'} online — connected directly via encrypted WebRTC.`
+                : 'Peers are discovered through encrypted WebRTC signaling and connect directly.'}
+            </p>
+            {(() => {
+              const localInfo = detectLocalDeviceInfo();
+              const localSubtitle = `${formatDeviceLabel(localInfo.kind, localInfo.platform)} · Online`;
+              const remotePeers = buildPeerDisplayList(status.peerDevices, status.peers);
+              return (
+                <div className="device-list">
+                  <article className="device-card" data-device-kind={localInfo.kind}>
+                    <div className="device-card-header">
+                      <span className="device-icon"><DeviceKindIcon kind={localInfo.kind} /></span>
+                      <div className="device-identity"><strong dir="auto">This device</strong><span dir="ltr">{localSubtitle}</span></div>
+                      <span className="sync-status-pill is-compact" title="This device"><span className="sync-status-dot" style={{ background: '#4b9b6f' }} /></span>
+                    </div>
+                    <div className="device-card-footer" dir="ltr">Room {room.roomId}</div>
+                  </article>
+                  {remotePeers.length === 0 ? (
+                    <article className="device-card" data-device-kind="waiting">
+                      <div className="device-card-header">
+                        <span className="device-icon"><Wifi size={19} /></span>
+                        <div className="device-identity"><strong dir="auto">Waiting for paired peers</strong><span dir="auto">{status.lastSyncedAt ? `Last synchronized ${new Date(status.lastSyncedAt).toLocaleTimeString()}` : 'No peer update received yet'}</span></div>
+                        <SyncStatusPill status={status} compact />
+                      </div>
+                      <div className="device-card-footer" dir="ltr">AES-256-GCM · PBKDF2 · WebRTC</div>
+                    </article>
+                  ) : remotePeers.map((peer) => (
+                    <article className="device-card" key={peer.peerId} data-device-kind={peer.kind}>
+                      <div className="device-card-header">
+                        <span className="device-icon"><DeviceKindIcon kind={peer.kind} /></span>
+                        <div className="device-identity">
+                          <strong dir="ltr">{peer.displayLabel}</strong>
+                          <span dir="auto">{status.lastSyncedAt ? `Encrypted peer · Synced ${new Date(status.lastSyncedAt).toLocaleTimeString()}` : 'Encrypted peer · Online'}</span>
+                        </div>
+                        <SyncStatusPill status={status} compact />
+                      </div>
+                      <div className="device-card-footer" dir="ltr">AES-256-GCM · PBKDF2 · WebRTC</div>
+                    </article>
+                  ))}
                 </div>
-                <div className="device-card-footer">Room {room.roomId}</div>
-              </article>
-              <article className="device-card">
-                <div className="device-card-header">
-                  <span className="device-icon"><Smartphone size={19} /></span>
-                  <div className="device-identity"><strong>{status.peers > 0 ? `${status.peers} paired ${status.peers === 1 ? 'peer' : 'peers'} online` : 'Waiting for paired peers'}</strong><span>{status.lastSyncedAt ? `Last synchronized ${new Date(status.lastSyncedAt).toLocaleTimeString()}` : 'No peer update received yet'}</span></div>
-                  <SyncStatusPill status={status} compact />
-                </div>
-                <div className="device-card-footer">AES-256-GCM · PBKDF2 · WebRTC</div>
-              </article>
-            </div>
+              );
+            })()}
           </section>
 
           <section className="settings-group">
             <h2>Unpair / reset sync room</h2>
-            <p className="settings-group-description">Disconnect this device without deleting local pages. Create a new room after unpairing if needed.</p>
+            <p className="settings-group-description" dir="auto">Disconnect this device without deleting local pages. Create a new room after unpairing if needed.</p>
             <div className="settings-actions-row"><button type="button" className={confirmUnpair ? 'danger-button' : 'secondary-button'} disabled={busy} onClick={() => void unpair()}><Unplug size={15} />{confirmUnpair ? 'Confirm unpair' : 'Unpair room'}</button></div>
           </section>
         </>

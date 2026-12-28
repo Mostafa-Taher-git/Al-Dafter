@@ -38,14 +38,14 @@ test('block handle menu opens with the full Notion action set and runs every act
     for (const label of ['Turn into', 'Color', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
       await expect(menu.getByText(label, { exact: true })).toBeVisible();
     }
-    await expect(menu.locator('.notion-block-menu-footer')).toContainText('Last edited');
+    await expect(menu.locator('.ws-block-menu-footer')).toContainText('Last edited');
 
     // Block grip menu omits the redundant Search actions box.
-    await expect(menu.locator('.notion-block-menu-search, input')).toHaveCount(0);
+    await expect(menu.locator('.ws-block-menu-search, input')).toHaveCount(0);
 
     // Text and background colors apply and survive a reload.
     await menu.getByText('Color', { exact: true }).hover();
-    const colorMenu = page.locator('.notion-color-submenu');
+    const colorMenu = page.locator('.ws-color-submenu');
     await expect(colorMenu).toBeVisible();
     await colorMenu.getByRole('menuitem', { name: 'Red text', exact: true }).click();
     await openHandleMenu(page);
@@ -68,7 +68,7 @@ test('block handle menu opens with the full Notion action set and runs every act
     // Move to opens the clean hierarchical Move page to... card (no Top/Up/Down/Bottom clutter).
     await openHandleMenu(page);
     await menu.getByText('Move to', { exact: true }).click();
-    const moveSubmenu = page.locator('.notion-move-submenu');
+    const moveSubmenu = page.locator('.ws-move-submenu');
     await expect(moveSubmenu).toBeVisible();
     await expect(moveSubmenu.getByPlaceholder('Move page to...')).toBeVisible();
     await expect(moveSubmenu.getByText('Within this page', { exact: true })).toHaveCount(0);
@@ -160,7 +160,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
       await expect(grip).toBeVisible();
       const gripRect = (await grip.boundingBox())!;
       await grip.click();
-      const menu = page.locator('.notion-block-menu');
+      const menu = page.locator('.ws-block-menu');
       await expect(menu).toBeVisible();
       await page.waitForTimeout(180);
       const menuRect = (await menu.boundingBox())!;
@@ -175,7 +175,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
     // Flyouts open beside the parent item without resizing the parent menu.
     await page.locator('.bn-inline-content').first().hover();
     await page.locator('.bn-side-menu .bn-button').last().click();
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     await expect(menu).toBeVisible();
     const heightBefore = (await menu.boundingBox())!.height;
     const turnItem = menu.getByRole('menuitem', { name: /Turn into/ });
@@ -195,7 +195,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
     // Footer is three stacked lines, not one crammed line.
     await page.locator('.bn-inline-content').first().hover();
     await page.locator('.bn-side-menu .bn-button').last().click();
-    const footerLines = await page.locator('.notion-block-menu-footer > span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().toJSON()));
+    const footerLines = await page.locator('.ws-block-menu-footer > span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().toJSON()));
     expect(footerLines.length).toBeGreaterThanOrEqual(3);
     for (let index = 1; index < footerLines.length; index += 1) {
       expect(footerLines[index]!.y).toBeGreaterThan(footerLines[index - 1]!.y);
@@ -208,7 +208,7 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
         await page.locator('.bn-inline-content').first().click();
         await page.keyboard.press('Control+a');
         await page.locator('.bn-side-menu .bn-button').last().click();
-        await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Turn into/ }).hover();
+        await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Turn into/ }).hover();
         await page.locator('.bn-drag-handle-submenu').getByRole('menuitem', { name: 'Heading 1', exact: true }).click();
         await expect(page.locator('h1.bn-inline-content')).toHaveCount(1);
         await page.keyboard.press('Escape');
@@ -260,7 +260,7 @@ test('target block highlights while open and callout Edit icon persists', async 
     await page.locator('.bn-inline-content').first().hover();
     const gripCollapsed = (await page.locator('.bn-side-menu .bn-button').last().boundingBox())!;
     await page.locator('.bn-side-menu .bn-button').last().click();
-    const menuCollapsed = (await page.locator('.notion-block-menu').boundingBox())!;
+    const menuCollapsed = (await page.locator('.ws-block-menu').boundingBox())!;
     expect(menuCollapsed.x).toBeGreaterThanOrEqual(0);
     expect(Math.abs(menuCollapsed.y - gripCollapsed.y)).toBeLessThanOrEqual(10);
     await page.keyboard.press('Escape');
@@ -272,16 +272,16 @@ test('target block highlights while open and callout Edit icon persists', async 
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('/callout');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Callout' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'Callout' }).first().click();
     const callout = page.locator('.callout-block').first();
     await expect(callout).toBeVisible();
     await callout.locator('.callout-icon').hover();
     await page.locator('.bn-side-menu .bn-button').last().click();
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('.notion-block-menu-type')).toHaveText('Callout');
+    await expect(menu.locator('.ws-block-menu-type')).toHaveText('Callout');
     await menu.getByRole('menuitem', { name: /Edit icon/ }).click();
-    const iconFlyout = page.locator('.notion-callout-flyout');
+    const iconFlyout = page.locator('.ws-callout-flyout');
     await expect(iconFlyout).toBeVisible();
     await iconFlyout.getByRole('menuitem', { name: '🔥' }).click();
     await expect(callout.locator('.callout-icon')).toHaveText('🔥');
@@ -314,7 +314,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
 
     const turnInto = async (label: string, index = 0): Promise<void> => {
       await openHandleMenu(page, index);
-      const menu = page.locator('.notion-block-menu');
+      const menu = page.locator('.ws-block-menu');
       await menu.getByRole('menuitem', { name: /Turn into/ }).click();
       const flyout = page.locator('.bn-drag-handle-submenu').first();
       await expect(flyout).toBeVisible();
@@ -324,7 +324,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
 
     // Notion order inside the flyout: Page/Page in after Heading 4, 2 columns before Divider.
     await openHandleMenu(page);
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Turn into/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Turn into/ }).click();
     const orderFlyout = page.locator('.bn-drag-handle-submenu').first();
     await expect(orderFlyout).toBeVisible();
     const labels = await orderFlyout.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.textContent?.trim() ?? ''));
@@ -336,7 +336,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
     expect(indexOf('2 columns')).toBeLessThan(indexOf('Divider'));
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
 
     // Heading 4 persists across a reload.
     await turnInto('Heading 4');
@@ -400,7 +400,7 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     await page.waitForTimeout(300);
 
     await openHandleMenu(page);
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     await menu.getByRole('menuitem', { name: /Turn into/ }).click();
     const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
     await expect(turnFlyout).toBeVisible();
@@ -410,7 +410,7 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     const itemRect = (await pageInItem.boundingBox())!;
     const turnRect = (await turnFlyout.evaluate((element) => element.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect().toJSON())) as DOMRect;
     await pageInItem.click();
-    const pageInFlyout = page.locator('.notion-pagein-flyout');
+    const pageInFlyout = page.locator('.ws-pagein-flyout');
     await expect(pageInFlyout).toBeVisible();
     await page.waitForTimeout(250);
     const pickerRect = (await pageInFlyout.evaluate((element) => element.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect().toJSON())) as DOMRect;
@@ -465,13 +465,13 @@ test('multi-block selection: header count, homogeneous gate, duplicate and delet
       await page.locator('.bn-inline-content').nth(second).click();
       await page.keyboard.up('Shift');
     };
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     const outerCount = (): Promise<number> => page.locator('.bn-block-outer').count();
     const openMenuOn = async (index: number): Promise<number> => {
       await page.locator('.bn-block-outer').nth(index).hover({ position: { x: 4, y: 8 } });
       await page.locator('.bn-side-menu .bn-button').last().click();
       await expect(menu).toBeVisible();
-      const label = await menu.locator('.notion-block-menu-type').innerText();
+      const label = await menu.locator('.ws-block-menu-type').innerText();
       const count = Number(label.split(' ')[0]);
       expect(label).toMatch(/^\d+ blocks$/i);
       expect(count).toBeGreaterThan(1);
@@ -520,7 +520,7 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
     await page.waitForTimeout(250);
 
     await openHandleMenu(page, 0);
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     await expect(menu).toBeVisible();
 
     // Opening the menu by click must not leave a stuck focus ring on the first item.
@@ -529,24 +529,24 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
 
     // Hover Color -> opens Color flyout; hover Delete -> closes Color flyout cleanly.
     await menu.getByRole('menuitem', { name: /Color/ }).hover();
-    await expect(page.locator('.notion-color-submenu')).toBeVisible();
+    await expect(page.locator('.ws-color-submenu')).toBeVisible();
     await menu.getByRole('menuitem', { name: /Delete/ }).hover();
-    await expect(page.locator('.notion-color-submenu')).toHaveCount(0);
+    await expect(page.locator('.ws-color-submenu')).toHaveCount(0);
 
     // Hover Move to -> opens Move to flyout; hover Comment -> closes Move to flyout cleanly.
     await menu.getByRole('menuitem', { name: /Move to/ }).hover();
-    await expect(page.locator('.notion-move-submenu')).toBeVisible();
+    await expect(page.locator('.ws-move-submenu')).toBeVisible();
     await menu.getByRole('menuitem', { name: /Comment/ }).hover();
-    await expect(page.locator('.notion-move-submenu')).toHaveCount(0);
+    await expect(page.locator('.ws-move-submenu')).toHaveCount(0);
 
     // Hover Turn into -> Page in -> hover Heading 1 closes Page in while keeping Turn into open -> hover Duplicate closes Turn into.
     await menu.getByRole('menuitem', { name: /Turn into/ }).hover();
     const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
     await expect(turnFlyout).toBeVisible();
     await turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true }).hover();
-    await expect(page.locator('.notion-pagein-flyout')).toBeVisible();
+    await expect(page.locator('.ws-pagein-flyout')).toBeVisible();
     await turnFlyout.getByRole('menuitem', { name: 'Heading 1', exact: true }).hover();
-    await expect(page.locator('.notion-pagein-flyout')).toHaveCount(0);
+    await expect(page.locator('.ws-pagein-flyout')).toHaveCount(0);
     await expect(turnFlyout).toBeVisible();
     await menu.getByRole('menuitem', { name: /Duplicate/ }).hover();
     await expect(page.locator('.bn-drag-handle-submenu')).toHaveCount(0);
@@ -554,7 +554,7 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
     // Diagonal movement from Color toward a lower swatch across sibling items keeps Color open.
     const colorTrigger = menu.getByRole('menuitem', { name: /Color/ });
     await colorTrigger.hover();
-    const colorFlyout = page.locator('.notion-color-submenu');
+    const colorFlyout = page.locator('.ws-color-submenu');
     await expect(colorFlyout).toBeVisible();
     const triggerBox = (await colorTrigger.boundingBox())!;
     const greenRow = colorFlyout.getByRole('menuitem', { name: /Green background/ });
@@ -563,7 +563,7 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
     await page.mouse.move(greenBox.x + 24, greenBox.y + greenBox.height * 0.5, { steps: 10 });
     await expect(colorFlyout).toBeVisible();
     await greenRow.click();
-    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
   } finally {
     await app?.close();
     removeTestDir(dataDir);

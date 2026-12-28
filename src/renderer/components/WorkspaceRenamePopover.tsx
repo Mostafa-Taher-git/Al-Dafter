@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 
-export interface NotionRenamePopoverProps {
+export interface WorkspaceRenamePopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchor?: Element | { getBoundingClientRect: () => DOMRect } | null;
@@ -22,7 +22,7 @@ export interface NotionRenamePopoverProps {
  * compact rounded bar with clickable icon picker button + full-width selected text input.
  * Distinct from clicking the title text directly (which edits inline).
  */
-export function NotionRenamePopover({
+export function WorkspaceRenamePopover({
   open,
   onOpenChange,
   anchor,
@@ -34,7 +34,7 @@ export function NotionRenamePopover({
   onSelectIcon,
   onRemoveIcon,
   onError,
-}: NotionRenamePopoverProps): React.ReactElement {
+}: WorkspaceRenamePopoverProps): React.ReactElement {
   const [draft, setDraft] = useState(value);
   const [iconOpen, setIconOpen] = useState(false);
   const iconButtonRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +69,7 @@ export function NotionRenamePopover({
 
   return (
     <>
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={(next) => {
           if (!next) {
@@ -79,7 +79,7 @@ export function NotionRenamePopover({
           onOpenChange(next);
         }}
         anchor={anchor ?? undefined}
-        className="notion-rename-popover"
+        className="ws-rename-popover"
         role="dialog"
         ariaLabel={ariaLabel}
         side="bottom"
@@ -95,12 +95,12 @@ export function NotionRenamePopover({
           if (iconOpen) event.preventDefault();
         }}
       >
-        <div className="notion-rename-bar">
+        <div className="ws-rename-bar">
           {onSelectIcon && (
             <button
               ref={iconButtonRef}
               type="button"
-              className="notion-rename-icon-btn"
+              className="ws-rename-icon-btn"
               aria-label="Change icon"
               title="Change icon"
               onClick={() => setIconOpen((curr) => !curr)}
@@ -110,7 +110,7 @@ export function NotionRenamePopover({
           )}
           <input
             ref={inputRef}
-            className="notion-rename-input"
+            className="ws-rename-input"
             dir="auto"
             value={draft}
             placeholder={placeholder}
@@ -129,7 +129,7 @@ export function NotionRenamePopover({
             }}
           />
         </div>
-      </NotionPopover>
+      </WorkspacePopover>
       {open && iconOpen && onSelectIcon && (
         <IconPicker
           ariaLabel="Choose icon"

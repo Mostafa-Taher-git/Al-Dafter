@@ -7,7 +7,7 @@ import { api } from '../api';
 import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
 import { CommentReactions, ReactionPicker } from './Reactions';
-import { NotionPopover, NotionTooltip } from './RadixUI';
+import { WorkspacePopover, WorkspaceTooltip } from './RadixUI';
 
 export const COMMENTS_CHANGED_EVENT = 'al-dafter:comments-changed';
 const PAGE_NOTIFY_CHANGED_EVENT = 'al-dafter:page-notify-changed';
@@ -65,7 +65,7 @@ function PageNotifyBell({ pageId }: { pageId: string }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = usePageNotifyMode(pageId);
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={setOpen}
       className="discussions-notify-popover"
@@ -106,7 +106,7 @@ function PageNotifyBell({ pageId }: { pageId: string }): React.ReactElement {
         <span>Replies and @mentions</span>
         {mode === 'mentions' && <Check size={14} />}
       </button>
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }
 
@@ -164,7 +164,7 @@ export function DiscussionsPopover({
   const letter = profileName.trim().charAt(0).toUpperCase() || 'M';
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={setOpen}
       className="discussions-popover"
@@ -233,7 +233,7 @@ export function DiscussionsPopover({
           </button>
         </div>
       )}
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }
 
@@ -394,17 +394,17 @@ export function CommentsPanel({
   return (
     <aside className="discussions-panel" aria-label="Discussions">
       <div className="discussions-top-bar">
-        <NotionTooltip label="Close panel" shortcut="Ctrl+⇧+\" side="bottom">
+        <WorkspaceTooltip label="Close panel" shortcut="Ctrl+⇧+\" side="bottom">
           <button type="button" className="icon-button small" onClick={onClose} aria-label="Close panel">
             <ChevronsRight size={17} />
           </button>
-        </NotionTooltip>
+        </WorkspaceTooltip>
       </div>
 
       <header className="discussions-header">
         <strong>Discussions</strong>
         <div className="discussions-header-actions">
-          <NotionPopover
+          <WorkspacePopover
             open={filterOpen}
             onOpenChange={setFilterOpen}
             className="discussions-filter-popover"
@@ -447,7 +447,7 @@ export function CommentsPanel({
                 <span>Resolved</span>
               </label>
             </div>
-          </NotionPopover>
+          </WorkspacePopover>
           <PageNotifyBell pageId={pageId} />
         </div>
       </header>
@@ -507,7 +507,7 @@ export function CommentsPanel({
                     >
                       <Check size={13} />
                     </button>
-                    <NotionPopover
+                    <WorkspacePopover
                       open={menuId === comment.id}
                       onOpenChange={(next) => setMenuId(next ? comment.id : null)}
                       className="topbar-popover comment-menu"
@@ -528,7 +528,7 @@ export function CommentsPanel({
                       <button type="button" role="menuitem" className="danger-menu-item" onClick={() => void remove(comment.id)}>
                         <Trash2 size={14} />Delete
                       </button>
-                    </NotionPopover>
+                    </WorkspacePopover>
                   </div>
                 )}
               </div>

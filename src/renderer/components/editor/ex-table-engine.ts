@@ -11,13 +11,13 @@ import type {
   DatabaseNumberFormat,
   DatabaseNumberShowAs,
   DatabaseOptionSort,
-  NotionOptionColor,
+  OptionColor,
 } from '../../../shared/types.js';
 import {
   VALID_DATE_FORMATS,
   VALID_NUMBER_FORMATS,
   VALID_OPTION_COLORS,
-  formatNotionNumber,
+  formatPropertyNumber,
 } from '../../../shared/property-format.js';
 import { sanitizeIconValue } from '../../../shared/emoji-filter.js';
 
@@ -43,12 +43,12 @@ export interface ExTableColumn {
   description?: string;
   width?: number;
   options?: string[];
-  optionColors?: Record<string, NotionOptionColor>;
+  optionColors?: Record<string, OptionColor>;
   optionSort?: DatabaseOptionSort;
   numberFormat?: DatabaseNumberFormat;
   decimalPlaces?: number;
   showAs?: DatabaseNumberShowAs;
-  barColor?: NotionOptionColor;
+  barColor?: OptionColor;
   barDivideBy?: number;
   barShowNumber?: boolean;
   dateFormat?: DatabaseDateFormat;
@@ -193,12 +193,12 @@ function sanitizeSheet(raw: Partial<ExTableSheet>, fallbackId: string, fallbackN
         .map((col) => {
           const safeIcon = typeof col.icon === 'string' ? sanitizeIconValue(col.icon.trim()).slice(0, 80) : '';
           const description = typeof col.description === 'string' && col.description.trim() ? col.description.trim().slice(0, 500) : undefined;
-          let optionColors: Record<string, NotionOptionColor> | undefined;
+          let optionColors: Record<string, OptionColor> | undefined;
           if (col.optionColors && typeof col.optionColors === 'object' && !Array.isArray(col.optionColors)) {
-            const cleaned: Record<string, NotionOptionColor> = {};
+            const cleaned: Record<string, OptionColor> = {};
             for (const [k, v] of Object.entries(col.optionColors).slice(0, 60)) {
               if (typeof k === 'string' && k.trim() && typeof v === 'string' && VALID_OPTION_COLORS.has(v)) {
-                cleaned[k.trim().slice(0, 100)] = v as NotionOptionColor;
+                cleaned[k.trim().slice(0, 100)] = v as OptionColor;
               }
             }
             if (Object.keys(cleaned).length > 0) optionColors = cleaned;
@@ -207,7 +207,7 @@ function sanitizeSheet(raw: Partial<ExTableSheet>, fallbackId: string, fallbackN
           const numberFormat = typeof col.numberFormat === 'string' && VALID_NUMBER_FORMATS.has(col.numberFormat) ? col.numberFormat as DatabaseNumberFormat : undefined;
           const decimalPlaces = typeof col.decimalPlaces === 'number' && Number.isInteger(col.decimalPlaces) && col.decimalPlaces >= 0 && col.decimalPlaces <= 4 ? col.decimalPlaces : undefined;
           const showAs = col.showAs === 'number' || col.showAs === 'bar' || col.showAs === 'ring' ? col.showAs : undefined;
-          const barColor = typeof col.barColor === 'string' && VALID_OPTION_COLORS.has(col.barColor) ? col.barColor as NotionOptionColor : undefined;
+          const barColor = typeof col.barColor === 'string' && VALID_OPTION_COLORS.has(col.barColor) ? col.barColor as OptionColor : undefined;
           const barDivideBy = typeof col.barDivideBy === 'number' && Number.isFinite(col.barDivideBy) && col.barDivideBy > 0 ? Math.min(1_000_000_000, col.barDivideBy) : undefined;
           const barShowNumber = typeof col.barShowNumber === 'boolean' ? col.barShowNumber : undefined;
           const dateFormat = typeof col.dateFormat === 'string' && VALID_DATE_FORMATS.has(col.dateFormat) ? col.dateFormat as DatabaseDateFormat : undefined;
@@ -1003,7 +1003,7 @@ export function formatEvaluatedCell(
   if (typeof val === 'boolean') return val ? 'TRUE' : 'FALSE';
   if (typeof val === 'number') {
     if (options?.numberFormat) {
-      return formatNotionNumber(val, { format: options.numberFormat, decimalPlaces: options.decimalPlaces });
+      return formatPropertyNumber(val, { format: options.numberFormat, decimalPlaces: options.decimalPlaces });
     }
     if (colType === 'currency') {
       const decimals = options?.decimalPlaces ?? 2;

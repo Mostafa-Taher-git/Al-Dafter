@@ -170,7 +170,7 @@ html[data-mobile='true'] .icon-picker.is-mobile-sheet { max-height: min(76vh, 76
 html[data-mobile='true'] .sidebar-popover.is-mobile-sheet { padding: 8px 10px max(12px, env(safe-area-inset-bottom)); }
 html[data-mobile='true'] .property-editor.is-mobile-sheet { padding: 12px 14px max(16px, env(safe-area-inset-bottom)); gap: 10px; }
 html[data-mobile='true'] .property-editor.is-mobile-sheet input,
-html[data-mobile='true'] .property-editor.is-mobile-sheet .notion-select-trigger,
+html[data-mobile='true'] .property-editor.is-mobile-sheet .ws-select-trigger,
 html[data-mobile='true'] .property-editor.is-mobile-sheet .property-type-item,
 html[data-mobile='true'] .property-editor.is-mobile-sheet .property-editor-actions button { min-height: 40px; }
 html[data-mobile='true'] .date-cell-popover.is-mobile-sheet { padding: 12px 12px max(16px, env(safe-area-inset-bottom)); gap: 8px; }
@@ -204,7 +204,7 @@ html[data-mobile='true'] .timeline-toolbar { flex-wrap: nowrap; overflow-x: auto
 html[data-mobile='true'] .timeline-toolbar::-webkit-scrollbar { display: none; }
 html[data-mobile='true'] .timeline-toolbar > div { flex: 0 0 auto; }
 html[data-mobile='true'] .timeline-toolbar button,
-html[data-mobile='true'] .timeline-toolbar .notion-select-trigger,
+html[data-mobile='true'] .timeline-toolbar .ws-select-trigger,
 html[data-mobile='true'] .calendar-toolbar button,
 html[data-mobile='true'] .board-new-page,
 html[data-mobile='true'] .list-new-page,
@@ -222,7 +222,7 @@ html[data-mobile='true'] .sidebar-search kbd,
 html[data-mobile='true'] kbd.shortcut-hint { display: none !important; }
 /* Mobile uses MobileEditorToolbar above the keyboard; suppress desktop floating formatting toolbar. */
 html[data-mobile='true'] .bn-formatting-toolbar,
-html[data-mobile='true'] .notion-formatting-toolbar { display: none !important; }
+html[data-mobile='true'] .ws-formatting-toolbar { display: none !important; }
 
 /* ---------- Make ALL hover-only desktop actions reachable on touch! ---------- */
 html[data-mobile='true'] .tree-actions { display: flex; gap: 2px; }
@@ -392,13 +392,13 @@ html[data-mobile='true'] .doc-file-inline-title { min-width: 120px; }
 }
 
 /* ---------- v0.21.0: Mobile Touch Sheets for Property Menu, Row Menu, Rename & Move To ---------- */
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet,
-html[data-mobile='true'] .notion-row-menu.is-mobile-sheet,
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet,
+html[data-mobile='true'] .ws-row-menu.is-mobile-sheet,
 html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet,
 html[data-mobile='true'] .database-title-menu.is-mobile-sheet,
 html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet,
-html[data-mobile='true'] .notion-move-popover.is-mobile-sheet,
-html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet,
+html[data-mobile='true'] .ws-move-popover.is-mobile-sheet,
+html[data-mobile='true'] .ws-rename-popover.is-mobile-sheet,
 html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet {
   width: min(560px, calc(100vw - 16px));
   max-height: min(76dvh, calc(var(--vvh, 100dvh) - 48px));
@@ -409,11 +409,11 @@ html[data-mobile='true'].is-ime-open .is-mobile-sheet {
   bottom: calc(var(--kb-inset, 0px) + 8px) !important;
   max-height: calc(var(--vvh, 100dvh) - 16px) !important;
 }
-html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet {
+html[data-mobile='true'] .ws-rename-popover.is-mobile-sheet {
   bottom: calc(var(--kb-inset, 0px) + 10px) !important;
   max-height: min(46dvh, calc(var(--vvh, 100dvh) - 24px)) !important;
 }
-html[data-mobile='true'] .notion-move-popover.is-mobile-sheet,
+html[data-mobile='true'] .ws-move-popover.is-mobile-sheet,
 html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet {
   bottom: calc(var(--kb-inset, 0px) + 8px) !important;
   max-height: min(76dvh, calc(var(--vvh, 100dvh) - 24px)) !important;
@@ -421,43 +421,43 @@ html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet {
 html[data-mobile='true'] .mobile-sheet-backdrop ~ .mobile-sheet-backdrop {
   background: rgb(0 0 0 / 22%);
 }
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-item,
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-edit-select-row,
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-dropdown-item,
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-color-row,
-html[data-mobile='true'] .notion-row-menu.is-mobile-sheet .notion-block-menu-item,
-html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet .notion-block-menu-item,
-html[data-mobile='true'] .database-title-menu.is-mobile-sheet .notion-block-menu-item,
-html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet .notion-block-menu-item,
-html[data-mobile='true'] .notion-move-popover.is-mobile-sheet .notion-move-row-btn,
-html[data-mobile='true'] .prop-mobile-inline-sub .notion-move-row-btn {
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-menu-item,
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-edit-select-row,
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-dropdown-item,
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-color-row,
+html[data-mobile='true'] .ws-row-menu.is-mobile-sheet .ws-block-menu-item,
+html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet .ws-block-menu-item,
+html[data-mobile='true'] .database-title-menu.is-mobile-sheet .ws-block-menu-item,
+html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet .ws-block-menu-item,
+html[data-mobile='true'] .ws-move-popover.is-mobile-sheet .ws-move-row-btn,
+html[data-mobile='true'] .prop-mobile-inline-sub .ws-move-row-btn {
   min-height: 44px;
   height: auto;
   padding-top: 8px;
   padding-bottom: 8px;
   font-size: 14.5px;
 }
-html[data-mobile='true'] .notion-move-caret {
+html[data-mobile='true'] .ws-move-caret {
   flex: 0 0 36px;
   min-width: 36px;
   min-height: 36px;
   width: 36px;
   height: 36px;
 }
-html[data-mobile='true'] .notion-move-caret-spacer {
+html[data-mobile='true'] .ws-move-caret-spacer {
   flex: 0 0 36px;
   width: 36px;
 }
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-header-bar { padding: 4px 6px; }
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-icon-btn,
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-info-btn,
-html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet .notion-rename-icon-btn {
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-menu-header-bar { padding: 4px 6px; }
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-menu-icon-btn,
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-menu-info-btn,
+html[data-mobile='true'] .ws-rename-popover.is-mobile-sheet .ws-rename-icon-btn {
   min-width: 40px;
   min-height: 40px;
   width: 40px;
   height: 40px;
 }
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-option-more-btn {
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-option-more-btn {
   flex: 0 0 36px;
   min-width: 36px;
   min-height: 36px;
@@ -466,11 +466,11 @@ html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-option-more-btn
   border-radius: 8px;
   align-self: center;
 }
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-name-input,
-html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-option-create-input,
-html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet .notion-rename-input,
-html[data-mobile='true'] .notion-move-popover.is-mobile-sheet .notion-move-search-wrap,
-html[data-mobile='true'] .prop-mobile-inline-sub .notion-move-search-wrap {
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-menu-name-input,
+html[data-mobile='true'] .ws-prop-menu.is-mobile-sheet .prop-option-create-input,
+html[data-mobile='true'] .ws-rename-popover.is-mobile-sheet .ws-rename-input,
+html[data-mobile='true'] .ws-move-popover.is-mobile-sheet .ws-move-search-wrap,
+html[data-mobile='true'] .prop-mobile-inline-sub .ws-move-search-wrap {
   min-height: 42px;
   font-size: 15px;
 }

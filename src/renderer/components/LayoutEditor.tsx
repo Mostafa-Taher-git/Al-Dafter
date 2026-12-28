@@ -3,8 +3,8 @@ import { ChevronDown, Plus, Search } from 'lucide-react';
 import type { DatabaseColumn, DatabaseColumnType, DatabaseRecord, DatabaseRowRecord, PageLayout, PagePatch, PagePropertyLayout, PageRecord } from '../../shared/types.js';
 import { normalizePageLayout } from '../../shared/types.js';
 import { api } from '../api';
-import { NotionSelect } from './NotionSelect';
-import { NotionPopover } from './RadixUI';
+import { WorkspaceSelect } from './WorkspaceSelect';
+import { WorkspacePopover } from './RadixUI';
 import { PageIcon } from './PageIcon';
 import { shouldAutoFocusInput } from '../viewport';
 
@@ -367,7 +367,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
           </div>
           <div className="layout-settings-group">Options</div>
           <label className="layout-field"><span>Inline comments</span>
-            <NotionSelect
+            <WorkspaceSelect
               aria-label="Inline comments"
               value={draft.inlineCommentsMode ?? (draft.inlineComments ? 'default' : 'off')}
               onChange={(event) => {
@@ -378,7 +378,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
               <option value="default">Default</option>
               <option value="minimal">Minimal</option>
               <option value="off">Off</option>
-            </NotionSelect>
+            </WorkspaceSelect>
           </label>
           {optionToggle('Page discussions', draft.discussions !== 'off', () => change('discussions', draft.discussions !== 'off' ? 'off' : 'expanded'))}
           {optionToggle('Property icons', draft.propertyIcons, () => change('propertyIcons', !draft.propertyIcons))}
@@ -399,39 +399,39 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             {optionToggle('Page description', draft.showDescription, () => change('showDescription', !draft.showDescription))}
             <div className="layout-settings-group">Modules</div>
             <label className="layout-field"><span>Backlinks</span>
-              <NotionSelect aria-label="Backlinks" value={draft.backlinks} onChange={(event) => change('backlinks', event.target.value as PageLayout['backlinks'])}>
+              <WorkspaceSelect aria-label="Backlinks" value={draft.backlinks} onChange={(event) => change('backlinks', event.target.value as PageLayout['backlinks'])}>
                 <option value="popover">Popover</option>
                 <option value="expanded">Expanded</option>
                 <option value="off">Off</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
             <label className="layout-field"><span>Subpages</span>
-              <NotionSelect aria-label="Subpages" value={draft.subpages} onChange={(event) => change('subpages', event.target.value as PageLayout['subpages'])}>
+              <WorkspaceSelect aria-label="Subpages" value={draft.subpages} onChange={(event) => change('subpages', event.target.value as PageLayout['subpages'])}>
                 <option value="list">List</option>
                 <option value="off">Off</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
           </>
         )}
         {selected === 'properties' && (
           <>
             <label className="layout-field"><span>Property display</span>
-              <NotionSelect aria-label="Property display" value={draft.propertiesMode} onChange={(event) => change('propertiesMode', event.target.value as PageLayout['propertiesMode'])}>
+              <WorkspaceSelect aria-label="Property display" value={draft.propertiesMode} onChange={(event) => change('propertiesMode', event.target.value as PageLayout['propertiesMode'])}>
                 <option value="list">List</option>
                 <option value="pinned">Pinned</option>
                 <option value="hidden">Hidden</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
             <div className="layout-settings-group">Properties</div>
             {allColumns.length === 0 && <p className="layout-muted">No properties in this page.</p>}
             {orderedProperties().map(({ column, entry }, index, list) => (
               <div className="layout-property-row" key={column.id}>
                 <span className="layout-property-name">{PROPERTY_GLYPHS[column.type] ?? '◆'} {column.name}</span>
-                <NotionSelect aria-label={`Visibility for ${column.name}`} value={entry.visibility} onChange={(event) => updateProperty(column.id, { visibility: event.target.value as PagePropertyLayout['visibility'] })}>
+                <WorkspaceSelect aria-label={`Visibility for ${column.name}`} value={entry.visibility} onChange={(event) => updateProperty(column.id, { visibility: event.target.value as PagePropertyLayout['visibility'] })}>
                   <option value="always">Always show</option>
                   <option value="hideWhenEmpty">Hide when empty</option>
                   <option value="alwaysHide">Always hide</option>
-                </NotionSelect>
+                </WorkspaceSelect>
                 <button type="button" className={`layout-pin${entry.pinned ? ' is-active' : ''}`} aria-label={`${entry.pinned ? 'Unpin' : 'Pin'} ${column.name}`} aria-pressed={entry.pinned} title={entry.pinned ? 'Unpin from heading' : 'Pin to heading'} onClick={() => updateProperty(column.id, { pinned: !entry.pinned, mode: entry.pinned ? 'list' : 'pinned' })}>⚲</button>
                 <button type="button" aria-label={`Move ${column.name} up`} disabled={index === 0} onClick={() => moveProperty(column.id, -1)}>↑</button>
                 <button type="button" aria-label={`Move ${column.name} down`} disabled={index === list.length - 1} onClick={() => moveProperty(column.id, 1)}>↓</button>
@@ -443,11 +443,11 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         {selected === 'discussions' && (
           <>
             <label className="layout-field"><span>Discussions</span>
-              <NotionSelect aria-label="Discussions" value={draft.discussions} onChange={(event) => change('discussions', event.target.value as PageLayout['discussions'])}>
+              <WorkspaceSelect aria-label="Discussions" value={draft.discussions} onChange={(event) => change('discussions', event.target.value as PageLayout['discussions'])}>
                 <option value="expanded">Expanded</option>
                 <option value="minimal">Minimal</option>
                 <option value="off">Off</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
             <button type="button" className="layout-panel-move" onClick={() => moveSectionToPanel('discussions')} disabled={draft.panelSections.includes('discussions')}>Move to side panel</button>
           </>
@@ -472,7 +472,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             <PageIcon name={page.icon} size={18} />
             <strong className="layout-editor-title">{page.title || 'Untitled'}</strong>
           </span>
-          <NotionPopover
+          <WorkspacePopover
             open={previewOpen}
             onOpenChange={(open) => { setPreviewOpen(open); if (!open) setPreviewQuery(''); }}
             className="layout-preview-popover"
@@ -494,7 +494,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
               ))}
               {previewOptions.length === 0 && <span className="layout-muted">No matching pages.</span>}
             </div>
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
         <div className="layout-editor-actions">
           <button type="button" onClick={onCancel}>× Cancel</button>
@@ -502,7 +502,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             <button type="button" className="layout-apply" disabled={saving} onClick={() => void apply()}>
               ✓ {saving ? 'Applying…' : `Apply to ${applyMode === 'all' ? 'all pages' : 'this page'}`}
             </button>
-            <NotionPopover
+            <WorkspacePopover
               open={applyOpen}
               onOpenChange={setApplyOpen}
               className="layout-apply-menu"
@@ -512,7 +512,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             >
               <button type="button" role="menuitem" onClick={() => { setApplyMode('all'); setApplyOpen(false); }}>Apply to all pages</button>
               <button type="button" role="menuitem" onClick={() => { setApplyMode('page'); setApplyOpen(false); }}>Apply to this page</button>
-            </NotionPopover>
+            </WorkspacePopover>
           </div>
         </div>
       </header>
@@ -522,7 +522,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             <p className="layout-editor-hint">Drag sections with ⋮⋮ to reorder. Select a section to edit its module.</p>
             {canvasSections.map(renderSection)}
             <div className="layout-add-wrap">
-              <NotionPopover
+              <WorkspacePopover
                 open={addMenuOpen}
                 onOpenChange={(open) => { setAddMenuOpen(open); if (!open) setAddQuery(''); }}
                 className="layout-add-menu"
@@ -569,7 +569,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
                 {addSections.length === 0 && (!database || (addColumns.length === 0 && addTypes.length === 0)) && (
                   <span className="layout-muted" role="status">No matching items.</span>
                 )}
-              </NotionPopover>
+              </WorkspacePopover>
             </div>
           </div>
         </div>
@@ -579,7 +579,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         >
           <button type="button" className="layout-panel-collapse" aria-label={panelCollapsed ? 'Expand side panel' : 'Collapse side panel'}
             aria-expanded={!panelCollapsed} onClick={() => setPanelCollapsed((value) => !value)}>{panelCollapsed ? '«' : '»'}</button>
-          <NotionPopover
+          <WorkspacePopover
             open={panelPickerOpen}
             onOpenChange={setPanelPickerOpen}
             className="layout-panel-menu"
@@ -633,7 +633,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             {matchingPanelSections.length === 0 && (!database || (matchingColumns.length === 0 && matchingPropertyTypes.length === 0)) && (
               <span className="layout-muted" role="status">No matching properties.</span>
             )}
-          </NotionPopover>
+          </WorkspacePopover>
           <p className="layout-muted">Drop a property group or discussion section here to place it in the side panel.</p>
           {draft.panelSections.map((section) => (
             <div className="layout-panel-item" key={section}>

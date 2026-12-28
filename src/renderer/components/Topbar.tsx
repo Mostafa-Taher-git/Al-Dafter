@@ -10,7 +10,7 @@ import { MobileSidebarToggle } from './mobile/MobileSidebarToggle.js';
 import { MovePageDialog } from './MovePageDialog';
 import { PageAppearanceMenu } from './PageAppearanceMenu';
 import { DiscussionsPopover } from './CommentsPanel';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { editedLabel } from '../edited-label.js';
 import { useMobilePlatform } from '../viewport';
 import { pageAncestors, resolveSectionName } from '../workspace-helpers.js';
@@ -236,7 +236,7 @@ function BreadcrumbSegment({ page, pages, groups, childrenByParent, isCurrent, o
   const shown = siblings.slice(0, limit);
   const remaining = siblings.length - shown.length;
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={(next) => { setOpen(next); if (!next) setLimit(8); }}
       className="breadcrumb-menu-popover"
@@ -260,7 +260,7 @@ function BreadcrumbSegment({ page, pages, groups, childrenByParent, isCurrent, o
           <button type="button" className="breadcrumb-menu-more" onClick={() => setLimit((current) => current + 50)}>Show {Math.min(50, remaining)} more ({remaining})</button>
         )}
       </div>
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }
 
@@ -437,7 +437,7 @@ function TopbarBase({
             </>
           )}
           {isPage && (
-            <NotionPopover
+            <WorkspacePopover
               open={moreOpen}
               onOpenChange={setMoreOpen}
               className="topbar-popover more-popover"
@@ -503,7 +503,7 @@ function TopbarBase({
                   </>
                 );
               })()}
-            </NotionPopover>
+            </WorkspacePopover>
           )}
           {isPage && moveOpen && (
             <MovePageDialog page={page} pages={pages} onClose={closeMoveDialog} onMove={onMove} onError={onError} />

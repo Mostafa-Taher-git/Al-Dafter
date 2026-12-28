@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Image as ImageIcon, MoreHorizontal, Plus, Search, Upload } from 'lucide-react';
 import { uploadAsset, useAssetUrl } from '../assets';
 import { useCoverAlbum } from '../cover-album-context';
-import { NotionPopover } from './RadixUI';
+import { coverUrl } from './PageIcon';
+import { WorkspacePopover } from './RadixUI';
 
 function formatAddedDate(timestamp: number): string {
   if (!timestamp || !Number.isFinite(timestamp)) return '-';
@@ -16,7 +17,7 @@ function formatAddedDate(timestamp: number): string {
 function AlbumThumbnail({ cover, alt }: { cover: string; alt: string }): React.ReactElement {
   const isAsset = cover.startsWith('asset:');
   const resolved = useAssetUrl(isAsset ? cover : null);
-  const src = isAsset ? resolved : cover;
+  const src = isAsset ? resolved : coverUrl(cover);
   if (!src) return <div className="album-thumb-loading" aria-label={alt} />;
   return <img src={src} alt={alt} loading="lazy" />;
 }
@@ -90,7 +91,7 @@ export function WorkspaceAlbumPanel({ onError }: { onError: (message: string) =>
         <button type="button" className="icon-button small" aria-label={sortDir === 'desc' ? 'Sort oldest first' : 'Sort newest first'} title={sortDir === 'desc' ? 'Newest first' : 'Oldest first'} onClick={() => setSortDir((current) => current === 'desc' ? 'asc' : 'desc')}>
           {sortDir === 'desc' ? <ArrowDown size={14} /> : <ArrowUp size={14} />}
         </button>
-        <NotionPopover
+        <WorkspacePopover
           open={addOpen}
           onOpenChange={setAddOpen}
           className="album-add-menu"
@@ -105,7 +106,7 @@ export function WorkspaceAlbumPanel({ onError }: { onError: (message: string) =>
             <button type="button" onClick={() => void addFromLink()}>Add</button>
           </div>
           <span className="layout-muted">Or press Ctrl+V to paste an image.</span>
-        </NotionPopover>
+        </WorkspacePopover>
         <input ref={fileRef} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Upload cover to album" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void handleFile(file); }} />
       </div>
 
@@ -132,7 +133,7 @@ export function WorkspaceAlbumPanel({ onError }: { onError: (message: string) =>
                 </div>
                 <small>{formatAddedDate(entry.addedAt)}</small>
               </div>
-              <NotionPopover
+              <WorkspacePopover
                 open={menuFor === entry.id}
                 onOpenChange={(open) => setMenuFor(open ? entry.id : null)}
                 className="album-entry-menu"
@@ -143,7 +144,7 @@ export function WorkspaceAlbumPanel({ onError }: { onError: (message: string) =>
               >
                 <button type="button" role="menuitem" onClick={() => { setRenaming(entry.id); setRenameDraft(entry.name); setMenuFor(null); }}>Rename</button>
                 <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setMenuFor(null); void removeAlbumCover(entry.id); }}>Delete</button>
-              </NotionPopover>
+              </WorkspacePopover>
             </div>
           ))}
         </div>

@@ -42,7 +42,7 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     // Slash menu: all AL-Dafter block types, and no AI item anywhere.
     await firstBlock.click();
     await page.keyboard.type('/');
-    const slashMenu = page.locator('.notion-slash-menu');
+    const slashMenu = page.locator('.ws-slash-menu');
     await expect(slashMenu).toBeVisible();
     // The imported BlockNote stylesheet + Notion overrides give the menu a real
     // card surface, a bounded scroll area, and one label per group.
@@ -54,10 +54,10 @@ test('BlockNote edits persist, the slash menu has no AI items, and mentions/page
     expect(menuSurface.background).not.toBe('transparent');
     expect(menuSurface.maxHeight).not.toBe('none');
     expect(menuSurface.overflowY).toMatch(/auto|scroll/);
-    const groupLabels = (await slashMenu.locator('.notion-slash-group').allTextContents()).map((label) => label.trim()).filter(Boolean);
+    const groupLabels = (await slashMenu.locator('.ws-slash-group').allTextContents()).map((label) => label.trim()).filter(Boolean);
     expect(groupLabels.length).toBeGreaterThan(0);
     expect(new Set(groupLabels).size).toBe(groupLabels.length);
-    const slashTitles = await slashMenu.locator('.notion-slash-title').allTextContents();
+    const slashTitles = await slashMenu.locator('.ws-slash-title').allTextContents();
     expect(slashTitles).toContain('Whiteboard');
     expect(slashTitles).toContain('Callout');
     expect(slashTitles).toContain('Block equation');
@@ -237,7 +237,7 @@ test('external block updates merge into an open, idle BlockNote document', async
     // Another process (P2P materialisation / MCP) writes the block on its own
     // SQLite connection. The page row is untouched, so this can only reach the
     // open editor through the sync event and the detail merge.
-    const external = new DatabaseSync(join(dataDir, 'al-dafter-notion.sqlite'));
+    const external = new DatabaseSync(join(dataDir, 'al-dafter.sqlite'));
     try {
       external.prepare('UPDATE blocks SET content = ?, content_text = ?, content_search = ?, revision = revision + 1, updated_at = ? WHERE id = ?')
         .run('<p>remote merge update</p>', 'remote merge update', 'remote merge update', Date.now(), blockId);

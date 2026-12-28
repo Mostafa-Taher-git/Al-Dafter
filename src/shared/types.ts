@@ -268,7 +268,7 @@ export type DatabaseColumnType =
   | 'filesMedia' | 'relation' | 'rollup' | 'formula' | 'button' | 'id' | 'place'
   | 'createdTime' | 'lastEditedTime' | 'createdBy' | 'lastEditedBy';
 
-export type NotionOptionColor =
+export type OptionColor =
   | 'default' | 'gray' | 'brown' | 'orange' | 'yellow'
   | 'green' | 'blue' | 'purple' | 'pink' | 'red';
 
@@ -292,7 +292,7 @@ export interface DatabaseColumn {
   description?: string;
   options?: string[];
   /** Explicit per-option Notion color assignments keyed by option label. */
-  optionColors?: Record<string, NotionOptionColor>;
+  optionColors?: Record<string, OptionColor>;
   /** Option ordering inside Select / Multi-select / Status pickers. */
   optionSort?: DatabaseOptionSort;
   width?: number;
@@ -303,7 +303,7 @@ export interface DatabaseColumn {
   /** Number visualization mode: plain Number, progress Bar, or circular Ring. */
   showAs?: DatabaseNumberShowAs;
   /** Fill color for Bar / Ring visualization. */
-  barColor?: NotionOptionColor;
+  barColor?: OptionColor;
   /** Denominator for Bar / Ring visualization (defaults to 100). */
   barDivideBy?: number;
   /** Whether to show the formatted numeric label alongside Bar / Ring (defaults to true). */
@@ -649,11 +649,20 @@ export interface P2PRoomCredentials {
 
 export type P2PSyncState = 'offline' | 'waiting' | 'syncing' | 'synced' | 'error';
 
+export type P2PDeviceKind = 'desktop' | 'mobile' | 'web' | 'unknown';
+
+export interface P2PPeerDevice {
+  peerId: string;
+  kind: P2PDeviceKind;
+  platform: string;
+}
+
 export interface P2PSyncStatus {
   state: P2PSyncState;
   peers: number;
   lastSyncedAt: number | null;
   message: string | null;
+  peerDevices?: P2PPeerDevice[];
 }
 
 export interface BackupResult {

@@ -21,11 +21,11 @@ async function openBlockMenu(page: Page, blockId: string): Promise<void> {
   const handle = page.locator('.bn-side-menu [data-test="dragHandle"]').first();
   await expect(handle).toBeVisible();
   await handle.click();
-  await expect(page.locator('.notion-block-menu')).toBeVisible();
+  await expect(page.locator('.ws-block-menu')).toBeVisible();
 }
 
 async function menuLabels(page: Page): Promise<string[]> {
-  return page.locator('.notion-block-menu').getByRole('menuitem').evaluateAll((items) =>
+  return page.locator('.ws-block-menu').getByRole('menuitem').evaluateAll((items) =>
     items.map((item) => (item.textContent || '').trim().replace(/\s+/g, ' ')),
   );
 }
@@ -149,13 +149,13 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
         resolve(info);
       });
     }));
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Download/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Download/ }).click();
     const download = await downloadPromise;
     expect(download.filename).toBe('notes.txt');
     expect(download.url).toMatch(/^(data:|blob:)/);
 
     await openBlockMenu(page, ids.remoteMissingFile);
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Download/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Download/ }).click();
     await expect(page.locator('.toast.error')).toContainText(/HTTP 404|Open in browser/);
 
     // 3) Bookmark grip menu has Open in browser + Copy link to original, no Turn into / Color.
@@ -165,7 +165,7 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     expect(labels.join('|')).toContain('Copy link to original');
     expect(labels.join('|')).not.toContain('Turn into');
     expect(labels.join('|')).not.toContain('Color');
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Copy link to original/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Copy link to original/ }).click();
     await expect.poll(() => app!.evaluate(({ clipboard }) => clipboard.readText())).toBe('https://example.com/bookmark');
 
     // 4) Non-text structural blocks omit destructive Turn into & Color.
@@ -182,7 +182,7 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     labels = await menuLabels(page);
     expect(labels.join('|')).toContain('Edit equation');
     expect(labels.join('|')).not.toContain('Turn into');
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Edit equation/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Edit equation/ }).click();
     await expect(page.locator(`.bn-block-outer[data-id="${ids.equation}"] .equation-input`)).toBeFocused();
     await page.keyboard.press('Escape');
 
@@ -191,14 +191,14 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     labels = await menuLabels(page);
     expect(labels.join('|')).toContain('Edit source');
     expect(labels.join('|')).not.toContain('Turn into');
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Edit source/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Edit source/ }).click();
     await expect(page.locator(`.bn-block-outer[data-id="${ids.htmlEmbed}"] .html-block-source`)).toBeVisible();
 
     await openBlockMenu(page, ids.mermaid);
     labels = await menuLabels(page);
     expect(labels.join('|')).toContain('Edit source');
     expect(labels.join('|')).not.toContain('Turn into');
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Edit source/ }).click();
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Edit source/ }).click();
     await expect(page.locator(`.bn-block-outer[data-id="${ids.mermaid}"] .mermaid-source`)).toBeVisible();
     await page.locator(`.bn-block-outer[data-id="${ids.mermaid}"]`).getByRole('button', { name: 'Preview' }).click();
     await expect(page.locator(`.bn-block-outer[data-id="${ids.mermaid}"] .mermaid-diagram`)).toBeVisible();
@@ -208,8 +208,8 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     labels = await menuLabels(page);
     expect(labels.join('|')).toContain('Rename');
     expect(labels.join('|')).not.toContain('Turn into');
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Rename/ }).click();
-    const ttTitleInput = page.locator('.notion-rename-popover .notion-rename-input');
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Rename/ }).click();
+    const ttTitleInput = page.locator('.ws-rename-popover .ws-rename-input');
     await expect(ttTitleInput).toBeFocused();
     await page.keyboard.press('Escape');
 
@@ -283,7 +283,7 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     const editor = page.locator('.bn-inline-content').first();
     await editor.click();
     await page.keyboard.type('/Date or reminder');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Date or reminder' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'Date or reminder' }).first().click();
     const dateChip = page.locator('.inline-date-chip').first();
     await expect(dateChip).toBeVisible();
     await dateChip.click();
@@ -297,7 +297,7 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('/Inline equation');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Inline equation' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'Inline equation' }).first().click();
     const eqChip = page.locator('.inline-equation').first();
     await expect(eqChip).toBeVisible();
     await eqChip.click();
@@ -312,7 +312,7 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('/Video');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Video' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'Video' }).first().click();
     const videoAdd = page.locator('.bn-file-block-content-wrapper, [data-content-type="video"]').last();
     await expect(videoAdd).toBeVisible();
     await videoAdd.click();
@@ -328,7 +328,7 @@ test('Pass Q desktop spot-checks: inline date/equation chips, /video YouTube pro
     // 3) 3 columns via slash menu on the trailing paragraph below the embed.
     await page.locator('.bn-block-content[data-content-type="paragraph"]').last().click();
     await page.keyboard.type('/3 columns');
-    await page.locator('.notion-slash-item').filter({ hasText: '3 columns' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: '3 columns' }).first().click();
     const colBlock = page.locator('.column-list-block[data-columns="3"]').first();
     await expect(colBlock).toBeVisible();
     await colBlock.locator('.bn-inline-content').first().click();

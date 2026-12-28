@@ -5,7 +5,7 @@ import {
   NotebookPen, Palette, Plus, Rocket, Ruler, Settings, ShieldCheck, Sparkles, Star, Store, Sun, Table2,
   Target, Trash2, Users, Utensils, Wifi, X, type LucideIcon,
 } from 'lucide-react';
-import { AssetImage } from '../assets';
+import { AssetImage, normalizeBundledCoverPath } from '../assets';
 import { isBlockedEmoji } from '../../shared/emoji-filter';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -162,10 +162,11 @@ export const PAGE_ICON_NAMES = PAGE_ICON_OPTIONS.map((option) => option.icon);
 
 export function coverUrl(value: string): string {
   if (!value.startsWith('/covers/')) return value;
+  const normalized = normalizeBundledCoverPath(value);
   // Cover images are also used as CSS background-image, which resolves relative
   // URLs against the document base. `file://` Electron pages can resolve a bare
   // `covers/...` against the drive root, so always hand back an absolute URL.
-  const relative = value.slice(1);
+  const relative = normalized.slice(1);
   try { return new URL(relative, document.baseURI).toString(); } catch { return relative; }
 }
 

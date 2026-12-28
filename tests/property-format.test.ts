@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   computeProgressPercent,
-  formatNotionDate,
-  formatNotionNumber,
+  formatPropertyDate,
+  formatPropertyNumber,
   normalizeNumberFormat,
   resolveOptionToneClass,
   sortColumnOptions,
@@ -21,15 +21,15 @@ import {
 
 describe('Notion property formatting & helpers', () => {
   it('formats currencies with leading negative sign and commas like Notion', () => {
-    expect(formatNotionNumber(0, { format: 'usd' })).toBe('$0.00');
-    expect(formatNotionNumber(-1_000_000, { format: 'usd' })).toBe('-$1,000,000.00');
-    expect(formatNotionNumber(-3500, { format: 'usd' })).toBe('-$3,500.00');
-    expect(formatNotionNumber(30000, { format: 'usd' })).toBe('$30,000.00');
-    expect(formatNotionNumber(1234.5, { format: 'currency' })).toBe('$1,234.50');
-    expect(formatNotionNumber(250, { format: 'egp' })).toBe('EGP 250.00');
-    expect(formatNotionNumber(500, { format: 'sar', decimalPlaces: 0 })).toBe('SAR 500');
-    expect(formatNotionNumber(42.5, { format: 'percent' })).toBe('42.5%');
-    expect(formatNotionNumber(1234567.89, { format: 'numberWithCommas', decimalPlaces: 1 })).toBe('1,234,567.9');
+    expect(formatPropertyNumber(0, { format: 'usd' })).toBe('$0.00');
+    expect(formatPropertyNumber(-1_000_000, { format: 'usd' })).toBe('-$1,000,000.00');
+    expect(formatPropertyNumber(-3500, { format: 'usd' })).toBe('-$3,500.00');
+    expect(formatPropertyNumber(30000, { format: 'usd' })).toBe('$30,000.00');
+    expect(formatPropertyNumber(1234.5, { format: 'currency' })).toBe('$1,234.50');
+    expect(formatPropertyNumber(250, { format: 'egp' })).toBe('EGP 250.00');
+    expect(formatPropertyNumber(500, { format: 'sar', decimalPlaces: 0 })).toBe('SAR 500');
+    expect(formatPropertyNumber(42.5, { format: 'percent' })).toBe('42.5%');
+    expect(formatPropertyNumber(1234567.89, { format: 'numberWithCommas', decimalPlaces: 1 })).toBe('1,234,567.9');
     expect(normalizeNumberFormat('currency')).toBe('usd');
   });
 
@@ -41,11 +41,11 @@ describe('Notion property formatting & helpers', () => {
   });
 
   it('formats dates across Notion full, mdy, dmy, ymd formats', () => {
-    expect(formatNotionDate('2024-01-01', 'full')).toBe('January 1, 2024');
-    expect(formatNotionDate('2025-03-24', 'mdy')).toBe('03/24/2025');
-    expect(formatNotionDate('2025-03-24', 'dmy')).toBe('24/03/2025');
-    expect(formatNotionDate('2025-03-24', 'ymd')).toBe('2025/03/24');
-    expect(formatNotionDate('', 'full')).toBe('');
+    expect(formatPropertyDate('2024-01-01', 'full')).toBe('January 1, 2024');
+    expect(formatPropertyDate('2025-03-24', 'mdy')).toBe('03/24/2025');
+    expect(formatPropertyDate('2025-03-24', 'dmy')).toBe('24/03/2025');
+    expect(formatPropertyDate('2025-03-24', 'ymd')).toBe('2025/03/24');
+    expect(formatPropertyDate('', 'full')).toBe('');
   });
 
   it('honors custom option colors and option sort orders', () => {

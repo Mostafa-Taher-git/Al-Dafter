@@ -6,11 +6,11 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { Vault } from '../../src/shared/data/vault.js';
 
-/** Choose an option from a Radix-backed NotionSelect by its underlying value. */
+/** Choose an option from a Radix-backed WorkspaceSelect by its underlying value. */
 export async function selectOption(trigger: Locator, value: string): Promise<void> {
   await trigger.click();
-  await trigger.page().locator(`.notion-select-option[data-value="${value}"]`).click();
-  await expect(trigger.page().locator('.notion-select-menu')).toHaveCount(0);
+  await trigger.page().locator(`.ws-select-option[data-value="${value}"]`).click();
+  await expect(trigger.page().locator('.ws-select-menu')).toHaveCount(0);
 }
 
 /** Collect console errors and uncaught page errors so a test can assert a zero-error UI. */

@@ -7,7 +7,7 @@ import type {
   CellValue, DatabaseColumn, DatabaseDateFormat, DatabaseDetail, DatabaseFilterGroup, DatabaseFilterOperator,
   DatabaseFilterRule, DatabaseNumberFormat, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
-import { formatNotionDate, formatNotionNumber, resolveOptionToneClass } from '../../shared/property-format.js';
+import { formatPropertyDate, formatPropertyNumber, resolveOptionToneClass } from '../../shared/property-format.js';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors.js';
 import { normalizeColumnColors, normalizeHiddenGroups } from './database/database-dnd.js';
 
@@ -26,7 +26,7 @@ export interface SavedDatabaseView {
 
 /** Display formatting for number columns (Notion: Currency / commas / percent / decimals). */
 export function formatNumberCell(value: unknown, format?: DatabaseNumberFormat, decimalPlaces?: number): string {
-  return formatNotionNumber(value, { format, decimalPlaces });
+  return formatPropertyNumber(value, { format, decimalPlaces });
 }
 
 export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
@@ -104,7 +104,7 @@ export function statusClass(value: CellValue, optionColors?: Record<string, stri
 
 /** Formats date cells according to Notion's date format setting (defaults to 'full', e.g. January 1, 2026). */
 export function formatCellDate(value: CellValue, dateFormat: DatabaseDateFormat = 'full'): string {
-  return formatNotionDate(value, dateFormat);
+  return formatPropertyDate(value, dateFormat);
 }
 
 export function viewLabel(database: DatabaseDetail['database'], type: DatabaseViewType): string {

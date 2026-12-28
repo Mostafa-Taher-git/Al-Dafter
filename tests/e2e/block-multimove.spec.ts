@@ -48,7 +48,7 @@ async function storedTexts(page: Page, pageId: string): Promise<string[]> {
 async function openGripMenu(page: Page, blockIndex: number): Promise<void> {
   await page.locator('.bn-block-outer').nth(blockIndex).hover({ position: { x: 4, y: 8 } });
   await page.locator('.bn-side-menu .bn-button').last().click();
-  await expect(page.locator('.notion-block-menu')).toBeVisible();
+  await expect(page.locator('.ws-block-menu')).toBeVisible();
 }
 
 test('multi-block Move to transfers selected blocks in order to another page via hierarchical picker (and removes legacy Up/Down/Top/Bottom)', async () => {
@@ -71,8 +71,8 @@ test('multi-block Move to transfers selected blocks in order to another page via
     await page.keyboard.up('Shift');
     await openGripMenu(page, 1);
 
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
-    const moveMenu = page.locator('.notion-move-submenu');
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
+    const moveMenu = page.locator('.ws-move-submenu');
     await expect(moveMenu).toBeVisible();
 
     // Legacy within-page Top/Up/Down/Bottom items are permanently gone (drag-and-drop handles within-page reorder).
@@ -80,9 +80,9 @@ test('multi-block Move to transfers selected blocks in order to another page via
     await expect(moveMenu.getByRole('menuitem', { name: /^Top$|^Bottom$|^Up$|^Down$/ })).toHaveCount(0);
 
     // Search and move selected blocks to Target page
-    await moveMenu.locator('.notion-move-search-input').fill('MultiMove Target');
+    await moveMenu.locator('.ws-move-search-input').fill('MultiMove Target');
     await moveMenu.getByRole('menuitem', { name: /MultiMove Target/ }).click();
-    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
 
     await expect.poll(() => storedTexts(page, seeded.sourceId)).toEqual(['Block A', 'Block E']);
     await expect.poll(() => storedTexts(page, seeded.targetId)).toEqual(['Block B', 'Block C', 'Block D']);
@@ -112,13 +112,13 @@ test('single-block Move to expands nested folder tree and moves block to nested 
 
     await page.locator('.bn-inline-content').nth(4).click();
     await openGripMenu(page, 4);
-    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
-    const moveMenu = page.locator('.notion-move-submenu');
+    await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
+    const moveMenu = page.locator('.ws-move-submenu');
     await expect(moveMenu).toBeVisible();
 
     await moveMenu.getByRole('button', { name: 'Expand NestedMove Folder' }).click();
     await moveMenu.getByRole('menuitem', { name: /NestedMove Nested/ }).click();
-    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
 
     await expect.poll(() => storedTexts(page, seeded.sourceId)).toEqual(['Block A', 'Block B', 'Block C', 'Block D']);
     await expect.poll(() => storedTexts(page, seeded.nestedChildId)).toEqual(['Block E']);

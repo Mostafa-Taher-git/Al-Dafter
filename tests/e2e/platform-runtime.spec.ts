@@ -53,7 +53,7 @@ test('desktop runtime: narrow windows keep desktop behaviour', async () => {
 
     // The slash menu works at narrow desktop widths.
     await page.keyboard.type('/');
-    await expect(page.locator('.notion-slash-menu')).toBeVisible();
+    await expect(page.locator('.ws-slash-menu')).toBeVisible();
     await page.keyboard.press('Escape');
 
     // Caret stays inside the viewport while typing.
@@ -95,7 +95,7 @@ test('mobile runtime: hub pills, literal slash and the mobile toolbar', async ()
     // On mobile '/' types literally; the suggestion menu is not mounted.
     await page.keyboard.type('/');
     await page.waitForTimeout(400);
-    await expect(page.locator('.notion-slash-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-slash-menu')).toHaveCount(0);
     await expect(page.locator('.bn-inline-content').filter({ hasText: '/' }).first()).toBeVisible();
     // The above-keyboard mobile toolbar is present while editing.
     await expect(page.locator('.mobile-editor-toolbar')).toBeVisible();

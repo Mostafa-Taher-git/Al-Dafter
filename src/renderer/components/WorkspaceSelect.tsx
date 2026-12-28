@@ -37,7 +37,7 @@ export function readOptions(children: ReactNode): Option[] {
 }
 
 /** Notion-style dropdown built on Radix Select: portaled, collision-aware, fully keyboard accessible. */
-export function NotionSelect({ value, onChange, children, className, style, id, disabled, title, ...rest }: Props): ReactElement {
+export function WorkspaceSelect({ value, onChange, children, className, style, id, disabled, title, ...rest }: Props): ReactElement {
   const options = useMemo(() => readOptions(children), [children]);
   const current = String(value ?? '');
   const selected = options.find((option) => option.value === current);
@@ -55,18 +55,18 @@ export function NotionSelect({ value, onChange, children, className, style, id, 
     >
       <Select.Trigger
         id={id}
-        className={`notion-select-trigger ${className ?? ''}`}
+        className={`ws-select-trigger ${className ?? ''}`}
         style={style}
         aria-label={ariaLabel}
         title={title ?? ariaLabel ?? selected?.label}
         aria-describedby={rest['aria-describedby']}
       >
         <Select.Value placeholder={selected?.label ?? current}>{selected?.label}</Select.Value>
-        <Select.Icon className="notion-select-chevron" aria-hidden="true"><ChevronDown size={13} /></Select.Icon>
+        <Select.Icon className="ws-select-chevron" aria-hidden="true"><ChevronDown size={13} /></Select.Icon>
       </Select.Trigger>
       <Select.Portal>
         <Select.Content
-          className="notion-select-menu"
+          className="ws-select-menu"
           position="popper"
           sideOffset={4}
           collisionPadding={8}
@@ -78,17 +78,17 @@ export function NotionSelect({ value, onChange, children, className, style, id, 
             event.stopPropagation();
           }}
         >
-          <Select.Viewport className="notion-select-viewport">
+          <Select.Viewport className="ws-select-viewport">
             {options.map((option) => (
               <Select.Item
                 key={option.value}
                 value={option.value === '' ? EMPTY_VALUE : option.value}
                 disabled={option.disabled}
-                className="notion-select-option"
+                className="ws-select-option"
                 data-value={option.value}
               >
                 <Select.ItemText>{option.label}</Select.ItemText>
-                <Select.ItemIndicator className="notion-select-check" aria-hidden="true"><Check size={13} /></Select.ItemIndicator>
+                <Select.ItemIndicator className="ws-select-check" aria-hidden="true"><Check size={13} /></Select.ItemIndicator>
               </Select.Item>
             ))}
           </Select.Viewport>

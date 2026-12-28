@@ -103,7 +103,7 @@ test('Phase 2 Office viewers render DOCX, multi-sheet XLSX (+ Convert to Databas
     await page.locator('.editor-title').fill('Office Suite QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
-    await page.locator('.notion-slash-item').filter({ has: page.locator('.notion-slash-title', { hasText: /^File$/ }) }).first().click();
+    await page.locator('.ws-slash-item').filter({ has: page.locator('.ws-slash-title', { hasText: /^File$/ }) }).first().click();
     await page.locator('.doc-file-empty').getByLabel('Choose document or file').setInputFiles({
       name: 'Quarterly-Plan.docx',
       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -121,7 +121,7 @@ test('Phase 2 Office viewers render DOCX, multi-sheet XLSX (+ Convert to Databas
     await page.locator('.editor-title').fill('Deck QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
-    await page.locator('.notion-slash-item').filter({ has: page.locator('.notion-slash-title', { hasText: /^File$/ }) }).first().click();
+    await page.locator('.ws-slash-item').filter({ has: page.locator('.ws-slash-title', { hasText: /^File$/ }) }).first().click();
     await page.locator('.doc-file-empty').getByLabel('Choose document or file').setInputFiles({
       name: 'Kickoff.pptx',
       mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -141,7 +141,7 @@ test('Phase 2 Office viewers render DOCX, multi-sheet XLSX (+ Convert to Databas
     await page.locator('.editor-title').fill('Spreadsheet QA');
     await page.locator('.editor-title').press('Enter');
     await page.keyboard.type('/file');
-    await page.locator('.notion-slash-item').filter({ has: page.locator('.notion-slash-title', { hasText: /^File$/ }) }).first().click();
+    await page.locator('.ws-slash-item').filter({ has: page.locator('.ws-slash-title', { hasText: /^File$/ }) }).first().click();
     await page.locator('.doc-file-empty').getByLabel('Choose document or file').setInputFiles({
       name: 'Budget.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

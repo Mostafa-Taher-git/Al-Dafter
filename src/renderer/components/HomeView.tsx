@@ -4,7 +4,7 @@ import { api } from '../api';
 import type { AppSettings, DatabaseColumn, DatabaseDetail, DatabaseRecord, DatabaseRowRecord, HomeSettings, HomeWidgetType, PageRecord } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { IconPicker } from './IconPicker';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { renderGreeting } from '../greeting.js';
 import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
 
@@ -291,7 +291,7 @@ function HomeViewBase({ settings, profileName, pages, databases, unlockedSection
       <div className="home-quick-actions">
         <button type="button" onClick={onNewPage}><span><FilePlus2 size={20} /></span><strong>New page</strong><small>Capture a fresh idea</small></button>
         <button type="button" onClick={onSearch}><span><Search size={20} /></span><strong>Search</strong><small>Find anything in your workspace</small></button>
-        <NotionPopover
+        <WorkspacePopover
           open={customizeOpen}
           onOpenChange={setCustomizeOpen}
           className="home-customize-panel"
@@ -307,7 +307,7 @@ function HomeViewBase({ settings, profileName, pages, databases, unlockedSection
               <div><button type="button" className="icon-button small" aria-label={`Move ${WIDGET_LABELS[widget.type]} up`} onClick={() => moveWidget(widget.id, -1)}><ArrowUp size={14} /></button><button type="button" className="icon-button small" aria-label={`Move ${WIDGET_LABELS[widget.type]} down`} onClick={() => moveWidget(widget.id, 1)}><ArrowDown size={14} /></button></div>
             </div>
           ))}
-        </NotionPopover>
+        </WorkspacePopover>
       </div>
       <div className="home-widgets">
         {home.widgets.filter((widget) => widget.enabled).map((widget) => <div key={widget.id}>{renderWidget(widget.type)}</div>)}

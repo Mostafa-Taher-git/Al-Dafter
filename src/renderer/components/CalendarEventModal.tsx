@@ -20,9 +20,9 @@ import { uploadAsset } from '../assets';
 import { useRingtones } from '../ringtone-context';
 import { shouldAutoFocusInput } from '../viewport';
 import { IconPicker } from './IconPicker';
-import { NotionSelect } from './NotionSelect';
+import { WorkspaceSelect } from './WorkspaceSelect';
 import { PageIcon } from './PageIcon';
-import { NotionDialog, NotionPopover } from './RadixUI';
+import { WorkspaceDialog, WorkspacePopover } from './RadixUI';
 
 type SubView = 'main' | 'alert' | 'repeat' | 'sound' | 'timezone';
 
@@ -241,7 +241,7 @@ export function CalendarEventModal({
     : `${formatAlertStyleLabel(draft.alertStyle)} · ${ringtoneLabel}`;
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open={open}
       onOpenChange={(next) => { if (!next) { stopPreview(); onClose(); } }}
       className="calendar-composer-dialog"
@@ -338,7 +338,7 @@ export function CalendarEventModal({
                   {draft.icon ? <PageIcon name={draft.icon} size={18} /> : <Smile size={18} />}
                 </button>
               )}
-              <NotionPopover
+              <WorkspacePopover
                 open={colorPickerOpen}
                 onOpenChange={setColorPickerOpen}
                 className="cal-color-popover"
@@ -371,7 +371,7 @@ export function CalendarEventModal({
                     </button>
                   ))}
                 </div>
-              </NotionPopover>
+              </WorkspacePopover>
             </div>
 
             {iconPickerOpen && (
@@ -726,7 +726,7 @@ export function CalendarEventModal({
                   value={customAlertNum}
                   onChange={(event) => applyCustomAlert(Number(event.target.value), customAlertUnit)}
                 />
-                <NotionSelect
+                <WorkspaceSelect
                   aria-label="Custom alert unit"
                   value={customAlertUnit}
                   onChange={(event) => applyCustomAlert(customAlertNum, event.target.value as 'minutes' | 'hours' | 'days')}
@@ -734,7 +734,7 @@ export function CalendarEventModal({
                   <option value="minutes">minutes before</option>
                   <option value="hours">hours before</option>
                   <option value="days">days before</option>
-                </NotionSelect>
+                </WorkspaceSelect>
               </div>
             </div>
           </div>
@@ -989,6 +989,6 @@ export function CalendarEventModal({
           </button>
         </footer>
       )}
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }

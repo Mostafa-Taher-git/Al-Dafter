@@ -210,7 +210,7 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     const grip = page.locator('.bn-side-menu [data-test="dragHandle"]').first();
     await expect(grip).toBeVisible({ timeout: 5000 });
     await grip.click();
-    const blockMenu = page.locator('.notion-block-menu');
+    const blockMenu = page.locator('.ws-block-menu');
     await expect(blockMenu).toBeVisible({ timeout: 5000 });
     await blockMenu.getByRole('menuitem', { name: /Rename/i }).click();
     await expect(page.locator('.section-lock-dialog')).toBeVisible({ timeout: 5000 });

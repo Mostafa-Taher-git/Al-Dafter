@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, parse, relative, resolve } from 'node:path';
 
 const APP_DIR_NAME = 'AL-Dafter';
-const DATABASE_FILE = 'al-dafter-notion.sqlite';
+const DATABASE_FILE = 'al-dafter.sqlite';
+const LEGACY_DATABASE_FILE = 'al-dafter-notion.sqlite';
 const STORAGE_CONFIG_FILE = 'storage-location.json';
 
 function normalizeForCompare(target: string, caseInsensitive = process.platform === 'win32'): string {
@@ -156,6 +157,11 @@ export function getDataDir(): string {
 
 export function getDatabasePath(dataDir = getDataDir()): string {
   return join(dataDir, DATABASE_FILE);
+}
+
+/** Legacy pre-v0.23.0 database path migrated automatically on first open. */
+export function getLegacyDatabasePath(dataDir = getDataDir()): string {
+  return join(dataDir, LEGACY_DATABASE_FILE);
 }
 
 export function getBackupDir(): string {

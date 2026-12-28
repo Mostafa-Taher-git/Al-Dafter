@@ -3,7 +3,7 @@ import { Minus, Network, Plus, Scan, Search, SlidersHorizontal, X } from 'lucide
 import { api } from '../api';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { shouldAutoFocusInput, useMobilePlatform } from '../viewport';
 
 interface GraphNode {
@@ -434,7 +434,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
         <span className="graph-zoom-level" aria-label={`Zoom ${Math.round(view.scale * 100)} percent`}>{Math.round(view.scale * 100)}%</span>
         <button type="button" className="graph-button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.2)}><Plus size={16} aria-hidden="true" /></button>
         <button type="button" className="graph-button" aria-label="Fit graph to view" title="Fit graph to view" onClick={fitGraph}><Scan size={16} aria-hidden="true" /></button>
-        <NotionPopover
+        <WorkspacePopover
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
           className="graph-settings"
@@ -456,7 +456,7 @@ export function GraphView({ pages, onOpenPage, onError }: {
           <label className="graph-setting"><span className="graph-setting-label">Show labels</span><input className="graph-toggle" type="checkbox" checked={showLabels} onChange={(event) => setShowLabels(event.target.checked)} /></label>
           <label className="graph-setting"><span className="graph-setting-label">Orphans only</span><input className="graph-toggle" type="checkbox" checked={orphansOnly} onChange={(event) => setOrphansOnly(event.target.checked)} /></label>
           <p className="graph-settings-note">Trashed and hidden pages are not included.</p>
-        </NotionPopover>
+        </WorkspacePopover>
       </div>
       <div className="graph-hint">{isMobile ? 'Drag to pan · Pinch to zoom' : 'Drag to pan · Scroll to zoom'}</div>
       {visibleNodes.length === 0 && (

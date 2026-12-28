@@ -37,7 +37,7 @@ vi.mock('../src/renderer/assets', () => ({
   uploadAsset: vi.fn(async (file: File) => `asset:${file.name}`),
 }));
 
-import { importNotionZip, insertBlocksChunked, parseNumericCell, stripNotionUuid } from '../src/renderer/notion-import';
+import { importWorkspaceZip, insertBlocksChunked, parseNumericCell, stripExportUuid } from '../src/renderer/workspace-import';
 
 /** Minimal stored-entry ZIP writer (the reader never verifies CRC). */
 function storedZip(files: Record<string, string | Uint8Array>): Uint8Array {
@@ -101,15 +101,15 @@ function reset(): void {
 
 describe('Notion importer', () => {
   it('strips Notion 32-hex UUID suffixes from page and folder names', () => {
-    expect(stripNotionUuid('My Page-1234567890abcdef1234567890abcdef')).toBe('My Page');
-    expect(stripNotionUuid('صفحتي-abcdefabcdefabcdefabcdefabcdef01.md')).toBe('صفحتي');
-    expect(stripNotionUuid('Plain Page')).toBe('Plain Page');
+    expect(stripExportUuid('My Page-1234567890abcdef1234567890abcdef')).toBe('My Page');
+    expect(stripExportUuid('صفحتي-abcdefabcdefabcdefabcdefabcdef01.md')).toBe('صفحتي');
+    expect(stripExportUuid('Plain Page')).toBe('Plain Page');
   });
 
   it('inserts a 350+ block page in chunks of at most 150 blocks, in order', async () => {
     reset();
     const lines = Array.from({ length: 360 }, (_, index) => `Paragraph ${index}`).join('\n\n');
-    const result = await importNotionZip(zipFile({ 'Big page-1234567890abcdef1234567890abcdef.md': lines }));
+    const result = await importWorkspaceZip(zipFile({ 'Big page-1234567890abcdef1234567890abcdef.md': lines }));
     expect(result.warnings).toEqual([]);
     expect(mocks.insertCalls.length).toBe(3);
     for (const call of mocks.insertCalls) expect(call.blocks.length).toBeLessThanOrEqual(150);
@@ -128,7 +128,7 @@ describe('Notion importer', () => {
 
   it('keeps duplicate-titled subpages in different folders separate', async () => {
     reset();
-    await importNotionZip(zipFile({
+    await importWorkspaceZip(zipFile({
       'Work/Notes-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md': 'Work notes body',
       'Life/Notes-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.md': 'Life notes body',
     }));
@@ -142,7 +142,7 @@ describe('Notion importer', () => {
 
   it('resolves UTF-8 Arabic titles and parent folders', async () => {
     reset();
-    await importNotionZip(zipFile({
+    await importWorkspaceZip(zipFile({
       'مشروعي-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md': 'Root body',
       'مشروعي/صفحة فرعية-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.md': 'Child body',
     }));
@@ -154,14 +154,14 @@ describe('Notion importer', () => {
 
   it('survives malformed percent sequences in filenames', async () => {
     reset();
-    const result = await importNotionZip(zipFile({ '100% done %.md': 'Percent body' }));
+    const result = await importWorkspaceZip(zipFile({ '100% done %.md': 'Percent body' }));
     expect(result.warnings).toEqual([]);
     expect(mocks.pageCreates.some((page) => page.title.includes('100%'))).toBe(true);
   });
 
   it('parses currency numbers in CSV databases', async () => {
     reset();
-    await importNotionZip(zipFile({
+    await importWorkspaceZip(zipFile({
       'Prices.csv': 'Name,Price,Free\nWidget,"$1,234.50",true\nGadget,"€99.99",false\n',
     }));
     expect(mocks.databaseCreates).toHaveLength(1);
@@ -175,7 +175,7 @@ describe('Notion importer', () => {
 
   it('deduplicates appended media blocks', async () => {
     reset();
-    await importNotionZip(zipFile({
+    await importWorkspaceZip(zipFile({
       'With image.md': '![photo](photo.png)\n\nSome text',
       'photo.png': new Uint8Array([1, 2, 3, 4]),
     }));
@@ -186,7 +186,7 @@ describe('Notion importer', () => {
   it('flattens nested ExportPart ZIP entries', async () => {
     reset();
     const inner = storedZip({ 'Nested page.md': 'Nested body' });
-    await importNotionZip(zipFile({
+    await importWorkspaceZip(zipFile({
       'Outer page.md': 'Outer body',
       'ExportPart-1.zip': inner,
     }));
@@ -196,7 +196,7 @@ describe('Notion importer', () => {
 
   it('recovers from a failing page instead of aborting the whole import', async () => {
     reset();
-    const result = await importNotionZip(zipFile({
+    const result = await importWorkspaceZip(zipFile({
       'Good page.md': 'Good body',
       'Broken page.md': 'Broken body',
       'Another page.md': 'Another body',

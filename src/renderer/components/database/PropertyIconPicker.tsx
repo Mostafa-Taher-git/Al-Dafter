@@ -14,7 +14,7 @@ import {
   Umbrella, Upload, User, Users, Utensils, Video, Wallet, Watch, Wifi, Wrench, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import { shouldAutoFocusInput } from '../../viewport';
 
 export interface PropertyIconEntry {
@@ -229,7 +229,7 @@ export function PropertyIconPicker({
   const currentId = value?.startsWith('prop:') ? value.slice(5) : value?.startsWith('icon:') ? value.slice(5).split(':')[0] : value;
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={onOpenChange}
       anchor={anchor ?? undefined}
@@ -325,6 +325,6 @@ export function PropertyIconPicker({
           ))}
         </div>
       )}
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }

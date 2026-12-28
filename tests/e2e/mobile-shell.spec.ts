@@ -286,7 +286,7 @@ test('mobile slash stays literal while @ still opens its menu', async () => {
     expect(placeholder).not.toContain('/');
     expect(placeholder).toContain('Enter text');
     await page.keyboard.type('/');
-    await expect(page.locator('.notion-slash-menu')).toHaveCount(0);
+    await expect(page.locator('.ws-slash-menu')).toHaveCount(0);
     await expect(block).toContainText('/');
     await block.fill('');
     await page.keyboard.type('@');

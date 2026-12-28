@@ -82,7 +82,7 @@ function useAvailableToolbarWidth(): number {
   return width;
 }
 
-export function NotionFormattingToolbar() {
+export function EditorFormattingToolbar() {
   const { inlineComments, onComment } = useEditorUI();
   const editor = useBlockNoteEditor<BlockSchema, InlineContentSchema, StyleSchema>();
   const availableWidth = useAvailableToolbarWidth();

@@ -3,17 +3,17 @@ import { uploadAsset } from './assets';
 import { htmlToPageBlocks } from './page-format';
 import { readZipEntries, type ZipEntry } from './zip-import';
 import {
-  parseObsidianMarkdownToBlocks,
+  parseRichMarkdownToBlocks,
   parsedPasteBlocksToNewBlocks,
   parseYamlFrontmatter,
   type PastePageRef,
   type ResolvedAttachment,
-} from './components/editor/obsidian-paste';
+} from './components/editor/markdown-paste';
 import { ALLOWED_ASSET_MIME, ASSET_CHUNK_BYTES, MAX_ATTACHMENT_SIZE, OPEN_IN_APP_ALLOWLIST } from '../shared/asset-limits.js';
 import type { ALDafterApi } from '../shared/api.js';
 import type { DatabaseColumn, NewBlockInput } from '../shared/types.js';
-import { stripNotionUuid } from '../shared/notion-import-shared.js';
-export { stripNotionUuid };
+import { stripExportUuid } from '../shared/workspace-import-shared.js';
+export { stripExportUuid };
 
 const MIME_BY_EXT: Record<string, string> = {
   png: 'image/png',
@@ -63,7 +63,7 @@ export interface ImportProgress {
   label: string;
 }
 
-export interface NotionImportResult {
+export interface WorkspaceImportResult {
   folders: number;
   pages: number;
   databases: number;
@@ -137,17 +137,17 @@ function normalizedPageKey(path: string): string {
   const parts = normalizePathSlashes(path).split('/').filter(Boolean);
   if (parts.length === 0) return '';
   return parts
-    .map((part, idx) => stripNotionUuid(idx === parts.length - 1 ? stripExtension(safeDecode(part)) : safeDecode(part)))
+    .map((part, idx) => stripExportUuid(idx === parts.length - 1 ? stripExtension(safeDecode(part)) : safeDecode(part)))
     .join('/');
 }
 
 function normalizedFolderKey(folderPath: string): string {
   const parts = normalizePathSlashes(folderPath).split('/').filter(Boolean);
-  return parts.map((part) => stripNotionUuid(safeDecode(part))).join('/');
+  return parts.map((part) => stripExportUuid(safeDecode(part))).join('/');
 }
 
 function entryTitle(path: string): string {
-  const title = stripNotionUuid(stripExtension(basename(path))) || 'Untitled';
+  const title = stripExportUuid(stripExtension(basename(path))) || 'Untitled';
   return title.slice(0, MAX_PAGE_TITLE);
 }
 
@@ -310,7 +310,7 @@ export async function importVaultEntries(
   sourceLabel: string,
   onProgress?: (progress: ImportProgress) => void,
   targetApi: ALDafterApi = defaultApi,
-): Promise<NotionImportResult> {
+): Promise<WorkspaceImportResult> {
   const cleaned = stripCommonRootFolder(
     rawEntries
       .map((entry) => ({ path: normalizePathSlashes(entry.path), data: entry.data }))
@@ -357,7 +357,7 @@ export async function importVaultEntries(
       registerAttachmentKey(entry.path);
       registerAttachmentKey(name);
       // Also register Notion-UUID-stripped filename if present.
-      const strippedName = stripNotionUuid(name);
+      const strippedName = stripExportUuid(name);
       if (strippedName !== name) registerAttachmentKey(strippedName);
     } catch (error) {
       warn(`Attachment ${name}`, error);
@@ -490,7 +490,7 @@ export async function importVaultEntries(
         }
         blocks = htmlToPageBlocks(html).blocks;
       } else {
-        const parsed = parseObsidianMarkdownToBlocks(item.rawText, pageRefs, {
+        const parsed = parseRichMarkdownToBlocks(item.rawText, pageRefs, {
           resolveAttachment: resolveAttachmentForEntry(dirname(item.entry.path)),
           includeFrontmatterSummary: true,
           onResolvedLink: () => { resolvedLinks += 1; },
@@ -540,7 +540,7 @@ export async function importVaultEntries(
         return cells;
       });
       await targetApi.databases.create({
-        name: stripNotionUuid(label.replace(/\.(csv|tsv)$/i, '')).slice(0, MAX_PAGE_TITLE) || 'Imported database',
+        name: stripExportUuid(label.replace(/\.(csv|tsv)$/i, '')).slice(0, MAX_PAGE_TITLE) || 'Imported database',
         description: `Imported from ${sourceLabel}`,
         icon: '📊',
         pageId: null,
@@ -566,11 +566,11 @@ export async function importVaultEntries(
 }
 
 /** Import an Obsidian or Notion Markdown/HTML/CSV ZIP export with hierarchy, media and links. */
-export async function importNotionZip(
+export async function importWorkspaceZip(
   file: File,
   onProgress?: (progress: ImportProgress) => void,
   targetApi: ALDafterApi = defaultApi,
-): Promise<NotionImportResult> {
+): Promise<WorkspaceImportResult> {
   if (file.size > 200 * 1024 * 1024) throw new Error(`${file.name} is larger than the 200 MB import limit.`);
   const entries = await readAllEntries(file);
   return importVaultEntries(entries, file.name, onProgress, targetApi);
@@ -582,6 +582,6 @@ export async function importVaultFolder(
   folderName: string,
   onProgress?: (progress: ImportProgress) => void,
   targetApi: ALDafterApi = defaultApi,
-): Promise<NotionImportResult> {
+): Promise<WorkspaceImportResult> {
   return importVaultEntries(files, folderName, onProgress, targetApi);
 }

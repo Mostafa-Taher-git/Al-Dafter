@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlignLeft, CheckSquare, Code2, EyeOff, List, ListOrdered, Plus, Redo2, Search, Undo2 } from 'lucide-react';
 import type { DatabaseViewType, PageRecord } from '../../../shared/types.js';
 import type { AlDafterEditor } from '../editor/schema.js';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import { MobileBlockActionsSheet } from './MobileBlockActionsSheet.js';
 
 interface MobileInsertItem {
@@ -265,7 +265,7 @@ export function MobileEditorToolbar({
   return (
     <div className={`mobile-editor-toolbar${focused ? '' : ' is-idle'}`} role="toolbar" aria-label="Mobile editor actions" data-testid="mobile-editor-toolbar">
       <div className="mobile-editor-tools-scroll">
-        <NotionPopover
+        <WorkspacePopover
           open={insertOpen}
           onOpenChange={(next) => { setInsertOpen(next); if (!next) setInsertQuery(''); }}
           className="mobile-insert-menu"
@@ -309,7 +309,7 @@ export function MobileEditorToolbar({
             })}
             {filteredItems.length === 0 && <div className="mobile-sheet-empty">No matching blocks.</div>}
           </div>
-        </NotionPopover>
+        </WorkspacePopover>
         <button type="button" className="mobile-editor-tool is-letter" aria-label="Cycle heading" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={cycleHeading}>H</button>
         <button type="button" className="mobile-editor-tool" aria-label="Toggle to-do" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleType('checkListItem')}><CheckSquare size={16} /></button>
         <button type="button" className="mobile-editor-tool" aria-label="Toggle bulleted list" onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => toggleType('bulletListItem')}><List size={16} /></button>

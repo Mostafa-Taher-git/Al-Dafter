@@ -1,10 +1,10 @@
 /**
  * Notion text/background color palettes — REFERENCE evidence, measured by script.
- * Source image: image-search/notion-text-color-picker-dropdown-inline-4.png
- * (https://community.obsidian.md/plugins/notion-selection-toolbar — README figure
+ * Source image: image-search/ws-text-color-picker-dropdown-inline-4.png
+ * (https://community.obsidian.md/plugins/ws-selection-toolbar — README figure
  * "Notion and Apple color schemes in light and dark mode", Notion column).
  * Method: PIL glyph-interior (top-decile saturation / mid-luminance) and swatch-mode
- * sampling; JSON record: image-search/notion-color-palette-measured.json.
+ * sampling; JSON record: image-search/ws-color-palette-measured.json.
  * Light + dark themes, 9 hues in help order: gray brown orange yellow green blue purple pink red.
  */
 

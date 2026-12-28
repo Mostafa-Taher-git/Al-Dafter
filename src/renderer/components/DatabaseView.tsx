@@ -15,15 +15,15 @@ import { AssetImage } from '../assets';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './PageIcon';
 import { shouldAutoFocusInput, useMobilePlatform } from '../viewport';
-import { NotionAlertDialog, NotionPopover, NotionTooltip } from './RadixUI';
+import { WorkspaceAlertDialog, WorkspacePopover, WorkspaceTooltip } from './RadixUI';
 import { useSubmenuIntent } from './submenu-intent';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor } from './database-filters';
 import { COLUMN_TYPE_ICONS, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
-import { NotionPropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from './database/NotionPropertyMenu';
-import { NotionMoveToContent } from './NotionMoveToPopover';
-import { NotionRenamePopover } from './NotionRenamePopover';
+import { PropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from './database/PropertyMenu';
+import { WorkspaceMoveToContent } from './WorkspaceMoveToPopover';
+import { WorkspaceRenamePopover } from './WorkspaceRenamePopover';
 import {
   CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
   normalizeSubitemLinks, normalizeSubitemSettings, planDependencyShift, pruneSubitemState,
@@ -33,7 +33,7 @@ import {
 } from './subitems';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import type { SavedDatabaseView } from './database-shared';
-import { NotionSelect } from './NotionSelect';
+import { WorkspaceSelect } from './WorkspaceSelect';
 import { DatabaseTableView } from './database/DatabaseTableView';
 import { DatabaseBoardView } from './database/DatabaseBoardView';
 import { ViewSettingsPanel } from './database/ViewSettingsPanel';
@@ -1190,7 +1190,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         ) : null}
         <button type="button" className="row-delete" onClick={() => void removeRow(row.id)} aria-label={`Delete ${title}`} title="Delete row"><Trash2 size={13} /></button>
         {dependencyMenuRowId === row.id && dependencyMenuAnchor ? (
-          <NotionPopover
+          <WorkspacePopover
             open
             onOpenChange={(open) => { if (!open) setDependencyMenuRowId(null); }}
             anchor={dependencyMenuAnchor}
@@ -1226,7 +1226,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               })}
               {(detail?.rows ?? []).length <= 1 ? <div className="dependency-empty">Add another row first.</div> : null}
             </div>
-          </NotionPopover>
+          </WorkspacePopover>
         ) : null}
       </>
     );
@@ -1246,7 +1246,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         <button type="button" className="row-action board-card-more" aria-label={`More actions for ${title}`} title="More actions"
           onClick={(event) => { event.stopPropagation(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
         {cardMenuRowId === row.id && cardMenuAnchor && (
-          <NotionPopover
+          <WorkspacePopover
             open
             onOpenChange={(open) => { if (!open) setCardMenuRowId(null); }}
             anchor={cardMenuAnchor}
@@ -1286,7 +1286,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             })()}
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
             <button type="button" role="menuitem" className="danger-menu-item" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
-          </NotionPopover>
+          </WorkspacePopover>
         )}
       </div>
     );
@@ -1476,10 +1476,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           else { setTitleMenuAnchorEl(anchor); handleTitleMenuOpen(true); }
         }}
       ><MoreHorizontal size={16} /></button>
-      <NotionPopover
+      <WorkspacePopover
         open={titleMenuOpen}
         onOpenChange={handleTitleMenuOpen}
-        className="notion-block-menu database-popover database-title-menu"
+        className="ws-block-menu database-popover database-title-menu"
         role="menu"
         ariaLabel="Database title menu"
         anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
@@ -1495,25 +1495,25 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         }}
         onFocusOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
       >
-        <div className="notion-block-menu-type database-title-menu-type">Database · {activeViewLabel}</div>
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={turnDatabaseIntoPage}><span className="notion-block-menu-glyph"><FileText size={14} /></span><span>Turn into page</span></button>
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); setIconMenuOpen(true); }}><span className="notion-block-menu-glyph"><Smile size={14} /></span><span>Edit icon</span></button>
-        {database.pageId && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={toggleHostFavorite}><span className="notion-block-menu-glyph"><Star size={14} /></span><span>{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>}
-        {database.pageId && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={toggleHostLock}><span className="notion-block-menu-glyph">{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}</span><span>{hostPageState?.locked ? 'Unlock' : 'Lock'}</span></button>}
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={startTitleRename}><span className="notion-block-menu-glyph"><Pencil size={14} /></span><span>Rename</span></button>
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><span className="notion-block-menu-glyph"><Upload size={14} /></span><span>Merge with CSV</span></button>
+        <div className="ws-block-menu-type database-title-menu-type">Database · {activeViewLabel}</div>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={turnDatabaseIntoPage}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Turn into page</span></button>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); setIconMenuOpen(true); }}><span className="ws-block-menu-glyph"><Smile size={14} /></span><span>Edit icon</span></button>
+        {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleHostFavorite}><span className="ws-block-menu-glyph"><Star size={14} /></span><span>{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>}
+        {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleHostLock}><span className="ws-block-menu-glyph">{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}</span><span>{hostPageState?.locked ? 'Unlock' : 'Lock'}</span></button>}
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><Pencil size={14} /></span><span>Rename</span></button>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><span className="ws-block-menu-glyph"><Upload size={14} /></span><span>Merge with CSV</span></button>
         <div className="prop-menu-divider" />
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><span className="notion-block-menu-glyph"><Maximize2 size={14} /></span><span>View database</span></button>
-        {database.pageId && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><span className="notion-block-menu-glyph"><FileText size={14} /></span><span>Open as page</span></button>}
-        {onOpenDatabase && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><span className="notion-block-menu-glyph"><Plus size={14} /></span><span>Open in new tab</span></button>}
-        {database.pageId && onOpenPeek && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><span className="notion-block-menu-glyph"><PanelRightOpen size={14} /></span><span>Open in side peek</span></button>}
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><span className="ws-block-menu-glyph"><Maximize2 size={14} /></span><span>View database</span></button>
+        {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Open as page</span></button>}
+        {onOpenDatabase && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><span className="ws-block-menu-glyph"><Plus size={14} /></span><span>Open in new tab</span></button>}
+        {database.pageId && onOpenPeek && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><span className="ws-block-menu-glyph"><PanelRightOpen size={14} /></span><span>Open in side peek</span></button>}
         <div className="prop-menu-divider" />
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyDatabaseLink}><span className="notion-block-menu-glyph"><Link2 size={14} /></span><span>Copy link</span></button>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={copyDatabaseLink}><span className="ws-block-menu-glyph"><Link2 size={14} /></span><span>Copy link</span></button>
         <button
           ref={duplicateMenuButtonRef}
           type="button"
           role="menuitem"
-          className="notion-block-menu-item"
+          className="ws-block-menu-item"
           data-submenu-trigger="duplicate"
           aria-expanded={duplicateMenuOpen}
           onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('duplicate', event)}
@@ -1526,12 +1526,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             }
           }}
         >
-          <span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate</span>{isMobile && duplicateMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
+          <span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate</span>{isMobile && duplicateMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
         </button>
         {isMobile && duplicateMenuOpen && (
           <div className="database-title-inline-submenu" role="group" aria-label="Duplicate database">
-            <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
-            <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
           </div>
         )}
         {database.pageId && (
@@ -1540,7 +1540,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               ref={moveMenuButtonRef}
               type="button"
               role="menuitem"
-              className="notion-block-menu-item"
+              className="ws-block-menu-item"
               data-submenu-trigger="move"
               aria-expanded={moveMenuOpen}
               onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('move', event)}
@@ -1554,11 +1554,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 }
               }}
             >
-              <span className="notion-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>{isMobile && moveMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
+              <span className="ws-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>{isMobile && moveMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
             </button>
             {isMobile && moveMenuOpen && (
               <div className="database-title-inline-submenu" role="group" aria-label="Move database page to">
-                <NotionMoveToContent
+                <WorkspaceMoveToContent
                   pages={moveTargets}
                   excludeIds={new Set([database.pageId])}
                   allowRoot
@@ -1569,20 +1569,20 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             )}
           </>
         )}
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={startTitleRename}><span className="notion-block-menu-glyph"><FileText size={14} /></span><span>Edit title</span></button>
-        <button type="button" role="menuitem" className="notion-block-menu-item danger-menu-item is-danger" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><span className="notion-block-menu-glyph"><Trash2 size={14} /></span><span>Delete</span></button>
-        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><span className="notion-block-menu-glyph"><Columns3 size={14} /></span><span>{config.hideTitle ? 'Show title' : 'Hide title'}</span></button>
-        <div className="notion-block-menu-footer database-title-menu-footer">
-          <span className="notion-block-menu-footer-label">Last edited</span>
-          <span className="notion-block-menu-footer-meta">{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Edit title</span></button>
+        <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item is-danger" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><span className="ws-block-menu-glyph"><Trash2 size={14} /></span><span>Delete</span></button>
+        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><span className="ws-block-menu-glyph"><Columns3 size={14} /></span><span>{config.hideTitle ? 'Show title' : 'Hide title'}</span></button>
+        <div className="ws-block-menu-footer database-title-menu-footer">
+          <span className="ws-block-menu-footer-label">Last edited</span>
+          <span className="ws-block-menu-footer-meta">{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
         </div>
-      </NotionPopover>
+      </WorkspacePopover>
       {!isMobile && (
-        <NotionPopover
+        <WorkspacePopover
           open={duplicateMenuOpen}
           onOpenChange={(next) => setDuplicateMenuOpen(next)}
           contentRef={duplicateFlyoutRef}
-          className="notion-block-flyout database-popover database-title-flyout"
+          className="ws-block-flyout database-popover database-title-flyout"
           role="menu"
           ariaLabel="Duplicate database"
           anchor={duplicateMenuButtonRef.current ?? undefined}
@@ -1593,16 +1593,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onOpenAutoFocus={(event) => event.preventDefault()}
           onFocusOutside={(event) => event.preventDefault()}
         >
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
-          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
-        </NotionPopover>
+          <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
+          <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
+        </WorkspacePopover>
       )}
       {!isMobile && (
-        <NotionPopover
+        <WorkspacePopover
           open={moveMenuOpen}
           onOpenChange={(next) => setMoveMenuOpen(next)}
           contentRef={moveFlyoutRef}
-          className="notion-block-flyout notion-move-submenu database-popover database-title-flyout"
+          className="ws-block-flyout ws-move-submenu database-popover database-title-flyout"
           role="dialog"
           ariaLabel="Move database page to"
           anchor={moveMenuButtonRef.current ?? undefined}
@@ -1613,16 +1613,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onOpenAutoFocus={(event) => event.preventDefault()}
           onFocusOutside={(event) => event.preventDefault()}
         >
-          <NotionMoveToContent
+          <WorkspaceMoveToContent
             pages={moveTargets}
             excludeIds={database.pageId ? new Set([database.pageId]) : undefined}
             allowRoot
             placeholder="Move page to..."
             onSelect={(targetId) => moveHostPageTo(targetId)}
           />
-        </NotionPopover>
+        </WorkspacePopover>
       )}
-      <NotionRenamePopover
+      <WorkspaceRenamePopover
         open={renamePopoverOpen}
         onOpenChange={setRenamePopoverOpen}
         anchor={titleBlockRef.current ?? titleMenuButtonRef.current ?? undefined}
@@ -1647,7 +1647,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           if (file) void mergeCsvFile(file);
         }}
       />
-      <NotionAlertDialog
+      <WorkspaceAlertDialog
         open={trashConfirmOpen}
         onOpenChange={setTrashConfirmOpen}
         title={`Delete ${database.name || 'Untitled database'}?`}
@@ -1656,7 +1656,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         onConfirm={() => { setTrashConfirmOpen(false); trashDatabase(); }}
       >
         <p className="confirm-dialog-text">The database and its rows will be permanently deleted.</p>
-      </NotionAlertDialog>
+      </WorkspaceAlertDialog>
       {iconMenuOpen && (
         <IconPicker
           ariaLabel="Choose database icon"
@@ -1676,15 +1676,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       {embedded ? (
         <div className="database-embedded-title">
           <div className="database-embedded-gutter">
-            <NotionTooltip label="Click to add below" side="bottom">
+            <WorkspaceTooltip label="Click to add below" side="bottom">
               <button
                 type="button"
                 className="database-embedded-gutter-button"
                 aria-label="Add block below database"
                 onClick={() => { void onAddBlockBelow?.(); }}
               ><Plus size={16} /></button>
-            </NotionTooltip>
-            <NotionTooltip label="Drag to move, click to open menu" side="bottom" disabled={titleMenuOpen}>
+            </WorkspaceTooltip>
+            <WorkspaceTooltip label="Drag to move, click to open menu" side="bottom" disabled={titleMenuOpen}>
               <button
                 ref={gutterGripRef}
                 type="button"
@@ -1697,7 +1697,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   else { setTitleMenuAnchorEl(anchor); handleTitleMenuOpen(true); }
                 }}
               ><span className="database-embedded-grip-icon" aria-hidden="true" /></button>
-            </NotionTooltip>
+            </WorkspaceTooltip>
           </div>
           <div ref={titleBlockRef} className="database-title-block database-embedded-title-block">
             {!config.hideTitle && database.icon && database.icon !== 'table-2' && (
@@ -1753,7 +1753,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             ))}
           </div>
           <div className="view-add-wrap">
-            <NotionPopover
+            <WorkspacePopover
               open={viewMenu}
               onOpenChange={(open) => setToolbarPopover(open ? 'view' : null)}
               trigger={<button type="button" className="view-add-button" aria-label="Add view" title="Add view" aria-expanded={viewMenu}><Plus size={15} /></button>}
@@ -1775,14 +1775,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <div className="menu-separator" />
                 <button type="button" className="view-menu-secondary" onClick={() => void duplicateView()}><Copy size={14} />Duplicate current view</button>
                 <button type="button" className="view-menu-secondary" aria-label={activeView?.locked ? 'Unlock current view' : 'Lock current view'} onClick={() => { setActiveViewLocked(!activeView?.locked); setToolbarPopover(null); }}><Lock size={14} />{activeView?.locked ? 'Unlock current view' : 'Lock current view'}</button>
-            </NotionPopover>
+            </WorkspacePopover>
           </div>
           {viewMenuFor && (() => {
             const view = views.find((item) => item.id === viewMenuFor);
             if (!view) return null;
             const types: DatabaseViewType[] = ['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed'];
             return (
-              <NotionPopover
+              <WorkspacePopover
                 open
                 onOpenChange={(open) => { if (!open) { setViewMenuFor(null); setViewDisplayOpen(false); } }}
                 anchor={viewMenuAnchor ?? undefined}
@@ -1811,7 +1811,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); void navigator.clipboard.writeText(`#db=${databaseId}&view=${view.id}`).catch(() => onError('Could not copy the view link.')); }}><Link2 size={14} />Copy link to view</button>
                 {database.pageId && onOpenPage && <button type="button" role="menuitem" onClick={() => { setViewMenuFor(null); onOpenPage(database.pageId!); }}><Maximize2 size={14} />Open as full page</button>}
                 <button type="button" role="menuitem" className="danger-menu-item" disabled={views.length <= 1} onClick={() => void deleteView(view.id)}><Trash2 size={14} />Delete view</button>
-              </NotionPopover>
+              </WorkspacePopover>
             );
           })()}
         </div>
@@ -1828,7 +1828,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <div className="new-button-group">
             <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
             <button ref={newCaretRef} type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
-            <NotionPopover
+            <WorkspacePopover
               open={newMenuOpen}
               onOpenChange={setNewMenuOpen}
               anchor={newCaretRef.current ?? undefined}
@@ -1853,9 +1853,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     )}
                   </>
                 )}
-            </NotionPopover>
+            </WorkspacePopover>
           </div>
-          <NotionPopover
+          <WorkspacePopover
             open={moreOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'more' : null)}
             anchor={moreButtonRef.current ?? undefined}
@@ -1887,9 +1887,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   )}
                 </>
               )}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={subitemsOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'subitems' : null)}
             anchor={moreButtonRef.current ?? undefined}
@@ -1910,7 +1910,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <>
                   <label className="popover-field">
                     <span>Display options</span>
-                    <NotionSelect
+                    <WorkspaceSelect
                       aria-label="Display options"
                       value={subitemDisplayFor(subitems, viewType)}
                       onChange={(event) => updateSubitemSettings({ display: { ...subitems.display, [viewType]: event.target.value as SubitemDisplay } })}
@@ -1926,11 +1926,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           <option value="flattened">Flattened list</option>
                         </>
                       )}
-                    </NotionSelect>
+                    </WorkspaceSelect>
                   </label>
                   <label className="popover-field">
                     <span>Filter options</span>
-                    <NotionSelect
+                    <WorkspaceSelect
                       aria-label="Filter options"
                       value={CARD_VIEWS.has(viewType) ? 'parents' : subitems.filterMode}
                       disabled={CARD_VIEWS.has(viewType)}
@@ -1943,7 +1943,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           <option value="subitems">Sub-items only</option>
                         </>
                       ) : null}
-                    </NotionSelect>
+                    </WorkspaceSelect>
                   </label>
                   <button type="button" className="popover-link" aria-expanded={subitemAdvancedOpen} onClick={() => setSubitemAdvancedOpen((open) => !open)}>Advanced settings</button>
                   {subitemAdvancedOpen ? (
@@ -1963,9 +1963,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   >Turn off sub-items</button>
                 </>
               )}
-          </NotionPopover>
+          </WorkspacePopover>
 
-          <NotionPopover
+          <WorkspacePopover
             open={dependenciesOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'dependencies' : null)}
             anchor={moreButtonRef.current ?? undefined}
@@ -1988,8 +1988,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" className="popover-primary" onClick={() => updateDependencies({ enabled: !dependencies.enabled })}>
                 {dependencies.enabled ? 'Turn off dependencies' : 'Turn on dependencies'}
               </button>
-          </NotionPopover>
-          <NotionPopover
+          </WorkspacePopover>
+          <WorkspacePopover
             open={colorOpen}
             onOpenChange={(open) => { setToolbarPopover(open ? 'color' : null); if (!open) setViewSettingsAnchor(null); }}
             anchor={viewSettingsAnchor ?? colorButtonRef.current ?? undefined}
@@ -2019,8 +2019,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               onShowAllColumns={() => setHiddenColumns([])}
               onReorderColumns={(activeId, overId) => { void mutateColumns((columns) => reorderDatabaseColumns(columns, activeId, overId)); }}
             />
-          </NotionPopover>
-          <NotionPopover
+          </WorkspacePopover>
+          <WorkspacePopover
             open={filterOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'filter' : null)}
             anchor={filterButtonRef.current ?? undefined}
@@ -2043,8 +2043,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" onClick={() => { setHideCompleted(false); setQuery(''); updateFilters([]); }}><X size={14} />Clear filters</button>
                 </>
               )}
-          </NotionPopover>
-          <NotionPopover
+          </WorkspacePopover>
+          <WorkspacePopover
             open={sortOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'sort' : null)}
             anchor={sortButtonRef.current ?? undefined}
@@ -2063,9 +2063,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 <>
               {activeSorts.map((sort) => (
                 <div className="sort-rule" key={sort.id}>
-                  <NotionSelect aria-label="Sort property" value={sort.columnId} onChange={(event) => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, columnId: event.target.value } : item))}>
+                  <WorkspaceSelect aria-label="Sort property" value={sort.columnId} onChange={(event) => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, columnId: event.target.value } : item))}>
                     {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                  </NotionSelect>
+                  </WorkspaceSelect>
                   <button type="button" onClick={() => updateSorts(activeSorts.map((item) => item.id === sort.id ? { ...item, direction: item.direction === 'asc' ? 'desc' : 'asc' } : item))}>{sort.direction === 'asc' ? 'Ascending' : 'Descending'}</button>
                   <button type="button" className="filter-remove" aria-label="Remove sort" onClick={() => updateSorts(activeSorts.filter((item) => item.id !== sort.id))}><X size={13} /></button>
                 </div>
@@ -2073,8 +2073,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <button type="button" onClick={() => updateSorts([...activeSorts, { id: `sort-${crypto.randomUUID()}`, columnId: titleColumn?.id ?? database.columns[0]?.id ?? 'title', direction: 'asc' }])}><Plus size={14} />Add sort</button>
                 </>
               )}
-          </NotionPopover>
-          <NotionPopover
+          </WorkspacePopover>
+          <WorkspacePopover
             open={groupOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'group' : null)}
             anchor={groupButtonRef.current ?? undefined}
@@ -2084,15 +2084,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             mobileSheet
           >
               <div className="popover-title">Group</div>
-              <NotionSelect aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
+              <WorkspaceSelect aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
                 const column = database.columns.find((item) => item.id === event.target.value);
                 updateConfig({ groupBy: event.target.value || undefined, boardColumns: column?.options ?? [] });
               }}>
                 <option value="">None</option>
                 {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </NotionSelect>
+              </WorkspaceSelect>
               {config.groupBy && <button type="button" onClick={() => updateConfig({ groupBy: undefined, boardColumns: [] })}><X size={14} />Remove grouping</button>}
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
       </div>
 
@@ -2339,13 +2339,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               <strong>Month</strong>
             </div>
             <div>
-              <NotionSelect aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
+              <WorkspaceSelect aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
                 {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </NotionSelect>
-              <NotionSelect aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
+              </WorkspaceSelect>
+              <WorkspaceSelect aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
                 <option value="">Same as start</option>
                 {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </NotionSelect>
+              </WorkspaceSelect>
               <button type="button" className={config.showTable ? 'is-active' : ''} onClick={() => updateConfig({ showTable: !config.showTable })}>Show table</button>
             </div>
           </div>
@@ -2505,7 +2505,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               ];
         const colSort = activeCol ? (activeSorts.find((s) => s.columnId === activeCol.id)?.direction ?? null) : null;
         return (
-          <NotionPropertyMenu
+          <PropertyMenu
             open
             onOpenChange={(open) => { if (!open) setPropertyMenuState(null); }}
             anchor={propertyMenuState.anchor}

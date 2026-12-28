@@ -2,17 +2,17 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DefaultReactSuggestionItem } from '@blocknote/react';
 
 /** Slash item enriched with the Notion hover-preview card metadata. */
-export interface NotionSlashItem extends DefaultReactSuggestionItem {
+export interface EditorSlashItem extends DefaultReactSuggestionItem {
   preview?: React.ReactNode;
   caption?: string;
   shortcut?: string;
 }
 
 interface SlashMenuProps {
-  items: NotionSlashItem[];
+  items: EditorSlashItem[];
   loadingState: 'loading-initial' | 'loading' | 'loaded';
   selectedIndex: number | undefined;
-  onItemClick?: (item: NotionSlashItem) => void;
+  onItemClick?: (item: EditorSlashItem) => void;
 }
 
 function Lines({ count = 3, widths }: { count?: number; widths?: number[] }): React.ReactElement {
@@ -125,7 +125,7 @@ function SlashPreview({ title }: { title: string }): React.ReactElement {
  * "Close menu esc" footer and a floating visual preview for the highlighted
  * block. Offline only - no AI, Beta or connected cloud apps.
  */
-export function NotionSlashMenu({ items, selectedIndex, onItemClick }: SlashMenuProps): React.ReactElement {
+export function EditorSlashMenu({ items, selectedIndex, onItemClick }: SlashMenuProps): React.ReactElement {
   const [hovered, setHovered] = useState<number | null>(null);
   const [flip, setFlip] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -143,34 +143,34 @@ export function NotionSlashMenu({ items, selectedIndex, onItemClick }: SlashMenu
   }, [items.length]);
 
   return (
-    <div className="notion-slash-root" ref={menuRef} data-flip={flip || undefined}>
-      <div className="notion-slash-menu" role="listbox" aria-label="Block types">
+    <div className="ws-slash-root" ref={menuRef} data-flip={flip || undefined}>
+      <div className="ws-slash-menu" role="listbox" aria-label="Block types">
         {items.map((item, index) => {
           const showGroup = index === 0 || items[index - 1]?.group !== item.group;
           return (
             <Fragment key={`${item.group ?? ''}:${item.title}:${index}`}>
-              {showGroup && item.group && <div className="notion-slash-group">{item.group}</div>}
+              {showGroup && item.group && <div className="ws-slash-group">{item.group}</div>}
               <button
                 type="button"
                 role="option"
                 aria-selected={index === selectedIndex}
-                className={`notion-slash-item ${index === activeIndex ? 'is-active' : ''}`}
+                className={`ws-slash-item ${index === activeIndex ? 'is-active' : ''}`}
                 onMouseEnter={() => setHovered(index)}
                 onClick={() => onItemClick?.(item)}
               >
-                <span className="notion-slash-icon" aria-hidden="true">{item.icon}</span>
-                <span className="notion-slash-title">{item.title}</span>
+                <span className="ws-slash-icon" aria-hidden="true">{item.icon}</span>
+                <span className="ws-slash-title">{item.title}</span>
                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
               </button>
             </Fragment>
           );
         })}
-        {items.length === 0 && <div className="notion-slash-empty">No matching blocks</div>}
-        <div className="notion-slash-footer"><span>Close menu</span><kbd>esc</kbd></div>
+        {items.length === 0 && <div className="ws-slash-empty">No matching blocks</div>}
+        <div className="ws-slash-footer"><span>Close menu</span><kbd>esc</kbd></div>
       </div>
       {active && (
-        <div className="notion-slash-preview" aria-hidden="true">
-          <div className="notion-slash-preview-card"><SlashPreview title={active.title} /></div>
+        <div className="ws-slash-preview" aria-hidden="true">
+          <div className="ws-slash-preview-card"><SlashPreview title={active.title} /></div>
           <strong>{active.title}</strong>
           <p>{active.caption ?? active.subtext ?? 'Insert this block at the cursor.'}</p>
         </div>

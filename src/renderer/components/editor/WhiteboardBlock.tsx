@@ -26,7 +26,7 @@ const DEFAULT_COLOR = '#37352f';
 const MIN_FRAME = { width: 320, height: 240 };
 const MAX_FRAME = { width: 4800, height: 3200 };
 const DEFAULT_FRAME_HEIGHT = 420;
-const NOTION_COLORS = [
+const WORKSPACE_COLORS = [
   { label: 'Default', value: '#37352f' }, { label: 'Gray', value: '#787774' },
   { label: 'Brown', value: '#9f6b53' }, { label: 'Orange', value: '#d9730d' },
   { label: 'Yellow', value: '#cb912f' }, { label: 'Green', value: '#448361' },
@@ -518,7 +518,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     };
   };
 
-  const palette = useMemo(() => NOTION_COLORS.map((item) => (
+  const palette = useMemo(() => WORKSPACE_COLORS.map((item) => (
     <button key={item.label} type="button" className={`whiteboard-color-swatch${color === item.value ? ' is-active' : ''}`}
       aria-label={`${item.label} color`} title={item.label} style={{ backgroundColor: item.value }}
       {...pointerAction(() => changeColor(item.value))} />
@@ -543,7 +543,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
           ))}
         </div>
         <div className="whiteboard-tool-group">
-          <div className="whiteboard-colors" role="group" aria-label="Notion color palette">{palette}
+          <div className="whiteboard-colors" role="group" aria-label="Color palette">{palette}
             <label className="whiteboard-color">Custom<input type="color" value={color} aria-label="Drawing color" onChange={(event) => changeColor(event.target.value)} /></label>
           </div>
           <button type="button" className="whiteboard-action" disabled={!history.past.length} {...pointerAction(undo)} title="Undo (Ctrl/Command+Z)" aria-label="Undo"><Undo2 size={14} /></button>

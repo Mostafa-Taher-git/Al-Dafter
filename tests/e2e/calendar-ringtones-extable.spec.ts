@@ -152,7 +152,7 @@ test('Calendar Event & Reminder composer, Settings -> Ringtones (5 built-in + 51
     await expect(page.locator('.editor-title')).toHaveValue('EX UI Overhaul');
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/ex table');
-    await page.locator('.notion-slash-item').filter({ hasText: 'EX Table' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'EX Table' }).first().click();
     const ex = page.locator('.text-table-block').first();
     await expect(ex.locator('.ex-bottom-bar [role="tablist"]')).toBeVisible();
 

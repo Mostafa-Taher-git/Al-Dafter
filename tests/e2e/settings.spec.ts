@@ -219,7 +219,7 @@ test('Workspace Emoji settings and IconPicker Custom section share synced upload
     // 4. Callout block picker lists and renders custom emojis
     await page.locator('.bn-inline-content').first().click();
     await page.keyboard.type('/callout');
-    await page.locator('.notion-slash-item').filter({ hasText: 'Callout' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'Callout' }).first().click();
     await page.locator('.callout-icon').first().click();
     await page.locator('.callout-picker-custom').getByRole('button', { name: 'playstation', exact: true }).click();
     await expect(page.locator('.callout-icon img').first()).toBeVisible();

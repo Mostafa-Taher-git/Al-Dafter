@@ -116,7 +116,7 @@ test('Text Table: rename persists, menu hides title, footer aligns, no blue ring
     expect(centered).not.toBeNull();
     expect(centered!).toBeLessThan(7);
 
-    // Bulk chip arms bulk edit (NotionSelect for select columns) and Apply updates only the selected rows.
+    // Bulk chip arms bulk edit (WorkspaceSelect for select columns) and Apply updates only the selected rows.
     await table.locator('tbody .text-table-select input').nth(0).check();
     await table.locator('tbody .text-table-select input').nth(2).check();
     const pill = page.locator('.text-table-selection-pill');

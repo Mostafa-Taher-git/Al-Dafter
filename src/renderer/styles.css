@@ -731,8 +731,8 @@ img { max-width: 100%; }
 .inline-equation { display: inline-block; max-width: 100%; vertical-align: middle; }
 .inline-equation .katex { font-size: 1.2em; }
 .inline-equation.is-invalid { color: var(--danger); font-family: var(--font-mono); font-size: .9em; }
-.notion-page-mention-token { color: inherit; text-decoration: none; }
-.notion-page-mention-token:hover { background: var(--hover); }
+.ws-page-mention-token { color: inherit; text-decoration: none; }
+.ws-page-mention-token:hover { background: var(--hover); }
 .inline-page-block-wrap { position: relative; display: inline-flex; max-width: 100%; }
 .inline-page-block { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 1px 4px; border-radius: 4px; color: inherit; text-decoration: none; }
 .inline-page-block:hover { background: var(--hover); }
@@ -817,7 +817,7 @@ img { max-width: 100%; }
 .subpage-list button:hover { background: var(--hover); color: var(--text); }
 .subpage-arrow { margin-left: auto; transform: rotate(-90deg); }
 .editor-save-indicator { display: block; height: 1px; margin-top: 30px; overflow: hidden; color: transparent; font-size: 1px; }
-.format-toolbar { position: fixed; z-index: 130; padding: 0; border: 0; background: transparent; box-shadow: none; animation: notion-popover-in .12s ease-out; }
+.format-toolbar { position: fixed; z-index: 130; padding: 0; border: 0; background: transparent; box-shadow: none; animation: ws-popover-in .12s ease-out; }
 .format-toolbar-panel { position: relative; display: flex; width: max-content; max-width: calc(100vw - 16px); flex-direction: row; align-items: center; gap: 2px; padding: 6px; overflow: visible; border-radius: 8px; background: var(--menu-bg); box-shadow: var(--menu-shadow); }
 .format-toolbar button { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 14px; line-height: 16.8px; cursor: pointer; transition: background .02s ease-in; }
 .format-toolbar button:hover, .format-toolbar button:focus-visible { background: rgb(255 255 255 / 5.49%); }
@@ -2116,9 +2116,8 @@ html[dir='rtl'] .settings-nav { transform: translateX(105%); box-shadow: -14px 0
 .pairing-card { align-items: flex-start; flex-direction: column; }
 .pairing-card > img { width: 132px; height: 132px; }
 .pairing-expired-icon { flex-basis: 132px; width: 132px; height: 132px; }
-.device-card-header { flex-wrap: wrap; }
-.device-identity { flex-basis: calc(100% - 45px); }
-.device-card-header > button { margin-left: 45px; }
+.device-card-header { flex-wrap: nowrap; }
+.device-identity { min-width: 0; }
 .page-cover { height: clamp(220px, 32vh, 280px); }
 .whiteboard-canvas { height: 340px; }
 .whiteboard-tool, .whiteboard-action { min-height: 34px; }
@@ -2418,9 +2417,9 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 .layout-settings-back { display: inline-flex; align-items: center; height: 24px; margin-bottom: 10px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11px; }
 .layout-settings-back:hover { background: var(--hover); color: var(--text); }
 .layout-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 11px; }
-.layout-field .notion-select-trigger { max-width: 130px; height: 26px; font-size: 11px; }
+.layout-field .ws-select-trigger { max-width: 130px; height: 26px; font-size: 11px; }
 .layout-property-row { min-height: 36px; }
-.layout-property-row .notion-select-trigger { max-width: 110px; height: 26px; font-size: 10px; }
+.layout-property-row .ws-select-trigger { max-width: 110px; height: 26px; font-size: 10px; }
 .layout-property-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .layout-add-wrap { position: relative; display: flex; justify-content: center; margin: 0 auto 14px; }
 .layout-add-menu { position: absolute; z-index: 5; top: 30px; left: 50%; display: flex; min-width: 170px; flex-direction: column; padding: 4px; border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); transform: translateX(-50%); }
@@ -2476,39 +2475,39 @@ tr.is-subitem > .title-cell, .list-row.is-subitem { /* depth comes from inline p
 
 }
 /* Unified Notion-style dropdown shell (native select is visually hidden) */
-.notion-select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 72px; max-width: 100%; height: 28px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
-.notion-select-trigger:hover, .notion-select-trigger[aria-expanded='true'], .notion-select-trigger:focus-visible { background: var(--hover); border-color: var(--line); outline: none; }
-.notion-select-trigger[data-disabled] { cursor: not-allowed; opacity: .5; }
-.notion-select-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notion-select-chevron { flex: 0 0 auto; color: var(--muted); }
-.notion-select-menu { z-index: var(--z-menu); min-width: var(--radix-select-trigger-width); max-height: var(--radix-select-content-available-height); overflow: hidden; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); outline: none; animation: notion-popover-in .1s ease-out; }
-.notion-select-viewport { padding: 0; }
-.notion-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; outline: none; }
-.notion-select-option[data-highlighted] { background: var(--hover); }
-.notion-select-option[data-disabled] { opacity: .45; cursor: not-allowed; }
-.notion-select-option[data-state='checked'] { color: #2383e2; }
-.notion-select-check { display: inline-flex; flex: 0 0 auto; }
+.ws-select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 72px; max-width: 100%; height: 28px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
+.ws-select-trigger:hover, .ws-select-trigger[aria-expanded='true'], .ws-select-trigger:focus-visible { background: var(--hover); border-color: var(--line); outline: none; }
+.ws-select-trigger[data-disabled] { cursor: not-allowed; opacity: .5; }
+.ws-select-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-select-chevron { flex: 0 0 auto; color: var(--muted); }
+.ws-select-menu { z-index: var(--z-menu); min-width: var(--radix-select-trigger-width); max-height: var(--radix-select-content-available-height); overflow: hidden; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--menu-bg); box-shadow: var(--menu-shadow); outline: none; animation: ws-popover-in .1s ease-out; }
+.ws-select-viewport { padding: 0; }
+.ws-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; outline: none; }
+.ws-select-option[data-highlighted] { background: var(--hover); }
+.ws-select-option[data-disabled] { opacity: .45; cursor: not-allowed; }
+.ws-select-option[data-state='checked'] { color: #2383e2; }
+.ws-select-check { display: inline-flex; flex: 0 0 auto; }
 /* Portaled Radix tooltips */
-.notion-tooltip { z-index: var(--z-tooltip); display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 8px; border-radius: 5px; background: var(--menu-bg); box-shadow: var(--menu-shadow); color: var(--text); font-size: 12px; line-height: 16px; }
-.notion-tooltip kbd { padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--muted); font-size: 10px; }
-.notion-tooltip-arrow { fill: var(--menu-bg); }
+.ws-tooltip { z-index: var(--z-tooltip); display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 4px 8px; border-radius: 5px; background: var(--menu-bg); box-shadow: var(--menu-shadow); color: var(--text); font-size: 12px; line-height: 16px; }
+.ws-tooltip kbd { padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--muted); font-size: 10px; }
+.ws-tooltip-arrow { fill: var(--menu-bg); }
 /* Radix portals popper content into body: keep every portaled menu above modals/layout editor. */
 [data-radix-popper-content-wrapper] { z-index: var(--z-menu) !important; min-width: 0 !important; max-width: calc(100vw - 8px); }
 .property-editor { max-height: min(calc(100dvh - 24px), var(--radix-popper-available-height, calc(100dvh - 24px))); }
 /* Radix triggers inherit the geometry of the controls they replaced. */
-.setting-row .notion-select-trigger, .settings-select-field .notion-select-trigger, .device-access-row .notion-select-trigger { min-width: 132px; height: 33px; padding: 0 9px; border-color: var(--line-strong); border-radius: var(--radius); background: var(--bg); font-size: 11px; }
-.settings-select-field .notion-select-trigger { width: min(100%, 360px); }
-.device-access-row .notion-select-trigger { min-width: 145px; }
-.filter-rule .notion-select-trigger, .sort-rule .notion-select-trigger, .color-rule .notion-select-trigger { min-width: 0; width: 100%; height: 29px; padding: 0 5px; border-color: var(--line-strong); border-radius: 3px; background: var(--bg); font-size: 10px; }
-.sort-rule .notion-select-trigger { height: 28px; }
-.group-popover .notion-select-trigger { width: calc(100% - 10px); height: 30px; margin: 3px 5px 7px; border-color: var(--line-strong); border-radius: 3px; background: var(--bg); font-size: 11px; }
-.filter-group-header .notion-select-trigger { width: 66px; height: 26px; border-color: var(--line-strong); border-radius: 3px; background: var(--bg); font-size: 10px; }
-.timeline-toolbar .notion-select-trigger { height: 27px; padding: 0 5px; border-color: var(--line); border-radius: 4px; background: var(--bg); font-size: 10px; }
-.property-editor .notion-select-trigger { width: 100%; height: 30px; padding: 0 7px; border-color: var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 13px; }
-.bulk-edit-bar .notion-select-trigger { min-height: 30px; padding: 2px 8px; border-color: var(--chip); border-radius: 5px; background: var(--bg); font-size: 13px; }
-.layout-preview-select .notion-select-trigger { max-width: 260px; height: 28px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--hover); font-size: 12px; }
-.data-table tfoot .notion-select-trigger { width: 100%; height: 100%; border: 0; background: transparent; color: var(--muted); font-size: 10px; }
-@keyframes notion-popover-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+.setting-row .ws-select-trigger, .settings-select-field .ws-select-trigger, .device-access-row .ws-select-trigger { min-width: 132px; height: 33px; padding: 0 9px; border-color: var(--line-strong); border-radius: var(--radius); background: var(--bg); font-size: 11px; }
+.settings-select-field .ws-select-trigger { width: min(100%, 360px); }
+.device-access-row .ws-select-trigger { min-width: 145px; }
+.filter-rule .ws-select-trigger, .sort-rule .ws-select-trigger, .color-rule .ws-select-trigger { min-width: 0; width: 100%; height: 29px; padding: 0 5px; border-color: var(--line-strong); border-radius: 3px; background: var(--bg); font-size: 10px; }
+.sort-rule .ws-select-trigger { height: 28px; }
+.group-popover .ws-select-trigger { width: calc(100% - 10px); height: 30px; margin: 3px 5px 7px; border-color: var(--line-strong); border-radius: 3px; background: var(--bg); font-size: 11px; }
+.filter-group-header .ws-select-trigger { width: 66px; height: 26px; border-color: var(--line-strong); border-radius: 3px; background: var(--bg); font-size: 10px; }
+.timeline-toolbar .ws-select-trigger { height: 27px; padding: 0 5px; border-color: var(--line); border-radius: 4px; background: var(--bg); font-size: 10px; }
+.property-editor .ws-select-trigger { width: 100%; height: 30px; padding: 0 7px; border-color: var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 13px; }
+.bulk-edit-bar .ws-select-trigger { min-height: 30px; padding: 2px 8px; border-color: var(--chip); border-radius: 5px; background: var(--bg); font-size: 13px; }
+.layout-preview-select .ws-select-trigger { max-width: 260px; height: 28px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--hover); font-size: 12px; }
+.data-table tfoot .ws-select-trigger { width: 100%; height: 100%; border: 0; background: transparent; color: var(--muted); font-size: 10px; }
+@keyframes ws-popover-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes mobile-sheet-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 /* Dismissible empty page comment bar */
 .page-comment-composer .comment-dismiss { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--faint); opacity: 0; transition: opacity .12s ease, background .12s ease; }
@@ -2937,7 +2936,7 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .code-block-copy-btn.is-copied { color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
 .code-language-popover { width: 220px; padding: 6px; border: 1px solid var(--menu-border, var(--line)); border-radius: 8px; background: var(--panel-raised); box-shadow: var(--menu-shadow); display: flex; flex-direction: column; gap: 4px; z-index: var(--z-menu); }
 .code-language-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
-.code-language-list .notion-block-menu-item.is-selected { background: var(--hover); color: var(--text); font-weight: 500; }
+.code-language-list .ws-block-menu-item.is-selected { background: var(--hover); color: var(--text); font-weight: 500; }
 .blocknote-workspace .bn-block-content[data-content-type='checkListItem'] { align-items: flex-start; }
 .blocknote-workspace .bn-block-content[data-content-type='callout'] { border-radius: 5px; }
 
@@ -2978,7 +2977,7 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .toc-block button.toc-h2 { padding-left: 0; padding-inline-start: 12px; }
 .toc-block button.toc-h3 { padding-left: 0; padding-inline-start: 24px; }
 .toc-block button.toc-h4 { padding-left: 0; padding-inline-start: 36px; }
-.notion-page-mention-token.bn-inline-page-token { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 1px 3px; border-radius: 3px; white-space: nowrap; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.ws-page-mention-token.bn-inline-page-token { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 1px 3px; border-radius: 3px; white-space: nowrap; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
 .bn-inline-page-icon { display: inline-flex; align-items: center; }
 
 
@@ -3100,7 +3099,7 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .view-settings-rows { display: flex; flex-direction: column; }
 .view-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 0 6px; border-radius: 5px; font-size: 12px; }
 .view-settings-row:hover { background: var(--hover); }
-.view-settings-row .notion-select-trigger { width: 150px; justify-content: space-between; }
+.view-settings-row .ws-select-trigger { width: 150px; justify-content: space-between; }
 .view-settings-link { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; }
 .view-settings-link:hover { background: var(--hover); }
 .view-settings-feed-visibility { padding: 0 6px; }
@@ -3149,12 +3148,12 @@ html[dir='rtl'] .page-outline-popover { right: auto; left: 100%; }
 .status-select-trigger:focus-visible svg,
 .status-select-trigger[aria-expanded='true'] svg { opacity: .65; }
 .data-table .col-number { font-variant-numeric: tabular-nums; text-align: right; }
-.footer-calc .notion-select-trigger { opacity: 0; transition: opacity .12s ease; }
-.footer-calc:hover .notion-select-trigger,
-.footer-calc:focus-within .notion-select-trigger { opacity: 1; }
-.footer-calc:has(.calc-label) .notion-select-trigger { opacity: 0; }
-.footer-calc:has(.calc-label):hover .notion-select-trigger,
-.footer-calc:has(.calc-label):focus-within .notion-select-trigger { opacity: .35; }
+.footer-calc .ws-select-trigger { opacity: 0; transition: opacity .12s ease; }
+.footer-calc:hover .ws-select-trigger,
+.footer-calc:focus-within .ws-select-trigger { opacity: 1; }
+.footer-calc:has(.calc-label) .ws-select-trigger { opacity: 0; }
+.footer-calc:has(.calc-label):hover .ws-select-trigger,
+.footer-calc:has(.calc-label):focus-within .ws-select-trigger { opacity: .35; }
 .data-table thead th.add-property-cell,
 .table-scroll.is-virtualized .data-table thead th.add-property-cell { position: sticky; right: 0; inset-inline-end: 0; z-index: 7; width: 68px; min-width: 68px !important; padding: 0 !important; background: var(--bg); box-shadow: -1px 0 0 var(--chip); text-align: center !important; white-space: nowrap; }
 html[dir='rtl'] .data-table thead th.add-property-cell,
@@ -3404,7 +3403,7 @@ html[dir='rtl'].has-titlebar-overlay.is-fullscreen .sidebar-header { padding-rig
 html.has-titlebar-overlay .layout-editor-topbar { padding-right: 152px; -webkit-app-region: drag; }
 html.has-titlebar-overlay .layout-editor-topbar button,
 html.has-titlebar-overlay .layout-editor-topbar select,
-html.has-titlebar-overlay .layout-editor-topbar .notion-select-trigger,
+html.has-titlebar-overlay .layout-editor-topbar .ws-select-trigger,
 html.has-titlebar-overlay .layout-editor-topbar input { -webkit-app-region: no-drag; }
 html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 16px; }
 @media (min-width: 1100px) { .app-shell.has-side-peek .sidebar { display: flex; } }
@@ -3443,21 +3442,21 @@ html.has-titlebar-overlay.is-fullscreen .layout-editor-topbar { padding-right: 1
 .library-row { height: 33px; min-height: 33px; box-sizing: border-box; }
 
 /* ===== Pass F: Notion slash menu with hover previews ===== */
-.notion-slash-root { position: relative; display: flex; align-items: flex-start; }
-.notion-slash-menu { display: flex; flex-direction: column; width: 320px; max-height: min(350px, calc(100vh - 120px)); overflow-y: auto; padding: 5px 5px 0; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 13px; scrollbar-width: thin; }
-.notion-slash-group { padding: 8px 9px 4px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.notion-slash-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 31px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
-.notion-slash-item.is-active { background: var(--hover); }
-.notion-slash-icon { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 11px; }
-.notion-slash-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notion-slash-item kbd { flex: 0 0 auto; color: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
-.notion-slash-footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; height: 30px; margin: 4px -5px 0; padding: 0 10px; border-top: 1px solid var(--line); background: var(--menu-bg); color: var(--faint); font-size: 11px; }
-.notion-slash-empty { padding: 18px 10px; color: var(--faint); font-size: 12px; text-align: center; }
-.notion-slash-preview { position: absolute; top: 0; left: calc(100% + 10px); width: 252px; padding: 10px; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); pointer-events: none; }
-.notion-slash-root[data-flip] .notion-slash-preview { right: calc(100% + 10px); left: auto; }
-.notion-slash-preview-card { display: flex; flex-direction: column; justify-content: center; min-height: 118px; padding: 14px; overflow: hidden; border-radius: 8px; background: var(--panel-raised); color: var(--text); }
-.notion-slash-preview > strong { display: block; margin-top: 9px; font-size: 12px; }
-.notion-slash-preview > p { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.ws-slash-root { position: relative; display: flex; align-items: flex-start; }
+.ws-slash-menu { display: flex; flex-direction: column; width: 320px; max-height: min(350px, calc(100vh - 120px)); overflow-y: auto; padding: 5px 5px 0; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 13px; scrollbar-width: thin; }
+.ws-slash-group { padding: 8px 9px 4px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.ws-slash-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 31px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; }
+.ws-slash-item.is-active { background: var(--hover); }
+.ws-slash-icon { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 11px; }
+.ws-slash-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-slash-item kbd { flex: 0 0 auto; color: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+.ws-slash-footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; height: 30px; margin: 4px -5px 0; padding: 0 10px; border-top: 1px solid var(--line); background: var(--menu-bg); color: var(--faint); font-size: 11px; }
+.ws-slash-empty { padding: 18px 10px; color: var(--faint); font-size: 12px; text-align: center; }
+.ws-slash-preview { position: absolute; top: 0; left: calc(100% + 10px); width: 252px; padding: 10px; border: 1px solid var(--menu-border); border-radius: 10px; background: var(--menu-bg); box-shadow: var(--menu-shadow); pointer-events: none; }
+.ws-slash-root[data-flip] .ws-slash-preview { right: calc(100% + 10px); left: auto; }
+.ws-slash-preview-card { display: flex; flex-direction: column; justify-content: center; min-height: 118px; padding: 14px; overflow: hidden; border-radius: 8px; background: var(--panel-raised); color: var(--text); }
+.ws-slash-preview > strong { display: block; margin-top: 9px; font-size: 12px; }
+.ws-slash-preview > p { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .slash-glyph { min-width: 12px; font-size: 12px; font-weight: 600; text-align: center; }
 .slash-preview-lines { display: flex; flex-direction: column; gap: 7px; }
 .slash-preview-lines span { display: block; height: 6px; border-radius: 3px; background: var(--line-strong); }
@@ -3837,7 +3836,7 @@ html[data-mobile='true'] .database-embedded-gutter { display: none !important; }
 /* ===== Pass G audit addendum: link toolbar, thumbnails and embed chrome ===== */
 /* 1. Paste-as owns the focus: BlockNote's Edit link bar stays out of the way. */
 .blocknote-workspace.is-paste-menu-open .bn-link-toolbar { display: none !important; }
-.blocknote-workspace .bn-editor a:not(.web-mention-token):not(.notion-page-mention-token):not(.inline-page-block):not(.web-mention-token *) { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.blocknote-workspace .bn-editor a:not(.web-mention-token):not(.ws-page-mention-token):not(.inline-page-block):not(.web-mention-token *) { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .blocknote-workspace .bn-editor a:not(.web-mention-token):hover { color: var(--text); }
 /* 2. Provider bullets: YouTube gets its red play badge. */
 .web-mention-favicon.is-youtube { background: #ff0033; color: #fff; font-size: 7px; }
@@ -4110,33 +4109,33 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 }
 
 /* ===== Pass N: Notion block grip menu (portaled, flyout submenus) ===== */
-.notion-block-menu { z-index: var(--z-menu); width: 250px; max-height: min(540px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
-.notion-block-menu-search { display: flex; align-items: center; gap: 5px; height: 26px; margin: 2px; padding: 0 6px; border-radius: 5px; background: var(--hover); color: var(--muted); }
-.notion-block-menu-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; }
-.notion-block-menu:focus { outline: none; }
-.notion-block-menu-type { padding: 4px 8px 6px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.notion-block-menu-item { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: start; }
-.notion-block-menu-item:hover, .notion-block-menu-item[aria-expanded='true'] { background: var(--hover); }
-.notion-block-menu-item.is-danger { color: var(--danger); }
-.notion-block-menu-item.is-danger .notion-block-menu-glyph { color: inherit; }
-.notion-block-menu-glyph { display: grid; flex: 0 0 18px; place-items: center; width: 18px; color: var(--muted); font-size: 11px; }
-.notion-turn-check { display: inline-grid; flex: 0 0 14px; place-items: center; width: 14px; color: var(--blue); font-size: 11px; }
-.notion-block-menu-item > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notion-block-menu-item kbd { color: var(--faint); font-size: 9px; }
-.notion-block-menu-chevron { flex: 0 0 auto; margin-inline-start: auto; color: var(--blue); }
-.notion-block-menu-footer { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; padding: 7px 8px 3px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10px; line-height: 1.45; }
-.notion-block-menu-footer-label { font-weight: 600; }
-.notion-block-menu-footer-meta { color: var(--muted); }
-.notion-block-flyout { z-index: calc(var(--z-menu) + 2); width: 238px; max-height: min(470px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
-.notion-color-submenu { width: 222px; }
-.notion-color-heading { padding: 6px 7px 3px; color: var(--faint); font-size: 9px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.notion-color-row { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: start; }
-.notion-color-row:hover { background: var(--hover); }
-.notion-color-swatch { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 3px; font-size: 9px; }
-.notion-color-shortcut { margin-inline-start: auto; color: var(--faint); font-size: 9px; }
-.notion-move-search { width: calc(100% - 8px); height: 24px; margin: 2px 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
-.notion-move-list { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
-.notion-block-menu-empty { padding: 6px 8px; color: var(--faint); font-size: 11px; }
+.ws-block-menu { z-index: var(--z-menu); width: 250px; max-height: min(540px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
+.ws-block-menu-search { display: flex; align-items: center; gap: 5px; height: 26px; margin: 2px; padding: 0 6px; border-radius: 5px; background: var(--hover); color: var(--muted); }
+.ws-block-menu-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; }
+.ws-block-menu:focus { outline: none; }
+.ws-block-menu-type { padding: 4px 8px 6px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.ws-block-menu-item { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: start; }
+.ws-block-menu-item:hover, .ws-block-menu-item[aria-expanded='true'] { background: var(--hover); }
+.ws-block-menu-item.is-danger { color: var(--danger); }
+.ws-block-menu-item.is-danger .ws-block-menu-glyph { color: inherit; }
+.ws-block-menu-glyph { display: grid; flex: 0 0 18px; place-items: center; width: 18px; color: var(--muted); font-size: 11px; }
+.ws-turn-check { display: inline-grid; flex: 0 0 14px; place-items: center; width: 14px; color: var(--blue); font-size: 11px; }
+.ws-block-menu-item > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-block-menu-item kbd { color: var(--faint); font-size: 9px; }
+.ws-block-menu-chevron { flex: 0 0 auto; margin-inline-start: auto; color: var(--blue); }
+.ws-block-menu-footer { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; padding: 7px 8px 3px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10px; line-height: 1.45; }
+.ws-block-menu-footer-label { font-weight: 600; }
+.ws-block-menu-footer-meta { color: var(--muted); }
+.ws-block-flyout { z-index: calc(var(--z-menu) + 2); width: 238px; max-height: min(470px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
+.ws-color-submenu { width: 222px; }
+.ws-color-heading { padding: 6px 7px 3px; color: var(--faint); font-size: 9px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.ws-color-row { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: start; }
+.ws-color-row:hover { background: var(--hover); }
+.ws-color-swatch { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 3px; font-size: 9px; }
+.ws-color-shortcut { margin-inline-start: auto; color: var(--faint); font-size: 9px; }
+.ws-move-search { width: calc(100% - 8px); height: 24px; margin: 2px 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
+.ws-move-list { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
+.ws-block-menu-empty { padding: 6px 8px; color: var(--faint); font-size: 11px; }
 /* The + and grip share one 24px box so their centers line up exactly. */
 .blocknote-workspace .bn-side-menu .bn-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 24px; padding: 0; }
 .blocknote-workspace .bn-side-menu .bn-button > svg { display: block; width: 16px; height: 16px; }
@@ -4176,7 +4175,7 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
   transform: translateY(-50%);
 }
 /* Suppress hover grip tooltips whenever any block/row/database menu is open so they never overlap highlighted text. */
-body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename-popover) .blocknote-workspace .bn-side-menu .bn-button::after {
+body:has(.ws-block-menu, .ws-row-menu, .ws-prop-menu, .ws-rename-popover) .blocknote-workspace .bn-side-menu .bn-button::after {
   opacity: 0 !important;
   visibility: hidden;
 }
@@ -4184,10 +4183,10 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 /* Pass N addendum: highlighted target block + callout icon flyout. */
 .bn-block-outer.is-handle-target > .bn-block { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }
 :root[data-theme='light'] .bn-block-outer.is-handle-target > .bn-block { background: rgb(35 131 226 / 6%); }
-.notion-callout-icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 2px 4px 6px; }
-.notion-callout-icon-grid button { height: 28px; border: 0; border-radius: 4px; background: transparent; font-size: 15px; }
-.notion-callout-icon-grid button:hover { background: var(--hover); }
-.notion-callout-color-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; padding: 2px 4px 6px; }
+.ws-callout-icon-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 2px 4px 6px; }
+.ws-callout-icon-grid button { height: 28px; border: 0; border-radius: 4px; background: transparent; font-size: 15px; }
+.ws-callout-icon-grid button:hover { background: var(--hover); }
+.ws-callout-color-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; padding: 2px 4px 6px; }
 
 /* Portaled standalone-database menu: Radix's popper wrapper owns placement. */
 .standalone-database-menu { position: relative; z-index: auto; }
@@ -4202,7 +4201,7 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .bulk-property-chip { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; height: 25px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .bulk-property-chip:hover, .bulk-property-chip.is-armed { background: var(--hover); color: var(--text); }
 .bulk-chip-icon { color: var(--faint); font-size: 10px; }
-.database-selection-pill .notion-select-trigger { height: 26px; font-size: 11px; }
+.database-selection-pill .ws-select-trigger { height: 26px; font-size: 11px; }
 .database-selection-pill > input { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
 .bulk-edit-apply { flex: 0 0 auto; height: 26px; padding: 0 9px; border: 0; border-radius: 4px; background: var(--blue); color: #fff; font-size: 11px; }
 .bulk-edit-apply:disabled { opacity: .45; }
@@ -4226,8 +4225,8 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .embed-fullscreen-close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgb(255 255 255 / 12%); color: #fff; font-size: 15px; }
 
 /* ===== FU3: media family menu ===== */
-.notion-media-field { padding: 4px; }
-.notion-media-field input { width: 100%; height: 27px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 12px; }
+.ws-media-field { padding: 4px; }
+.ws-media-field input { width: 100%; height: 27px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 12px; }
 .media-fullscreen-content { max-width: 92vw; max-height: 86vh; border-radius: 8px; object-fit: contain; }
 .media-fullscreen-audio { width: min(560px, 88vw); }
 
@@ -4245,9 +4244,9 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .cover-menu-body,
 .icon-picker-scroll,
 .icon-picker-grid-vectors,
-.notion-block-menu,
-.notion-block-flyout,
-.notion-select-viewport,
+.ws-block-menu,
+.ws-block-flyout,
+.ws-select-viewport,
 .search-results,
 .new-tab-results,
 .breadcrumb-menu-scroll,
@@ -4260,9 +4259,9 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .cover-menu-body::-webkit-scrollbar,
 .icon-picker-scroll::-webkit-scrollbar,
 .icon-picker-grid-vectors::-webkit-scrollbar,
-.notion-block-menu::-webkit-scrollbar,
-.notion-block-flyout::-webkit-scrollbar,
-.notion-select-viewport::-webkit-scrollbar,
+.ws-block-menu::-webkit-scrollbar,
+.ws-block-flyout::-webkit-scrollbar,
+.ws-select-viewport::-webkit-scrollbar,
 .search-results::-webkit-scrollbar,
 .new-tab-results::-webkit-scrollbar,
 .breadcrumb-menu-scroll::-webkit-scrollbar,
@@ -4275,9 +4274,9 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .cover-menu-body::-webkit-scrollbar-track,
 .icon-picker-scroll::-webkit-scrollbar-track,
 .icon-picker-grid-vectors::-webkit-scrollbar-track,
-.notion-block-menu::-webkit-scrollbar-track,
-.notion-block-flyout::-webkit-scrollbar-track,
-.notion-select-viewport::-webkit-scrollbar-track,
+.ws-block-menu::-webkit-scrollbar-track,
+.ws-block-flyout::-webkit-scrollbar-track,
+.ws-select-viewport::-webkit-scrollbar-track,
 .search-results::-webkit-scrollbar-track,
 .new-tab-results::-webkit-scrollbar-track,
 .breadcrumb-menu-scroll::-webkit-scrollbar-track,
@@ -4289,9 +4288,9 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .cover-menu-body::-webkit-scrollbar-thumb,
 .icon-picker-scroll::-webkit-scrollbar-thumb,
 .icon-picker-grid-vectors::-webkit-scrollbar-thumb,
-.notion-block-menu::-webkit-scrollbar-thumb,
-.notion-block-flyout::-webkit-scrollbar-thumb,
-.notion-select-viewport::-webkit-scrollbar-thumb,
+.ws-block-menu::-webkit-scrollbar-thumb,
+.ws-block-flyout::-webkit-scrollbar-thumb,
+.ws-select-viewport::-webkit-scrollbar-thumb,
 .search-results::-webkit-scrollbar-thumb,
 .new-tab-results::-webkit-scrollbar-thumb,
 .breadcrumb-menu-scroll::-webkit-scrollbar-thumb,
@@ -4306,9 +4305,9 @@ body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename
 .cover-menu-body::-webkit-scrollbar-thumb:hover,
 .icon-picker-scroll::-webkit-scrollbar-thumb:hover,
 .icon-picker-grid-vectors::-webkit-scrollbar-thumb:hover,
-.notion-block-menu::-webkit-scrollbar-thumb:hover,
-.notion-block-flyout::-webkit-scrollbar-thumb:hover,
-.notion-select-viewport::-webkit-scrollbar-thumb:hover,
+.ws-block-menu::-webkit-scrollbar-thumb:hover,
+.ws-block-flyout::-webkit-scrollbar-thumb:hover,
+.ws-select-viewport::-webkit-scrollbar-thumb:hover,
 .search-results::-webkit-scrollbar-thumb:hover,
 .new-tab-results::-webkit-scrollbar-thumb:hover,
 .breadcrumb-menu-scroll::-webkit-scrollbar-thumb:hover,
@@ -4731,14 +4730,14 @@ html[data-mobile='true'] .whiteboard-resize-corner { width: 24px; height: 24px; 
 .more-popover .danger-menu-item,
 .view-tab-menu button.danger-menu-item,
 .database-popover button.danger-menu-item,
-.notion-block-menu-item.is-danger,
+.ws-block-menu-item.is-danger,
 .text-table-danger,
 .popover-danger {
   color: var(--text);
   transition: background .1s ease, color .1s ease;
 }
 .danger-menu-item svg,
-.notion-block-menu-item.is-danger .notion-block-menu-glyph,
+.ws-block-menu-item.is-danger .ws-block-menu-glyph,
 .text-table-danger svg {
   color: var(--muted);
   transition: color .1s ease;
@@ -4753,8 +4752,8 @@ html[data-mobile='true'] .whiteboard-resize-corner { width: 24px; height: 24px; 
 .view-tab-menu button.danger-menu-item:focus-visible:not(:disabled),
 .database-popover button.danger-menu-item:hover:not(:disabled),
 .database-popover button.danger-menu-item:focus-visible:not(:disabled),
-.notion-block-menu-item.is-danger:hover:not(:disabled),
-.notion-block-menu-item.is-danger:focus-visible:not(:disabled),
+.ws-block-menu-item.is-danger:hover:not(:disabled),
+.ws-block-menu-item.is-danger:focus-visible:not(:disabled),
 .text-table-danger:hover:not(:disabled),
 .text-table-danger:focus-visible:not(:disabled),
 .popover-danger:hover:not(:disabled),
@@ -4764,8 +4763,8 @@ html[data-mobile='true'] .whiteboard-resize-corner { width: 24px; height: 24px; 
 }
 .danger-menu-item:hover:not(:disabled) svg,
 .danger-menu-item:focus-visible:not(:disabled) svg,
-.notion-block-menu-item.is-danger:hover:not(:disabled) .notion-block-menu-glyph,
-.notion-block-menu-item.is-danger:focus-visible:not(:disabled) .notion-block-menu-glyph,
+.ws-block-menu-item.is-danger:hover:not(:disabled) .ws-block-menu-glyph,
+.ws-block-menu-item.is-danger:focus-visible:not(:disabled) .ws-block-menu-glyph,
 .text-table-danger:hover:not(:disabled) svg,
 .text-table-danger:focus-visible:not(:disabled) svg {
   color: var(--danger) !important;
@@ -5054,7 +5053,7 @@ html[dir='rtl'] .cal-row-chevron, html[dir='rtl'] .cal-range-arrow { transform: 
 
 /* Signature blue submenu chevrons unified across ALL menus (mirrored in RTL) */
 .menu-chevron,
-.notion-block-menu-chevron,
+.ws-block-menu-chevron,
 .view-tab-menu-chevron,
 .prop-menu-chevron {
   flex: 0 0 auto;
@@ -5062,17 +5061,17 @@ html[dir='rtl'] .cal-row-chevron, html[dir='rtl'] .cal-range-arrow { transform: 
   color: var(--blue) !important;
 }
 html[dir='rtl'] .menu-chevron,
-html[dir='rtl'] .notion-block-menu-chevron,
+html[dir='rtl'] .ws-block-menu-chevron,
 html[dir='rtl'] .view-tab-menu-chevron,
 html[dir='rtl'] .prop-menu-chevron {
   transform: scaleX(-1);
 }
 
 /* Unified menu shell across Block Menu, Database Menu, Row Menu & EX Table Menu */
-.database-title-menu.notion-block-menu,
-.notion-row-menu.notion-block-menu,
-.text-table-menu-popover.notion-block-menu,
-.text-table-row-menu.notion-block-menu {
+.database-title-menu.ws-block-menu,
+.ws-row-menu.ws-block-menu,
+.text-table-menu-popover.ws-block-menu,
+.text-table-row-menu.ws-block-menu {
   width: 252px;
   padding: 5px;
   border: 1px solid var(--menu-border);
@@ -5080,18 +5079,18 @@ html[dir='rtl'] .prop-menu-chevron {
   background: var(--menu-bg);
   box-shadow: var(--menu-shadow);
 }
-.database-title-menu.notion-block-menu .notion-block-menu-item,
-.notion-row-menu.notion-block-menu .notion-block-menu-item,
-.text-table-menu-popover.notion-block-menu .notion-block-menu-item,
-.text-table-row-menu.notion-block-menu .notion-block-menu-item {
+.database-title-menu.ws-block-menu .ws-block-menu-item,
+.ws-row-menu.ws-block-menu .ws-block-menu-item,
+.text-table-menu-popover.ws-block-menu .ws-block-menu-item,
+.text-table-row-menu.ws-block-menu .ws-block-menu-item {
   height: 29px;
   padding: 0 8px;
   font-size: 13px;
 }
-.database-title-menu.notion-block-menu .notion-block-menu-type,
-.notion-row-menu.notion-block-menu .notion-block-menu-type,
-.text-table-menu-popover.notion-block-menu .notion-block-menu-type,
-.text-table-row-menu.notion-block-menu .notion-block-menu-type {
+.database-title-menu.ws-block-menu .ws-block-menu-type,
+.ws-row-menu.ws-block-menu .ws-block-menu-type,
+.text-table-menu-popover.ws-block-menu .ws-block-menu-type,
+.text-table-row-menu.ws-block-menu .ws-block-menu-type {
   padding: 5px 8px 6px;
   font-size: 11px;
   font-weight: 600;
@@ -5099,19 +5098,19 @@ html[dir='rtl'] .prop-menu-chevron {
   text-transform: none;
   letter-spacing: 0.01em;
 }
-.notion-block-menu-item.danger-menu-item,
+.ws-block-menu-item.danger-menu-item,
 .prop-menu-item.danger-menu-item {
   color: var(--text) !important;
 }
-.notion-block-menu-item.danger-menu-item:hover,
-.notion-block-menu-item.danger-menu-item:focus-visible,
+.ws-block-menu-item.danger-menu-item:hover,
+.ws-block-menu-item.danger-menu-item:focus-visible,
 .prop-menu-item.danger-menu-item:hover,
 .prop-menu-item.danger-menu-item:focus-visible {
   background: color-mix(in srgb, var(--danger) 13%, transparent) !important;
   color: var(--danger) !important;
 }
-.notion-block-menu-item.danger-menu-item:hover .notion-block-menu-glyph,
-.notion-block-menu-item.danger-menu-item:focus-visible .notion-block-menu-glyph,
+.ws-block-menu-item.danger-menu-item:hover .ws-block-menu-glyph,
+.ws-block-menu-item.danger-menu-item:focus-visible .ws-block-menu-glyph,
 .prop-menu-item.danger-menu-item:hover .prop-menu-icon,
 .prop-menu-item.danger-menu-item:focus-visible .prop-menu-icon {
   color: var(--danger) !important;
@@ -5308,7 +5307,7 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   gap: 6px;
 }
 .bulk-value-controls input,
-.bulk-value-controls .notion-select-trigger {
+.bulk-value-controls .ws-select-trigger {
   flex: 1 1 auto;
   min-width: 0;
   height: 30px;
@@ -5402,7 +5401,7 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
 .ex-table-icon-btn:hover { background: var(--hover); }
 
 /* Distinct Notion floating Rename Popover (icon button + full-width selected input) */
-.notion-rename-popover {
+.ws-rename-popover {
   z-index: calc(var(--z-menu) + 5);
   width: min(350px, calc(100vw - 24px));
   padding: 6px;
@@ -5411,12 +5410,12 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   background: var(--menu-bg);
   box-shadow: var(--menu-shadow);
 }
-.notion-rename-bar {
+.ws-rename-bar {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.notion-rename-icon-btn {
+.ws-rename-icon-btn {
   display: grid;
   flex: 0 0 32px;
   place-items: center;
@@ -5429,10 +5428,10 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   color: var(--text);
   cursor: pointer;
 }
-.notion-rename-icon-btn:hover {
+.ws-rename-icon-btn:hover {
   background: var(--hover);
 }
-.notion-rename-input {
+.ws-rename-input {
   flex: 1 1 auto;
   min-width: 0;
   height: 32px;
@@ -5447,7 +5446,7 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
 }
 
 /* Clean Hierarchical Notion "Move page to..." Card */
-.notion-move-popover {
+.ws-move-popover {
   z-index: calc(var(--z-menu) + 4);
   width: 280px;
   padding: 6px;
@@ -5456,16 +5455,16 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   background: var(--menu-bg);
   box-shadow: var(--menu-shadow);
 }
-.notion-move-submenu {
+.ws-move-submenu {
   width: 280px !important;
   padding: 6px !important;
 }
-.notion-move-card {
+.ws-move-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.notion-move-search-wrap {
+.ws-move-search-wrap {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -5476,12 +5475,12 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   background: var(--bg);
   color: var(--muted);
 }
-.notion-move-search-wrap:focus-within {
+.ws-move-search-wrap:focus-within {
   border-color: var(--blue);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 22%, transparent);
 }
-.notion-move-search-icon { flex: 0 0 auto; }
-.notion-move-search-input {
+.ws-move-search-icon { flex: 0 0 auto; }
+.ws-move-search-input {
   flex: 1 1 auto;
   min-width: 0;
   border: 0;
@@ -5490,20 +5489,20 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   color: var(--text);
   font-size: 13px;
 }
-.notion-move-section-label {
+.ws-move-section-label {
   padding: 2px 6px 0;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
 }
-.notion-move-tree {
+.ws-move-tree {
   display: flex;
   flex-direction: column;
   gap: 1px;
   max-height: 270px;
   overflow-y: auto;
 }
-.notion-move-row {
+.ws-move-row {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -5511,11 +5510,11 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   padding-inline-end: 4px;
   border-radius: 6px;
 }
-.notion-move-row.is-highlighted,
-.notion-move-row:hover {
+.ws-move-row.is-highlighted,
+.ws-move-row:hover {
   background: var(--hover);
 }
-.notion-move-caret {
+.ws-move-caret {
   display: grid;
   flex: 0 0 18px;
   place-items: center;
@@ -5528,10 +5527,10 @@ html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
   color: var(--muted);
   cursor: pointer;
 }
-.notion-move-caret:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
-html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
-.notion-move-caret-spacer { flex: 0 0 18px; width: 18px; }
-.notion-move-row-btn {
+.ws-move-caret:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+html[dir='rtl'] .ws-move-caret svg { transform: scaleX(-1); }
+.ws-move-caret-spacer { flex: 0 0 18px; width: 18px; }
+.ws-move-row-btn {
   display: flex !important;
   align-items: center;
   gap: 7px;
@@ -5547,20 +5546,20 @@ html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
   text-align: start !important;
   cursor: pointer;
 }
-.notion-move-row-text {
+.ws-move-row-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   flex: 1 1 auto;
   min-width: 0;
 }
-.notion-move-row-title {
+.ws-move-row-title {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.notion-move-row-path {
+.ws-move-row-path {
   max-width: 100%;
   color: var(--faint);
   font-size: 11px;
@@ -5568,9 +5567,9 @@ html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.notion-move-root-icon { flex: 0 0 auto; color: var(--muted); }
-.notion-move-lock-icon { flex: 0 0 auto; color: var(--muted); opacity: 0.85; }
-.notion-move-current-tag {
+.ws-move-root-icon { flex: 0 0 auto; color: var(--muted); }
+.ws-move-lock-icon { flex: 0 0 auto; color: var(--muted); opacity: 0.85; }
+.ws-move-current-tag {
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 4px;
@@ -5578,7 +5577,7 @@ html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
   color: var(--muted);
   font-size: 10.5px;
 }
-.notion-move-empty {
+.ws-move-empty {
   padding: 14px 8px;
   color: var(--faint);
   font-size: 12px;
@@ -5586,7 +5585,7 @@ html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
 }
 
 /* 1:1 Notion Column Header Property Menu & Flyouts */
-.notion-prop-menu {
+.ws-prop-menu {
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
@@ -5714,7 +5713,7 @@ html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
 }
 
 /* Property Flyouts (Edit property, Change type, Sort, Calculate) */
-.notion-prop-flyout {
+.ws-prop-flyout {
   z-index: calc(var(--z-menu) + 3);
   max-height: min(520px, calc(100dvh - 96px));
   overflow-y: auto;
@@ -5725,9 +5724,9 @@ html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
   box-shadow: var(--menu-shadow);
   color: var(--text);
 }
-.notion-prop-edit-flyout { width: 276px; }
-.notion-prop-type-flyout { width: 214px; }
-.notion-prop-compact-flyout { width: 204px; }
+.ws-prop-edit-flyout { width: 276px; }
+.ws-prop-type-flyout { width: 214px; }
+.ws-prop-compact-flyout { width: 204px; }
 .prop-type-flyout-list,
 .prop-sub-list {
   display: flex;

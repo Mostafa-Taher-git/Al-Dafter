@@ -47,7 +47,7 @@ test('Unified Pro File block renders multi-page PDF offline with Text Layer, sea
     await page.locator('.editor-title').press('Enter');
     await expect(page.locator('.sidebar-row, .sidebar-page-row, .tree-page-link').filter({ hasText: 'PDF Reader Verification' }).first()).toBeVisible();
     await page.keyboard.type('/pdf');
-    await page.locator('.notion-slash-item').filter({ hasText: 'PDF' }).first().click();
+    await page.locator('.ws-slash-item').filter({ hasText: 'PDF' }).first().click();
 
     const emptyDrop = page.locator('.doc-file-empty');
     await expect(emptyDrop).toBeVisible();

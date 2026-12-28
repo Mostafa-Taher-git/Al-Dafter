@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { htmlToPlainText, normalizeSearch, sanitizeContent } from '../content.js';
@@ -33,7 +33,7 @@ import type {
 } from '../types.js';
 import { normalizePageLayout } from '../types.js';
 import { normalizeWorkspaceSnapshot, normalizeWorkspaceSettings } from '../crdt.js';
-import { getDataDir, getDatabasePath } from './paths.js';
+import { getDataDir, getDatabasePath, getLegacyDatabasePath } from './paths.js';
 import { seedReferenceWorkspace } from './seed.js';
 import {
   ASSET_CHUNK_BASE64_MAX, ASSET_CHUNK_BYTES, MAX_ATTACHMENT_CHUNKS, MAX_ATTACHMENT_SIZE, MAX_AUTO_SYNC_SIZE,
@@ -55,6 +55,7 @@ export class Vault {
     this.dataDir = dataDir;
     this.databasePath = getDatabasePath(dataDir);
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    Vault.migrateLegacyDatabaseFile(dataDir, this.databasePath);
     this.db = new DatabaseSync(this.databasePath);
     this.db.exec('PRAGMA foreign_keys = ON');
     this.db.exec('PRAGMA busy_timeout = 5000');
@@ -70,6 +71,58 @@ export class Vault {
       `);
     } catch (error) {
       this.db.close();
+      throw error;
+    }
+  }
+
+  /**
+   * Crash-safe one-time migration from the legacy pre-v0.23.0 database filename
+   * (`al-dafter-notion.sqlite`) to `al-dafter.sqlite`. Replays any WAL journal via
+   * VACUUM INTO, verifies integrity, atomically moves into place, and archives a
+   * safety copy of the legacy file inside `backups/` so zero data can be lost.
+   */
+  private static migrateLegacyDatabaseFile(dataDir: string, targetPath: string): void {
+    if (existsSync(targetPath)) return;
+    const legacyPath = getLegacyDatabasePath(dataDir);
+    if (!existsSync(legacyPath)) return;
+
+    const tempPath = `${targetPath}.${process.pid}.${Date.now()}.migrating`;
+    let legacyDb: DatabaseSync | null = null;
+    try {
+      legacyDb = new DatabaseSync(legacyPath);
+      legacyDb.exec('PRAGMA busy_timeout = 5000');
+      if (existsSync(tempPath)) rmSync(tempPath, { force: true });
+      legacyDb.exec(`VACUUM INTO '${tempPath.replaceAll("'", "''")}'`);
+      legacyDb.close();
+      legacyDb = null;
+
+      const checkDb = new DatabaseSync(tempPath, { readOnly: true });
+      try {
+        const check = asRow<{ integrity_check: string }>(checkDb.prepare('PRAGMA integrity_check').get());
+        if (check.integrity_check !== 'ok') {
+          throw new VaultError('validation', 'Legacy vault migration failed SQLite integrity check.');
+        }
+      } finally {
+        checkDb.close();
+      }
+
+      renameSync(tempPath, targetPath);
+
+      // Archive a pre-rename safety backup and remove legacy sidecars cleanly.
+      try {
+        const backupsDir = join(dataDir, 'backups');
+        mkdirSync(backupsDir, { recursive: true, mode: 0o700 });
+        const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
+        copyFileSync(targetPath, join(backupsDir, `al-dafter-pre-rename-${stamp}.sqlite`));
+        for (const oldFile of [legacyPath, `${legacyPath}-wal`, `${legacyPath}-shm`]) {
+          if (existsSync(oldFile)) rmSync(oldFile, { force: true });
+        }
+      } catch {
+        // Non-fatal cleanup: targetPath is already safely active.
+      }
+    } catch (error) {
+      try { legacyDb?.close(); } catch { /* ignore */ }
+      try { if (existsSync(tempPath)) rmSync(tempPath, { force: true }); } catch { /* ignore */ }
       throw error;
     }
   }

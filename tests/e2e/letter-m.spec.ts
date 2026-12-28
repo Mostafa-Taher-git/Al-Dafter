@@ -20,9 +20,9 @@ async function openEmbedBlock(page: import('@playwright/test').Page): Promise<im
   const block = page.locator('.bn-inline-content').nth(1);
   await block.click();
     await page.keyboard.type('/embed');
-  const menu = page.locator('.notion-slash-menu');
+  const menu = page.locator('.ws-slash-menu');
   await expect(menu).toBeVisible();
-  await menu.locator('.notion-slash-item').filter({ hasText: 'Embed' }).first().click();
+  await menu.locator('.ws-slash-item').filter({ hasText: 'Embed' }).first().click();
   return page.getByRole('textbox', { name: 'Web embed URL' });
 }
 

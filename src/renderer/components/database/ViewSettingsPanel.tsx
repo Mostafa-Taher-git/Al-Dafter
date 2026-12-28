@@ -5,7 +5,7 @@ import type { SavedDatabaseView } from '../database-shared';
 import { FILTER_OPERATOR_LABELS, VIEW_ICONS, filterOperators } from '../database-shared';
 import type { ConditionalColorRule } from '../database-shared';
 import { TEXT_BACKGROUNDS, currentThemeHex } from '../text-colors';
-import { NotionSelect } from '../NotionSelect';
+import { WorkspaceSelect } from '../WorkspaceSelect';
 import { PropertyVisibilityPanel } from './PropertyVisibilityPanel';
 
 const LAYOUT_TYPES: Array<{ type: DatabaseViewType; label: string }> = [
@@ -123,37 +123,37 @@ export function ViewSettingsPanel(props: ViewSettingsPanelProps): React.ReactEle
           <div className="view-settings-rows">
             <label className="view-settings-row">
               <span>Group by</span>
-              <NotionSelect aria-label="Group by" value={config.groupBy ?? ''} onChange={(event) => {
+              <WorkspaceSelect aria-label="Group by" value={config.groupBy ?? ''} onChange={(event) => {
                 const column = database.columns.find((item) => item.id === event.target.value);
                 onUpdateConfig({ groupBy: event.target.value || undefined, boardColumns: column?.options ?? [] });
               }}>
                 <option value="">None</option>
                 {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
             <label className="view-settings-row">
               <span>Open pages in</span>
-              <NotionSelect aria-label="Open pages in" value={config.peekMode ?? 'side'} onChange={(event) => onUpdateConfig({ peekMode: event.target.value })}>
+              <WorkspaceSelect aria-label="Open pages in" value={config.peekMode ?? 'side'} onChange={(event) => onUpdateConfig({ peekMode: event.target.value })}>
                 <option value="side">Side peek</option>
                 <option value="center">Center peek</option>
                 <option value="full">Full page</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
             <label className="view-settings-row">
               <span>Card preview</span>
-              <NotionSelect aria-label="Card preview" value={config.cardPreview ?? 'cover'} onChange={(event) => onUpdateConfig({ cardPreview: event.target.value })}>
+              <WorkspaceSelect aria-label="Card preview" value={config.cardPreview ?? 'cover'} onChange={(event) => onUpdateConfig({ cardPreview: event.target.value })}>
                 <option value="cover">Page cover</option>
                 <option value="content">Page content</option>
                 <option value="none">None</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
             <label className="view-settings-row">
               <span>Card size</span>
-              <NotionSelect aria-label="Card size" value={config.cardSize ?? 'medium'} onChange={(event) => onUpdateConfig({ cardSize: event.target.value })}>
+              <WorkspaceSelect aria-label="Card size" value={config.cardSize ?? 'medium'} onChange={(event) => onUpdateConfig({ cardSize: event.target.value })}>
                 <option value="small">Small</option>
                 <option value="medium">Medium</option>
                 <option value="large">Large</option>
-              </NotionSelect>
+              </WorkspaceSelect>
             </label>
           </div>
 
@@ -203,16 +203,16 @@ export function ViewSettingsPanel(props: ViewSettingsPanelProps): React.ReactEle
             const patch = (changes: Partial<ConditionalColorRule>): void => onUpdateConditionalColors(conditionalColors.map((item) => item.id === rule.id ? { ...item, ...changes } : item));
             return (
               <div className="color-rule" key={rule.id}>
-                <NotionSelect aria-label={`Color by property ${index + 1}`} value={rule.columnId} onChange={(event) => {
+                <WorkspaceSelect aria-label={`Color by property ${index + 1}`} value={rule.columnId} onChange={(event) => {
                   const nextColumn = database.columns.find((item) => item.id === event.target.value);
                   const nextOperators = filterOperators(nextColumn);
                   patch({ columnId: event.target.value, operator: nextOperators.includes(rule.operator) ? rule.operator : nextOperators[0] ?? 'is' });
                 }}>
                   {database.columns.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </NotionSelect>
-                <NotionSelect aria-label={`Color rule ${index + 1}`} value={rule.operator} onChange={(event) => patch({ operator: event.target.value as ConditionalColorRule['operator'] })}>
+                </WorkspaceSelect>
+                <WorkspaceSelect aria-label={`Color rule ${index + 1}`} value={rule.operator} onChange={(event) => patch({ operator: event.target.value as ConditionalColorRule['operator'] })}>
                   {operators.map((operator) => <option key={operator} value={operator}>{FILTER_OPERATOR_LABELS[operator]}</option>)}
-                </NotionSelect>
+                </WorkspaceSelect>
                 {!['isEmpty', 'isNotEmpty'].includes(rule.operator) && (
                   <input aria-label={`Color rule value ${index + 1}`} value={rule.value} placeholder="Value" onChange={(event) => patch({ value: event.target.value })} />
                 )}
@@ -222,10 +222,10 @@ export function ViewSettingsPanel(props: ViewSettingsPanelProps): React.ReactEle
                   ))}
                 </div>
                 {view.type === 'table' && (
-                  <NotionSelect aria-label={`Apply to ${index + 1}`} value={rule.apply} onChange={(event) => patch({ apply: event.target.value as ConditionalColorRule['apply'] })}>
+                  <WorkspaceSelect aria-label={`Apply to ${index + 1}`} value={rule.apply} onChange={(event) => patch({ apply: event.target.value as ConditionalColorRule['apply'] })}>
                     <option value="row">Row</option>
                     <option value="property">Property</option>
-                  </NotionSelect>
+                  </WorkspaceSelect>
                 )}
                 <button type="button" className="icon-button small" aria-label="Delete color setting" onClick={() => onUpdateConditionalColors(conditionalColors.filter((item) => item.id !== rule.id))}><Trash2 size={13} /></button>
               </div>

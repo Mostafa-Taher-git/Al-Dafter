@@ -118,9 +118,25 @@ export async function uploadAsset(file: File, options: UploadAssetOptions = {}):
   return uploadBytesAsset(bytes, mime, options.onProgress);
 }
 
-function normalizeAssetReference(reference: string): string {
-  if (!reference.startsWith('/') || reference.startsWith('//')) return reference;
-  try { return new URL(reference.slice(1), document.baseURI).toString(); } catch { return reference; }
+/**
+ * Remaps legacy pre-v0.23.0 bundled cover paths (`/covers/notion-gallery/...`,
+ * `/covers/notion/...`) to their current first-party locations so existing
+ * vaults continue rendering saved page covers without rewriting stored data.
+ */
+export function normalizeBundledCoverPath(reference: string): string {
+  if (reference.startsWith('/covers/notion-gallery/')) {
+    return `/covers/gallery/${reference.slice('/covers/notion-gallery/'.length)}`;
+  }
+  if (reference.startsWith('/covers/notion/')) {
+    return `/covers/space/${reference.slice('/covers/notion/'.length)}`;
+  }
+  return reference;
+}
+
+export function normalizeAssetReference(reference: string): string {
+  const normalized = normalizeBundledCoverPath(reference);
+  if (!normalized.startsWith('/') || normalized.startsWith('//')) return normalized;
+  try { return new URL(normalized.slice(1), document.baseURI).toString(); } catch { return normalized; }
 }
 
 export async function loadAssetBytes(reference: string): Promise<{ mime: string; size: number; bytes: Uint8Array; partial?: boolean } | null> {

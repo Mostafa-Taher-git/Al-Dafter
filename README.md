@@ -1,6 +1,6 @@
 # AL-Dafter
 
-**Status: Public Beta (`v0.22.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
+**Status: Public Beta (`v0.23.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
 
 AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
 
@@ -16,7 +16,9 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 | --- | --- | --- |
 | ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
 
-## Highlights (`v0.22.0` — Public Beta)
+## Highlights (`v0.23.0` — Public Beta)
+
+- **First-Party AL-Dafter Architecture & Encrypted P2P Device Cards:** Renamed the local SQLite vault cleanly to `al-dafter.sqlite` with automatic, crash-safe `VACUUM INTO` migration + safety backup for pre-`v0.23.0` installations, moved internal components/assets/CSS to first-party AL-Dafter naming with full backwards compatibility for existing saved covers and inline dates, and upgraded **Settings → Sync & devices → Connected devices** to identify each connected peer inside the AES-256-GCM encrypted channel by real device type and coarse platform (`Desktop · Windows`, `Desktop · Linux`, `Mobile · Android`, `Web browser`, or `Paired device`) with zero hostnames or device IDs exposed.
 
 - **Custom Drive & Folder Storage + Same-Drive Updates (Windows & Linux Desktop):** Install AL-Dafter on any drive/mount on Windows (NSIS directory picker with same-volume cross-drive update & legacy upgrade recovery) or Linux (portable AppImage with in-app **Move app to another drive…** and `install-linux.sh --dir /mnt/data/AL-Dafter`), AND move your workspace SQLite vault + attachments + backups to any drive via **Settings → General → Workspace data folder** so `C:` or `/` never fills up (automatic safety backup, WAL-free `VACUUM INTO` migration, MCP automatically follows).
 

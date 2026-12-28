@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Copy, FolderOpen, Pencil, Star, Trash2 } from 'lucide-react';
 import type { PageRecord } from '../../shared/types.js';
-import { NotionPopover, useRovingMenuFocus } from './RadixUI';
+import { WorkspacePopover, useRovingMenuFocus } from './RadixUI';
 
 interface Props {
   page: PageRecord;
@@ -31,7 +31,7 @@ export function SidebarPageMenu({ page, style, onClose, onCopyLink, onFavorite, 
   };
 
   return (
-    <NotionPopover
+    <WorkspacePopover
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       anchor={anchor}
@@ -51,6 +51,6 @@ export function SidebarPageMenu({ page, style, onClose, onCopyLink, onFavorite, 
       <button type="button" role="menuitem" onClick={() => run(onRename)}><Pencil size={15} />Rename</button>
       <button type="button" role="menuitem" onClick={() => run(onMove)}><FolderOpen size={15} />Move to</button>
       <button type="button" role="menuitem" className="danger-menu-item" onClick={() => run(onTrash)}><Trash2 size={15} />Move to Trash</button>
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }

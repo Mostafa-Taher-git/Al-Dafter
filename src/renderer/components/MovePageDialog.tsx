@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NotionDialog } from './RadixUI';
+import { WorkspaceDialog } from './RadixUI';
 import { ChevronRight, FolderOpen, Search, X } from 'lucide-react';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
@@ -76,7 +76,7 @@ export function MovePageDialog({ page, pages, onClose, onMove, onError }: Props)
   };
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open && !moving) onClose(); }}
       className="move-page-dialog"
@@ -113,6 +113,6 @@ export function MovePageDialog({ page, pages, onClose, onMove, onError }: Props)
         <span>{selected === null ? 'Private' : choices.find((item) => item.id === selected)?.title || 'Selected page'}</span>
         <div><button type="button" className="secondary-button" onClick={onClose} disabled={moving}>Cancel</button><button type="button" className="primary-button" onClick={() => void move()} disabled={moving || selected === page.parentId}>{moving ? 'Moving…' : 'Move'}</button></div>
       </footer>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }

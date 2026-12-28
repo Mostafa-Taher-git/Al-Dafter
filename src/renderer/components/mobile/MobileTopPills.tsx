@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Bell, CheckCheck, Inbox, MailOpen, X } from 'lucide-react';
 import type { InboxItem } from '../../../shared/types.js';
-import { NotionPopover } from '../RadixUI';
+import { WorkspacePopover } from '../RadixUI';
 import { MobileSidebarToggle } from './MobileSidebarToggle.js';
 
 export interface MobileHubTab { id: string; label: string }
@@ -45,7 +45,7 @@ export function MobileTopPills({
             onClick={() => onOpenView(tab.id)}
           >{tab.label}</button>
         ))}
-        <NotionPopover
+        <WorkspacePopover
           open={inboxOpen}
           onOpenChange={setInboxOpen}
           className="mobile-inbox-menu"
@@ -84,7 +84,7 @@ export function MobileTopPills({
               <button type="button" onClick={achievedAll}><CheckCheck size={14} />Achieved all</button>
             </div>
           )}
-        </NotionPopover>
+        </WorkspacePopover>
       </nav>
     </header>
   );

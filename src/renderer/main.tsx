@@ -9,7 +9,7 @@ import '@fontsource/noto-sans-arabic/600.css';
 import '@fontsource/noto-sans-arabic/700.css';
 import 'katex/dist/katex.min.css';
 import App from './App';
-import { NotionTooltipProvider } from './components/RadixUI';
+import { WorkspaceTooltipProvider } from './components/RadixUI';
 import { prepareRuntimeApi } from './api';
 import { applyRuntimePlatform, installVisualViewportTracking } from './viewport';
 import { registerPwa } from './pwa';
@@ -58,7 +58,7 @@ async function bootstrap(): Promise<void> {
   root.render(
     <StrictMode>
       <WorkspaceErrorBoundary>
-        <NotionTooltipProvider><App /></NotionTooltipProvider>
+        <WorkspaceTooltipProvider><App /></WorkspaceTooltipProvider>
       </WorkspaceErrorBoundary>
     </StrictMode>,
   );

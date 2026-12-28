@@ -94,12 +94,12 @@ test('list format: per-block bullet markers, menu action, reload persistence and
     // Menu: List format -> Square on the first bullet.
     await page.locator('.bn-block-outer').first().hover({ position: { x: 4, y: 8 } });
     await page.locator('.bn-side-menu .bn-button').last().click();
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     await expect(menu).toBeVisible();
     const item = menu.getByRole('menuitem', { name: /List format/ });
     await expect(item).toBeVisible();
     await item.click();
-    const flyout = page.locator('.notion-listformat-flyout');
+    const flyout = page.locator('.ws-listformat-flyout');
     await expect(flyout).toBeVisible();
     await flyout.getByRole('menuitem', { name: 'Square', exact: true }).click();
     // Instant restyle: the scoped rule is injected optimistically, before any reload.
@@ -146,10 +146,10 @@ test('turning a list item into the other list kind drops the old format', async 
     const turnInto = async (blockIndex: number, label: string): Promise<void> => {
       await page.locator('.bn-block-outer').nth(blockIndex).hover({ position: { x: 4, y: 8 } });
       await page.locator('.bn-side-menu .bn-button').last().click();
-      await expect(page.locator('.notion-block-menu')).toBeVisible();
-      await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Turn into/ }).hover();
+      await expect(page.locator('.ws-block-menu')).toBeVisible();
+      await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Turn into/ }).hover();
       await page.getByRole('menuitem', { name: new RegExp(`^${label}`) }).first().click();
-      await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+      await expect(page.locator('.ws-block-menu')).toHaveCount(0);
     };
     const storedFormats = (): Promise<Array<{ kind: string; listFormat: unknown }>> => page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id);

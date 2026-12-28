@@ -18,8 +18,8 @@ import type {
 import { aggregateRows } from '../../../shared/database-query.js';
 import { DatabaseCell } from '../database-cells';
 import { PageIcon } from '../PageIcon';
-import { NotionPopover, NotionTooltip } from '../RadixUI';
-import { NotionSelect } from '../NotionSelect';
+import { WorkspacePopover, WorkspaceTooltip } from '../RadixUI';
+import { WorkspaceSelect } from '../WorkspaceSelect';
 import { useMobilePlatform } from '../../viewport';
 import {
   CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, TITLE_COLUMN_ICON, columnWidth, readOnlyCellValue,
@@ -519,15 +519,15 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
             <>
               <span className="bulk-pill-divider" aria-hidden="true" />
               {(bulkEdit.column.type === 'select' || bulkEdit.column.type === 'status') ? (
-                <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
+                <WorkspaceSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
                   <option value="">Empty</option>
                   {(bulkEdit.column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-                </NotionSelect>
+                </WorkspaceSelect>
               ) : bulkEdit.column.type === 'checkbox' ? (
-                <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
+                <WorkspaceSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
                   <option value="true">Checked</option>
                   <option value="false">Unchecked</option>
-                </NotionSelect>
+                </WorkspaceSelect>
               ) : bulkEdit.column.type === 'date' ? (
                 <input type="date" aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
               ) : (
@@ -546,7 +546,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           >
             <Trash2 size={14} />{bulkDeleteConfirm ? 'Confirm' : ''}
           </button>
-          <NotionPopover
+          <WorkspacePopover
             open={bulkMoreOpen}
             onOpenChange={setBulkMoreOpen}
             className="database-popover bulk-pill-menu"
@@ -557,7 +557,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           >
             <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onDuplicateSelected(); }}><Copy size={13} />Duplicate selected rows</button>
             <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onClear(); }}>Clear selection</button>
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
       )}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleColumnDragEnd}>
@@ -666,7 +666,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                           <div className="table-row-gutter">
                             {!isMobile && (
                               <>
-                                <NotionTooltip label="Add row below" side="bottom">
+                                <WorkspaceTooltip label="Add row below" side="bottom">
                                   <button
                                     type="button"
                                     className="table-row-gutter-btn table-row-add-btn"
@@ -675,8 +675,8 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                                   >
                                     <Plus size={13} />
                                   </button>
-                                </NotionTooltip>
-                                <NotionTooltip label="Drag to move · Click to open menu" side="bottom" disabled={isMenuOpenHere}>
+                                </WorkspaceTooltip>
+                                <WorkspaceTooltip label="Drag to move · Click to open menu" side="bottom" disabled={isMenuOpenHere}>
                                   <button
                                     type="button"
                                     className="table-row-gutter-btn table-row-grip-btn"
@@ -699,7 +699,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                                   >
                                     <GripVertical size={13} />
                                   </button>
-                                </NotionTooltip>
+                                </WorkspaceTooltip>
                               </>
                             )}
                             <input
@@ -804,10 +804,10 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                     {aggregation && (
                       <span className="calc-label" aria-hidden="true">{CALC_LABELS[aggregation] ?? aggregation}<span className="calc-value aggregation-value" dir="ltr">{aggregateRows(rows, column, aggregation)}</span></span>
                     )}
-                    <NotionSelect aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => onUpdateConfig({ aggregations: { ...(aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
+                    <WorkspaceSelect aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => onUpdateConfig({ aggregations: { ...(aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
                       <option value="">Calculate</option>
                       {(['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'earliest', 'latest', 'dateRange', 'sum', 'average', 'median', 'min', 'max', 'range'] as DatabaseAggregation[]).map((type) => <option key={type} value={type}>{type.replace(/([A-Z])/g, ' $1')}</option>)}
-                    </NotionSelect>
+                    </WorkspaceSelect>
                   </td>
                 );
               })}

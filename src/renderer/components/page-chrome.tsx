@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { BacklinkRecord, BlockKind, BlockMoveOptions, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 
 /**
  * Page-chrome helpers shared by the editor shell. This is the surviving subset
@@ -24,7 +24,7 @@ export const COVER_OPTIONS = [
 // Authentic Notion Cover Gallery, extracted from Notion Desktop and bundled offline.
 // Legacy cover URLs stay valid so existing vaults never break.
 const gallery = (slug: string, count: number, label: string): Array<{ name: string; value: string }> =>
-  Array.from({ length: count }, (_, index) => ({ name: `${label} ${index + 1}`, value: `/covers/notion-gallery/${slug}-${String(index + 1).padStart(2, '0')}.jpg` }));
+  Array.from({ length: count }, (_, index) => ({ name: `${label} ${index + 1}`, value: `/covers/gallery/${slug}-${String(index + 1).padStart(2, '0')}.jpg` }));
 
 export const COVER_GRADIENTS = gallery('gradients', 7, 'Gradient');
 export const COVER_JAMES_WEBB = gallery('webb', 4, 'James Webb Telescope');
@@ -155,7 +155,7 @@ export function Backlinks({ pageId, revision, onOpenPage, onError, isPageLocked 
   if (links.length === 0) return null;
   return (
     <div className="backlinks-wrap">
-      <NotionPopover
+      <WorkspacePopover
         open={open}
         onOpenChange={setOpen}
         className="backlinks-popover"
@@ -172,7 +172,7 @@ export function Backlinks({ pageId, revision, onOpenPage, onError, isPageLocked 
             <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{isPageLocked?.(link.page.id) ? 'Locked section — enter password to open' : link.snippet}</small></span>
           </button>
         ))}
-      </NotionPopover>
+      </WorkspacePopover>
     </div>
   );
 }

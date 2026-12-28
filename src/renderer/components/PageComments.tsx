@@ -5,7 +5,7 @@ import type { PageComment } from '../../shared/types.js';
 import { ProfileAvatar } from './ProfileAvatar';
 import { CommentReactions } from './Reactions';
 import { COMMENTS_CHANGED_EVENT, countOpenComments, emitCommentsChanged } from './CommentsPanel';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { shouldAutoFocusInput } from '../viewport';
 
 // A→Z inline comments (help/comments-mentions-and-reminders#comments): a
@@ -298,7 +298,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
           <div className="page-comment-actions">
             {!nested && <button type="button" className="icon-button small" aria-label={comment.resolved ? 'Reopen comment' : 'Resolve comment'} title={comment.resolved ? 'Reopen' : 'Resolve'} onClick={() => void resolve(comment)}><Check size={14} /></button>}
             {!nested && <button type="button" className="icon-button small" aria-label="Reply to comment" title="Reply" onClick={() => setReplyTo(comment.id)}><Reply size={14} /></button>}
-            <NotionPopover
+            <WorkspacePopover
               open={menuId === comment.id}
               onOpenChange={(nextOpen) => setMenuId(nextOpen ? comment.id : null)}
               className="topbar-popover comment-menu"
@@ -320,7 +320,7 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
               <button type="button" role="menuitem" onClick={() => { setEditingId(comment.id); setEditingText(comment.content); setMenuId(null); }}>Edit</button>
               {!nested && <button type="button" role="menuitem" onClick={() => void resolve(comment)}><Check size={14} />{comment.resolved ? 'Reopen' : 'Resolve'}</button>}
               <button type="button" role="menuitem" className="danger-menu-item" onClick={() => void remove(comment.id)}><Trash2 size={14} />Delete</button>
-            </NotionPopover>
+            </WorkspacePopover>
           </div>
         )}
       </div>

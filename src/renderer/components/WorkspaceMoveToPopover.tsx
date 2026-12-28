@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Lock, Search } from 'lucide-react';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { shouldAutoFocusInput } from '../viewport';
 
-export interface NotionMoveToContentProps {
+export interface WorkspaceMoveToContentProps {
   pages: PageRecord[];
   /** Page IDs that cannot be selected as destinations (e.g., the item itself and its descendants). */
   excludeIds?: ReadonlySet<string>;
@@ -35,7 +35,7 @@ interface TreeEntry {
  * Shows search input, "Suggested" header, expandable nested subpage tree,
  * page icons, and lock badges — with zero "Move up / down / top / bottom" clutter.
  */
-export function NotionMoveToContent({
+export function WorkspaceMoveToContent({
   pages,
   excludeIds,
   currentParentId,
@@ -44,7 +44,7 @@ export function NotionMoveToContent({
   placeholder = 'Move page to...',
   searchAriaLabel,
   onSelect,
-}: NotionMoveToContentProps): React.ReactElement {
+}: WorkspaceMoveToContentProps): React.ReactElement {
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [activeIndex, setActiveIndex] = useState(0);
@@ -171,12 +171,12 @@ export function NotionMoveToContent({
   const rootOffset = allowRoot && !trimmedQuery ? 1 : 0;
 
   return (
-    <div className="notion-move-card" onKeyDown={handleKeyDown}>
-      <div className="notion-move-search-wrap">
-        <Search size={14} className="notion-move-search-icon" aria-hidden="true" />
+    <div className="ws-move-card" onKeyDown={handleKeyDown}>
+      <div className="ws-move-search-wrap">
+        <Search size={14} className="ws-move-search-icon" aria-hidden="true" />
         <input
           ref={inputRef}
-          className="notion-move-search-input"
+          className="ws-move-search-input"
           dir="auto"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -184,23 +184,23 @@ export function NotionMoveToContent({
           aria-label={searchAriaLabel ?? placeholder}
         />
       </div>
-      <div className="notion-move-section-label">{trimmedQuery ? 'Results' : 'Suggested'}</div>
-      <div className="notion-move-tree" role="listbox" aria-label="Move destinations">
+      <div className="ws-move-section-label">{trimmedQuery ? 'Results' : 'Suggested'}</div>
+      <div className="ws-move-tree" role="listbox" aria-label="Move destinations">
         {allowRoot && !trimmedQuery && (
           <div
-            className={`notion-move-row${activeIndex === 0 ? ' is-highlighted' : ''}`}
+            className={`ws-move-row${activeIndex === 0 ? ' is-highlighted' : ''}`}
             onMouseEnter={() => setActiveIndex(0)}
           >
-            <span className="notion-move-caret-spacer" aria-hidden="true" />
+            <span className="ws-move-caret-spacer" aria-hidden="true" />
             <button
               type="button"
               role="menuitem"
-              className="notion-move-row-btn"
+              className="ws-move-row-btn"
               onClick={() => onSelect(null)}
             >
-              <FolderOpen size={15} className="notion-move-root-icon" aria-hidden="true" />
-              <span className="notion-move-row-title">Private pages</span>
-              {currentParentId === null && <span className="notion-move-current-tag">Current</span>}
+              <FolderOpen size={15} className="ws-move-root-icon" aria-hidden="true" />
+              <span className="ws-move-row-title">Private pages</span>
+              {currentParentId === null && <span className="ws-move-current-tag">Current</span>}
             </button>
           </div>
         )}
@@ -211,14 +211,14 @@ export function NotionMoveToContent({
           return (
             <div
               key={entry.page.id}
-              className={`notion-move-row${activeIndex === itemIndex ? ' is-highlighted' : ''}`}
+              className={`ws-move-row${activeIndex === itemIndex ? ' is-highlighted' : ''}`}
               style={{ paddingInlineStart: `${6 + entry.depth * 16}px` }}
               onMouseEnter={() => setActiveIndex(itemIndex)}
             >
               {entry.hasChildren && !trimmedQuery ? (
                 <button
                   type="button"
-                  className="notion-move-caret"
+                  className="ws-move-caret"
                   aria-label={isExpanded ? `Collapse ${entry.page.title || 'Untitled'}` : `Expand ${entry.page.title || 'Untitled'}`}
                   aria-expanded={isExpanded}
                   onClick={(event) => {
@@ -229,34 +229,34 @@ export function NotionMoveToContent({
                   {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 </button>
               ) : (
-                <span className="notion-move-caret-spacer" aria-hidden="true" />
+                <span className="ws-move-caret-spacer" aria-hidden="true" />
               )}
               <button
                 type="button"
                 role="menuitem"
-                className="notion-move-row-btn"
+                className="ws-move-row-btn"
                 onClick={() => onSelect(entry.page.id)}
               >
                 <PageIcon name={entry.page.icon || 'file-text'} size={15} />
-                <span className="notion-move-row-text">
-                  <span className="notion-move-row-title" dir="auto">{entry.page.title || 'Untitled'}</span>
-                  {entry.parentPath && <span className="notion-move-row-path" dir="auto">{entry.parentPath}</span>}
+                <span className="ws-move-row-text">
+                  <span className="ws-move-row-title" dir="auto">{entry.page.title || 'Untitled'}</span>
+                  {entry.parentPath && <span className="ws-move-row-path" dir="auto">{entry.parentPath}</span>}
                 </span>
-                {locked && <Lock size={12} className="notion-move-lock-icon" aria-label="Locked" />}
-                {currentParentId === entry.page.id && <span className="notion-move-current-tag">Current</span>}
+                {locked && <Lock size={12} className="ws-move-lock-icon" aria-label="Locked" />}
+                {currentParentId === entry.page.id && <span className="ws-move-current-tag">Current</span>}
               </button>
             </div>
           );
         })}
         {entries.length === 0 && !(allowRoot && !trimmedQuery) && (
-          <div className="notion-move-empty">No matching pages.</div>
+          <div className="ws-move-empty">No matching pages.</div>
         )}
       </div>
     </div>
   );
 }
 
-export interface NotionMoveToPopoverProps extends NotionMoveToContentProps {
+export interface WorkspaceMoveToPopoverProps extends WorkspaceMoveToContentProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   anchor?: Element | { getBoundingClientRect: () => DOMRect } | null;
@@ -265,7 +265,7 @@ export interface NotionMoveToPopoverProps extends NotionMoveToContentProps {
   ariaLabel?: string;
 }
 
-export function NotionMoveToPopover({
+export function WorkspaceMoveToPopover({
   open,
   onOpenChange,
   anchor,
@@ -273,20 +273,20 @@ export function NotionMoveToPopover({
   align = 'start',
   ariaLabel = 'Move to',
   ...contentProps
-}: NotionMoveToPopoverProps): React.ReactElement {
+}: WorkspaceMoveToPopoverProps): React.ReactElement {
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={onOpenChange}
       anchor={anchor ?? undefined}
-      className="notion-move-popover"
+      className="ws-move-popover"
       role="dialog"
       ariaLabel={ariaLabel}
       side={side}
       align={align}
       mobileSheet
     >
-      <NotionMoveToContent {...contentProps} />
-    </NotionPopover>
+      <WorkspaceMoveToContent {...contentProps} />
+    </WorkspacePopover>
   );
 }

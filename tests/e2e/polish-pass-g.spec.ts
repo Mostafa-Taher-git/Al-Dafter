@@ -279,7 +279,7 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
       const grip = page.locator('.bn-side-menu .bn-button').last();
       await expect(grip).toBeVisible();
       await grip.click();
-      await expect(page.locator('.notion-block-menu')).toBeVisible();
+      await expect(page.locator('.ws-block-menu')).toBeVisible();
     };
     const storedEmbed = (): Promise<Record<string, unknown> | undefined> => page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id);
@@ -287,7 +287,7 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
     }, pageId);
 
     await openEmbedMenu();
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     // Video embeds get Align, not Full screen (web embeds get the reverse).
     for (const label of ['Replace', 'Caption', 'Align', 'Open in browser', 'Copy link to original', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {
       await expect(menu.getByRole('menuitem', { name: new RegExp(label) }).first(), label).toBeVisible();
@@ -298,7 +298,7 @@ test('embed per-type grip menu: caption, align, full screen and link actions', a
 
     // Align center persists.
     await menu.getByRole('menuitem', { name: /Align/ }).click();
-    const alignFlyout = page.locator('.notion-align-flyout');
+    const alignFlyout = page.locator('.ws-align-flyout');
     await expect(alignFlyout).toBeVisible();
     await alignFlyout.getByRole('menuitem', { name: 'Center', exact: true }).click();
     await expect.poll(async () => (await storedEmbed())?.align).toBe('center');
@@ -356,7 +356,7 @@ test('media per-type grip menu: file rename and caption persist', async () => {
     const grip = page.locator('.bn-side-menu .bn-button').last();
     await expect(grip).toBeVisible();
     await grip.click();
-    const menu = page.locator('.notion-block-menu');
+    const menu = page.locator('.ws-block-menu');
     await expect(menu).toBeVisible();
     // Files carry no Copy-link-to-original item (embed blocks do).
     for (const label of ['Replace', 'Caption', 'Rename', 'Download', 'Copy link to block', 'Duplicate', 'Move to', 'Delete', 'Comment']) {

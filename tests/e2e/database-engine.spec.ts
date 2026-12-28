@@ -142,7 +142,7 @@ test('table engine virtualizes 120+ rows, keeps sticky headers, resize, bulk edi
     await expect(page.locator('.bulk-edit-count')).toHaveText('3 selected');
     await page.getByRole('button', { name: 'Edit Status', exact: true }).click();
     await page.getByLabel('Bulk edit value').click();
-    await page.locator('.notion-select-option[data-value="Done"]').click();
+    await page.locator('.ws-select-option[data-value="Done"]').click();
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(page.locator('.bulk-edit-bar')).toHaveCount(0);
     await expect.poll(() => page.evaluate(async ({ id, rowIds }) => {
@@ -341,7 +341,7 @@ test('table hides dropdown chevrons at rest, keeps empty Calculate quiet and per
 
     // Empty Calculate footers are whisper-quiet at rest and reveal on hover.
     const footerCell = page.locator('.data-table tfoot td.footer-calc').first();
-    const footerTrigger = footerCell.locator('.notion-select-trigger');
+    const footerTrigger = footerCell.locator('.ws-select-trigger');
     expect(await footerTrigger.evaluate((element) => getComputedStyle(element).opacity)).toBe('0');
     await footerCell.hover();
     await expect.poll(() => footerTrigger.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');

@@ -10,7 +10,7 @@ export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, DatabaseDetail, DatabaseRecord, PageDetail, PageRecord, SearchResult, SidebarGroup } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
-import { NotionDialog, NotionPopover } from './RadixUI';
+import { WorkspaceDialog, WorkspacePopover } from './RadixUI';
 import { sanitizeContent } from '../../shared/content.js';
 import { pageInParent } from '../workspace-helpers.js';
 import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
@@ -247,7 +247,7 @@ export function SearchDialog({
   const sortLabel = sortMode === 'best' ? 'Best match' : sortMode === 'lastEdited' ? 'Last edited' : 'Created';
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       className="search-dialog"
@@ -278,7 +278,7 @@ export function SearchDialog({
       {filterBarOpen && (
         <div className="search-filterbar">
           <button type="button" className={titleOnly ? 'is-active' : ''} onClick={() => setTitleOnly((value) => !value)}><ALargeSmall size={13} />Title only</button>
-          <NotionPopover
+          <WorkspacePopover
             open={inOpen} onOpenChange={setInOpen} className="search-filter-popover" role="menu" ariaLabel="Filter by location"
             trigger={<button type="button" className={inFilter ? 'is-active' : ''} aria-expanded={inOpen}>In <ChevronDown size={12} /></button>}
           >
@@ -288,8 +288,8 @@ export function SearchDialog({
             {pages.filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedMap)).slice(0, 20).map((page) => (
               <button type="button" role="menuitem" key={page.id} onClick={() => { setInFilter(`page:${page.id}`); setInOpen(false); }}><PageIcon name={page.icon} size={13} />{page.title || 'Untitled'}</button>
             ))}
-          </NotionPopover>
-          <NotionPopover
+          </WorkspacePopover>
+          <WorkspacePopover
             open={filterOpen} onOpenChange={setFilterOpen} className="search-filter-popover" role="menu" ariaLabel="More filters"
             trigger={<button type="button" className={dateFilter !== 'any' || kindFilter !== 'all' || favoritesOnly ? 'is-active' : ''} aria-expanded={filterOpen}><Plus size={13} />Filter</button>}
           >
@@ -302,7 +302,7 @@ export function SearchDialog({
               <button type="button" role="menuitem" key={value} className={kindFilter === value ? 'is-active' : ''} onClick={() => { setKindFilter(value); setFilterOpen(false); }}>{value === 'all' ? 'All' : value === 'pages' ? 'Pages' : 'Databases'}</button>
             ))}
             <button type="button" role="menuitemcheckbox" aria-checked={favoritesOnly} className={favoritesOnly ? 'is-active' : ''} onClick={() => setFavoritesOnly((value) => !value)}><Star size={13} />Favorites only</button>
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
       )}
       <div className={`search-content ${previewOpen ? '' : 'is-compact'}`}>
@@ -393,7 +393,7 @@ export function SearchDialog({
         <span className="search-footer-spacer" />
         <button type="button" className="search-sort-toggle" onClick={() => setSortMode((mode) => mode === 'best' ? 'lastEdited' : mode === 'lastEdited' ? 'created' : 'best')}><ArrowDownWideNarrow size={12} />{sortLabel}</button>
       </footer>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }
 
@@ -501,7 +501,7 @@ export function ShareDialog({
   };
 
   return (
-    <NotionDialog
+    <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
       className="share-dialog"
@@ -534,7 +534,7 @@ export function ShareDialog({
           <div><span>Block commands</span><kbd>/</kbd></div>
           <div><span>Bold · Italic · Underline</span><span><kbd>Ctrl B</kbd><kbd>Ctrl I</kbd><kbd>Ctrl U</kbd></span></div>
         </section>
-    </NotionDialog>
+    </WorkspaceDialog>
   );
 }
 

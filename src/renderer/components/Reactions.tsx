@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { PageComment } from '../../shared/types';
 import { useCustomEmoji } from '../custom-emoji-context';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { isBlockedEmoji } from '../../shared/emoji-filter';
 
 /**
@@ -23,7 +23,7 @@ export function ReactionPicker({ onPick, label = 'Choose a reaction', trigger, o
 }): React.ReactElement {
   const { customEmojis } = useCustomEmoji();
   return (
-    <NotionPopover
+    <WorkspacePopover
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
@@ -52,7 +52,7 @@ export function ReactionPicker({ onPick, label = 'Choose a reaction', trigger, o
           <PageIcon name={entry.icon} size={18} />
         </button>
       ))}
-    </NotionPopover>
+    </WorkspacePopover>
   );
 }
 

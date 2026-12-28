@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import type { DatabaseRecord, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
-import { NotionPopover } from './RadixUI';
+import { WorkspacePopover } from './RadixUI';
 import { shouldAutoFocusInput } from '../viewport';
 import { pageMatchesGroup, relativeEditedLabel, resolveSectionName, visibleLibraryRows } from '../workspace-helpers.js';
 export interface LibraryViewProps {
@@ -234,7 +234,7 @@ function LibraryViewBase({
           ))}
         </div>
         <div className="library-controls">
-          <NotionPopover
+          <WorkspacePopover
             open={filterOpen}
             onOpenChange={setFilterOpen}
             className="library-popover"
@@ -253,8 +253,8 @@ function LibraryViewBase({
             </div>
             <button type="button" className={`library-popover-check ${filterFavorites ? 'is-on' : ''}`} onClick={() => setFilterFavorites((value) => !value)}><span className="library-check-box">{filterFavorites && <Check size={11} />}</span>Favorites only</button>
             <button type="button" className={`library-popover-check ${filterHasSubpages ? 'is-on' : ''}`} onClick={() => setFilterHasSubpages((value) => !value)}><span className="library-check-box">{filterHasSubpages && <Check size={11} />}</span>Has subpages</button>
-          </NotionPopover>
-          <NotionPopover
+          </WorkspacePopover>
+          <WorkspacePopover
             open={sortOpen}
             onOpenChange={setSortOpen}
             className="library-popover"
@@ -275,7 +275,7 @@ function LibraryViewBase({
                 <Icon size={14} />{label}{key.endsWith('asc') ? ' ↑' : key.endsWith('desc') ? ' ↓' : ''}{sortKey === key && <Check size={12} />}
               </button>
             ))}
-          </NotionPopover>
+          </WorkspacePopover>
           <button type="button" className={`library-control ${searchOpen ? 'is-active' : ''}`} aria-label="Search" title="Search" onClick={() => setSearchOpen((open) => !open)}><Search size={15} /></button>
           {searchOpen && (
             <span className="library-search">
@@ -284,7 +284,7 @@ function LibraryViewBase({
               <button type="button" aria-label="Clear library search" onClick={() => { setQuery(''); setSearchOpen(false); }}><X size={12} /></button>
             </span>
           )}
-          <NotionPopover
+          <WorkspacePopover
             open={viewOpen}
             onOpenChange={setViewOpen}
             className="library-popover"
@@ -303,7 +303,7 @@ function LibraryViewBase({
                 <span className="library-check-box">{checked && <Check size={11} />}</span>{label}
               </button>
             ))}
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
       </div>
 
@@ -313,7 +313,7 @@ function LibraryViewBase({
           <span className="library-bulk-separator" aria-hidden="true" />
           <button type="button" className="library-bulk-trash" onClick={() => void trashSelected()}><Trash2 size={14} />Trash</button>
           <span className="library-bulk-separator" aria-hidden="true" />
-          <NotionPopover
+          <WorkspacePopover
             open={bulkOpen}
             onOpenChange={setBulkOpen}
             className="library-popover"
@@ -335,7 +335,7 @@ function LibraryViewBase({
             )}
             <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { void trashSelected(); setBulkOpen(false); }}><Trash2 size={14} />Trash</button>
             <button type="button" role="menuitem" onClick={() => { clearSelection(); setBulkOpen(false); }}>Clear selection</button>
-          </NotionPopover>
+          </WorkspacePopover>
         </div>
       )}
 

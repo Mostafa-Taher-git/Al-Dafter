@@ -4,10 +4,10 @@ import type {
   DatabaseDateFormat,
   DatabaseNumberFormat,
   DatabaseOptionSort,
-  NotionOptionColor,
+  OptionColor,
 } from './types.js';
 
-export const NOTION_OPTION_COLORS: ReadonlyArray<{ id: NotionOptionColor; label: string }> = [
+export const PROPERTY_OPTION_COLORS: ReadonlyArray<{ id: OptionColor; label: string }> = [
   { id: 'default', label: 'Default' },
   { id: 'gray', label: 'Gray' },
   { id: 'brown', label: 'Brown' },
@@ -20,9 +20,9 @@ export const NOTION_OPTION_COLORS: ReadonlyArray<{ id: NotionOptionColor; label:
   { id: 'red', label: 'Red' },
 ];
 
-export const VALID_OPTION_COLORS = new Set<string>(NOTION_OPTION_COLORS.map((item) => item.id));
+export const VALID_OPTION_COLORS = new Set<string>(PROPERTY_OPTION_COLORS.map((item) => item.id));
 
-export const NOTION_BAR_COLORS: ReadonlyArray<{ id: NotionOptionColor; label: string }> = [
+export const PROPERTY_BAR_COLORS: ReadonlyArray<{ id: OptionColor; label: string }> = [
   { id: 'green', label: 'Green' },
   { id: 'blue', label: 'Blue' },
   { id: 'red', label: 'Red' },
@@ -99,7 +99,7 @@ export interface NumberFormatOptions {
  * Formats a numeric value using Notion's exact conventions (e.g. `-$1,000,000.00`,
  * `$30,000.00`, `42.5%`, `1,234`). Accepts numbers or numeric strings.
  */
-export function formatNotionNumber(value: unknown, options: NumberFormatOptions = {}): string {
+export function formatPropertyNumber(value: unknown, options: NumberFormatOptions = {}): string {
   if (value === null || value === undefined || value === '') return '';
   const numeric = typeof value === 'number' ? value : Number(String(value).replace(/[$,%\s,]/g, ''));
   if (!Number.isFinite(numeric)) return String(value);
@@ -158,7 +158,7 @@ export function computeProgressPercent(value: unknown, divideBy = 100): number {
  * Formats a date cell according to Notion's Date format setting (`full` defaults
  * to `January 1, 2024`, matching Notion's table display).
  */
-export function formatNotionDate(value: CellValue, format: DatabaseDateFormat = 'full'): string {
+export function formatPropertyDate(value: CellValue, format: DatabaseDateFormat = 'full'): string {
   if (value === null || value === undefined || value === '') return '';
   const raw = String(value).trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
@@ -192,7 +192,7 @@ export function sortColumnOptions(options: readonly string[], sort?: DatabaseOpt
   return [...options];
 }
 
-const FALLBACK_TONES: ReadonlyArray<NotionOptionColor> = ['blue', 'purple', 'orange', 'green', 'pink', 'yellow', 'red', 'brown', 'gray'];
+const FALLBACK_TONES: ReadonlyArray<OptionColor> = ['blue', 'purple', 'orange', 'green', 'pink', 'yellow', 'red', 'brown', 'gray'];
 
 /**
  * Resolves the CSS class string for a Select / Multi-select / Status pill,

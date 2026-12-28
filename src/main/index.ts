@@ -980,7 +980,7 @@ function registerIpc(): void {
     const targetDbPath = getDatabasePath(resolvedTarget);
     if (existsSync(targetDbPath)) {
       const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
-      copyFileSync(targetDbPath, join(resolvedTarget, `al-dafter-notion.pre-migration-${stamp}.sqlite`));
+      copyFileSync(targetDbPath, join(resolvedTarget, `al-dafter.pre-migration-${stamp}.sqlite`));
     }
     const tempTargetDb = join(resolvedTarget, `.al-dafter-migrate-${process.pid}-${Date.now()}.sqlite`);
     try {
