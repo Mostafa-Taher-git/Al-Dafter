@@ -1,5 +1,5 @@
 import {
-  AlignLeft, ArrowUpRight, Calendar, CaseSensitive, CircleChevronDown, CircleDot, Clock, Columns3, GalleryHorizontal,
+  AlignLeft, ArrowUpRight, Calendar, CaseSensitive, ChartGantt, CircleChevronDown, CircleDot, Clock, Columns3, GalleryHorizontal,
   Hash, Link, List, Newspaper, Mail, MapPin, MousePointer, Paperclip, Phone, Sigma, SquareCheck, Table2, User,
 } from 'lucide-react';
 import { evaluateFilterGroup, flattenFilterRules, normalizeFilterGroup, normalizeSorts } from '../../shared/database-query.js';
@@ -35,7 +35,7 @@ export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
   gallery: <GalleryHorizontal size={14} />,
   list: <List size={14} />,
   calendar: <Calendar size={14} />,
-  timeline: <Calendar size={14} />,
+  timeline: <ChartGantt size={14} />,
   feed: <Newspaper size={14} />,
 };
 
@@ -157,7 +157,7 @@ export function normalizeSavedConfig(database: DatabaseDetail['database'], type:
     if (!['small', 'medium', 'large'].includes(String(config.cardSize))) delete config.cardSize;
     if (!['cover', 'none'].includes(String(config.cardPreview))) delete config.cardPreview;
   }
-  for (const key of ['colorColumns', 'showPageIcon', 'wrapContent'] as const) {
+  for (const key of ['colorColumns', 'showPageIcon', 'wrapContent', 'toolbarMinimized'] as const) {
     if (config[key] !== undefined && typeof config[key] !== 'boolean') delete config[key];
   }
   if (type === 'calendar' || type === 'timeline') {

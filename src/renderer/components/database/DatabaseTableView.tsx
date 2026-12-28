@@ -821,7 +821,12 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               );
             })}
             {paddingBottom > 0 && <tr className="table-virtual-spacer" aria-hidden="true"><td colSpan={columnCount} style={{ height: paddingBottom }} /></tr>}
-            <tr className="table-new-row"><td colSpan={columnCount}><button type="button" onClick={onAddRow}><Plus size={14} />New page</button></td></tr>
+            <tr className="table-new-row">
+              <td className="table-select-cell" aria-hidden="true" />
+              <td className="table-new-row-cell" colSpan={Math.max(1, columnCount - 1)}>
+                <button type="button" onClick={onAddRow}><Plus size={14} />New page</button>
+              </td>
+            </tr>
           </tbody>
           <tfoot>
             <tr>

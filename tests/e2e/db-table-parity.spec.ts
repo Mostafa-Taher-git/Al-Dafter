@@ -53,6 +53,83 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     await expect(dbView.locator('input[aria-label="Amount"]').nth(2)).toHaveValue('$30,000.00');
     await expect(dbView.locator('.database-date-trigger').first()).toContainText('January 1, 2024');
 
+    // 1b) Frameless Database table polish: active blue top-border tab, hover-only Select-All checkbox,
+    //     full-size View settings LAYOUT icons, flush + New page, and persisted Minimize/Expand toolbar toggle
+    const activeTabStyle = await dbView.locator('.view-tab.is-active').first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { borderTopColor: s.borderTopColor, borderTopWidth: s.borderTopWidth };
+    });
+    expect(activeTabStyle.borderTopColor).toBe('rgb(35, 131, 226)');
+    expect(activeTabStyle.borderTopWidth).toBe('2px');
+
+    const headerSelectAll = dbView.locator('.data-table thead .table-select-cell input[type="checkbox"]');
+    await page.mouse.move(10, 10);
+    await expect(headerSelectAll).toHaveCSS('opacity', '0');
+    await dbView.locator('.data-table thead tr').hover();
+    await expect(headerSelectAll).toHaveCSS('opacity', '1');
+    await page.mouse.move(10, 10);
+
+    // Flush + New page under first column and zero stray tfoot bottom border
+    const tableBorderAudit = await dbView.locator('.data-table').evaluate((table) => {
+      const selectTh = table.querySelector('thead th.table-select-cell');
+      const newBtn = table.querySelector('.table-new-row button');
+      const firstHeader = table.querySelector('thead th:nth-child(2)');
+      const tfootCell = table.querySelector('tfoot td.footer-calc');
+      return {
+        selectThBorderBottom: selectTh ? getComputedStyle(selectTh).borderBottomWidth : null,
+        tfootBorderBottom: tfootCell ? getComputedStyle(tfootCell).borderBottomWidth : null,
+        newBtnLeft: newBtn ? newBtn.getBoundingClientRect().left : 0,
+        firstHeaderLeft: firstHeader ? firstHeader.getBoundingClientRect().left : 0,
+      };
+    });
+    expect(tableBorderAudit.selectThBorderBottom).toBe('0px');
+    expect(tableBorderAudit.tfootBorderBottom).toBe('0px');
+    expect(Math.abs(tableBorderAudit.newBtnLeft - tableBorderAudit.firstHeaderLeft)).toBeLessThanOrEqual(16);
+
+    // View settings -> LAYOUT icons render at full >= 16px size with card borders and blue active Table card
+    await dbView.getByRole('button', { name: 'View settings', exact: true }).click();
+    const viewSettingsDialog = page.getByRole('dialog', { name: 'View settings' });
+    await expect(viewSettingsDialog).toBeVisible();
+    const layoutMetrics = await viewSettingsDialog.locator('.view-settings-layout').evaluateAll((buttons) =>
+      buttons.map((btn) => {
+        const svg = btn.querySelector('svg');
+        const svgRect = svg?.getBoundingClientRect();
+        const style = getComputedStyle(btn);
+        return {
+          label: btn.textContent?.trim() ?? '',
+          active: btn.classList.contains('is-active'),
+          height: Math.round(btn.getBoundingClientRect().height),
+          svgW: Math.round(svgRect?.width ?? 0),
+          svgH: Math.round(svgRect?.height ?? 0),
+          borderTopWidth: style.borderTopWidth,
+          borderColor: style.borderTopColor,
+        };
+      }),
+    );
+    expect(layoutMetrics.length).toBe(7);
+    for (const card of layoutMetrics) {
+      expect(card.height).toBeGreaterThanOrEqual(52);
+      expect(card.svgW).toBeGreaterThanOrEqual(16);
+      expect(card.svgH).toBeGreaterThanOrEqual(16);
+      expect(card.borderTopWidth).toBe('1px');
+    }
+    expect(layoutMetrics.find((c) => c.label === 'Table')?.borderColor).toBe('rgb(35, 131, 226)');
+    await page.keyboard.press('Escape');
+    await expect(viewSettingsDialog).toHaveCount(0);
+
+    // Database toolbar Minimize (>>) / Expand (<<) persists across reload
+    await dbView.locator('.database-toolbar').hover();
+    await dbView.getByRole('button', { name: 'Minimize toolbar', exact: true }).click();
+    await expect(dbView.getByRole('button', { name: 'Expand toolbar', exact: true })).toBeVisible();
+    await expect(dbView.getByRole('button', { name: 'View settings', exact: true })).toBeVisible();
+    await expect(dbView.getByRole('button', { name: 'Filter rows', exact: true })).toHaveCount(0);
+    await page.reload();
+    await page.waitForSelector('.app-shell');
+    await openPageById(page, seeded.hostId);
+    await expect(dbView.getByRole('button', { name: 'Expand toolbar', exact: true })).toBeVisible();
+    await dbView.getByRole('button', { name: 'Expand toolbar', exact: true }).click();
+    await expect(dbView.getByRole('button', { name: 'Filter rows', exact: true })).toBeVisible();
+
     // 2) Embedded Database grip menu: anchors LEFT of dots, highlights DB blue, has blue '>' chevrons, opens distinct Rename popover, and hierarchical Move to tree
     const dbGrip = dbView.locator('.database-embedded-grip');
     await dbView.locator('.database-embedded-title').hover();
@@ -157,9 +234,40 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     await expect(rowMenu.getByRole('menuitem', { name: /Move to$/ })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // 6) EX Table shares the EXACT same Notion Column Property Menu (Edit property, Change type, Freeze, Wrap, Insert left/right) & Row Gutter
+    // 6) EX Table is frameless, keeps blue top-border active sheet tab, hover-only Select-All checkbox,
+    //    persisted Minimize/Expand toggle, and shares the EXACT same Column Property Menu & Row Gutter
     const exBlock = page.locator('.ex-table-block').first();
     await exBlock.scrollIntoViewIfNeeded();
+    const exFramelessAudit = await exBlock.evaluate((el) => {
+      const box = getComputedStyle(el);
+      const activeSheet = el.querySelector('.ex-sheet-tab.is-active');
+      const sheetStyle = activeSheet ? getComputedStyle(activeSheet) : null;
+      return {
+        blockBorderTop: box.borderTopWidth,
+        blockBorderRadius: box.borderTopLeftRadius,
+        sheetBorderTopColor: sheetStyle?.borderTopColor ?? '',
+        sheetBorderTopWidth: sheetStyle?.borderTopWidth ?? '',
+      };
+    });
+    expect(exFramelessAudit.blockBorderTop).toBe('0px');
+    expect(exFramelessAudit.blockBorderRadius).toBe('0px');
+    expect(exFramelessAudit.sheetBorderTopColor).toBe('rgb(35, 131, 226)');
+    expect(exFramelessAudit.sheetBorderTopWidth).toBe('2px');
+
+    const exSelectAll = exBlock.locator('.text-table-select-head input[type="checkbox"]');
+    await page.mouse.move(10, 10);
+    await expect(exSelectAll).toHaveCSS('opacity', '0');
+    await exBlock.locator('thead tr').hover();
+    await expect(exSelectAll).toHaveCSS('opacity', '1');
+    await page.mouse.move(10, 10);
+
+    await exBlock.locator('.ex-table-toolbar').hover();
+    await exBlock.getByRole('button', { name: 'Minimize EX table toolbar', exact: true }).click();
+    await expect(exBlock.getByRole('button', { name: 'Expand EX table toolbar', exact: true })).toBeVisible();
+    await expect(exBlock.locator('.ex-toolbar-formula')).toHaveCount(0);
+    await exBlock.getByRole('button', { name: 'Expand EX table toolbar', exact: true }).click();
+    await expect(exBlock.locator('.ex-toolbar-formula')).toBeVisible();
+
     await exBlock.locator('.text-table-head-name', { hasText: 'Total' }).click();
     const exColMenu = page.getByRole('menu', { name: 'Total property menu' });
     await expect(exColMenu).toBeVisible();

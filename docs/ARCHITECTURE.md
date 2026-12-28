@@ -6,8 +6,8 @@ AL-Dafter is a local-first workspace with three runtime surfaces sharing one ren
 
 | Surface | Shell | Persistent storage | Update path |
 | --- | --- | --- | --- |
-| Windows / Linux | Electron 45.5.0 | SQLite v13 (WAL + binary BLOB assets) in OS `userData` | electron-updater over GitHub HTTPS |
-| Android | Capacitor 8.6.3 | IndexedDB v4 (incremental delta writes + binary assets) | Native APK release |
+| Windows / Linux | Electron (see `package.json`) | SQLite v13 (WAL + binary BLOB assets) in `userData` or chosen custom drive | `electron-updater` over GitHub HTTPS |
+| Android | Capacitor (see `package.json`) | IndexedDB v4 (incremental delta writes + binary assets) | Native APK release |
 | HTTPS / PWA | Browser | IndexedDB v4 (incremental delta writes + binary assets) | SHA-256 verified web OTA ZIP |
 
 The renderer never talks to a custom backend. Electron uses a narrow preload API; browser and Capacitor runtimes use an IndexedDB implementation of the same `ALDafterApi` contract.
@@ -99,7 +99,7 @@ sequenceDiagram
 Transport behavior:
 
 - Primary: native `RTCPeerConnection` + `RTCDataChannel` mesh (`src/renderer/webrtc-transport.ts`) with 16 KB binary chunking (`src/renderer/p2p-framing.ts`) and `bufferedAmount` backpressure so large sync payloads never trip WebRTC's 256 KB SCTP message ceiling.
-- Protocol: encrypted state-vector handshake (`HELLO_SV` → incremental `DELTA`) prevents full-snapshot wire bloat and catches up all offline edits across disconnects/reconnects.
+- Protocol: encrypted state-vector handshake (`HELLO_SV` → incremental `DELTA`) prevents full-snapshot wire bloat and catches up all offline edits across disconnects/reconnects; `MSG_PEER_INFO` (`0x03`) exchanges allowlisted coarse `{ kind, platform }` metadata inside AES-256-GCM encryption so Connected Devices displays per-peer cards without exposing hostnames, IPs, or hardware IDs.
 - Fallback & relay configuration: PeerJS public cloud starts after two seconds without direct WebRTC peers (sharing the same 16 KB framing); users may optionally configure local-device custom Signaling WebSocket URLs and STUN/TURN servers in **Settings → Sync & devices**.
 - Lazy initialization: `p2p-sync.ts` and `vendor-sync` are dynamically imported only when a room is paired; adaptive typing debouncing (900 ms connected / 5000 ms offline) prevents mid-typing freezes.
 - Local mutations that complete during remote decryption are rebased from a pre-remote Yjs baseline captured before `decryptP2PPacket` awaits.
@@ -156,7 +156,7 @@ flowchart TD
 
 ### Electron SQLite
 
-`Vault.open(dataDir)` opens `al-dafter-notion.sqlite` with foreign keys, WAL, and schema **v13** (binary BLOB `asset_chunks`, hot-path indexes, and `sync_docs`):
+`Vault.open(dataDir)` opens `al-dafter.sqlite` (automatically migrating legacy `al-dafter-notion.sqlite` via `VACUUM INTO` + integrity check + safety backup) with foreign keys, WAL, and schema **v13** (binary BLOB `asset_chunks`, hot-path indexes, and `sync_docs`). Active directory resolution follows `AL_DAFTER_DATA_DIR` > `storage-location.json` (`customDataDir`) > OS default so both Electron and the local MCP server share custom-drive vaults seamlessly:
 
 ```sql
 CREATE TABLE IF NOT EXISTS sync_docs (

@@ -1,5 +1,22 @@
 # AL-Dafter Changelog
 
+## [0.25.0] - 2026-12-28
+
+### Database UI Polish, Frameless `EX Table` Redesign, Collapsible Toolbars & Evergreen Docs
+- **Fixed `View settings → LAYOUT` Icons & Popover Specificity (`styles.css`, `database-shared.tsx`, `DatabaseView.tsx`, `mobile.css`):**
+  - Wrapped base `.database-popover button:not(...)` defaults in `:where(...)` so specialized controls (`View settings → LAYOUT` cards, `Hide all`/`Show all`, and property visibility buttons) are never crushed by selector specificity.
+  - All 7 layout cards (`Table`, `Board`, `Timeline`, `Calendar`, `List`, `Gallery`, `Feed`) now render full-size `18×18` SVGs inside `58px` bordered cards with blue active highlights, a distinct `ChartGantt` icon for `Timeline`, and clean click-open focus without flashing an outline on the close `×` button.
+- **Clean Frameless Database Tables, Hover Select-All Checkbox, Blue Active View Tabs & Toolbar Minimize (`DatabaseView.tsx`, `DatabaseTableView.tsx`, `database-shared.tsx`, `styles.css`, `mobile.css`):**
+  - Applied the signature blue top accent line (`border-top: 2px solid var(--blue)`) to active Database view tabs across all views.
+  - Hid the desktop header `Select all rows` checkbox at rest (`opacity: 0`), revealing cleanly on header hover, keyboard focus, or active/indeterminate selection while keeping touch reachability on mobile.
+  - Removed empty left-gutter borders on `.table-select-cell`, aligned `+ New page` flush under the first column (`Aa Name`), eliminated the stray bottom `tfoot` hairline, and prevented row selection highlights from bleeding into the left gutter.
+  - Added hover-revealed `»` Minimize / `«` Expand toolbar toggle (collapsing actions cleanly to `«` + `View settings`, persisted per view in `viewConfig.toolbarMinimized`, mirrored in Arabic RTL, and touch-visible with clean wrap/in-flow mobile search), plus a desktop `Open as full page` (`Maximize2`) icon button on embedded databases.
+- **Frameless `EX Table` Redesign & Persisted Minimize Toggle (`ExTableBlock.tsx`, `ex-table-engine.ts`, `styles.css`, `mobile.css`):**
+  - Removed the outer box frame/border/shadow on `.ex-table-block`, scoped BlockNote's generic `.bn-editor table` borders/padding/alignment with `:not(.ex-table):not(.text-table)` so native BlockNote simple tables stay intact while `EX Table` sits frameless directly on the page with centered row numbers, opaque frozen/mobile-sticky headers, hover-revealed header Select-All checkbox, `0px` bottom-bar jump between sheets, and the blue top accent line on active sheet tabs.
+  - Added hover-revealed `»` Minimize / `«` Expand toolbar toggle (persisted as `toolbarMinimized` in block JSON), keeping `1024px` desktop on one row and `360px` mobile zero-clipping.
+- **Evergreen Engineering & User Documentation (`AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DEVELOPER_GUIDE.md`):**
+  - Replaced hardcoded version numbers in `README.md` with a live GitHub Releases badge and latest-release link; refactored `AGENTS.md`, `docs/ARCHITECTURE.md`, and `docs/DEVELOPER_GUIDE.md` into clean, accurate, evergreen references without stale version churn.
+
 ## [0.24.0] - 2026-12-28
 
 ### Click-to-Open Standalone `Move to` Card, Instant Block Moves & Consolidated Single-Bar `EX Table`

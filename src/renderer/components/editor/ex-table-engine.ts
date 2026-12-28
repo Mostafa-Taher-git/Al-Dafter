@@ -77,6 +77,7 @@ export interface ExTableData {
   name: string;
   icon?: string;
   hideTitle: boolean;
+  toolbarMinimized?: boolean;
   activeSheetId: string;
   sheets: ExTableSheet[];
 }
@@ -287,6 +288,7 @@ export function parseExTableData(raw: string): ExTableData {
           name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'EX Table',
           ...(icon ? { icon } : {}),
           hideTitle: parsed.hideTitle === true,
+          ...(parsed.toolbarMinimized === true ? { toolbarMinimized: true } : {}),
           activeSheetId,
           sheets,
         };

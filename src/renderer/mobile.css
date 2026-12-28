@@ -232,8 +232,16 @@ html[data-mobile='true'] .discussion-card-actions button { min-width: 36px; min-
 html[data-mobile='true'] .board-card-actions,
 html[data-mobile='true'] .row-delete,
 html[data-mobile='true'] .row-action,
+html[data-mobile='true'] .database-minimize-btn,
+html[data-mobile='true'] .ex-table-block .ex-minimize-btn,
 html[data-mobile='true'] .text-table-select input,
 html[data-mobile='true'] .text-table-row-actions > button { opacity: 1 !important; pointer-events: auto !important; }
+html[data-mobile='true'] .data-table thead .table-select-cell input[type='checkbox'],
+html[data-mobile='true'] .text-table-select-head input { opacity: 0.65; }
+html[data-mobile='true'] .data-table thead .table-select-cell input[type='checkbox']:checked,
+html[data-mobile='true'] .data-table thead .table-select-cell input[type='checkbox']:indeterminate,
+html[data-mobile='true'] .text-table-select-head input:checked,
+html[data-mobile='true'] .text-table-select-head input:indeterminate { opacity: 1; }
 html[data-mobile='true'] .board-card-actions button { min-width: 34px; min-height: 34px; }
 html[data-mobile='true'] .library-open-button { display: none !important; }
 
@@ -291,18 +299,34 @@ html[data-mobile='true'] .calendar-view,
 html[data-mobile='true'] .board-view,
 html[data-mobile='true'] .database-board { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 html[data-mobile='true'] .text-table-block { margin-inline: 0; }
-html[data-mobile='true'] .text-table-tool { width: 40px; height: 40px; }
-html[data-mobile='true'] .ex-table-block .ex-autosum-btn { width: auto; min-width: 44px; height: 40px; padding: 0 8px; }
+html[data-mobile='true'] .text-table-tool { width: 38px; height: 40px; }
+html[data-mobile='true'] .ex-table-actions { gap: 2px; }
+html[data-mobile='true'] .ex-table-block .ex-autosum-btn { width: auto; min-width: 40px; height: 40px; padding: 0 6px; }
 html[data-mobile='true'] .ex-table-search { height: 38px; padding: 0 4px 0 8px; }
 html[data-mobile='true'] .ex-table-search button { width: 36px; height: 36px; flex: 0 0 36px; }
 html[data-mobile='true'] .ex-formula-input { height: 34px; font-size: 13px; }
 html[data-mobile='true'] .ex-cell-coord { height: 30px; min-width: 38px; }
 html[data-mobile='true'] .ex-sheet-tab { min-height: 40px; padding: 0 12px; font-size: 13px; }
 html[data-mobile='true'] .ex-sheet-add { min-width: 40px; min-height: 40px; width: 40px; height: 40px; }
-html[data-mobile='true'] .ex-table-new-btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
-html[data-mobile='true'] .database-toolbar .icon-button.small,
+html[data-mobile='true'] .ex-table-new-btn { min-height: 40px; padding: 0 10px; font-size: 13px; }
+html[data-mobile='true'] .database-toolbar { gap: 6px; }
+html[data-mobile='true'] .database-toolbar .view-tabs { max-width: 100%; flex: 1 1 auto; }
+html[data-mobile='true'] .database-toolbar .database-actions:not(.is-minimized) { flex: 1 1 100%; width: 100%; max-width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 2px; row-gap: 4px; }
+html[data-mobile='true'] .database-toolbar .database-actions.is-minimized { flex: 0 0 auto; width: auto; justify-content: flex-end; flex-wrap: nowrap; margin-inline-start: auto; }
+html[data-mobile='true'] .database-toolbar .database-search { position: static; top: auto; right: auto; order: 10; flex: 1 1 100%; width: 100%; height: 38px; padding: 0 4px 0 8px; }
+html[data-mobile='true'] .database-toolbar .database-search input { font-size: 13px; }
+html[data-mobile='true'] .database-toolbar .database-search button { width: 34px; height: 34px; flex: 0 0 34px; }
+html[data-mobile='true'] .database-toolbar .new-button-group { margin-inline-start: auto; flex: 0 0 auto; }
+html[data-mobile='true'] .database-toolbar .icon-button.small { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
 html[data-mobile='true'] .database-toolbar .new-button,
-html[data-mobile='true'] .database-toolbar .view-add-button { min-width: 40px; min-height: 40px; }
+html[data-mobile='true'] .database-toolbar .new-button-caret,
+html[data-mobile='true'] .database-toolbar .view-add-button { min-height: 40px; height: 40px; }
+html[data-mobile='true'] .database-toolbar .view-add-button { min-width: 40px; }
+html[data-mobile='true'] .pv-section-head button { min-height: 36px; padding: 0 10px; font-size: 12.5px; }
+html[data-mobile='true'] .pv-drag { flex: 0 0 32px; width: 32px; height: 36px; }
+html[data-mobile='true'] .pv-eye { flex: 0 0 36px; width: 36px; height: 36px; }
+html[data-mobile='true'] .pv-row { min-height: 40px; height: auto; }
+html[data-mobile='true'] .view-settings-subheader .icon-button.small { width: 36px; min-width: 36px; height: 36px; }
 html[data-mobile='true'] .gallery-view { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 680px) {
   html[data-mobile='true'] .gallery-view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -328,9 +352,10 @@ html[data-mobile='true'] .data-table tr.table-new-row > td { position: static; b
 html[data-mobile='true'] .text-table th:nth-child(2),
 html[data-mobile='true'] .text-table td:nth-child(2) { position: sticky; inset-inline-start: 30px; z-index: 2; background: var(--bg); border-inline-end: 1px solid var(--line); box-shadow: 1px 0 0 var(--line); }
 html[data-mobile='true'] .text-table thead th:first-child,
+html[data-mobile='true'] .text-table tbody tr > td:first-child,
 html[data-mobile='true'] .text-table thead th:nth-child(2),
 html[data-mobile='true'] .text-table tfoot td:first-child,
-html[data-mobile='true'] .text-table tfoot td:nth-child(2) { background: var(--panel); }
+html[data-mobile='true'] .text-table tfoot td:nth-child(2) { background: var(--bg) !important; }
 
 /* ---------- Native Mobile Calendar Event/Reminder Composer & Meetings Polish ---------- */
 html[data-mobile='true'] .meetings-view { padding: 14px 12px 92px; }

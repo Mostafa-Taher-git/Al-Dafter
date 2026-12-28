@@ -1,8 +1,12 @@
 # AL-Dafter
 
-**Status: Public Beta (`v0.24.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
+[![Latest Release](https://img.shields.io/github/v/release/Mostafa-Taher-git/Al-Dafter?label=latest%20release&color=2383e2)](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea043.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20PWA-555555)
 
-AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
+**Private, offline-first, local-first Notion-style personal workspace** for Windows, Linux, Android, and HTTPS/PWA browsers. Built for one owner with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
+
+See [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest) for the latest downloads and [CHANGELOG.md](CHANGELOG.md) for full release notes.
 
 <p align="center">
   <img src="assets/al-dafter-logo.png" alt="AL-Dafter logo" width="128" />
@@ -10,34 +14,26 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 
 ## Screenshots
 
-![AL-Dafter Desktop Workspace — Dark theme with cover, callout, and inline Text Table](docs/screenshots/desktop-workspace.png)
+![AL-Dafter Desktop Workspace — Dark theme with cover, callout, and inline table](docs/screenshots/desktop-workspace.png)
 
 | Databases & Board View | Light Theme & Native Arabic RTL | Mobile-First Android Workspace |
 | --- | --- | --- |
 | ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
 
-## Highlights (`v0.24.0` — Public Beta)
+## Features
 
-- **Instant `Move to` & Consolidated Single-Bar `EX Table`:** Clicking **Move to** from any block, database, or table row menu opens a clean standalone collapsed `Pages` card (no accidental hover flyouts, strict password-locked section protection on expand/search/move, and instant `0ms` block removal with zero ghost blocks). `EX Table` now consolidates its formula input `[A2] [fx]` cleanly into a single top toolbar with a compact `"Search"` field, a blue `Σ` formula dropdown (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`), and reliable formula editing even when `EX Table` is the first block on a page.
-
-- **First-Party AL-Dafter Architecture & Encrypted P2P Device Cards:** Renamed the local SQLite vault cleanly to `al-dafter.sqlite` with automatic, crash-safe `VACUUM INTO` migration + safety backup for pre-`v0.23.0` installations, moved internal components/assets/CSS to first-party AL-Dafter naming with full backwards compatibility for existing saved covers and inline dates, and upgraded **Settings → Sync & devices → Connected devices** to identify each connected peer inside the AES-256-GCM encrypted channel by real device type and coarse platform (`Desktop · Windows`, `Desktop · Linux`, `Mobile · Android`, `Web browser`, or `Paired device`) with zero hostnames or device IDs exposed.
-
-- **Custom Drive & Folder Storage + Same-Drive Updates (Windows & Linux Desktop):** Install AL-Dafter on any drive/mount on Windows (NSIS directory picker with same-volume cross-drive update & legacy upgrade recovery) or Linux (portable AppImage with in-app **Move app to another drive…** and `install-linux.sh --dir /mnt/data/AL-Dafter`), AND move your workspace SQLite vault + attachments + backups to any drive via **Settings → General → Workspace data folder** so `C:` or `/` never fills up (automatic safety backup, WAL-free `VACUUM INTO` migration, MCP automatically follows).
-
-- **Notion 1:1 Database, Table, EX Table & Unified Menu Parity:** Left-anchored grip menus (`⋮⋮`) with full-target translucent blue highlights and signature blue submenu chevrons (`>`), distinct floating `[Icon | Title]` Rename popovers, searchable hierarchical `Move page to...` pickers, shared Column Property Menus across Databases & EX Tables (monochrome Property Icon Picker, 10 Notion option colors + draggable option sorting, 17 currency/number formats, live `Number / Bar / Ring` cells, formatted `Calculate` footers, Date formats, Freeze/Wrap/Insert/Duplicate), desktop row hover gutters with persisted vertical drag-and-drop row reordering, mobile long-press row menus + `44px` bottom sheets, and a permanent cross-drive Windows NSIS installer update fix.
-
-- **Hardened Local-First Security & Privacy:** Section password locks (PBKDF2-SHA256) are enforced across both the UI and all 24 local MCP server tools; Electron runs default-deny media/geolocation permission handlers, strict IPC sender origin checks, allowlisted embed anti-framing, sandboxed iframes, `javascript: false` PDF print rendering, and SSRF pinned-IP `net.BlockList` validation (blocking IPv4-mapped IPv6 hex bypasses & DNS rebinding). `npm audit` passes with **0 vulnerabilities**.
-- **Chunked State-Vector Encrypted P2P Sync:** Direct WebRTC DataChannel sync with AES-256-GCM binary encryption, 16 KB chunked framing + `bufferedAmount` backpressure (large 300+ KB syncs never trip SCTP limits), stateful `HELLO_SV` → `DELTA` catch-up across reconnects, lazy-loaded sync bundle, configurable custom Signaling & STUN/TURN servers, and deterministic starter-workspace IDs (zero duplicate pages on pairing).
-- **Zero-Lag Typing & Incremental `O(1)` Storage:** Adaptive P2P sync debouncing eliminates typing freezes on Desktop; Web/Android IndexedDB v4 uses dirty-record delta writes (`< 60 ms` at 20,000 blocks) with no full-workspace `localStorage` serialization bottlenecks.
-- **Full Workspace Backup, Export & Restore:** Export the entire workspace (including `> 16 MB` binary attachments, excluding pairing secrets) to a portable SHA-256-verified `.zip`, restore from `.zip`, Desktop `.sqlite`, or automatic local snapshots (always creating a mandatory pre-restore safety backup first), with privacy-preserving Android local device-transfer backup rules that block Google Drive cloud uploads.
-- **Offline Calendar, Missed Alarms & Native OS Notifications:** Offline Calendar Events & Reminders with 5 built-in Web Audio rings + custom ringtones (`<= 512 KB`), missed-alarm surfacing (up to 24h after closed/sleep wakeup) with persistent acknowledgment, Desktop OS `Notification` support (restoring from system tray on click), and Android native OS `@capacitor/local-notifications` exact-alarm scheduling.
-- **Obsidian-Grade Markdown Vault Import & Export:** Direct folder picker on Desktop (plus `.zip` & single `.md` import) with 2-pass folder-as-parent-page import, YAML frontmatter properties & aliases, preserved-case `[[wikilinks]]`, in-place original-format attachment embeds (`![[image.png]]`, `![[doc.pdf]]`, `![[audio.mp3]]`), callouts, `==highlights==`, hidden `%%comments%%`, footnotes, partial tasks, ordered list start numbers, and one-click full-vault Obsidian Markdown `.zip` export.
-- **BlockNote Editor, Multi-Sheet `EX Table` & Offline Pro Viewers:** BlockNote editor with `/` menu, sticky Outline Rail, transparent Whiteboard, multi-sheet formula-powered `EX Table`, offline PDF/Office/Adobe/SVG viewers, virtualized TanStack Databases (Table/Board/Gallery/List/Feed/Calendar/Timeline), frameless two-tier shell, and 32,000-page verified SQLite WAL scalability.
-- **Local MCP Server for External Agents:** 24 stdio MCP tools (`@modelcontextprotocol/server`, modern + legacy protocol support) respecting password-locked sections, so external AI agents can read, search, and edit unlocked pages locally without adding AI inside AL-Dafter.
+- **BlockNote Editor & Native Rich Blocks:** Inline block editor with offline `/` slash menu, sticky Page Outline Rail, transparent resizable Whiteboard, synced blocks, columns, callouts, toggles, KaTeX equations, Mermaid diagrams, Tabs, HTML sandboxes, URL `Paste as` (Mention / Embed / Bookmark / URL), and offline PDF, Office, Adobe, and SVG viewers.
+- **Frameless Databases & Multi-Sheet `EX Table`:** Virtualized TanStack databases (Table, Board, Gallery, List, Feed, Calendar, Timeline) and frameless multi-sheet Excel-formula `EX Table` blocks sharing one unified Property Menu (monochrome icons, 10 option colors, 17 currency/number formats, live `Number`/`Bar`/`Ring` cells, formatted `Calculate` footers), left-anchored grip menus with blue highlights, floating `[Icon | Title]` Rename popovers, click-to-open collapsed `Move to` cards, hover-revealed checkboxes, blue-accented active view/sheet tabs, and collapsible `»`/`«` toolbars.
+- **Direct Encrypted Peer-to-Peer Sync:** Optional zero-account WebRTC DataChannel sync (with PeerJS fallback and optional custom Signaling/STUN/TURN servers) using AES-256-GCM 16 KB chunked binary packets, `HELLO_SV`/`DELTA` offline catch-up, and encrypted per-peer device cards (`Desktop · Windows`, `Desktop · Linux`, `Mobile · Android`, `Web browser`) with zero hostnames or device IDs exposed.
+- **Local-First Storage & Custom Drive Support:** SQLite WAL vault (`al-dafter.sqlite`) on Desktop verified at 32,000+ pages, `O(1)` incremental IndexedDB v4 on Android/PWA, Windows & Linux custom-drive installation + in-app **Workspace data folder** migration (**Settings → General**), and portable SHA-256-verified `.zip` full-workspace backup & restore with mandatory pre-restore safety backups.
+- **Offline Calendar, Reminders & Ringtones:** Built-in **Meetings** calendar supporting Events, Reminders, recurrence rules, 5 built-in Web Audio chimes + custom ringtones (`<= 512 KB`), 24-hour missed-alarm recovery, Desktop OS notifications, and native Android exact-alarm notifications.
+- **Obsidian & Notion Import / Export:** Direct folder, `.zip`, and single-file import/export preserving folder hierarchy, YAML frontmatter, `[[wikilinks]]`, callouts, footnotes, CSV databases, and original-format attachments (`![[image.png]]`, `![[doc.pdf]]`, `![[audio.mp3]]`).
+- **Privacy, Section Locks & RTL Support:** Password-locked sidebar sections (PBKDF2-SHA256) enforced across both the UI and all 24 MCP tools, native Arabic RTL layout + BiDi isolation, SSRF-hardened link previews, default-deny Electron permissions, and zero-leak CI security audits.
+- **Local MCP Server for External Agents:** 24 stdio MCP tools letting external AI agents read, search, and edit unlocked pages locally without putting AI inside AL-Dafter.
 
 ## Download
 
-AL-Dafter is currently in **Public Beta**. Get the latest Windows installer, Linux AppImage/deb, Android APK, web OTA bundle, and `SHA256SUMS` from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest).
+Get the latest Windows installer, Linux AppImage/deb, Android APK, web OTA bundle, and `SHA256SUMS` from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest).
 
 > [!NOTE]
 > **Windows SmartScreen notice:** The Windows installer (`AL-Dafter-Setup-*.exe`) is not code-signed yet, so Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway** to install, verify the file against the release `SHA256SUMS`, or build directly from source below.
@@ -53,7 +49,7 @@ AL-Dafter is currently in **Public Beta**. Get the latest Windows installer, Lin
 
 ### Install and run
 
-1. Download the package for your platform from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases).
+1. Download the package for your platform from [GitHub Releases](https://github.com/Mostafa-Taher-git/Al-Dafter/releases/latest).
 2. Install or extract it and launch AL-Dafter.
 3. Your workspace is created locally on first launch — no sign-up or internet connection required.
 4. Optional: open **Settings → Sync & devices**, create a private room, and pair another device with the QR code or pairing text.
@@ -89,7 +85,7 @@ See the [Developer Guide](docs/DEVELOPER_GUIDE.md) for platform setup, block aut
 
 ## MCP agent access (ready for any agent)
 
-AL-Dafter ships a local **stdio MCP server** (`v0.20.0`) with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds (including `textTable`, `mermaid`, `tabs`, `htmlEmbed`, `syncedBlock`, `callout`, `whiteboard`, `columnList`), full database & row CRUD/view/property management, and page comments — while enforcing password-locked section boundaries across every tool.
+AL-Dafter ships a local **stdio MCP server** with **24 tools** covering vault status/integrity, full-text + Arabic-normalized search, paginated page listing, page CRUD/move/trash/restore, all 36 block kinds, full database & row CRUD/view/property management, and page comments — while enforcing password-locked section boundaries across every tool.
 
 Build and run directly:
 
@@ -116,13 +112,13 @@ Works with **Claude Desktop**, **Claude Code**, **Cursor**, **Windsurf**, **Code
 }
 ```
 
-- Omit `AL_DAFTER_DATA_DIR` to connect automatically to your default AL-Dafter desktop vault (`%APPDATA%\AL-Dafter` on Windows, `~/.local/share/AL-Dafter` on Linux, `~/Library/Application Support/AL-Dafter` on macOS).
-- Supports both **modern (`2026-07-28`)** and **legacy** MCP protocol negotiation, optimistic concurrency via `expectedRevision` / `expectedUpdatedAt`, and SQLite WAL concurrent reads/writes while the desktop app is open.
-- See [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md), [agent-config.example.json](agent-config.example.json), and [src/mcp/server.ts](src/mcp/server.ts) for the complete 24-tool reference and structured payload examples.
+- Omit `AL_DAFTER_DATA_DIR` to connect automatically to your active AL-Dafter desktop vault (default OS path or custom drive configured in **Settings → General**).
+- Supports modern and legacy MCP protocol negotiation, optimistic concurrency via `expectedRevision` / `expectedUpdatedAt`, and SQLite WAL concurrent access while the desktop app is open.
+- See [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md), [agent-config.example.json](agent-config.example.json), and [src/mcp/server.ts](src/mcp/server.ts) for the complete 24-tool reference.
 
 ## Privacy and update safety
 
-- Workspace data stays strictly in the OS user-data directory or browser/app storage, never in the installation directory.
+- Workspace data stays strictly in your OS user-data directory (or chosen custom drive) or browser/app storage — never in the installation directory.
 - Peer-to-peer sync is direct and end-to-end encrypted (`AES-256-GCM`). There is no custom sync server, telemetry, or account service.
 - Update checks use plain HTTPS `GET` requests to GitHub Releases with zero analytics or device identifiers.
 - Native desktop updates and SHA-256 verified web OTA updates always flush pending edits and create a timestamped backup before applying.
@@ -140,13 +136,13 @@ AL-Dafter is a personal project by **Mostafa Taher**. The source code is open so
 ## Documentation
 
 - [LICENSE](LICENSE) — MIT License text.
-- [CHANGELOG.md](CHANGELOG.md) — release history through `v0.17.0`.
+- [CHANGELOG.md](CHANGELOG.md) — full release history.
 - [docs/MCP_GUIDE.md](docs/MCP_GUIDE.md) — complete setup and 24-tool reference for connecting AI agents via MCP.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — data flow diagrams, update flows, storage model, and file map.
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) — practical development, theming, and release recipes.
-- [docs/qa/QA_REPORT.md](docs/qa/QA_REPORT.md) — functional, non-functional, and 16,000-page benchmark QA report.
-- [NOTION_BENCHMARK.md](NOTION_BENCHMARK.md) — live Notion parity audit, verification history, and known limitations.
-- [AGENTS.md](AGENTS.md) — canonical rules, commands, tech stack, and engineering invariants for contributors.
+- [docs/qa/QA_REPORT.md](docs/qa/QA_REPORT.md) — functional, non-functional, and scalability benchmark QA report.
+- [NOTION_BENCHMARK.md](NOTION_BENCHMARK.md) — historical parity audit, measurements, and known limitations.
+- [AGENTS.md](AGENTS.md) — canonical rules, commands, and engineering invariants for contributors.
 - [CLAUDE.md](CLAUDE.md) — pointer to `AGENTS.md`.
 
 ## Known limitations

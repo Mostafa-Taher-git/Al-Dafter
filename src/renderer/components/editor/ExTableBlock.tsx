@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import {
-  AlignLeft, ArrowDown, ArrowUp, Calendar, Check, ChevronDown, CircleChevronDown, CircleDot,
+  AlignLeft, ArrowDown, ArrowUp, Calendar, Check, ChevronDown, ChevronsLeft, ChevronsRight, CircleChevronDown, CircleDot,
   Copy, DollarSign, Eye, Filter, GripVertical, Hash, Link, List, MoreHorizontal,
   Pencil, Percent, Plus, Search, Sigma, SortAsc, SquareCheck, Table2, Trash2, X,
 } from 'lucide-react';
@@ -1170,6 +1170,21 @@ export const exTableSpec = createReactBlockSpec(
       }
       const tableWidth = selectColWidth + 36 + visibleColumns.reduce((sum, column) => sum + (column.width ?? 150), 0) + 30 + (isMobile ? 34 : 18);
 
+      const toolbarMinimized = data.toolbarMinimized === true;
+      const toggleToolbarMinimized = (): void => {
+        const nextMinimized = !toolbarMinimized;
+        if (nextMinimized) {
+          setSearchOpen(false);
+          setFormulaMenuOpen(false);
+          setFilterOpen(false);
+          setSortOpen(false);
+        }
+        commit({
+          ...dataRef.current,
+          toolbarMinimized: nextMinimized || undefined,
+        });
+      };
+
       return (
         <div
           className="text-table-block ex-table-block"
@@ -1188,7 +1203,7 @@ export const exTableSpec = createReactBlockSpec(
           }}
         >
           {/* Single Consolidated EX Table Toolbar: Title + Compact Inline Formula Bar + Actions */}
-          <div className="text-table-toolbar ex-table-toolbar">
+          <div className={`text-table-toolbar ex-table-toolbar${toolbarMinimized ? ' is-minimized' : ''}`}>
             <div ref={titleGroupRef} className="ex-table-title-group">
               {!data.hideTitle && data.icon && data.icon !== 'table-2' && (
                 <button
@@ -1278,208 +1293,225 @@ export const exTableSpec = createReactBlockSpec(
               />
             </div>
 
-            <div className="ex-toolbar-formula">
-              <span
-                className="ex-cell-coord"
-                title={activeColumn ? `${formatSheetRefPrefix(sheet.name)}${activeCoord} · ${activeColumn.name}` : `${formatSheetRefPrefix(sheet.name)}${activeCoord}`}
-              >
-                {activeCoord}
-              </span>
-              <span className={`ex-fx-label${isFormulaBarExpression ? ' is-formula-active' : ''}`} aria-hidden="true">fx</span>
-              <input
-                type="text"
-                dir={isFormulaBarExpression || isActiveColNumeric ? 'ltr' : 'auto'}
-                className={`ex-formula-input${isFormulaBarExpression ? ' is-formula-active' : ''}`}
-                aria-label="Formula bar"
-                placeholder={isActiveColNumeric || isFormulaBarExpression ? '=B2*C2' : 'Value or =formula'}
-                disabled={!resolvedActiveCell}
-                value={formulaBarDraft}
-                onFocus={() => {
-                  if (resolvedActiveCell) {
-                    formulaTargetRef.current = {
-                      rowId: resolvedActiveCell.rowId,
-                      columnId: resolvedActiveCell.columnId,
-                      wasFormula: isFormulaValue(activeRawValue),
-                      isNumericCol: isActiveColNumeric,
-                    };
-                  }
-                  setFormulaBarFocused(true);
-                }}
-                onChange={(event) => setFormulaBarDraft(event.target.value)}
-                onBlur={() => {
-                  setFormulaBarFocused(false);
-                  commitFormulaBar();
-                  formulaTargetRef.current = null;
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && resolvedActiveCell) {
-                    event.preventDefault();
+            {!toolbarMinimized && (
+              <div className="ex-toolbar-formula">
+                <span
+                  className="ex-cell-coord"
+                  title={activeColumn ? `${formatSheetRefPrefix(sheet.name)}${activeCoord} · ${activeColumn.name}` : `${formatSheetRefPrefix(sheet.name)}${activeCoord}`}
+                >
+                  {activeCoord}
+                </span>
+                <span className={`ex-fx-label${isFormulaBarExpression ? ' is-formula-active' : ''}`} aria-hidden="true">fx</span>
+                <input
+                  type="text"
+                  dir={isFormulaBarExpression || isActiveColNumeric ? 'ltr' : 'auto'}
+                  className={`ex-formula-input${isFormulaBarExpression ? ' is-formula-active' : ''}`}
+                  aria-label="Formula bar"
+                  placeholder={isActiveColNumeric || isFormulaBarExpression ? '=B2*C2' : 'Value or =formula'}
+                  disabled={!resolvedActiveCell}
+                  value={formulaBarDraft}
+                  onFocus={() => {
+                    if (resolvedActiveCell) {
+                      formulaTargetRef.current = {
+                        rowId: resolvedActiveCell.rowId,
+                        columnId: resolvedActiveCell.columnId,
+                        wasFormula: isFormulaValue(activeRawValue),
+                        isNumericCol: isActiveColNumeric,
+                      };
+                    }
+                    setFormulaBarFocused(true);
+                  }}
+                  onChange={(event) => setFormulaBarDraft(event.target.value)}
+                  onBlur={() => {
+                    setFormulaBarFocused(false);
                     commitFormulaBar();
                     formulaTargetRef.current = null;
-                    setFormulaBarFocused(false);
-                    event.currentTarget.blur();
-                  } else if (event.key === 'Escape') {
-                    event.preventDefault();
-                    formulaTargetRef.current = null;
-                    setFormulaBarDraft(activeRawValue);
-                    setFormulaBarFocused(false);
-                    event.currentTarget.blur();
-                  }
-                }}
-              />
-            </div>
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && resolvedActiveCell) {
+                      event.preventDefault();
+                      commitFormulaBar();
+                      formulaTargetRef.current = null;
+                      setFormulaBarFocused(false);
+                      event.currentTarget.blur();
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault();
+                      formulaTargetRef.current = null;
+                      setFormulaBarDraft(activeRawValue);
+                      setFormulaBarFocused(false);
+                      event.currentTarget.blur();
+                    }
+                  }}
+                />
+              </div>
+            )}
 
-            <div className={`ex-table-actions${searchOpen ? ' is-search-open' : ''}`}>
-              <WorkspacePopover
-                open={formulaMenuOpen}
-                onOpenChange={setFormulaMenuOpen}
-                className="ws-block-menu ex-formula-menu"
-                role="menu"
-                ariaLabel="Insert formula"
-                align="end"
-                mobileSheet
-                trigger={
-                  <button
-                    type="button"
-                    className={`text-table-tool ex-autosum-btn${formulaMenuOpen ? ' is-active' : ''}`}
-                    aria-label="Formulas"
-                    aria-haspopup="menu"
-                    aria-expanded={formulaMenuOpen}
-                    title="Insert formula (SUM, AVG, MIN, MAX, COUNT)"
-                  >
-                    <Sigma size={14} />
-                    <ChevronDown size={10} className="ex-sigma-caret" aria-hidden="true" />
-                  </button>
-                }
-              >
-                <div className="ws-block-menu-type">Formulas</div>
-                {([
-                  { fn: 'SUM', tag: 'SUM', label: 'Sum' },
-                  { fn: 'AVERAGE', tag: 'AVG', label: 'Average' },
-                  { fn: 'MIN', tag: 'MIN', label: 'Minimum' },
-                  { fn: 'MAX', tag: 'MAX', label: 'Maximum' },
-                  { fn: 'COUNT', tag: 'COUNT', label: 'Count' },
-                ] as const).map((entry) => (
-                  <button
-                    key={entry.fn}
-                    type="button"
-                    role="menuitem"
-                    className="ws-block-menu-item ex-formula-menu-item"
-                    disabled={!resolvedActiveCell}
-                    onClick={() => {
-                      setFormulaMenuOpen(false);
-                      insertQuickFormula(entry.fn);
-                    }}
-                  >
-                    <span className="ex-formula-menu-tag">{entry.tag}</span>
-                    <span className="ex-formula-menu-desc">{entry.label}</span>
-                  </button>
-                ))}
-              </WorkspacePopover>
-              {searchOpen ? (
-                <span className="text-table-search ex-table-search">
-                  <Search size={13} />
-                  <input
-                    autoFocus
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setSearch('');
-                        setSearchOpen(false);
-                      }
-                    }}
-                    placeholder="Search"
-                    aria-label="Search EX table"
-                  />
-                  <button type="button" aria-label="Close EX table search" onClick={() => { setSearch(''); setSearchOpen(false); }}>
-                    <X size={12} />
-                  </button>
-                </span>
-              ) : (
-                <button type="button" className="text-table-tool" aria-label="Search EX table" title="Search" onClick={() => setSearchOpen(true)}>
-                  <Search size={14} />
+            <div className={`ex-table-actions${searchOpen ? ' is-search-open' : ''}${toolbarMinimized ? ' is-minimized' : ''}`}>
+              <WorkspaceTooltip label={toolbarMinimized ? 'Expand' : 'Minimize'} side="top">
+                <button
+                  type="button"
+                  className={`text-table-tool ex-minimize-btn${toolbarMinimized ? ' is-minimized' : ''}`}
+                  aria-label={toolbarMinimized ? 'Expand EX table toolbar' : 'Minimize EX table toolbar'}
+                  aria-expanded={!toolbarMinimized}
+                  onClick={toggleToolbarMinimized}
+                >
+                  {toolbarMinimized ? <ChevronsLeft size={14} /> : <ChevronsRight size={14} />}
                 </button>
-              )}
-              <WorkspacePopover
-                open={filterOpen}
-                onOpenChange={setFilterOpen}
-                className="text-table-popover"
-                role="dialog"
-                ariaLabel="Filter EX table"
-                align="end"
-                trigger={
-                  <button type="button" className={`text-table-tool ${sheet.filter ? 'is-active' : ''}`} aria-label="Filter EX table" title="Filter">
-                    <Filter size={14} />
-                  </button>
-                }
-              >
-                <strong>Filter</strong>
-                <WorkspaceSelect
-                  aria-label="Filter column"
-                  value={sheet.filter?.columnId ?? ''}
-                  onChange={(event) => updateActiveSheet((current) => ({
-                    ...current,
-                    filter: event.target.value ? { columnId: event.target.value, value: current.filter?.value ?? '' } : null,
-                  }))}
-                >
-                  <option value="">No filter</option>
-                  {sheet.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                </WorkspaceSelect>
-                {sheet.filter && (
-                  <input
-                    className="text-table-popover-input"
-                    value={sheet.filter.value}
-                    onChange={(event) => updateActiveSheet((current) => ({
-                      ...current,
-                      filter: current.filter ? { ...current.filter, value: event.target.value } : null,
-                    }))}
-                    placeholder="Contains…"
-                    aria-label="Filter value"
-                  />
-                )}
-              </WorkspacePopover>
-              <WorkspacePopover
-                open={sortOpen}
-                onOpenChange={setSortOpen}
-                className="text-table-popover"
-                role="dialog"
-                ariaLabel="Sort EX table"
-                align="end"
-                trigger={
-                  <button type="button" className={`text-table-tool ${sheet.sort ? 'is-active' : ''}`} aria-label="Sort EX table" title="Sort">
-                    <SortAsc size={14} />
-                  </button>
-                }
-              >
-                <strong>Sort</strong>
-                <WorkspaceSelect
-                  aria-label="Sort column"
-                  value={sheet.sort?.columnId ?? ''}
-                  onChange={(event) => updateActiveSheet((current) => ({
-                    ...current,
-                    sort: event.target.value ? { columnId: event.target.value, desc: current.sort?.desc ?? false } : null,
-                  }))}
-                >
-                  <option value="">No sort</option>
-                  {sheet.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-                </WorkspaceSelect>
-                {sheet.sort && (
-                  <button
-                    type="button"
-                    className="text-table-sort-direction"
-                    onClick={() => updateActiveSheet((current) => ({
-                      ...current,
-                      sort: current.sort ? { ...current.sort, desc: !current.sort.desc } : null,
-                    }))}
+              </WorkspaceTooltip>
+              {!toolbarMinimized && (
+                <>
+                  <WorkspacePopover
+                    open={formulaMenuOpen}
+                    onOpenChange={setFormulaMenuOpen}
+                    className="ws-block-menu ex-formula-menu"
+                    role="menu"
+                    ariaLabel="Insert formula"
+                    align="end"
+                    mobileSheet
+                    trigger={
+                      <button
+                        type="button"
+                        className={`text-table-tool ex-autosum-btn${formulaMenuOpen ? ' is-active' : ''}`}
+                        aria-label="Formulas"
+                        aria-haspopup="menu"
+                        aria-expanded={formulaMenuOpen}
+                        title="Insert formula (SUM, AVG, MIN, MAX, COUNT)"
+                      >
+                        <Sigma size={14} />
+                        <ChevronDown size={10} className="ex-sigma-caret" aria-hidden="true" />
+                      </button>
+                    }
                   >
-                    {sheet.sort.desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
-                    {sheet.sort.desc ? 'Descending' : 'Ascending'}
-                  </button>
-                )}
-              </WorkspacePopover>
+                    <div className="ws-block-menu-type">Formulas</div>
+                    {([
+                      { fn: 'SUM', tag: 'SUM', label: 'Sum' },
+                      { fn: 'AVERAGE', tag: 'AVG', label: 'Average' },
+                      { fn: 'MIN', tag: 'MIN', label: 'Minimum' },
+                      { fn: 'MAX', tag: 'MAX', label: 'Maximum' },
+                      { fn: 'COUNT', tag: 'COUNT', label: 'Count' },
+                    ] as const).map((entry) => (
+                      <button
+                        key={entry.fn}
+                        type="button"
+                        role="menuitem"
+                        className="ws-block-menu-item ex-formula-menu-item"
+                        disabled={!resolvedActiveCell}
+                        onClick={() => {
+                          setFormulaMenuOpen(false);
+                          insertQuickFormula(entry.fn);
+                        }}
+                      >
+                        <span className="ex-formula-menu-tag">{entry.tag}</span>
+                        <span className="ex-formula-menu-desc">{entry.label}</span>
+                      </button>
+                    ))}
+                  </WorkspacePopover>
+                  {searchOpen ? (
+                    <span className="text-table-search ex-table-search">
+                      <Search size={13} />
+                      <input
+                        autoFocus
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setSearch('');
+                            setSearchOpen(false);
+                          }
+                        }}
+                        placeholder="Search"
+                        aria-label="Search EX table"
+                      />
+                      <button type="button" aria-label="Close EX table search" onClick={() => { setSearch(''); setSearchOpen(false); }}>
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="text-table-tool" aria-label="Search EX table" title="Search" onClick={() => setSearchOpen(true)}>
+                      <Search size={14} />
+                    </button>
+                  )}
+                  <WorkspacePopover
+                    open={filterOpen}
+                    onOpenChange={setFilterOpen}
+                    className="text-table-popover"
+                    role="dialog"
+                    ariaLabel="Filter EX table"
+                    align="end"
+                    trigger={
+                      <button type="button" className={`text-table-tool ${sheet.filter ? 'is-active' : ''}`} aria-label="Filter EX table" title="Filter">
+                        <Filter size={14} />
+                      </button>
+                    }
+                  >
+                    <strong>Filter</strong>
+                    <WorkspaceSelect
+                      aria-label="Filter column"
+                      value={sheet.filter?.columnId ?? ''}
+                      onChange={(event) => updateActiveSheet((current) => ({
+                        ...current,
+                        filter: event.target.value ? { columnId: event.target.value, value: current.filter?.value ?? '' } : null,
+                      }))}
+                    >
+                      <option value="">No filter</option>
+                      {sheet.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                    </WorkspaceSelect>
+                    {sheet.filter && (
+                      <input
+                        className="text-table-popover-input"
+                        value={sheet.filter.value}
+                        onChange={(event) => updateActiveSheet((current) => ({
+                          ...current,
+                          filter: current.filter ? { ...current.filter, value: event.target.value } : null,
+                        }))}
+                        placeholder="Contains…"
+                        aria-label="Filter value"
+                      />
+                    )}
+                  </WorkspacePopover>
+                  <WorkspacePopover
+                    open={sortOpen}
+                    onOpenChange={setSortOpen}
+                    className="text-table-popover"
+                    role="dialog"
+                    ariaLabel="Sort EX table"
+                    align="end"
+                    trigger={
+                      <button type="button" className={`text-table-tool ${sheet.sort ? 'is-active' : ''}`} aria-label="Sort EX table" title="Sort">
+                        <SortAsc size={14} />
+                      </button>
+                    }
+                  >
+                    <strong>Sort</strong>
+                    <WorkspaceSelect
+                      aria-label="Sort column"
+                      value={sheet.sort?.columnId ?? ''}
+                      onChange={(event) => updateActiveSheet((current) => ({
+                        ...current,
+                        sort: event.target.value ? { columnId: event.target.value, desc: current.sort?.desc ?? false } : null,
+                      }))}
+                    >
+                      <option value="">No sort</option>
+                      {sheet.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                    </WorkspaceSelect>
+                    {sheet.sort && (
+                      <button
+                        type="button"
+                        className="text-table-sort-direction"
+                        onClick={() => updateActiveSheet((current) => ({
+                          ...current,
+                          sort: current.sort ? { ...current.sort, desc: !current.sort.desc } : null,
+                        }))}
+                      >
+                        {sheet.sort.desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
+                        {sheet.sort.desc ? 'Descending' : 'Ascending'}
+                      </button>
+                    )}
+                  </WorkspacePopover>
+                </>
+              )}
               <WorkspacePopover
                 open={viewOpen}
                 onOpenChange={setViewOpen}
@@ -1511,9 +1543,11 @@ export const exTableSpec = createReactBlockSpec(
                   </label>
                 ))}
               </WorkspacePopover>
-              <button type="button" className="ex-table-new-btn" onClick={addRow} aria-label="New EX table row">
-                <Plus size={13} /><span>New</span>
-              </button>
+              {!toolbarMinimized && (
+                <button type="button" className="ex-table-new-btn" onClick={addRow} aria-label="New EX table row">
+                  <Plus size={13} /><span>New</span>
+                </button>
+              )}
             </div>
           </div>
 

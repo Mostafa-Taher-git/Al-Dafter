@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, ArrowLeft, Check, ChevronDown, ChevronRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
+  ArrowDownUp, ArrowLeft, Check, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
   Download, Lock, LockOpen, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Star, Trash2, Upload, X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -966,6 +966,23 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     colorColumns?: boolean;
     showPageIcon?: boolean;
     wrapContent?: boolean;
+    toolbarMinimized?: boolean;
+  };
+  const toolbarMinimized = config.toolbarMinimized === true;
+  const toggleToolbarMinimized = (): void => {
+    const viewId = activeViewIdRef.current;
+    if (!viewId) return;
+    const nextMinimized = !toolbarMinimized;
+    if (nextMinimized) {
+      setToolbarPopover(null);
+      setNewMenuOpen(false);
+    }
+    const nextViews = viewsRef.current.map((view) => view.id === viewId
+      ? { ...view, config: { ...view.config, toolbarMinimized: nextMinimized || undefined } }
+      : view);
+    viewsRef.current = nextViews;
+    setViews(nextViews);
+    void persistViews(nextViews, viewId);
   };
   const conditionalColors = Array.isArray(config.conditionalColors) ? config.conditionalColors : [];
   // A→Z Freeze columns (help/views-filters-and-sorts#freeze-column): freeze the
@@ -1795,46 +1812,100 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             );
           })()}
         </div>
-        <div className="database-actions">
-          {searchOpen && (
-            <div className="database-search"><Search size={13} /><input autoFocus={shouldAutoFocusInput()} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setToolbarPopover(null); } }} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
-          )}
-          <button ref={colorButtonRef} type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => { if (colorOpen) setToolbarPopover(null); else openViewSettings('main'); }} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
-          <button ref={filterButtonRef} type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
-          <button ref={sortButtonRef} type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
-          <button ref={groupButtonRef} type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
-          <button type="button" className="icon-button small" onClick={() => setToolbarPopover((current) => current === 'search' ? null : 'search')} title="Search" aria-label="Search rows"><Search size={15} /></button>
-          <button ref={moreButtonRef} type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
-          <div className="new-button-group">
-            <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
-            <button ref={newCaretRef} type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
-            <WorkspacePopover
-              open={newMenuOpen}
-              onOpenChange={setNewMenuOpen}
-              anchor={newCaretRef.current ?? undefined}
-              className="database-popover new-caret-menu"
-              role="menu"
-              ariaLabel="New page options"
-            >
-                <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(...newRowAssignment()); }}><Plus size={14} />New page</button>
-                {layoutConfig?.templates !== false && (
-                  <>
-                    <button type="button" role="menuitem" disabled={rows.length === 0} onClick={() => {
-                      const first = rows[0];
-                      if (!first || !titleColumn) return;
-                      updateConfig({ template: { name: String(first.cells[titleColumn.id] ?? 'Untitled'), cells: { ...first.cells } } });
-                      setNewMenuOpen(false);
-                    }}><FileText size={14} />Save first row as template</button>
-                    {config.template && (
+        <div className={`database-actions${toolbarMinimized ? ' is-minimized' : ''}`}>
+          {toolbarMinimized ? (
+            <>
+              <WorkspaceTooltip label="Expand" side="top">
+                <button
+                  type="button"
+                  className="icon-button small database-minimize-btn is-minimized"
+                  onClick={toggleToolbarMinimized}
+                  aria-label="Expand toolbar"
+                  aria-expanded={false}
+                >
+                  <ChevronsLeft size={15} />
+                </button>
+              </WorkspaceTooltip>
+              <button
+                ref={colorButtonRef}
+                type="button"
+                className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`}
+                onClick={() => { if (colorOpen) setToolbarPopover(null); else openViewSettings('main'); }}
+                title="View settings"
+                aria-label="View settings"
+                aria-expanded={colorOpen}
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+            </>
+          ) : (
+            <>
+              {searchOpen && (
+                <div className="database-search"><Search size={13} /><input autoFocus={shouldAutoFocusInput()} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setToolbarPopover(null); } }} placeholder="Search rows" aria-label="Search rows" /><button type="button" onClick={() => { setToolbarPopover(null); setQuery(''); }} aria-label="Close search"><X size={13} /></button></div>
+              )}
+              <WorkspaceTooltip label="Minimize" side="top">
+                <button
+                  type="button"
+                  className="icon-button small database-minimize-btn"
+                  onClick={toggleToolbarMinimized}
+                  aria-label="Minimize toolbar"
+                  aria-expanded={true}
+                >
+                  <ChevronsRight size={15} />
+                </button>
+              </WorkspaceTooltip>
+              <button ref={filterButtonRef} type="button" className={`icon-button small ${hideCompleted || activeViewFilters.length > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'filter' ? null : 'filter')} title="Filter" aria-label="Filter rows" aria-expanded={filterOpen}><Filter size={15} /></button>
+              <button ref={sortButtonRef} type="button" className={`icon-button small ${(activeView?.sorts?.length ?? 0) > 0 ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'sort' ? null : 'sort')} title="Sort rows" aria-label="Sort rows" aria-expanded={sortOpen}><ArrowDownUp size={15} /></button>
+              <button ref={groupButtonRef} type="button" className={`icon-button small ${config.groupBy ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'group' ? null : 'group')} title="Group rows" aria-label="Group rows" aria-expanded={groupOpen}><Columns3 size={15} /></button>
+              <button type="button" className={`icon-button small ${searchOpen || query ? 'is-active' : ''}`} onClick={() => setToolbarPopover((current) => current === 'search' ? null : 'search')} title="Search" aria-label="Search rows" aria-expanded={searchOpen}><Search size={15} /></button>
+              {!isMobile && embedded && (onOpenDatabase || (database.pageId && onOpenPage)) && (
+                <button
+                  type="button"
+                  className="icon-button small database-expand-full-btn"
+                  onClick={() => {
+                    if (database.pageId && onOpenPage) onOpenPage(database.pageId);
+                    else onOpenDatabase?.(database.id);
+                  }}
+                  title="Open as full page"
+                  aria-label="Open database as full page"
+                >
+                  <Maximize2 size={14} />
+                </button>
+              )}
+              <button ref={colorButtonRef} type="button" className={`icon-button small ${conditionalColors.length > 0 ? 'is-active' : ''}`} onClick={() => { if (colorOpen) setToolbarPopover(null); else openViewSettings('main'); }} title="View settings" aria-label="View settings" aria-expanded={colorOpen}><SlidersHorizontal size={15} /></button>
+              <button ref={moreButtonRef} type="button" className="icon-button small database-more" title="More" aria-label="More database actions" onClick={() => setToolbarPopover((current) => current === 'more' ? null : 'more')}><MoreHorizontal size={16} /></button>
+              <div className="new-button-group">
+                <button type="button" className="new-button" onClick={() => void addRow(...newRowAssignment())}><Plus size={14} /><span>New</span></button>
+                <button ref={newCaretRef} type="button" className="new-button-caret" onClick={() => setNewMenuOpen((open) => !open)} aria-label="New page options" title="New page options" aria-haspopup="menu" aria-expanded={newMenuOpen}><ChevronDown size={13} /></button>
+                <WorkspacePopover
+                  open={newMenuOpen}
+                  onOpenChange={setNewMenuOpen}
+                  anchor={newCaretRef.current ?? undefined}
+                  className="database-popover new-caret-menu"
+                  role="menu"
+                  ariaLabel="New page options"
+                >
+                    <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(...newRowAssignment()); }}><Plus size={14} />New page</button>
+                    {layoutConfig?.templates !== false && (
                       <>
-                        <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(); }}><Plus size={14} />New from “{config.template.name}”</button>
-                        <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { updateConfig({ template: undefined }); setNewMenuOpen(false); }}><X size={14} />Delete template</button>
+                        <button type="button" role="menuitem" disabled={rows.length === 0} onClick={() => {
+                          const first = rows[0];
+                          if (!first || !titleColumn) return;
+                          updateConfig({ template: { name: String(first.cells[titleColumn.id] ?? 'Untitled'), cells: { ...first.cells } } });
+                          setNewMenuOpen(false);
+                        }}><FileText size={14} />Save first row as template</button>
+                        {config.template && (
+                          <>
+                            <button type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); void addRow(); }}><Plus size={14} />New from “{config.template.name}”</button>
+                            <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { updateConfig({ template: undefined }); setNewMenuOpen(false); }}><X size={14} />Delete template</button>
+                          </>
+                        )}
                       </>
                     )}
-                  </>
-                )}
-            </WorkspacePopover>
-          </div>
+                </WorkspacePopover>
+              </div>
+            </>
+          )}
           <WorkspacePopover
             open={moreOpen}
             onOpenChange={(open) => setToolbarPopover(open ? 'more' : null)}
@@ -1979,6 +2050,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             side="bottom"
             mobileSheet
             align="end"
+            onOpenAutoFocus={(event) => { event.preventDefault(); }}
           >
             <ViewSettingsPanel
               view={activeView ?? { id: activeViewId, name: 'Table', type: viewType, config: {} }}

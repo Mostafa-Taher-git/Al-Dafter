@@ -6,7 +6,7 @@ This guide is for modifying AL-Dafter by hand. Read [AGENTS.md](../AGENTS.md) fi
 
 ### Windows / Linux desktop
 
-Requirements: Node.js 22.12+ (Node 24 recommended), npm, Git, and a desktop session.
+Requirements: Node.js 24 (required for E2E and CI), npm, Git, and a desktop session.
 
 ```bash
 npm ci
@@ -94,14 +94,11 @@ Use a simple text-like block as the model. The block kind is a string union, so 
    - `src/shared/data/vault.ts` (`BLOCK_KINDS`)
    - `src/shared/crdt.ts` (`BLOCK_KINDS`)
    - `src/renderer/clipboard.ts` (`BLOCK_KINDS`)
-3. Add editor metadata in `src/renderer/components/Editor.tsx`:
-   - `BLOCK_LABELS`
-   - `BLOCK_ICONS`
-   - `BLOCK_GROUPS`
-   - optional `BLOCK_DESCRIPTIONS`
-   - optional `BLOCK_SHORTCUTS`
-4. Implement rendering in the block renderer near the `specialContent` / `block.kind === ...` branches. Add any custom controls next to the existing callout, checklist, code, quote, or synced-block controls.
-5. If the block stores structured options, extend `normalizeBlockData()` in `src/shared/data/vault.ts`. Keep metadata keys independent so concurrent Yjs map updates do not overwrite each other.
+3. Add editor schema, slash menu, and persistence support under `src/renderer/components/editor/`:
+   - `blocknote-schema.ts` (custom BlockNote block spec)
+   - `blocknote-persistence.ts` (round-trip mapping to/from `BlockRecord`)
+   - `SlashMenu.tsx` and `block-menu-capabilities.ts`
+4. Implement rendering in the custom BlockNote block component and register any structured options in `normalizeBlockData()` (`src/shared/data/vault-helpers.ts`). Keep metadata keys independent so concurrent Yjs map updates do not overwrite each other.
 6. Add CSS in `src/renderer/styles.css` using the existing `.page-block`, `.block-*`, color, spacing, and theme tokens.
 7. If the block has import/export behavior, update `src/renderer/page-format.ts` and `src/renderer/clipboard.ts`.
 8. Add tests:
@@ -149,27 +146,20 @@ Relevant E2E tests are in `tests/e2e/app.spec.ts` under shell geometry, footer g
 1. Read the file with `uploadAsset()` from `src/renderer/assets.tsx`. It validates MIME/size, optionally downscales images, hashes the bytes with SHA-256, and uploads 24 KiB chunks through `api.assets.putChunk`.
 2. Store the returned `asset:<sha256>` reference in the page icon/cover or block `data.url` / `data.fileData` field. Do not store a new multi-megabyte data URL in the page record.
 3. Render references with `AssetImage`, `useAssetUrl`, or `PageIcon`. These resolve the assembled local asset and retry when P2P chunks arrive.
-4. SQLite persists chunks in schema v8 `assets`; IndexedDB v3 uses the `assets` store; Yjs merges chunks through a per-asset map keyed by chunk index. Chunk indexes are capped at 1,023, zero-byte assets are explicit, and assembled bytes must match the SHA-256 ID before resolution.
+4. SQLite persists binary chunks in schema v13 (`assets` + `asset_chunks`); IndexedDB v4 uses `assetMeta` + `assetChunks`; Yjs stores chunks in the root-level `assetChunks` map keyed `<assetId>:<index>` so concurrent uploads merge. Assembled bytes must match the SHA-256 ID before resolution; zero-byte assets are supported explicitly.
 5. Test upload, reload, checksum rejection, zero-byte files, and two-peer transfer. Run `npm run security:audit` to ensure no user media enters the repository or release artifacts.
 
 ## 6. Recipe: adjust WebRTC STUN/TURN or P2P settings
 
-Primary transport configuration is in `src/renderer/p2p-sync.ts`:
+Primary transport configuration lives in `src/renderer/p2p-sync.ts` and `src/renderer/webrtc-transport.ts` (with PeerJS fallback in `src/renderer/peerjs-transport.ts`). Users can also configure local-device custom Signaling WebSocket URLs and STUN/TURN servers directly in **Settings → Sync & devices → Network & relay servers**.
 
-- `SIGNALING_SERVERS`
-- `STUN_SERVERS`
-- `WebrtcProvider` options
-- PeerJS fallback delay
+To change built-in defaults:
 
-PeerJS fallback configuration is in `src/renderer/peerjs-transport.ts`.
-
-To add a TURN server:
-
-1. Add the ICE URL and credentials to the `iceServers` configuration passed to y-webrtc.
-2. Apply equivalent PeerJS peer options if the fallback must use the same TURN server.
-3. Never commit TURN credentials. Inject them through a local, ignored configuration mechanism or environment-specific build configuration.
-4. Keep update envelopes end-to-end encrypted; TURN sees encrypted WebRTC transport data only.
-5. Run `tests/p2p-engine.test.ts`, `tests/peerjs-transport.test.ts`, and the real two-Electron-peer E2E test.
+1. Update the signaling or ICE configuration in `src/renderer/p2p-sync.ts` / `src/renderer/webrtc-transport.ts`.
+2. Apply equivalent PeerJS peer options in `src/renderer/peerjs-transport.ts` if the fallback must share the same relay.
+3. Never commit TURN credentials. Keep credentials in local device settings or untracked environment configuration.
+4. Keep update envelopes end-to-end encrypted (`AES-256-GCM`); TURN sees encrypted WebRTC transport data only.
+5. Run `tests/p2p-engine.test.ts`, `tests/peerjs-transport.test.ts`, and `tests/e2e/sync.spec.ts`.
 
 Do not replace the pairing secret or room ID format without a migration plan. Existing QR/text codes use `ADP2P1.<roomId>.<encryptionKey>`.
 
