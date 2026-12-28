@@ -82,6 +82,8 @@ interface Props {
   onTrashPage: (id: string) => void;
   onDuplicatePage: (id: string) => Promise<void>;
   onMovePage: (id: string, parentId: string | null, position?: number | null) => Promise<void>;
+  isPageLocked?: (pageId: string) => boolean;
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
   onMovePageToSection: (id: string, groupId: string, position?: number | null) => Promise<void>;
   onEditorPageDrop: (payload: PageDragPayload, parentId: string | null, position?: number | null, groupId?: string | null) => Promise<void>;
   onRenamePage: (id: string) => Promise<void>;
@@ -472,7 +474,7 @@ function SidebarBase({
   pages, databases, currentPageId, currentDatabaseId, special, collapsed, collapseSectionsOnStartup = false, settingsReady = true, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, unlockedSections, onRequestUnlockSection, onLockSection, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onDeleteDatabase, onOpenSettings,
-  onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage,
+  onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage, isPageLocked, onRequireUnlockPage,
   onMovePageToSection, onEditorPageDrop,
   onRenamePage, onToggleFavorite, onCopyPageLink, onError, inboxItems, onInboxItemsChange,
 }: Props): React.ReactElement {
@@ -1140,6 +1142,8 @@ function SidebarBase({
       <MovePageDialog
         page={movingPage}
         pages={visiblePages}
+        isPageLocked={isPageLocked}
+        onRequireUnlockPage={onRequireUnlockPage}
         onClose={() => setMovePageId(null)}
         onMove={(parentId) => onMovePage(movingPage.id, parentId)}
         onError={onError}

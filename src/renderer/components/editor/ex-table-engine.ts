@@ -1068,3 +1068,51 @@ export function buildAutoSumFormula(colIdx: number, targetRowIdx: number): strin
   const letter = colIndexToLetter(colIdx);
   return `=SUM(${letter}2:${letter}${targetRowIdx + 1})`;
 }
+
+const KNOWN_FORMULA_FN_PREFIX = /^(SUM|AVERAGE|AVG|MIN|MAX|COUNT|COUNTA|COUNTIF|SUMIF|IF|ROUND|ABS|FLOOR|CEIL|CEILING|CONCAT|CONCATENATE|LEN|UPPER|LOWER|AND|OR|NOT)\s*\(/i;
+
+/**
+ * Normalizes edited EX Table cell / formula-bar input so accidental leading
+ * whitespace before `=` or highlighting-over-`=` when editing an existing
+ * formula / numeric cell still evaluates as a formula instead of plain text.
+ * Plain names/labels (e.g. "PS5", "Xbox 360", "Mac pro 2013", "2026-12-28")
+ * are never altered.
+ */
+export function normalizeExCellInput(
+  raw: string,
+  options?: { fromFormulaBar?: boolean; wasFormula?: boolean; isNumericCol?: boolean },
+): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return raw;
+  if (trimmed.startsWith('=')) return trimmed;
+  if (!options?.fromFormulaBar && !options?.wasFormula && !options?.isNumericCol) return raw;
+
+  if (KNOWN_FORMULA_FN_PREFIX.test(trimmed)) {
+    return `=${trimmed}`;
+  }
+
+  // Recognize unambiguous cell-reference math expressions (e.g. `B2*C2`, `C2+D2`,
+  // `'Sheet 1'!E2*2`, `(B2+C2)/2`) without touching ordinary words/names or dates.
+  try {
+    const tokens = tokenizeFormula(trimmed).filter((token) => token.type !== 'eof');
+    if (tokens.length < 3) return raw;
+    let hasCellRef = false;
+    let hasMathOp = false;
+    for (const token of tokens) {
+      if (token.type === 'ident') {
+        if (!parseCellCoord(token.value)) return raw;
+        hasCellRef = true;
+      } else if (token.type === 'op') {
+        if (['+', '-', '*', '/', '^'].includes(token.value)) hasMathOp = true;
+      } else if (token.type === 'number' || token.type === 'sheet' || token.type === 'lparen' || token.type === 'rparen') {
+        continue;
+      } else {
+        return raw;
+      }
+    }
+    if (hasCellRef && hasMathOp) return `=${trimmed}`;
+  } catch {
+    return raw;
+  }
+  return raw;
+}

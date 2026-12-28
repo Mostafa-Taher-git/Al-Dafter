@@ -40,6 +40,8 @@ interface PageBarProps {
   onFavorite: () => void;
   onDuplicate: () => void;
   onMove: (parentId: string | null) => Promise<void>;
+  isPageLocked?: (pageId: string) => boolean;
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
   onAppearanceChange: (patch: PagePatch) => Promise<void>;
   onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
   onToggleLock: () => Promise<void>;
@@ -304,7 +306,7 @@ function TopbarBase({
   title, page, pages, groups, viewKind, saving, editedAt, favorite, commentCount, profileName, discussionsOpen, wordCount,
   canGoBack, canGoForward, canUndo, canRedo, sidebarCollapsed, mobileSidebarOpen, tabs, onSelectTab, onCloseTab, onNewTab,
   onBack, onForward, onUndo, onRedo,
-  onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onHome, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove,
+  onToggleSidebar, onSidebarPeekOpen, onSidebarPeekClose, onOpenPage, onHome, onShare, onCopyLink, onCopyContents, onFavorite, onDuplicate, onMove, isPageLocked, onRequireUnlockPage,
   onAppearanceChange, onCustomizeLayout, onToggleLock, onOpenGraph, onOpenDiscussionsSidebar, onTrash, onImport, onError,
   row = 'both',
 }: Props): React.ReactElement {
@@ -506,7 +508,7 @@ function TopbarBase({
             </WorkspacePopover>
           )}
           {isPage && moveOpen && (
-            <MovePageDialog page={page} pages={pages} onClose={closeMoveDialog} onMove={onMove} onError={onError} />
+            <MovePageDialog page={page} pages={pages} isPageLocked={isPageLocked} onRequireUnlockPage={onRequireUnlockPage} onClose={closeMoveDialog} onMove={onMove} onError={onError} />
           )}
           {isPage && appearanceOpen && (
             <PageAppearanceMenu page={page} style={appearancePosition} onClose={() => setAppearanceOpen(false)} onChange={onAppearanceChange} />

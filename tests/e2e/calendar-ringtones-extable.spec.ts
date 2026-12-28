@@ -174,14 +174,44 @@ test('Calendar Event & Reminder composer, Settings -> Ringtones (5 built-in + 51
     await lastQty.press('Enter');
     await expect(ex.locator('tbody tr')).toHaveCount(rowsBefore + 1);
 
-    // Quick formula chip SUM works on active empty cell, and on occupied cell appends a Total row without #CIRC!.
-    await ex.locator('.ex-fn-chip').filter({ hasText: 'SUM' }).click();
+    // Consolidated single toolbar: no separate second .ex-formula-bar row, inline fx bar + blue Sigma formula dropdown + compact Search.
+    await expect(ex.locator('.ex-formula-bar')).toHaveCount(0);
+    await expect(ex.locator('.ex-toolbar-formula .ex-formula-input')).toBeVisible();
+    await ex.getByRole('button', { name: 'Search EX table', exact: true }).click();
+    await expect(ex.locator('.ex-table-search input')).toHaveAttribute('placeholder', 'Search');
+    await ex.getByRole('button', { name: 'Close EX table search', exact: true }).click();
+
+    // Blue Sigma dropdown exposes SUM, AVG, MIN, MAX, COUNT and inserts safely without #CIRC!.
+    await ex.getByRole('button', { name: 'Formulas', exact: true }).click();
+    const formulaMenu = page.getByRole('menu', { name: 'Insert formula' });
+    await expect(formulaMenu).toBeVisible();
+    for (const tag of ['SUM', 'AVG', 'MIN', 'MAX', 'COUNT']) {
+      await expect(formulaMenu.locator('.ex-formula-menu-tag', { hasText: tag })).toBeVisible();
+    }
+    await formulaMenu.getByRole('menuitem', { name: /SUM/ }).click();
     await expect(ex.getByLabel('Formula bar')).toHaveValue(/^=SUM\(/);
+
+    // On occupied cell, SUM appends a Total row without clobbering or #CIRC!.
     await ex.getByLabel('Total cell').first().click();
     const rowsBeforeSum = await ex.locator('tbody tr').count();
-    await ex.locator('.ex-fn-chip').filter({ hasText: 'SUM' }).click();
+    await ex.getByRole('button', { name: 'Formulas', exact: true }).click();
+    await page.getByRole('menu', { name: 'Insert formula' }).getByRole('menuitem', { name: /SUM/ }).click();
     await expect(ex.locator('tbody tr')).toHaveCount(rowsBeforeSum + 1);
     await expect(ex.locator('.has-formula-error')).toHaveCount(0);
+
+    // Editing a formula (selecting all + Backspace + typing new formula even without leading =)
+    // must NEVER jump focus to .editor-title or turn the formula into plain text.
+    const titleBefore = await page.locator('.editor-title').inputValue();
+    await ex.getByLabel('Total cell').first().click();
+    const formulaInput = ex.getByLabel('Formula bar');
+    await formulaInput.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('C2*D2+10');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.editor-title')).toHaveValue(titleBefore);
+    await expect(formulaInput).toHaveValue('=C2*D2+10');
+    await expect(ex.getByLabel('Total cell').first()).toHaveValue('490.00');
 
     expect(errors).toEqual([]);
   } finally {

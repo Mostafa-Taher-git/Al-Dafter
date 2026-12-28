@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   DndContext, PointerSensor, closestCenter, useSensor, useSensors,
@@ -13,12 +13,14 @@ import type { CellContext, ColumnDef, ColumnOrderState, ColumnSizingState, Heade
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, Copy, GripVertical, MoreHorizontal, PanelRightOpen, Plus, Trash2 } from 'lucide-react';
 import type {
-  CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseRowRecord, DatabaseSort,
+  CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseRowRecord, DatabaseSort, PageRecord,
 } from '../../../shared/types.js';
+import { api } from '../../api';
 import { aggregateRows } from '../../../shared/database-query.js';
 import { DatabaseCell } from '../database-cells';
 import { PageIcon } from '../PageIcon';
 import { WorkspacePopover, WorkspaceTooltip } from '../RadixUI';
+import { WorkspaceMoveToPopover } from '../WorkspaceMoveToPopover';
 import { WorkspaceSelect } from '../WorkspaceSelect';
 import { useMobilePlatform } from '../../viewport';
 import {
@@ -115,6 +117,8 @@ export interface DatabaseTableViewProps {
   onDeleteRow?: (rowId: string) => Promise<void>;
   onUpdateRowIcon?: (row: DatabaseRowRecord, icon: string) => Promise<void>;
   onMovedRow?: () => Promise<void>;
+  isPageLocked?: (pageId: string) => boolean;
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
   onError?: (message: string) => void;
   onOpenPropertyEditor: (column: DatabaseColumn | null, element: HTMLElement) => void;
   onOpenPropertyVisibility: (element: HTMLElement) => void;
@@ -182,13 +186,38 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     activeSorts = [], layoutRules, subitemMeta, subitems, viewType, collapsedSubitems, conditionalRowColors, conditionalCellColors,
     tableGroups, aggregations, bulkSelected, onBulkSelectedChange, bulkEdit, titleColumn, profileName, showSubitemCount,
     onToggleSubitemCollapse, onOpenRow, onOpenPeek, onOpenPage, navFor, onSaveCell, onAddOption, onResizeColumn,
-    onReorderColumns, onReorderRows, onAddRowAfter, onDuplicateRow, onDeleteRow, onUpdateRowIcon, onMovedRow, onError,
+    onReorderColumns, onReorderRows, onAddRowAfter, onDuplicateRow, onDeleteRow, onUpdateRowIcon, onMovedRow, isPageLocked, onRequireUnlockPage, onError,
     onOpenPropertyEditor, onOpenPropertyVisibility, renderRowActions, onAddRow, onUpdateConfig,
   } = props;
 
   const isMobile = useMobilePlatform();
   const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
   const [rowMenuState, setRowMenuState] = useState<{ rowId: string; anchor: HTMLElement } | null>(null);
+  const [rowMoveState, setRowMoveState] = useState<{ row: DatabaseRowRecord; anchor: Element | { getBoundingClientRect: () => DOMRect } | null; pages: PageRecord[] } | null>(null);
+  const openRowMoveCard = useCallback((row: DatabaseRowRecord, anchor: Element | { getBoundingClientRect: () => DOMRect } | null) => {
+    window.requestAnimationFrame(() => {
+      setRowMoveState({ row, anchor, pages: [] });
+      void api.pages.list(false)
+        .then((list) => setRowMoveState((curr) => (curr && curr.row.id === row.id ? { ...curr, pages: list } : curr)))
+        .catch(() => undefined);
+    });
+  }, []);
+  const moveRowPageTo = useCallback((row: DatabaseRowRecord, targetPageId: string | null) => {
+    const sourcePageId = row.pageId;
+    if (!sourcePageId) return;
+    if (onRequireUnlockPage?.(sourcePageId, () => moveRowPageTo(row, targetPageId), 'Enter the section password before moving this item.')) {
+      setRowMoveState(null);
+      return;
+    }
+    if (targetPageId && onRequireUnlockPage?.(targetPageId, () => moveRowPageTo(row, targetPageId), 'Enter the section password before moving items into this page.')) {
+      setRowMoveState(null);
+      return;
+    }
+    setRowMoveState(null);
+    void api.pages.move(sourcePageId, targetPageId, null)
+      .then(() => onMovedRow?.())
+      .catch((error) => onError?.(error instanceof Error ? error.message : String(error)));
+  }, [onError, onMovedRow, onRequireUnlockPage]);
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ rowId: string; place: 'before' | 'after' } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
@@ -619,7 +648,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               const tanstackRow = rowById.get(row.id);
               if (!tanstackRow) return null;
               const meta = subitemMeta.get(row.id);
-              const isMenuOpenHere = rowMenuState?.rowId === row.id;
+              const isMenuOpenHere = rowMenuState?.rowId === row.id || rowMoveState?.row.id === row.id;
               const isDropBefore = dropTarget?.rowId === row.id && dropTarget.place === 'before';
               const isDropAfter = dropTarget?.rowId === row.id && dropTarget.place === 'after';
               let propertyIndex = -1;
@@ -833,8 +862,27 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           onUpdateRowIcon={onUpdateRowIcon ?? (async () => undefined)}
           onDuplicateRow={onDuplicateRow ?? (async () => undefined)}
           onDeleteRow={onDeleteRow ?? (async () => undefined)}
+          onRequestMoveRow={openRowMoveCard}
           onMoved={onMovedRow}
           onError={onError ?? (() => undefined)}
+        />
+      )}
+
+      {rowMoveState && (
+        <WorkspaceMoveToPopover
+          open
+          onOpenChange={(open) => { if (!open) setRowMoveState(null); }}
+          anchor={rowMoveState.anchor}
+          side="bottom"
+          align="start"
+          ariaLabel="Move page to"
+          pages={rowMoveState.pages}
+          excludeIds={rowMoveState.row.pageId ? new Set([rowMoveState.row.pageId]) : undefined}
+          allowRoot
+          isPageLocked={isPageLocked}
+          onRequireUnlockPage={onRequireUnlockPage}
+          placeholder="Move page to..."
+          onSelect={(targetId) => moveRowPageTo(rowMoveState.row, targetId)}
         />
       )}
     </div>

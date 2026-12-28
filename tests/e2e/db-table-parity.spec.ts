@@ -65,19 +65,30 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     const dbMenuRect = (await dbMenu.boundingBox())!;
     expect(dbMenuRect.x + dbMenuRect.width).toBeLessThanOrEqual(dbGripRect.x + 8);
 
-    // Blue chevron check on Duplicate / Move to
+    // Blue chevron check on Duplicate
     const chevronColor = await dbMenu.locator('svg.menu-chevron').first().evaluate((el) => getComputedStyle(el).color);
     expect(chevronColor).toBe('rgb(35, 131, 226)');
 
-    // Move to shows hierarchical Suggested tree with expandable Archive Folder -> Nested Subpage
+    // Move to does NOT open on hover; clicking closes the DB menu and opens standalone collapsed Pages card
+    await dbMenu.getByRole('menuitem', { name: /Move to/ }).hover();
+    await page.waitForTimeout(150);
+    await expect(page.locator('.ws-move-popover')).toHaveCount(0);
     await dbMenu.getByRole('menuitem', { name: /Move to/ }).click();
-    const moveFlyout = page.locator('.database-title-flyout .ws-move-card');
-    await expect(moveFlyout).toBeVisible();
-    await expect(moveFlyout.getByPlaceholder('Move page to...')).toBeVisible();
-    await moveFlyout.getByRole('button', { name: 'Expand Archive Folder' }).click();
-    await expect(moveFlyout.getByText('Nested Subpage', { exact: true })).toBeVisible();
+    await expect(dbMenu).toHaveCount(0);
+    const moveCard = page.locator('.ws-move-popover .ws-move-card');
+    await expect(moveCard).toBeVisible();
+    await expect(moveCard.getByPlaceholder('Move page to...')).toBeVisible();
+    await expect(moveCard.locator('.ws-move-section-label')).toHaveText('Pages');
+    await expect(moveCard.getByText('Nested Subpage', { exact: true })).toHaveCount(0);
+    await moveCard.getByRole('button', { name: 'Expand Archive Folder' }).click();
+    await expect(moveCard.getByText('Nested Subpage', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ws-move-popover')).toHaveCount(0);
 
-    // Rename from menu opens the distinct floating Rename popover (icon button + input)
+    // Reopen DB grip menu and test distinct floating Rename popover (icon button + input)
+    await dbView.locator('.database-embedded-title').hover();
+    await dbGrip.click();
+    await expect(dbMenu).toBeVisible();
     await dbMenu.getByRole('menuitem', { name: 'Rename', exact: true }).click();
     const renamePopover = page.locator('.ws-rename-popover');
     await expect(renamePopover).toBeVisible();

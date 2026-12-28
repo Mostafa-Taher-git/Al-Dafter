@@ -65,16 +65,21 @@ test('block handle menu opens with the full Notion action set and runs every act
       return detail.blocks[0]?.data;
     })).toMatchObject({ textColor: 'red', backgroundColor: 'blue' });
 
-    // Move to opens the clean hierarchical Move page to... card (no Top/Up/Down/Bottom clutter).
+    // Move to opens a standalone click-to-open Move page to... card (never on hover, collapsed tree, no Top/Up/Down/Bottom clutter).
     await openHandleMenu(page);
+    await menu.getByText('Move to', { exact: true }).hover();
+    await page.waitForTimeout(160);
+    await expect(page.locator('.ws-move-popover')).toHaveCount(0);
     await menu.getByText('Move to', { exact: true }).click();
-    const moveSubmenu = page.locator('.ws-move-submenu');
-    await expect(moveSubmenu).toBeVisible();
-    await expect(moveSubmenu.getByPlaceholder('Move page to...')).toBeVisible();
-    await expect(moveSubmenu.getByText('Within this page', { exact: true })).toHaveCount(0);
-    await expect(moveSubmenu.getByRole('menuitem', { name: 'Up', exact: true })).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
+    const moveCard = page.locator('.ws-move-popover');
+    await expect(moveCard).toBeVisible();
+    await expect(moveCard.getByPlaceholder('Move page to...')).toBeVisible();
+    await expect(moveCard.locator('.ws-move-section-label')).toHaveText('Pages');
+    await expect(moveCard.getByText('Within this page', { exact: true })).toHaveCount(0);
+    await expect(moveCard.getByRole('menuitem', { name: 'Up', exact: true })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await expect(moveCard).toHaveCount(0);
     await expect(page.locator('.toast.error')).toHaveCount(0);
 
     // Turn into -> Heading 1.
@@ -533,10 +538,10 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
     await menu.getByRole('menuitem', { name: /Delete/ }).hover();
     await expect(page.locator('.ws-color-submenu')).toHaveCount(0);
 
-    // Hover Move to -> opens Move to flyout; hover Comment -> closes Move to flyout cleanly.
+    // Hover Move to must NOT open a flyout (Move to is click-to-open standalone card).
     await menu.getByRole('menuitem', { name: /Move to/ }).hover();
-    await expect(page.locator('.ws-move-submenu')).toBeVisible();
-    await menu.getByRole('menuitem', { name: /Comment/ }).hover();
+    await page.waitForTimeout(160);
+    await expect(page.locator('.ws-move-popover')).toHaveCount(0);
     await expect(page.locator('.ws-move-submenu')).toHaveCount(0);
 
     // Hover Turn into -> Page in -> hover Heading 1 closes Page in while keeping Turn into open -> hover Duplicate closes Turn into.

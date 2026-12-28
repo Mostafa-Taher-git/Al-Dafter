@@ -1,5 +1,17 @@
 # AL-Dafter Changelog
 
+## [0.24.0] - 2026-12-28
+
+### Click-to-Open Standalone `Move to` Card, Instant Block Moves & Consolidated Single-Bar `EX Table`
+- **Click-to-Open `Move to` Card, Collapsed `Pages` Tree & Locked-Section Enforcement (`WorkspaceMoveToPopover.tsx`, `MovePageDialog.tsx`, `BlockNoteWorkspaceEditor.tsx`, `DatabaseView.tsx`, `DatabaseTableView.tsx`, `DatabaseRowMenu.tsx`, `Topbar.tsx`, `Sidebar.tsx`):**
+  - Removed hover-triggered `Move to` flyouts across block grip menus, database menus, and database table row menus: clicking **Move to** now closes the parent menu and opens a standalone floating **Move page to…** card (`Pages` header, top-level pages collapsed with `>` expand carets by default, `44px` mobile touch rows, and no uninvited mobile keyboard auto-focus).
+  - Enforced password-locked section protection across every `Move to` surface (block, database, table row, topbar, and sidebar): locked pages display a lock icon, refuse to expand or accept moved items until unlocked via password, and never leak nested subpages in search results while locked.
+  - Fixed block **Move to** lag/ghost blocks: single-block and multi-block moves serialize live mounted blocks, insert atomically into the destination page, immediately remove the moved blocks from the live BlockNote editor (`0ms`), and flush persistence cleanly.
+- **Consolidated Single-Bar `EX Table` Toolbar, Blue `Σ` Formula Dropdown, Compact `Search` & Formula-Editing Fixes (`ExTableBlock.tsx`, `ex-table-engine.ts`, `BlockNoteWorkspaceEditor.tsx`, `styles.css`, `mobile.css`):**
+  - Removed the separate second `.ex-formula-bar` row and inline formula chips, moving a compact `[A2] [fx] [input]` bar into the center of the single top toolbar with container-aware wrapping on narrow screens/portrait phones (`0px` overflow even when Search is open at `360px`).
+  - Upgraded the blue `Σ` button into a Radix formula dropdown (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, with `44px` mobile bottom-sheet rows) and compacted the search input to a short `"Search"` placeholder.
+  - Fixed two formula-editing bugs: stopped BlockNote's capture-phase `Backspace` handler from hijacking focus to `.editor-title` when editing an `EX Table` at block #0 (while letting global shortcuts like `Ctrl+K` bubble normally), locked the formula-bar target cell across clicks, and added `normalizeExCellInput` so highlighting over `=` and typing a formula or function call still evaluates as a formula without misclassifying plain names or dates.
+
 ## [0.23.0] - 2026-12-28
 
 ### First-Party AL-Dafter Codebase Ownership & Encrypted P2P Peer Device Identification

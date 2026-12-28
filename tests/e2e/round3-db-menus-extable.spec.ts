@@ -305,7 +305,8 @@ test('Round 3 Part 2: EX Table multi-sheet formulas, cross-sheet live recalc, sh
     await s3Qty.nth(0).fill('25');
     await s3Qty.nth(1).fill('75');
     await s3Qty.nth(2).click();
-    await ex.getByRole('button', { name: 'AutoSum', exact: true }).click();
+    await ex.getByRole('button', { name: 'Formulas', exact: true }).click();
+    await page.getByRole('menu', { name: 'Insert formula' }).getByRole('menuitem', { name: /SUM/ }).click();
     await expect(s3Qty.nth(2)).toHaveValue('100');
 
     // Persist across reload and confirm ZERO extra pages were created.

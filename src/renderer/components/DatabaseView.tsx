@@ -22,7 +22,7 @@ import { DatabaseCell } from './database-cells';
 import { FilterGroupEditor } from './database-filters';
 import { COLUMN_TYPE_ICONS, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
 import { PropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from './database/PropertyMenu';
-import { WorkspaceMoveToContent } from './WorkspaceMoveToPopover';
+import { WorkspaceMoveToPopover } from './WorkspaceMoveToPopover';
 import { WorkspaceRenamePopover } from './WorkspaceRenamePopover';
 import {
   CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
@@ -53,10 +53,12 @@ interface Props {
   onCustomizeLayout?: () => void;
   /** Embedded only: insert/focus a paragraph below the database in the host page editor. */
   onAddBlockBelow?: () => void | Promise<void>;
+  isPageLocked?: (pageId: string) => boolean;
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
   layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }>; propertyIcons?: boolean; templates?: boolean };
 }
 
-export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, profileName, onAddBlockBelow, layoutConfig }: Props): React.ReactElement {
+export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, profileName, onAddBlockBelow, isPageLocked, onRequireUnlockPage, layoutConfig }: Props): React.ReactElement {
   const isMobile = useMobilePlatform();
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,9 +97,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [titleMenuAnchorEl, setTitleMenuAnchorEl] = useState<HTMLElement | null>(null);
   const gutterGripRef = useRef<HTMLButtonElement>(null);
   const duplicateMenuButtonRef = useRef<HTMLButtonElement>(null);
-  const moveMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const pendingMoveRef = useRef(false);
   const duplicateFlyoutRef = useRef<HTMLDivElement | null>(null);
-  const moveFlyoutRef = useRef<HTMLDivElement | null>(null);
   const viewDisplaySubmenuRef = useRef<HTMLDivElement | null>(null);
   const csvMergeInputRef = useRef<HTMLInputElement>(null);
   const newCaretRef = useRef<HTMLButtonElement>(null);
@@ -890,28 +891,25 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     })();
   }, [detail, galleryPreviewKey, galleryPreviewMode, rows]);
 
-  const openMoveMenu = (): void => {
-    setMoveMenuOpen(true);
+  const openMoveDialog = (): void => {
+    pendingMoveRef.current = true;
+    setTitleMenuOpen(false);
     setDuplicateMenuOpen(false);
-    if (!detail?.database.pageId) return;
-    void api.pages.list(false)
-      .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId)))
-      .catch(() => setMoveTargets([]));
+    if (detail?.database.pageId) {
+      void api.pages.list(false)
+        .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId)))
+        .catch(() => setMoveTargets([]));
+    }
+    window.requestAnimationFrame(() => setMoveMenuOpen(true));
   };
-  const titleFlyoutIntent = useSubmenuIntent<'duplicate' | 'move'>({
-    activeId: duplicateMenuOpen ? 'duplicate' : moveMenuOpen ? 'move' : null,
-    getSubmenuElement: () => (duplicateMenuOpen ? duplicateFlyoutRef.current : moveMenuOpen ? moveFlyoutRef.current : null),
-    onOpen: (id) => {
-      if (id === 'duplicate') {
-        setDuplicateMenuOpen(true);
-        setMoveMenuOpen(false);
-      } else {
-        openMoveMenu();
-      }
+  const titleFlyoutIntent = useSubmenuIntent<'duplicate'>({
+    activeId: duplicateMenuOpen ? 'duplicate' : null,
+    getSubmenuElement: () => (duplicateMenuOpen ? duplicateFlyoutRef.current : null),
+    onOpen: () => {
+      setDuplicateMenuOpen(true);
     },
     onClose: () => {
       setDuplicateMenuOpen(false);
-      setMoveMenuOpen(false);
     },
   });
   const viewDisplayIntent = useSubmenuIntent<'display'>({
@@ -1386,11 +1384,22 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     });
     await onChanged();
   });
-  const moveHostPageTo = (parentId: string | null): void => runTitleMenuAction(async () => {
-    if (!detail?.database.pageId) return;
-    await api.pages.move(detail.database.pageId, parentId, null);
-    await onChanged();
-  });
+  const moveHostPageTo = (parentId: string | null): void => {
+    const sourcePageId = detail?.database.pageId;
+    if (!sourcePageId) return;
+    if (onRequireUnlockPage?.(sourcePageId, () => moveHostPageTo(parentId), 'Enter the section password before moving this database.')) {
+      setMoveMenuOpen(false);
+      return;
+    }
+    if (parentId && onRequireUnlockPage?.(parentId, () => moveHostPageTo(parentId), 'Enter the section password before moving items into this page.')) {
+      setMoveMenuOpen(false);
+      return;
+    }
+    runTitleMenuAction(async () => {
+      await api.pages.move(sourcePageId, parentId, null);
+      await onChanged();
+    });
+  };
   const trashDatabase = (): void => runTitleMenuAction(async () => {
     if (!detail) return;
     await api.databases.delete(detail.database.id);
@@ -1489,11 +1498,17 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         mobileSheet
         onMouseMove={titleFlyoutIntent.onMenuMouseMove}
         onMouseLeave={titleFlyoutIntent.onMenuMouseLeave}
+        onCloseAutoFocus={(event) => {
+          if (pendingMoveRef.current) {
+            event.preventDefault();
+            pendingMoveRef.current = false;
+          }
+        }}
         onPointerDownOutside={(event) => {
           const target = event.target as HTMLElement | null;
           if (target?.closest('.database-title-flyout')) event.preventDefault();
         }}
-        onFocusOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
+        onFocusOutside={(event) => { if (duplicateMenuOpen) event.preventDefault(); }}
       >
         <div className="ws-block-menu-type database-title-menu-type">Database · {activeViewLabel}</div>
         <button type="button" role="menuitem" className="ws-block-menu-item" onClick={turnDatabaseIntoPage}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Turn into page</span></button>
@@ -1535,39 +1550,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           </div>
         )}
         {database.pageId && (
-          <>
-            <button
-              ref={moveMenuButtonRef}
-              type="button"
-              role="menuitem"
-              className="ws-block-menu-item"
-              data-submenu-trigger="move"
-              aria-expanded={moveMenuOpen}
-              onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('move', event)}
-              onClick={(event) => {
-                if (isMobile) {
-                  setDuplicateMenuOpen(false);
-                  if (!moveMenuOpen) openMoveMenu();
-                  else setMoveMenuOpen(false);
-                } else {
-                  titleFlyoutIntent.openImmediately('move', event.currentTarget);
-                }
-              }}
-            >
-              <span className="ws-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>{isMobile && moveMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
-            </button>
-            {isMobile && moveMenuOpen && (
-              <div className="database-title-inline-submenu" role="group" aria-label="Move database page to">
-                <WorkspaceMoveToContent
-                  pages={moveTargets}
-                  excludeIds={new Set([database.pageId])}
-                  allowRoot
-                  placeholder="Move page to..."
-                  onSelect={(targetId) => moveHostPageTo(targetId)}
-                />
-              </div>
-            )}
-          </>
+          <button
+            type="button"
+            role="menuitem"
+            className="ws-block-menu-item"
+            onClick={openMoveDialog}
+          >
+            <span className="ws-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>
+          </button>
         )}
         <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Edit title</span></button>
         <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item is-danger" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><span className="ws-block-menu-glyph"><Trash2 size={14} /></span><span>Delete</span></button>
@@ -1597,31 +1587,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
         </WorkspacePopover>
       )}
-      {!isMobile && (
-        <WorkspacePopover
-          open={moveMenuOpen}
-          onOpenChange={(next) => setMoveMenuOpen(next)}
-          contentRef={moveFlyoutRef}
-          className="ws-block-flyout ws-move-submenu database-popover database-title-flyout"
-          role="dialog"
-          ariaLabel="Move database page to"
-          anchor={moveMenuButtonRef.current ?? undefined}
-          side="right"
-          align="start"
-          onMouseEnter={titleFlyoutIntent.onSubmenuMouseEnter}
-          onMouseLeave={titleFlyoutIntent.onSubmenuMouseLeave}
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onFocusOutside={(event) => event.preventDefault()}
-        >
-          <WorkspaceMoveToContent
-            pages={moveTargets}
-            excludeIds={database.pageId ? new Set([database.pageId]) : undefined}
-            allowRoot
-            placeholder="Move page to..."
-            onSelect={(targetId) => moveHostPageTo(targetId)}
-          />
-        </WorkspacePopover>
-      )}
+      <WorkspaceMoveToPopover
+        open={moveMenuOpen}
+        onOpenChange={(next) => setMoveMenuOpen(next)}
+        anchor={titleBlockRef.current ?? titleMenuButtonRef.current ?? undefined}
+        side="bottom"
+        align="start"
+        ariaLabel="Move database page to"
+        pages={moveTargets}
+        excludeIds={database.pageId ? new Set([database.pageId]) : undefined}
+        allowRoot
+        isPageLocked={isPageLocked}
+        onRequireUnlockPage={onRequireUnlockPage}
+        placeholder="Move page to..."
+        onSelect={(targetId) => moveHostPageTo(targetId)}
+      />
       <WorkspaceRenamePopover
         open={renamePopoverOpen}
         onOpenChange={setRenamePopoverOpen}
@@ -1672,7 +1652,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   );
 
   return (
-    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${titleMenuOpen ? 'is-menu-selected' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
+    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${titleMenuOpen || moveMenuOpen ? 'is-menu-selected' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
       {embedded ? (
         <div className="database-embedded-title">
           <div className="database-embedded-gutter">
@@ -2445,6 +2425,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onDeleteRow={removeRow}
           onUpdateRowIcon={updateRowIcon}
           onMovedRow={async () => { await load(true); await onChanged(); }}
+          isPageLocked={isPageLocked}
+          onRequireUnlockPage={onRequireUnlockPage}
           onError={onError}
           onOpenPropertyEditor={openPropertyEditor}
           onOpenPropertyVisibility={(element) => openViewSettings('properties', element)}

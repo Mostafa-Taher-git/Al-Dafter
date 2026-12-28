@@ -11,10 +11,12 @@ export interface WorkspaceMoveToContentProps {
   excludeIds?: ReadonlySet<string>;
   /** Optional current parent/host page id to mark or deprioritize. */
   currentParentId?: string | null;
-  /** Whether to show a "Private (Top level)" root destination option. */
+  /** Whether to show a "Private pages" root destination option. */
   allowRoot?: boolean;
-  /** Optional lock check for showing the lock badge beside locked-section pages. */
+  /** Optional lock check for showing the lock badge & guarding locked-section pages. */
   isPageLocked?: (pageId: string) => boolean;
+  /** Optional password unlock gate invoked before expanding or moving into a locked-section page. */
+  onRequireUnlockPage?: (pageId: string, onUnlocked: () => void, reason?: string) => boolean;
   /** Search input placeholder. */
   placeholder?: string;
   /** Optional custom aria-label for the search input (defaults to placeholder). */
@@ -31,9 +33,9 @@ interface TreeEntry {
 }
 
 /**
- * Reusable inner content of Notion's hierarchical "Move page to..." card.
- * Shows search input, "Suggested" header, expandable nested subpage tree,
- * page icons, and lock badges — with zero "Move up / down / top / bottom" clutter.
+ * Reusable inner content of AL-Dafter's hierarchical "Move page to..." card.
+ * Shows search input, collapsed-by-default "Pages" tree with expandable carets,
+ * page icons, and password-locked section guards.
  */
 export function WorkspaceMoveToContent({
   pages,
@@ -41,6 +43,7 @@ export function WorkspaceMoveToContent({
   currentParentId,
   allowRoot = false,
   isPageLocked,
+  onRequireUnlockPage,
   placeholder = 'Move page to...',
   searchAriaLabel,
   onSelect,
@@ -88,7 +91,11 @@ export function WorkspaceMoveToContent({
   const entries = useMemo<TreeEntry[]>(() => {
     if (trimmedQuery) {
       return visiblePages
-        .filter((page) => (page.title || 'Untitled').toLowerCase().includes(trimmedQuery))
+        .filter((page) => {
+          // Never reveal nested subpages inside a password-locked section in search results until unlocked.
+          if (page.parentId && isPageLocked?.(page.id)) return false;
+          return (page.title || 'Untitled').toLowerCase().includes(trimmedQuery);
+        })
         .slice(0, 60)
         .map((page) => ({
           page,
@@ -103,15 +110,17 @@ export function WorkspaceMoveToContent({
       for (const page of list) {
         if (out.length >= 120) return;
         const kids = childrenByParent.get(page.id) ?? [];
+        const locked = Boolean(isPageLocked?.(page.id));
         out.push({ page, depth, hasChildren: kids.length > 0 });
-        if (kids.length > 0 && expanded.has(page.id) && depth < 6) {
+        // Locked pages stay compressed until unlocked so subpages never leak without the password.
+        if (kids.length > 0 && !locked && expanded.has(page.id) && depth < 6) {
           walk(page.id, depth + 1);
         }
       }
     };
     walk(null, 0);
     return out;
-  }, [trimmedQuery, visiblePages, childrenByParent, expanded]);
+  }, [trimmedQuery, visiblePages, childrenByParent, expanded, isPageLocked]);
 
   const totalItems = (allowRoot && !trimmedQuery ? 1 : 0) + entries.length;
 
@@ -134,6 +143,28 @@ export function WorkspaceMoveToContent({
     });
   };
 
+  const requestToggleExpand = (pageId: string): void => {
+    if (isPageLocked?.(pageId)) {
+      if (onRequireUnlockPage?.(pageId, () => toggleExpand(pageId), 'Enter the section password to view subpages inside this locked section.')) {
+        return;
+      }
+      // Fail closed when locked and no unlock callback is wired.
+      return;
+    }
+    toggleExpand(pageId);
+  };
+
+  const requestSelect = (targetPageId: string | null): void => {
+    if (targetPageId && isPageLocked?.(targetPageId)) {
+      if (onRequireUnlockPage?.(targetPageId, () => onSelect(targetPageId), 'Enter the section password before moving items into this page.')) {
+        return;
+      }
+      // Fail closed when locked and no unlock callback is wired.
+      return;
+    }
+    onSelect(targetPageId);
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent): void => {
     if (totalItems === 0) return;
     if (event.key === 'ArrowDown') {
@@ -145,18 +176,18 @@ export function WorkspaceMoveToContent({
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (allowRoot && !trimmedQuery && activeIndex === 0) {
-        onSelect(null);
+        requestSelect(null);
         return;
       }
       const entryIdx = allowRoot && !trimmedQuery ? activeIndex - 1 : activeIndex;
       const entry = entries[entryIdx];
-      if (entry) onSelect(entry.page.id);
+      if (entry) requestSelect(entry.page.id);
     } else if (event.key === 'ArrowRight' && !trimmedQuery) {
       const entryIdx = allowRoot ? activeIndex - 1 : activeIndex;
       const entry = entries[entryIdx];
       if (entry?.hasChildren && !expanded.has(entry.page.id)) {
         event.preventDefault();
-        toggleExpand(entry.page.id);
+        requestToggleExpand(entry.page.id);
       }
     } else if (event.key === 'ArrowLeft' && !trimmedQuery) {
       const entryIdx = allowRoot ? activeIndex - 1 : activeIndex;
@@ -184,7 +215,7 @@ export function WorkspaceMoveToContent({
           aria-label={searchAriaLabel ?? placeholder}
         />
       </div>
-      <div className="ws-move-section-label">{trimmedQuery ? 'Results' : 'Suggested'}</div>
+      <div className="ws-move-section-label">{trimmedQuery ? 'Results' : 'Pages'}</div>
       <div className="ws-move-tree" role="listbox" aria-label="Move destinations">
         {allowRoot && !trimmedQuery && (
           <div
@@ -196,7 +227,7 @@ export function WorkspaceMoveToContent({
               type="button"
               role="menuitem"
               className="ws-move-row-btn"
-              onClick={() => onSelect(null)}
+              onClick={() => requestSelect(null)}
             >
               <FolderOpen size={15} className="ws-move-root-icon" aria-hidden="true" />
               <span className="ws-move-row-title">Private pages</span>
@@ -206,12 +237,12 @@ export function WorkspaceMoveToContent({
         )}
         {entries.map((entry, idx) => {
           const itemIndex = idx + rootOffset;
-          const isExpanded = expanded.has(entry.page.id);
           const locked = Boolean(isPageLocked?.(entry.page.id));
+          const isExpanded = !locked && expanded.has(entry.page.id);
           return (
             <div
               key={entry.page.id}
-              className={`ws-move-row${activeIndex === itemIndex ? ' is-highlighted' : ''}`}
+              className={`ws-move-row${activeIndex === itemIndex ? ' is-highlighted' : ''}${locked ? ' is-locked' : ''}`}
               style={{ paddingInlineStart: `${6 + entry.depth * 16}px` }}
               onMouseEnter={() => setActiveIndex(itemIndex)}
             >
@@ -223,7 +254,7 @@ export function WorkspaceMoveToContent({
                   aria-expanded={isExpanded}
                   onClick={(event) => {
                     event.stopPropagation();
-                    toggleExpand(entry.page.id);
+                    requestToggleExpand(entry.page.id);
                   }}
                 >
                   {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
@@ -235,7 +266,8 @@ export function WorkspaceMoveToContent({
                 type="button"
                 role="menuitem"
                 className="ws-move-row-btn"
-                onClick={() => onSelect(entry.page.id)}
+                title={locked ? 'Unlock section password to move here' : undefined}
+                onClick={() => requestSelect(entry.page.id)}
               >
                 <PageIcon name={entry.page.icon || 'file-text'} size={15} />
                 <span className="ws-move-row-text">

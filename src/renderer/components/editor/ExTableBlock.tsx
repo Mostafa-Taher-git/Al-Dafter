@@ -22,7 +22,6 @@ import { useMobilePlatform } from '../../viewport';
 import {
   EX_COLUMN_TYPES,
   aggregateEvaluatedColumn,
-  buildAutoSumFormula,
   colIndexToLetter,
   createBlankSheet,
   createWorkbookEvaluator,
@@ -32,6 +31,7 @@ import {
   getActiveSheet,
   isFormulaValue,
   nextExId,
+  normalizeExCellInput,
   parseExTableData,
   parseNumeric,
   type EvaluatedCell,
@@ -280,6 +280,12 @@ function ExCellInput({
   inputRef: (element: HTMLElement | null) => void;
 }): React.ReactElement {
   const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(rawValue);
+  const wasFormulaOnFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(rawValue);
+  }, [focused, rawValue]);
 
   if (column.type === 'checkbox') {
     return (
@@ -367,27 +373,52 @@ function ExCellInput({
   }
 
   const displayValue = focused
-    ? rawValue
+    ? draft
     : evaluated.isFormula || isNumericType
       ? (rawValue.trim() === '' ? '' : formattedVal)
       : column.type === 'date' && rawValue.trim() && column.dateFormat
         ? (formatPropertyDate(rawValue, column.dateFormat) || rawValue)
         : rawValue;
 
+  const commitNormalizedDraft = (): void => {
+    const normalized = normalizeExCellInput(draft, {
+      fromFormulaBar: false,
+      wasFormula: wasFormulaOnFocusRef.current || evaluated.isFormula,
+      isNumericCol: isNumericType,
+    });
+    if (normalized !== draft) setDraft(normalized);
+    if (normalized !== rawValue) onChange(normalized);
+  };
+
   return (
     <input
       ref={inputRef as (element: HTMLInputElement | null) => void}
-      dir={evaluated.isFormula && focused ? 'ltr' : isNumericResult ? 'ltr' : 'auto'}
+      dir={(evaluated.isFormula || draft.trim().startsWith('=')) && focused ? 'ltr' : isNumericResult ? 'ltr' : 'auto'}
       autoFocus={focused && (column.showAs === 'bar' || column.showAs === 'ring')}
       className={`text-table-input${isNumericResult ? ' is-number' : ''}${evaluated.isFormula ? ' is-formula' : ''}${evaluated.error ? ' is-error' : ''}`}
       type={column.type === 'date' && !evaluated.isFormula && (focused || !column.dateFormat) ? 'date' : column.type === 'url' && !evaluated.isFormula ? 'url' : 'text'}
       value={displayValue}
       title={evaluated.isFormula ? `${rawValue} → ${formattedVal}` : undefined}
       placeholder={column.type === 'url' ? 'https://…' : ''}
-      onFocus={() => { setFocused(true); onSelectCell(); }}
-      onBlur={() => setFocused(false)}
-      onChange={(event) => onChange(event.target.value)}
-      onKeyDown={onKeyDown}
+      onFocus={() => {
+        wasFormulaOnFocusRef.current = evaluated.isFormula || isFormulaValue(rawValue);
+        setDraft(rawValue);
+        setFocused(true);
+        onSelectCell();
+      }}
+      onBlur={() => {
+        commitNormalizedDraft();
+        setFocused(false);
+      }}
+      onChange={(event) => {
+        const next = event.target.value;
+        setDraft(next);
+        onChange(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commitNormalizedDraft();
+        onKeyDown(event);
+      }}
       aria-label={`${column.name} cell`}
     />
   );
@@ -411,6 +442,7 @@ export const exTableSpec = createReactBlockSpec(
       const isMobile = useMobilePlatform();
       const [search, setSearch] = useState('');
       const [searchOpen, setSearchOpen] = useState(false);
+      const [formulaMenuOpen, setFormulaMenuOpen] = useState(false);
       const [filterOpen, setFilterOpen] = useState(false);
       const [sortOpen, setSortOpen] = useState(false);
       const [viewOpen, setViewOpen] = useState(false);
@@ -432,6 +464,7 @@ export const exTableSpec = createReactBlockSpec(
       const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
       const [formulaBarDraft, setFormulaBarDraft] = useState('');
       const [formulaBarFocused, setFormulaBarFocused] = useState(false);
+      const formulaTargetRef = useRef<{ rowId: string; columnId: string; wasFormula: boolean; isNumericCol: boolean } | null>(null);
       const [bulkColumnId, setBulkColumnId] = useState('');
       const [bulkValue, setBulkValue] = useState('');
       const [selectedRows, setSelectedRows] = useState<Set<string>>(() => new Set());
@@ -726,6 +759,33 @@ export const exTableSpec = createReactBlockSpec(
         });
       };
 
+      const activeColumn = resolvedActiveCell ? columnById.get(resolvedActiveCell.columnId) ?? null : null;
+      const isActiveColNumeric = Boolean(
+        activeColumn && (activeColumn.type === 'number' || activeColumn.type === 'currency' || activeColumn.type === 'percent'),
+      );
+      const isFormulaBarExpression = isFormulaValue(formulaBarDraft);
+
+      const commitFormulaBar = (nextDraft = formulaBarDraft): void => {
+        const target = formulaTargetRef.current ?? (resolvedActiveCell ? {
+          rowId: resolvedActiveCell.rowId,
+          columnId: resolvedActiveCell.columnId,
+          wasFormula: isFormulaValue(activeRawValue),
+          isNumericCol: isActiveColNumeric,
+        } : null);
+        if (!target) return;
+        const normalized = normalizeExCellInput(nextDraft, {
+          fromFormulaBar: true,
+          wasFormula: target.wasFormula,
+          isNumericCol: target.isNumericCol,
+        });
+        setFormulaBarDraft(normalized);
+        const currentSheet = getActiveSheet(dataRef.current);
+        const existingVal = currentSheet.rows.find((item) => item.id === target.rowId)?.cells[target.columnId] ?? '';
+        if (normalized !== existingVal) {
+          updateCell(target.rowId, target.columnId, normalized);
+        }
+      };
+
       const insertQuickFormula = (fnName: 'SUM' | 'AVERAGE' | 'MIN' | 'MAX' | 'COUNT' | 'IF'): void => {
         const currentSheet = getActiveSheet(dataRef.current);
         if (currentSheet.columns.length === 0) return;
@@ -774,47 +834,6 @@ export const exTableSpec = createReactBlockSpec(
         updateActiveSheet((current) => ({ ...current, rows: [...current.rows, newRow] }));
         setActiveCell({ rowId: newRow.id, columnId: targetColId });
         setFormulaBarDraft(formula);
-      };
-
-      const insertAutoSum = (): void => {
-        const currentSheet = getActiveSheet(dataRef.current);
-        if (currentSheet.columns.length === 0) return;
-        const isNumericColumn = (col: ExTableColumn | undefined): boolean => Boolean(
-          col && (col.type === 'currency' || col.type === 'number' || col.type === 'percent'),
-        );
-        const activeCol = resolvedActiveCell ? currentSheet.columns.find((c) => c.id === resolvedActiveCell.columnId) : undefined;
-        const fallbackNumericCol = [...currentSheet.columns].reverse().find((c) => isNumericColumn(c));
-        const targetColId = (isNumericColumn(activeCol) ? activeCol!.id : undefined)
-          ?? fallbackNumericCol?.id
-          ?? resolvedActiveCell?.columnId
-          ?? currentSheet.columns[0]!.id;
-        const targetColIdx = currentSheet.columns.findIndex((c) => c.id === targetColId);
-        if (targetColIdx < 0) return;
-
-        // If the selected cell is already in the target column on row >= 2 and empty (or already a SUM),
-        // put AutoSum right in it; otherwise append a clean Total row at the bottom with =SUM(col2:colN).
-        const selectedRowIdx = resolvedActiveCell && resolvedActiveCell.columnId === targetColId
-          ? currentSheet.rows.findIndex((r) => r.id === resolvedActiveCell.rowId)
-          : -1;
-        const selectedRaw = selectedRowIdx >= 0 ? (currentSheet.rows[selectedRowIdx]!.cells[targetColId] ?? '').trim() : '';
-        if (selectedRowIdx >= 1 && (selectedRaw === '' || /^=SUM\(/i.test(selectedRaw))) {
-          const formula = buildAutoSumFormula(targetColIdx, selectedRowIdx);
-          if (formula) updateCell(currentSheet.rows[selectedRowIdx]!.id, targetColId, formula);
-          return;
-        }
-        if (currentSheet.rows.length === 0) return;
-        const formula = buildAutoSumFormula(targetColIdx, currentSheet.rows.length);
-        if (!formula) return;
-        const firstTextCol = currentSheet.columns.find((c) => c.type === 'text');
-        const newRow: ExTableRow = {
-          id: nextExId('row'),
-          cells: {
-            ...(firstTextCol && firstTextCol.id !== targetColId ? { [firstTextCol.id]: 'Total' } : {}),
-            [targetColId]: formula,
-          },
-        };
-        updateActiveSheet((current) => ({ ...current, rows: [...current.rows, newRow] }));
-        setActiveCell({ rowId: newRow.id, columnId: targetColId });
       };
 
       const createColumnWithSpec = (name: string, type: ExTableColumnType): void => {
@@ -1161,8 +1180,14 @@ export const exTableSpec = createReactBlockSpec(
           onTouchStart={(event) => {
             if ((event.target as HTMLElement | null)?.closest('input, button, select, textarea, a, label')) event.stopPropagation();
           }}
+          onKeyDown={(event) => {
+            // Let global modifier shortcuts (Ctrl+K workspace search, Ctrl+Z/Y, Ctrl+P/T/N, etc.)
+            // bubble to window/document; only isolate plain editing/navigation keys from BlockNote.
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            if ((event.target as HTMLElement | null)?.closest('input, textarea, select')) event.stopPropagation();
+          }}
         >
-          {/* Row 1: Title + Table menu + Multi-Sheet tabs + Established Radix toolbar */}
+          {/* Single Consolidated EX Table Toolbar: Title + Compact Inline Formula Bar + Actions */}
           <div className="text-table-toolbar ex-table-toolbar">
             <div ref={titleGroupRef} className="ex-table-title-group">
               {!data.hideTitle && data.icon && data.icon !== 'table-2' && (
@@ -1253,20 +1278,106 @@ export const exTableSpec = createReactBlockSpec(
               />
             </div>
 
-            <span className="text-table-spacer" />
-
-            <div className="ex-table-actions">
-              <button
-                type="button"
-                className="text-table-tool ex-autosum-btn"
-                aria-label="AutoSum"
-                title="Insert =SUM() formula"
-                onClick={insertAutoSum}
+            <div className="ex-toolbar-formula">
+              <span
+                className="ex-cell-coord"
+                title={activeColumn ? `${formatSheetRefPrefix(sheet.name)}${activeCoord} · ${activeColumn.name}` : `${formatSheetRefPrefix(sheet.name)}${activeCoord}`}
               >
-                <Sigma size={14} />
-              </button>
+                {activeCoord}
+              </span>
+              <span className={`ex-fx-label${isFormulaBarExpression ? ' is-formula-active' : ''}`} aria-hidden="true">fx</span>
+              <input
+                type="text"
+                dir={isFormulaBarExpression || isActiveColNumeric ? 'ltr' : 'auto'}
+                className={`ex-formula-input${isFormulaBarExpression ? ' is-formula-active' : ''}`}
+                aria-label="Formula bar"
+                placeholder={isActiveColNumeric || isFormulaBarExpression ? '=B2*C2' : 'Value or =formula'}
+                disabled={!resolvedActiveCell}
+                value={formulaBarDraft}
+                onFocus={() => {
+                  if (resolvedActiveCell) {
+                    formulaTargetRef.current = {
+                      rowId: resolvedActiveCell.rowId,
+                      columnId: resolvedActiveCell.columnId,
+                      wasFormula: isFormulaValue(activeRawValue),
+                      isNumericCol: isActiveColNumeric,
+                    };
+                  }
+                  setFormulaBarFocused(true);
+                }}
+                onChange={(event) => setFormulaBarDraft(event.target.value)}
+                onBlur={() => {
+                  setFormulaBarFocused(false);
+                  commitFormulaBar();
+                  formulaTargetRef.current = null;
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && resolvedActiveCell) {
+                    event.preventDefault();
+                    commitFormulaBar();
+                    formulaTargetRef.current = null;
+                    setFormulaBarFocused(false);
+                    event.currentTarget.blur();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    formulaTargetRef.current = null;
+                    setFormulaBarDraft(activeRawValue);
+                    setFormulaBarFocused(false);
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+            </div>
+
+            <div className={`ex-table-actions${searchOpen ? ' is-search-open' : ''}`}>
+              <WorkspacePopover
+                open={formulaMenuOpen}
+                onOpenChange={setFormulaMenuOpen}
+                className="ws-block-menu ex-formula-menu"
+                role="menu"
+                ariaLabel="Insert formula"
+                align="end"
+                mobileSheet
+                trigger={
+                  <button
+                    type="button"
+                    className={`text-table-tool ex-autosum-btn${formulaMenuOpen ? ' is-active' : ''}`}
+                    aria-label="Formulas"
+                    aria-haspopup="menu"
+                    aria-expanded={formulaMenuOpen}
+                    title="Insert formula (SUM, AVG, MIN, MAX, COUNT)"
+                  >
+                    <Sigma size={14} />
+                    <ChevronDown size={10} className="ex-sigma-caret" aria-hidden="true" />
+                  </button>
+                }
+              >
+                <div className="ws-block-menu-type">Formulas</div>
+                {([
+                  { fn: 'SUM', tag: 'SUM', label: 'Sum' },
+                  { fn: 'AVERAGE', tag: 'AVG', label: 'Average' },
+                  { fn: 'MIN', tag: 'MIN', label: 'Minimum' },
+                  { fn: 'MAX', tag: 'MAX', label: 'Maximum' },
+                  { fn: 'COUNT', tag: 'COUNT', label: 'Count' },
+                ] as const).map((entry) => (
+                  <button
+                    key={entry.fn}
+                    type="button"
+                    role="menuitem"
+                    className="ws-block-menu-item ex-formula-menu-item"
+                    disabled={!resolvedActiveCell}
+                    onClick={() => {
+                      setFormulaMenuOpen(false);
+                      insertQuickFormula(entry.fn);
+                    }}
+                  >
+                    <span className="ex-formula-menu-tag">{entry.tag}</span>
+                    <span className="ex-formula-menu-desc">{entry.label}</span>
+                  </button>
+                ))}
+              </WorkspacePopover>
               {searchOpen ? (
-                <span className="text-table-search">
+                <span className="text-table-search ex-table-search">
                   <Search size={13} />
                   <input
                     autoFocus
@@ -1280,7 +1391,7 @@ export const exTableSpec = createReactBlockSpec(
                         setSearchOpen(false);
                       }
                     }}
-                    placeholder="Search cells or formulas"
+                    placeholder="Search"
                     aria-label="Search EX table"
                   />
                   <button type="button" aria-label="Close EX table search" onClick={() => { setSearch(''); setSearchOpen(false); }}>
@@ -1403,55 +1514,6 @@ export const exTableSpec = createReactBlockSpec(
               <button type="button" className="ex-table-new-btn" onClick={addRow} aria-label="New EX table row">
                 <Plus size={13} /><span>New</span>
               </button>
-            </div>
-          </div>
-
-          {/* Row 2: Excel Formula Bar (fx) + Live Selection Stats */}
-          <div className="ex-formula-bar">
-            <span className="ex-cell-coord" title={`${formatSheetRefPrefix(sheet.name)}${activeCoord}`}>{activeCoord}</span>
-            <span className="ex-fx-label" aria-hidden="true">fx</span>
-            <input
-              type="text"
-              dir="ltr"
-              className="ex-formula-input"
-              aria-label="Formula bar"
-              placeholder="=C2*D2, =SUM(E2:E4), =SUM('Sheet 1'!E2:E4)"
-              disabled={!resolvedActiveCell}
-              value={formulaBarDraft}
-              onFocus={() => setFormulaBarFocused(true)}
-              onChange={(event) => setFormulaBarDraft(event.target.value)}
-              onBlur={() => {
-                setFormulaBarFocused(false);
-                if (resolvedActiveCell && formulaBarDraft !== activeRawValue) {
-                  updateCell(resolvedActiveCell.rowId, resolvedActiveCell.columnId, formulaBarDraft);
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && resolvedActiveCell) {
-                  event.preventDefault();
-                  updateCell(resolvedActiveCell.rowId, resolvedActiveCell.columnId, formulaBarDraft);
-                  event.currentTarget.blur();
-                } else if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setFormulaBarDraft(activeRawValue);
-                  event.currentTarget.blur();
-                }
-              }}
-            />
-            <div className="ex-quick-fns" aria-label="Quick formulas">
-              {(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT'] as const).map((fn) => (
-                <button
-                  key={fn}
-                  type="button"
-                  className="ex-fn-chip"
-                  title={`Insert =${fn}(...) into ${activeCoord}`}
-                  disabled={!resolvedActiveCell}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => insertQuickFormula(fn)}
-                >
-                  {fn === 'AVERAGE' ? 'AVG' : fn}
-                </button>
-              ))}
             </div>
           </div>
 

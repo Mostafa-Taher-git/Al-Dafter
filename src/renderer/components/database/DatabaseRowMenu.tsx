@@ -3,11 +3,10 @@ import {
   ArrowUpRight, ChevronDown, ChevronRight, Columns3, Copy, CornerUpRight, FileText,
   Link2, Maximize2, MessageSquare, PanelRightOpen, SlidersHorizontal, Smile, Star, Trash2,
 } from 'lucide-react';
-import type { DatabaseColumn, DatabaseRowRecord, PageRecord } from '../../../shared/types.js';
+import type { DatabaseColumn, DatabaseRowRecord } from '../../../shared/types.js';
 import { api } from '../../api';
 import { COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, TITLE_COLUMN_ICON } from '../database-shared';
 import { IconPicker } from '../IconPicker';
-import { WorkspaceMoveToContent } from '../WorkspaceMoveToPopover';
 import { WorkspacePopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { useMobilePlatform } from '../../viewport';
@@ -27,6 +26,7 @@ export interface DatabaseRowMenuProps {
   onUpdateRowIcon: (row: DatabaseRowRecord, icon: string) => Promise<void>;
   onDuplicateRow: (row: DatabaseRowRecord) => Promise<void>;
   onDeleteRow: (rowId: string) => Promise<void>;
+  onRequestMoveRow?: (row: DatabaseRowRecord, anchor: Element | { getBoundingClientRect: () => DOMRect } | null) => void;
   onMoved?: () => Promise<void>;
   onError: (message: string) => void;
 }
@@ -55,16 +55,16 @@ export function DatabaseRowMenu({
   onUpdateRowIcon,
   onDuplicateRow,
   onDeleteRow,
+  onRequestMoveRow,
   onMoved,
   onError,
 }: DatabaseRowMenuProps): React.ReactElement {
   const isMobile = useMobilePlatform();
   const [favorite, setFavorite] = useState(false);
-  const [pages, setPages] = useState<PageRecord[]>([]);
   const [iconOpen, setIconOpen] = useState(false);
   const [iconAnchor, setIconAnchor] = useState<HTMLElement | null>(null);
 
-  type FlyoutId = 'editProp' | 'openIn' | 'moveTo';
+  type FlyoutId = 'editProp' | 'openIn';
   const [flyout, setFlyout] = useState<{ id: FlyoutId; rect: DOMRect } | null>(null);
   const [mobileSection, setMobileSection] = useState<FlyoutId | null>(null);
   const flyoutNodesRef = useRef(new Map<string, HTMLDivElement | null>());
@@ -101,15 +101,8 @@ export function DatabaseRowMenu({
     }
   }, [open, row.pageId]);
 
-  const loadPagesForMove = (): void => {
-    if (pages.length > 0) return;
-    void api.pages.list(false)
-      .then((list) => setPages(list))
-      .catch(() => setPages([]));
-  };
-
   const flyoutRefCallbacks = useMemo(() => {
-    const ids: readonly FlyoutId[] = ['editProp', 'openIn', 'moveTo'];
+    const ids: readonly FlyoutId[] = ['editProp', 'openIn'];
     return Object.fromEntries(ids.map((id) => [
       id,
       (node: HTMLDivElement | null) => {
@@ -123,7 +116,6 @@ export function DatabaseRowMenu({
     activeId: flyout?.id ?? null,
     getSubmenuElement: () => (flyout ? flyoutNodesRef.current.get(flyout.id) ?? null : null),
     onOpen: (id, triggerEl) => {
-      if (id === 'moveTo') loadPagesForMove();
       setFlyout((curr) => (curr?.id === id ? curr : { id, rect: triggerEl.getBoundingClientRect() }));
     },
     onClose: () => setFlyout(null),
@@ -146,28 +138,13 @@ export function DatabaseRowMenu({
       .catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
 
-  const moveRowPageTo = (targetPageId: string | null): void => {
-    if (!row.pageId) return;
-    closeAll();
-    void api.pages.move(row.pageId, targetPageId, null)
-      .then(() => onMoved?.())
-      .catch((error) => onError(error instanceof Error ? error.message : String(error)));
-  };
-
   const copyLink = (): void => {
     closeAll();
     const target = row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`;
     void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}${target}`).catch(() => onError('Could not copy the link.'));
   };
 
-  const excludeIds = useMemo(() => {
-    const set = new Set<string>();
-    if (row.pageId) set.add(row.pageId);
-    return set;
-  }, [row.pageId]);
-
   const triggerSub = (id: FlyoutId, el: HTMLElement): void => {
-    if (id === 'moveTo') loadPagesForMove();
     if (isMobile) setMobileSection((curr) => (curr === id ? null : id));
     else flyoutIntent.openImmediately(id, el);
   };
@@ -359,34 +336,19 @@ export function DatabaseRowMenu({
         </button>
 
         {row.pageId && (
-          <>
-            <button
-              type="button"
-              role="menuitem"
-              className="ws-block-menu-item"
-              data-submenu-trigger="moveTo"
-              aria-expanded={isMobile ? mobileSection === 'moveTo' : flyout?.id === 'moveTo'}
-              onMouseEnter={isMobile ? undefined : (event) => flyoutIntent.handleTriggerEnter('moveTo', event)}
-              onClick={(event) => triggerSub('moveTo', event.currentTarget)}
-            >
-              <span className="ws-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span>
-              <span>Move to</span>
-              {isMobile && mobileSection === 'moveTo'
-                ? <ChevronDown size={13} className="ws-block-menu-chevron" />
-                : <ChevronRight size={13} className="ws-block-menu-chevron" />}
-            </button>
-            {isMobile && mobileSection === 'moveTo' && (
-              <div className="prop-mobile-inline-sub">
-                <WorkspaceMoveToContent
-                  pages={pages}
-                  excludeIds={excludeIds}
-                  allowRoot
-                  placeholder="Move page to..."
-                  onSelect={moveRowPageTo}
-                />
-              </div>
-            )}
-          </>
+          <button
+            type="button"
+            role="menuitem"
+            className="ws-block-menu-item"
+            onClick={() => {
+              const targetAnchor = anchor;
+              closeAll();
+              onRequestMoveRow?.(row, targetAnchor);
+            }}
+          >
+            <span className="ws-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span>
+            <span>Move to</span>
+          </button>
         )}
 
         <button
@@ -443,30 +405,6 @@ export function DatabaseRowMenu({
             onFocusOutside={(event) => event.preventDefault()}
           >
             {renderOpenInList()}
-          </WorkspacePopover>
-
-          <WorkspacePopover
-            open={flyout?.id === 'moveTo'}
-            onOpenChange={(next) => { if (!next) setFlyout((curr) => (curr?.id === 'moveTo' ? null : curr)); }}
-            anchor={flyout?.id === 'moveTo' ? rectAnchor(flyout.rect) : null}
-            contentRef={flyoutRefCallbacks.moveTo}
-            className="bn-drag-handle-submenu ws-block-flyout ws-move-submenu"
-            role="dialog"
-            ariaLabel="Move page to"
-            side="right"
-            align="start"
-            onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
-            onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onFocusOutside={(event) => event.preventDefault()}
-          >
-            <WorkspaceMoveToContent
-              pages={pages}
-              excludeIds={excludeIds}
-              allowRoot
-              placeholder="Move page to..."
-              onSelect={moveRowPageTo}
-            />
           </WorkspacePopover>
         </>
       )}

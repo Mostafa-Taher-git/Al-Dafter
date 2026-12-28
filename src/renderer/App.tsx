@@ -2743,7 +2743,7 @@ export default function App(): React.ReactElement {
     if (view?.kind === 'database' && currentDatabase) {
       return (
         <Suspense fallback={<div className="view-loading">Loading database…</div>}>
-          <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} profileName={settings.profileName}
+          <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} profileName={settings.profileName} isPageLocked={isPageLocked} onRequireUnlockPage={requireUnlockPage}
             onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />
         </Suspense>
       );
@@ -2961,7 +2961,7 @@ export default function App(): React.ReactElement {
     onUndo: () => void undoOperation(), onRedo: () => void redoOperation(),
     onToggleSidebar: toggleSidebar, onOpenPage: (id) => void openPage(id), onShare: () => setShareOpen(true), onCopyLink: () => void copyPageLink(),
     onCopyContents: () => void copyPageContents(), onFavorite: () => void toggleFavorite(),
-    onDuplicate: () => void duplicateCurrentPage(), onMove: moveCurrentPage,
+    onDuplicate: () => void duplicateCurrentPage(), onMove: moveCurrentPage, isPageLocked, onRequireUnlockPage: requireUnlockPage,
     onAppearanceChange: updatePageAppearance, onToggleLock: togglePageLock,
     onCustomizeLayout: detail ? (anchor) => setCustomizeLayoutFor({ pageId: detail.page.id, anchor }) : undefined,
     onOpenGraph: () => openSpecial('graph'), onHome: () => openSpecial('home'), onOpenDiscussionsSidebar: openDiscussionsSidebar, onError: showError,
@@ -3001,7 +3001,7 @@ export default function App(): React.ReactElement {
         onAddGroup={addSidebarGroup}
         onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
-        onDuplicatePage={async (id) => { await duplicatePage(id); }} onMovePage={movePage} onRenamePage={renamePage}
+        onDuplicatePage={async (id) => { await duplicatePage(id); }} onMovePage={movePage} isPageLocked={isPageLocked} onRequireUnlockPage={requireUnlockPage} onRenamePage={renamePage}
         onMovePageToSection={(id, groupId, position) => movePagesToSection([id], groupId, position)}
         onEditorPageDrop={relocateEditorPage}
         onToggleFavorite={toggleFavoritePage} onCopyPageLink={copyPageLinkById} onError={showError}

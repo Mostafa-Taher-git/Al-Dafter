@@ -25,7 +25,7 @@ import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { WorkspaceDialog, WorkspacePopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { IconPicker } from '../IconPicker';
-import { WorkspaceMoveToContent } from '../WorkspaceMoveToPopover';
+import { WorkspaceMoveToContent, WorkspaceMoveToPopover } from '../WorkspaceMoveToPopover';
 import { WorkspaceRenamePopover } from '../WorkspaceRenamePopover';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
@@ -918,7 +918,10 @@ function BlockHandleMenu({
   const [open, setOpen] = useState(false);
   const [blockId, setBlockId] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat'; rect: DOMRect } | null>(null);
+  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'callout' | 'align' | 'listformat'; rect: DOMRect } | null>(null);
+  // Standalone click-to-open "Move page to..." card (never opened on hover).
+  const [moveDialog, setMoveDialog] = useState<{ anchor: DOMRect; targetIds: string[]; blockId: string | null; pageTargetId: string | null } | null>(null);
+  const pendingMoveRef = useRef(false);
   // Second-level Page-in flyout: separate state so the Turn flyout stays mounted.
   const [pageIn, setPageIn] = useState<{ rect: DOMRect } | null>(null);
   const ui = useEditorUI();
@@ -967,18 +970,18 @@ function BlockHandleMenu({
     return () => document.removeEventListener('click', handler, true);
   }, [editor]);
 
-  // Notion tints the target block while its grip menu is open. Injecting a
-  // scoped rule survives BlockNote re-rendering the block DOM.
+  // Highlight target block(s) while grip menu or standalone Move-to card is open.
+  const highlightIds = moveDialog ? moveDialog.targetIds : open ? targetIds : [];
   useEffect(() => {
-    if (!open || !blockId) return;
-    const ids = targetIds.map((id) => CSS.escape(id));
+    if (highlightIds.length === 0) return;
+    const ids = highlightIds.map((id) => CSS.escape(id));
     const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
     const style = document.createElement('style');
     style.setAttribute('data-handle-highlight', 'true');
     style.textContent = `${selector} { background: color-mix(in srgb, var(--blue) 14%, transparent); border-radius: 6px; }\n:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 9%); }`;
     document.head.appendChild(style);
     return () => style.remove();
-  }, [open, targetIds.join(',')]);
+  }, [highlightIds.join(',')]);
 
 
 
@@ -1077,7 +1080,7 @@ function BlockHandleMenu({
   const flyoutNodesRef = useRef(new Map<string, HTMLDivElement | null>());
   const pageInNodeRef = useRef<HTMLDivElement | null>(null);
   const flyoutRefCallbacks = useMemo(() => {
-    const ids = ['turn', 'color', 'move', 'callout', 'align', 'listformat'] as const;
+    const ids = ['turn', 'color', 'callout', 'align', 'listformat'] as const;
     return Object.fromEntries(ids.map((id) => [
       id,
       (node: HTMLDivElement | null) => {
@@ -1096,7 +1099,7 @@ function BlockHandleMenu({
     }
     close();
   };
-  const flyoutIntent = useSubmenuIntent<'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat'>({
+  const flyoutIntent = useSubmenuIntent<'turn' | 'color' | 'callout' | 'align' | 'listformat'>({
     activeId: flyout?.id ?? null,
     getSubmenuElement: () => (flyout ? flyoutNodesRef.current.get(flyout.id) ?? null : null),
     onOpen: (id, triggerEl) => {
@@ -1146,43 +1149,74 @@ function BlockHandleMenu({
       setLastColor(color);
     });
   };
-  const moveToPage = (targetPageId: string): void => {
-    if (targetIds.length === 0) return;
-    if (ui.onRequireUnlockPage?.(targetPageId, () => moveToPage(targetPageId), 'Enter the section password before moving items into this page.')) {
+  const moveToPage = (
+    targetPageId: string,
+    ctx?: { targetIds: string[]; blockId: string | null; pageTargetId: string | null },
+  ): void => {
+    const idsToMove = ctx?.targetIds ?? targetIds;
+    const activeBlockId = ctx ? ctx.blockId : blockId;
+    const linkedPageId = ctx ? ctx.pageTargetId : pageTarget?.id ?? null;
+    if (idsToMove.length === 0) return;
+    if (ui.onRequireUnlockPage?.(targetPageId, () => moveToPage(targetPageId, ctx), 'Enter the section password before moving items into this page.')) {
+      setMoveDialog(null);
       close();
       return;
     }
-    if (pageTarget) {
-      if (ui.onRequireUnlockPage?.(pageTarget.id, () => moveToPage(targetPageId), 'Enter the section password before moving this page.')) {
+    if (linkedPageId) {
+      if (ui.onRequireUnlockPage?.(linkedPageId, () => moveToPage(targetPageId, ctx), 'Enter the section password before moving this page.')) {
+        setMoveDialog(null);
         close();
         return;
       }
       // Page block: "Move to" reparents the LINKED page and relocates its inline link when moving to another page.
+      setMoveDialog(null);
       run(async () => {
-        await api.pages.move(pageTarget.id, targetPageId);
-        if (targetPageId !== ui.pageId && blockId) {
-          await api.blocks.insert(targetPageId, [{ kind: 'page', content: '', data: { pageId: pageTarget.id } }]);
-          editor.removeBlocks([blockId]);
+        await api.pages.move(linkedPageId, targetPageId);
+        if (targetPageId !== ui.pageId && activeBlockId) {
+          await api.blocks.insert(targetPageId, [{ kind: 'page', content: '', data: { pageId: linkedPageId } }]);
+          editor.removeBlocks([activeBlockId]);
+          document.dispatchEvent(new CustomEvent('al-dafter:flush-blocks'));
         }
         await onRefreshPages?.();
       });
       return;
     }
-    if (targetIds.length > 1) {
-      run(async () => {
-        for (const id of targetIds) {
-          const record = blocks.find((item) => item.id === id);
-          if (record) await api.blocks.insert(targetPageId, [{ kind: record.kind, content: record.content, checked: record.checked, data: record.data }]);
-        }
-        for (const id of targetIds) await api.blocks.delete(id);
-      });
+    if (targetPageId === ui.pageId) {
+      setMoveDialog(null);
+      close();
       return;
     }
-    if (!blockId || !stored) return;
-    if (targetPageId === stored.pageId) { close(); return; }
+    // Serialize live mounted blocks first so recent edits are preserved, insert atomically
+    // into the destination page, then immediately remove from the live editor so the block
+    // disappears in 0ms without waiting for navigation or reload.
+    const payloads: NewBlockInput[] = [];
+    for (const id of idsToMove) {
+      const live = editor.getBlock(id);
+      if (live) {
+        const serialized = blockNoteToBlockRecordEntries([live as never], ui.pageId);
+        if (serialized.length > 0) {
+          for (const entry of serialized) payloads.push(entry.input);
+          continue;
+        }
+      }
+      const record = blocks.find((item) => item.id === id);
+      if (record) payloads.push({ kind: record.kind, content: record.content, checked: record.checked, data: record.data });
+    }
+    if (payloads.length === 0) {
+      setMoveDialog(null);
+      close();
+      return;
+    }
+    setMoveDialog(null);
     run(async () => {
-      await api.blocks.insert(targetPageId, [{ kind: stored.kind, content: stored.content, checked: stored.checked, data: stored.data }]);
-      await api.blocks.delete(blockId);
+      await api.blocks.insert(targetPageId, payloads);
+      const removable = idsToMove.filter((id) => Boolean(editor.getBlock(id)));
+      if (removable.length > 0) {
+        editor.removeBlocks(removable);
+        document.dispatchEvent(new CustomEvent('al-dafter:flush-blocks'));
+      } else {
+        for (const id of idsToMove) await api.blocks.delete(id).catch(() => undefined);
+      }
     });
   };
   /** Turn into > Page / Page in: create a real page and swap the block for a page block. */
@@ -1236,8 +1270,9 @@ function BlockHandleMenu({
   // Moving a page block must never reparent the page into its own subtree.
   const moveExcludeIds = (() => {
     const blocked = new Set<string>();
-    if (pageTarget) {
-      blocked.add(pageTarget.id);
+    const linkedId = moveDialog ? moveDialog.pageTargetId : pageTarget?.id ?? null;
+    if (linkedId) {
+      blocked.add(linkedId);
       let changed = true;
       while (changed) {
         changed = false;
@@ -1245,9 +1280,10 @@ function BlockHandleMenu({
           if (item.parentId && blocked.has(item.parentId) && !blocked.has(item.id)) { blocked.add(item.id); changed = true; }
         }
       }
-      if (pageTarget.parentId === ui.pageId) blocked.add(ui.pageId);
-    } else if (stored?.pageId) {
-      blocked.add(stored.pageId);
+      const linkedRecord = pages.find((item) => item.id === linkedId);
+      if (linkedRecord?.parentId === ui.pageId) blocked.add(ui.pageId);
+    } else if (stored?.pageId ?? ui.pageId) {
+      blocked.add(stored?.pageId ?? ui.pageId);
     }
     return blocked;
   })();
@@ -1266,6 +1302,12 @@ function BlockHandleMenu({
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (event.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          if (pendingMoveRef.current) {
+            event.preventDefault();
+            pendingMoveRef.current = false;
+          }
         }}
         onMouseMove={flyoutIntent.onMenuMouseMove}
         onMouseLeave={flyoutIntent.onMenuMouseLeave}
@@ -1429,8 +1471,23 @@ function BlockHandleMenu({
             for (const id of targetIds) await onDuplicate(id);
           })}><span className="ws-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Duplicate{isMulti ? ' all' : ''}</span></button>
         )}
-        <button type="button" role="menuitem" className="ws-block-menu-item" data-submenu-trigger="move" aria-expanded={flyout?.id === 'move'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('move', event)} onClick={(event) => flyoutIntent.openImmediately('move', event.currentTarget)}>
-          <span className="ws-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span><span>Move to</span><ChevronRight size={13} className="ws-block-menu-chevron" />
+        <button
+          type="button"
+          role="menuitem"
+          className="ws-block-menu-item"
+          onClick={(event) => {
+            const snapshot = {
+              anchor: anchorRect ?? event.currentTarget.getBoundingClientRect(),
+              targetIds: [...targetIds],
+              blockId,
+              pageTargetId: pageTarget?.id ?? null,
+            };
+            pendingMoveRef.current = true;
+            close();
+            window.requestAnimationFrame(() => setMoveDialog(snapshot));
+          }}
+        >
+          <span className="ws-block-menu-glyph" aria-hidden="true"><CornerUpRight size={13} /></span><span>Move to</span>
         </button>
         {caps.destructiveKind === 'delete' && <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item is-danger" onClick={() => run(async () => {
           if (isMulti) editor.removeBlocks(targetIds);
@@ -1634,6 +1691,7 @@ function BlockHandleMenu({
           pages={pages}
           excludeIds={pageInExcludeIds}
           isPageLocked={ui.isPageLocked}
+          onRequireUnlockPage={ui.onRequireUnlockPage}
           placeholder="Search pages..."
           searchAriaLabel="Search parent pages"
           onSelect={(targetId) => { if (targetId) convertToPage(targetId); }}
@@ -1758,31 +1816,22 @@ function BlockHandleMenu({
         ))}
       </WorkspacePopover>
 
-      <WorkspacePopover
-        open={flyout?.id === 'move'}
-        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'move' ? null : current); }}
-        anchor={flyout?.id === 'move' ? rectAnchor(flyout.rect) : null}
-        contentRef={flyoutRefCallbacks.move}
-        className="bn-drag-handle-submenu ws-block-flyout ws-move-submenu"
-        role="dialog"
-        ariaLabel="Move to"
-        side="right"
+      <WorkspaceMoveToPopover
+        open={Boolean(moveDialog)}
+        onOpenChange={(next) => { if (!next) setMoveDialog(null); }}
+        anchor={moveDialog ? rectAnchor(moveDialog.anchor) : null}
+        side="bottom"
         align="start"
-        avoidCollisions={false}
-        contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
-        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
-        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
-        onFocusOutside={(event) => event.preventDefault()}
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <WorkspaceMoveToContent
-          pages={pages}
-          excludeIds={moveExcludeIds}
-          isPageLocked={ui.isPageLocked}
-          placeholder="Move page to..."
-          onSelect={(targetId) => { if (targetId) moveToPage(targetId); }}
-        />
-      </WorkspacePopover>
+        ariaLabel="Move to"
+        pages={pages}
+        excludeIds={moveExcludeIds}
+        isPageLocked={ui.isPageLocked}
+        onRequireUnlockPage={ui.onRequireUnlockPage}
+        placeholder="Move page to..."
+        onSelect={(targetId) => {
+          if (targetId && moveDialog) moveToPage(targetId, moveDialog);
+        }}
+      />
       {pageTarget && iconAnchorEl && (
         <IconPicker
           value={pageTarget.icon || ''}
@@ -2564,6 +2613,10 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     const handler = (event: KeyboardEvent): void => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target?.closest('.blocknote-workspace')) return;
+      // Never intercept keys typed inside custom block form fields (EX Table cells,
+      // formula bar, embed/code inputs, etc.); otherwise Backspace on block #0
+      // steals focus to `.editor-title`.
+      if (target.closest('input, textarea, select')) return;
       const mod = event.ctrlKey || event.metaKey;
       // Capture phase: ProseMirror collapses the selection on Ctrl+K, so the
       // link request must be recorded before its keymap runs.
@@ -2606,11 +2659,13 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         editor.updateBlock(block, { props: { checked: !block.props.checked } } as never);
         return;
       }
-      // Backspace at the very start of the first empty block returns the caret
-      // to the page title, exactly like Notion.
+      // Backspace at the very start of the first empty text block returns the caret
+      // to the page title, exactly like Notion. Never trigger for custom `content: 'none'`
+      // blocks (EX Table, Whiteboard, media, etc.) whose `block.content` is undefined.
       if (event.key === 'Backspace' && !mod && !event.altKey) {
         const block = editor.getTextCursorPosition().block;
         if (editor.document[0]?.id !== block.id) return;
+        if (!Array.isArray(block.content)) return;
         const text = Array.isArray(block.content)
           ? block.content.map((item: { text?: string }) => item.text ?? '').join('')
           : String(block.content ?? '');

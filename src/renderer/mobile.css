@@ -292,6 +292,11 @@ html[data-mobile='true'] .board-view,
 html[data-mobile='true'] .database-board { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 html[data-mobile='true'] .text-table-block { margin-inline: 0; }
 html[data-mobile='true'] .text-table-tool { width: 40px; height: 40px; }
+html[data-mobile='true'] .ex-table-block .ex-autosum-btn { width: auto; min-width: 44px; height: 40px; padding: 0 8px; }
+html[data-mobile='true'] .ex-table-search { height: 38px; padding: 0 4px 0 8px; }
+html[data-mobile='true'] .ex-table-search button { width: 36px; height: 36px; flex: 0 0 36px; }
+html[data-mobile='true'] .ex-formula-input { height: 34px; font-size: 13px; }
+html[data-mobile='true'] .ex-cell-coord { height: 30px; min-width: 38px; }
 html[data-mobile='true'] .ex-sheet-tab { min-height: 40px; padding: 0 12px; font-size: 13px; }
 html[data-mobile='true'] .ex-sheet-add { min-width: 40px; min-height: 40px; width: 40px; height: 40px; }
 html[data-mobile='true'] .ex-table-new-btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
@@ -397,6 +402,7 @@ html[data-mobile='true'] .ws-row-menu.is-mobile-sheet,
 html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet,
 html[data-mobile='true'] .database-title-menu.is-mobile-sheet,
 html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet,
+html[data-mobile='true'] .ex-formula-menu.is-mobile-sheet,
 html[data-mobile='true'] .ws-move-popover.is-mobile-sheet,
 html[data-mobile='true'] .ws-rename-popover.is-mobile-sheet,
 html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet {
@@ -429,8 +435,11 @@ html[data-mobile='true'] .ws-row-menu.is-mobile-sheet .ws-block-menu-item,
 html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet .ws-block-menu-item,
 html[data-mobile='true'] .database-title-menu.is-mobile-sheet .ws-block-menu-item,
 html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet .ws-block-menu-item,
+html[data-mobile='true'] .ex-formula-menu.is-mobile-sheet .ws-block-menu-item,
 html[data-mobile='true'] .ws-move-popover.is-mobile-sheet .ws-move-row-btn,
-html[data-mobile='true'] .prop-mobile-inline-sub .ws-move-row-btn {
+html[data-mobile='true'] .prop-mobile-inline-sub .ws-move-row-btn,
+html[data-mobile='true'] .move-page-dialog .ws-move-row-btn,
+html[data-mobile='true'] .move-page-dialog .move-page-list > button {
   min-height: 44px;
   height: auto;
   padding-top: 8px;

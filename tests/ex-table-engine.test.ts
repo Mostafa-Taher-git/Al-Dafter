@@ -7,6 +7,7 @@ import {
   createWorkbookEvaluator,
   formatEvaluatedCell,
   letterToColIndex,
+  normalizeExCellInput,
   parseCellCoord,
   parseExTableData,
   type ExTableData,
@@ -150,5 +151,21 @@ describe('EX Table multi-sheet formula engine', () => {
     expect(ev.getCell('s1', 2, 0).error).toBe('#NAME?');
     expect(ev.getCell('s1', 2, 1).error).toBe('#ERR');
     expect(ev.getCell('s1', 3, 0).error).toBe('#REF!');
+  });
+
+  it('normalizes edited formulas without turning plain names or dates into formulas', () => {
+    expect(normalizeExCellInput('  =B2*C2', { fromFormulaBar: true })).toBe('=B2*C2');
+    expect(normalizeExCellInput('B2*C2', { fromFormulaBar: true })).toBe('=B2*C2');
+    expect(normalizeExCellInput('C2 + D2', { wasFormula: true })).toBe('=C2 + D2');
+    expect(normalizeExCellInput('SUM(B2:B5)', { fromFormulaBar: true })).toBe('=SUM(B2:B5)');
+    expect(normalizeExCellInput("average('Sheet 1'!E2:E4)", { isNumericCol: true })).toBe("=average('Sheet 1'!E2:E4)");
+    expect(normalizeExCellInput("'Sheet 1'!E2*2", { fromFormulaBar: true })).toBe("='Sheet 1'!E2*2");
+
+    expect(normalizeExCellInput('PS5', { fromFormulaBar: true })).toBe('PS5');
+    expect(normalizeExCellInput('Xbox 360', { fromFormulaBar: true })).toBe('Xbox 360');
+    expect(normalizeExCellInput('Mac pro 2013', { fromFormulaBar: true })).toBe('Mac pro 2013');
+    expect(normalizeExCellInput('2026-12-28', { fromFormulaBar: true })).toBe('2026-12-28');
+    expect(normalizeExCellInput('120', { isNumericCol: true })).toBe('120');
+    expect(normalizeExCellInput('B2*C2', { fromFormulaBar: false, wasFormula: false, isNumericCol: false })).toBe('B2*C2');
   });
 });

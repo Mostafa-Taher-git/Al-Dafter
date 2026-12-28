@@ -72,7 +72,8 @@ test('multi-block Move to transfers selected blocks in order to another page via
     await openGripMenu(page, 1);
 
     await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
-    const moveMenu = page.locator('.ws-move-submenu');
+    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
+    const moveMenu = page.locator('.ws-move-popover');
     await expect(moveMenu).toBeVisible();
 
     // Legacy within-page Top/Up/Down/Bottom items are permanently gone (drag-and-drop handles within-page reorder).
@@ -82,7 +83,14 @@ test('multi-block Move to transfers selected blocks in order to another page via
     // Search and move selected blocks to Target page
     await moveMenu.locator('.ws-move-search-input').fill('MultiMove Target');
     await moveMenu.getByRole('menuitem', { name: /MultiMove Target/ }).click();
-    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
+    await expect(moveMenu).toHaveCount(0);
+
+    // Moved blocks vanish immediately from the live mounted editor DOM without navigating away.
+    await expect(page.locator('.bn-inline-content', { hasText: 'Block B' })).toHaveCount(0);
+    await expect(page.locator('.bn-inline-content', { hasText: 'Block C' })).toHaveCount(0);
+    await expect(page.locator('.bn-inline-content', { hasText: 'Block D' })).toHaveCount(0);
+    await expect(page.locator('.bn-inline-content', { hasText: 'Block A' })).toBeVisible();
+    await expect(page.locator('.bn-inline-content', { hasText: 'Block E' })).toBeVisible();
 
     await expect.poll(() => storedTexts(page, seeded.sourceId)).toEqual(['Block A', 'Block E']);
     await expect.poll(() => storedTexts(page, seeded.targetId)).toEqual(['Block B', 'Block C', 'Block D']);
@@ -113,13 +121,17 @@ test('single-block Move to expands nested folder tree and moves block to nested 
     await page.locator('.bn-inline-content').nth(4).click();
     await openGripMenu(page, 4);
     await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
-    const moveMenu = page.locator('.ws-move-submenu');
+    const moveMenu = page.locator('.ws-move-popover');
     await expect(moveMenu).toBeVisible();
 
+    // Tree starts collapsed (Nested child hidden until parent caret is clicked).
+    await expect(moveMenu.getByRole('menuitem', { name: /NestedMove Nested/ })).toHaveCount(0);
     await moveMenu.getByRole('button', { name: 'Expand NestedMove Folder' }).click();
     await moveMenu.getByRole('menuitem', { name: /NestedMove Nested/ }).click();
-    await expect(page.locator('.ws-block-menu')).toHaveCount(0);
+    await expect(moveMenu).toHaveCount(0);
 
+    // Single moved block disappears immediately from the live DOM without page navigation.
+    await expect(page.locator('.bn-inline-content', { hasText: 'Block E' })).toHaveCount(0);
     await expect.poll(() => storedTexts(page, seeded.sourceId)).toEqual(['Block A', 'Block B', 'Block C', 'Block D']);
     await expect.poll(() => storedTexts(page, seeded.nestedChildId)).toEqual(['Block E']);
     expect(errors).toEqual([]);
