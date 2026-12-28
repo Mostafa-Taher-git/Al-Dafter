@@ -1,27 +1,27 @@
 {
   "schema": 2,
-  "version": "0.22.0",
-  "createdAt": "2026-12-28T11:22:44.056Z",
+  "version": "0.23.0",
+  "createdAt": "2026-12-28T13:40:49.195Z",
   "entry": "/index.html",
   "bundle": {
-    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.22.0/web-bundle.zip",
-    "sha256": "f1b364fe438191c9ab653cfe05552df76264ee497e70fb5221776a8f07525d54",
-    "size": 15644835
+    "url": "https://raw.githubusercontent.com/Mostafa-Taher-git/Al-Dafter/ota/ota/v0.23.0/web-bundle.zip",
+    "sha256": "466df1b59429a630dd3c14db198e59f3dfe43aefbe7ea00996907adc84fcb080",
+    "size": 15646118
   },
   "assets": [
     {
       "path": "/index.html",
-      "sha256": "926b869b56a2e9270cfbda61c4ca4454bd1ca6a0aa7b57064de51a16735a8dc0",
+      "sha256": "1f2472b887e3933681bd6865d51c6fbd7fb0e6e843490c19aef80b67f3c9420c",
       "size": 2522
     },
     {
-      "path": "/assets/adobe-parsers-BqnD541O.js",
-      "sha256": "4e34557c2466b7c90d0d5200d4bd2151955e91e993383dd1b2d95c8162ef8c4d",
+      "path": "/assets/adobe-parsers-fK2vV7ZZ.js",
+      "sha256": "2be74edc65b5e27a65f94dcbf229b01a7a272bb16e127f739f3899604c10e853",
       "size": 5186
     },
     {
-      "path": "/assets/AdobePreviewViewer-DnQCwpV_.js",
-      "sha256": "c6e82d804d15f7dcfd81ccad918f1a4db444fd56c87a0fa359b445bc045073ac",
+      "path": "/assets/AdobePreviewViewer-C8CCfa-L.js",
+      "sha256": "7ae87cf01bf3c4fc8d64350354eda460ae88f814b1084aee388ae081d0a97cee",
       "size": 11483
     },
     {
@@ -35,19 +35,19 @@
       "size": 263002
     },
     {
-      "path": "/assets/assets-jTykofT7.js",
-      "sha256": "fdade45d9a8cf30adac0e64eb7dd583efc1f4bd51f5854a764a16e06bac48c2a",
-      "size": 92695
+      "path": "/assets/assets-TZhJfqma.js",
+      "sha256": "b4cc894b0f822666f6707a77824b4508b1b0112d19063891473e6bdd84f9dba2",
+      "size": 93293
     },
     {
-      "path": "/assets/crdt-Bwhkp8ed.js",
-      "sha256": "ebc3981d490b34b563b9599ce97095a82fc3afa6e1e883ef7b80e20fe029ea2a",
+      "path": "/assets/crdt-BrFztoj_.js",
+      "sha256": "ca2ddeb2fdd6a9ce1f9326bbcd8ae5c3bfe07257d949ba1b8cb8131379cbd643",
       "size": 78360
     },
     {
-      "path": "/assets/DatabaseView-_574PWjW.js",
-      "sha256": "3411df97e2f28b357b7d47ea552845b77e1641e202e299c041252c55c1eb8964",
-      "size": 316253
+      "path": "/assets/DatabaseView-Sb3lZrYr.js",
+      "sha256": "57d7b2e7e6fcd823df573423dc2c34b30ae467b5400c07b72df443c3b1aa473c",
+      "size": 316052
     },
     {
       "path": "/assets/de-CakHBokE-6fsdE7Pd.js",
@@ -75,14 +75,14 @@
       "size": 66534
     },
     {
-      "path": "/assets/esm-BD8pVXfP.js",
-      "sha256": "89610dca8a3faf5393085a5006c8704632ec305405892692c3b22ca11bc395f0",
-      "size": 883398
+      "path": "/assets/esm-aohhqRjm.js",
+      "sha256": "d2d14a22b855079b32b0f252a213c8edc164429465869c8682bf0739958dc022",
+      "size": 1096
     },
     {
-      "path": "/assets/esm-CwzefGnz.js",
-      "sha256": "947181fa57a12ab61c391d4810d08b008bef374285808bddb0ddaff23cd1f63a",
-      "size": 1096
+      "path": "/assets/esm-CTSxF_Ef.js",
+      "sha256": "fb7bc97fe40a9d00e7ae9e08bc1a07de601f02b02d40dd15400a17d4402d1459",
+      "size": 883398
     },
     {
       "path": "/assets/fa-Dt7EYtKf-D3G5Wlig.js",
@@ -95,9 +95,9 @@
       "size": 102707
     },
     {
-      "path": "/assets/GraphView-NwXcfoaS.js",
-      "sha256": "fe37555bda028fca94fdd741284da53137fff42d41ba352a361c8a71a865f819",
-      "size": 28770
+      "path": "/assets/GraphView-Cu2WXbBg.js",
+      "sha256": "9966cd28e48d29697905ef20e80281fdbd1ee73bfbd30c07a0a59095f0d9d6ce",
+      "size": 28776
     },
     {
       "path": "/assets/he-BShJg1dK-Xdkbfps3.js",
@@ -110,14 +110,14 @@
       "size": 174291
     },
     {
-      "path": "/assets/index-Drcgq4Up.js",
-      "sha256": "db6f78608d99637b76e629856efdb3aef5dac1da679527e494232bb9eb34b613",
-      "size": 1682397
+      "path": "/assets/index-BN4iUZDI.js",
+      "sha256": "99e2f58553ded3bd185208943c24e42afc57d33f651df19a18135ae90de6d5ed",
+      "size": 1681923
     },
     {
-      "path": "/assets/index-DW6OcSRT.css",
-      "sha256": "97ccabf16b82ae40483c2aa66595f470269a4ed02bd928dd88deb639bc9e9561",
-      "size": 567345
+      "path": "/assets/index-ByT0zrLd.css",
+      "sha256": "0ddc8845a23658ea578eac5b25f5237fbf66864a9930ee55d82d41cb8401530f",
+      "size": 566342
     },
     {
       "path": "/assets/is-2Fb-0w_j-lKYCBmBK.js",
@@ -435,19 +435,19 @@
       "size": 105281
     },
     {
-      "path": "/assets/LayoutEditor-m4tGGaCi.js",
-      "sha256": "6f2701e9e2b73258b5f9c74de11511054feba653b4711023b63a5fd7cdfb4eb4",
-      "size": 45633
+      "path": "/assets/LayoutEditor-C0fzow6z.js",
+      "sha256": "934ab6b659422f38968060c56d3d4aaeeacb5cc6399f756147c3eb846bbf47fa",
+      "size": 45669
     },
     {
-      "path": "/assets/LibraryView-CJbIZqEN.js",
-      "sha256": "62e1e703c3b2031cd15f60d777efc4f2147e6ff3b5780a0eadc6ffd24aecec1a",
-      "size": 28077
+      "path": "/assets/LibraryView-DuGgo5Wm.js",
+      "sha256": "3d5839178906f37ffc73e024f101cfc873ad23c974e278751e899ee5cd56508d",
+      "size": 28092
     },
     {
-      "path": "/assets/MeetingsView-Bb2yeBsj.js",
-      "sha256": "b70cd93fe1b416b14da405672aaca03a8b1bcef8b8d0750e8b0cb7e6d36967c1",
-      "size": 66834
+      "path": "/assets/MeetingsView-B3cHThC0.js",
+      "sha256": "13d461ecdf28e0daad38fa785ba74524a3e8594b6c90ab390d0e0ac5be836abe",
+      "size": 66852
     },
     {
       "path": "/assets/nb-CLao87La-K__djgOn.js",
@@ -660,19 +660,19 @@
       "size": 4748
     },
     {
-      "path": "/assets/office-parsers-BS2nZSrd.js",
-      "sha256": "4d5091a72d8f6190b723bb3040c8657997e1d875ba58bf3f56e8a3b087bcbbcf",
+      "path": "/assets/office-parsers-5o-gnKYD.js",
+      "sha256": "8b531391def7603e4a7ec5f1b728a1ea155bdb41df49cad68e9315525040dd3b",
       "size": 30089
     },
     {
-      "path": "/assets/p2p-sync-5cSy7ksN.js",
-      "sha256": "c1cf97fb04cab026c89fd007640405f1eb85026096e71654a742cc0667235560",
-      "size": 57202
+      "path": "/assets/p2p-sync-BLBQkV1L.js",
+      "sha256": "d4895ee09068f3af6bd06d8ea9bd607eaa0e2e70b37295b068ac39734d859686",
+      "size": 61336
     },
     {
-      "path": "/assets/P2PSyncPanel-CObd-7r_.js",
-      "sha256": "7d680170cbe6d458b33d5ae95b84482f6e93ce9699f42b47085e00b422043973",
-      "size": 29161
+      "path": "/assets/P2PSyncPanel-DJatdjDe.js",
+      "sha256": "767d19f3835f3e3e17473dec2aaa1c1313f1a9837de602089ddb634a1a02924d",
+      "size": 33109
     },
     {
       "path": "/assets/pdf.worker.min-B5Yc7dP4.mjs",
@@ -680,8 +680,8 @@
       "size": 1327591
     },
     {
-      "path": "/assets/PdfDocumentViewer-CURSRkLy.js",
-      "sha256": "9e5a7ee08078e8af00903c757a3cee840442cbbb804228b1272926a0dbb85c2a",
+      "path": "/assets/PdfDocumentViewer-DdyKpKCj.js",
+      "sha256": "09c8c0351a25783e8e031d45e8d817c19497faaa5394a1fb1604ca4af8132d6a",
       "size": 1214423
     },
     {
@@ -690,18 +690,18 @@
       "size": 100436
     },
     {
-      "path": "/assets/PlainTextViewer-DrIXTwLC.js",
-      "sha256": "205c2e41d32cec179dfbb3a1d218c0ee09ff1c1a3fb7c879bc478b08e37963bf",
+      "path": "/assets/PlainTextViewer-DtlKWmP-.js",
+      "sha256": "94a54d0b99272b4c2821aff24494a208173d6cc5cb71c61639162bf517d62623",
       "size": 4454
     },
     {
-      "path": "/assets/PresentationDocumentViewer-BlGyNew8.js",
-      "sha256": "40c36830eeab06ef05c2c8838c8c0cee069c04d5e6cdf78f7a4397068f4971dc",
+      "path": "/assets/PresentationDocumentViewer-BH4YLtQY.js",
+      "sha256": "db03e6833395b6cf7a1e1ae41f191400f4904ce355a3b07f7e9da1f8ab86b806",
       "size": 12869
     },
     {
-      "path": "/assets/PsdDocumentViewer-D6W5LrLX.js",
-      "sha256": "e79492541bfeff11b71147a5bcf05610b64b8466f0e68f23d96cd43127a6bac8",
+      "path": "/assets/PsdDocumentViewer-jNduFsmv.js",
+      "sha256": "33afa400d5932e3d0bc23f8692de8ef76e89b7b62c78970abde00a8a8aec51de",
       "size": 701739
     },
     {
@@ -720,8 +720,8 @@
       "size": 168119
     },
     {
-      "path": "/assets/SafeSvgViewer-CmPHhAeL.js",
-      "sha256": "9608241597185eb5015872b8ca68cc5d779d05049f70a3bf00e0821d5856582b",
+      "path": "/assets/SafeSvgViewer-BMoQ-7Q-.js",
+      "sha256": "52f69ccfcdea614b401bc0c83fd3c4037958702a8e4db0888a29f23c8852b9cc",
       "size": 8270
     },
     {
@@ -730,8 +730,8 @@
       "size": 199247
     },
     {
-      "path": "/assets/SpreadsheetDocumentViewer-DyHGPvJz.js",
-      "sha256": "39d87d314bf04ffaf08c3094256df4bd5c0b681dd5f9e7dfe21c27c20d628895",
+      "path": "/assets/SpreadsheetDocumentViewer-CuZ_nKnp.js",
+      "sha256": "807b9058f4360d193e70fa525ba35bf43f545b479b5aa69d90a1ceb6c0bff27c",
       "size": 9421
     },
     {
@@ -760,14 +760,14 @@
       "size": 303871
     },
     {
-      "path": "/assets/vendor-editor-5nHtLRka.js",
-      "sha256": "ff4763816a8182dbfb6875d7b823f21e7112c9a31c15d5d23bc73ff9e19cea70",
-      "size": 2622398
-    },
-    {
       "path": "/assets/vendor-editor-CcoNi4TB.css",
       "sha256": "3fcb44ca69d7dfd3899adc832231f872240417ebb797da9745b3428bacf5ea8d",
       "size": 63933
+    },
+    {
+      "path": "/assets/vendor-editor-ylXKWnR8.js",
+      "sha256": "b8b7cc3b763e630158ad629cac1db498e5ce51cb7be73b55819c4a7d27b245c7",
+      "size": 2622398
     },
     {
       "path": "/assets/vendor-icons-DTtBYPfI.js",
@@ -775,8 +775,8 @@
       "size": 138681
     },
     {
-      "path": "/assets/vendor-markdown-DVnG9Iow.js",
-      "sha256": "b6391622b08d340e9b3819a60609eff266bab1fd9aad642abb02028ad77300d8",
+      "path": "/assets/vendor-markdown-D0EVXboA.js",
+      "sha256": "aa066c674c95aff6ca8c627d4885dcab9c0ac664f820537bc14afb0357f1a7be",
       "size": 467109
     },
     {
@@ -800,13 +800,13 @@
       "size": 303371
     },
     {
-      "path": "/assets/vendor-sync-BJ9tHQIh.js",
-      "sha256": "90ea48e3b5744f49cc49316dc1b458f39a5bca5e2871d266ba8998ddabb836fd",
+      "path": "/assets/vendor-sync-CuWssF01.js",
+      "sha256": "2ed31c2bff7813d05df83bff5c7dc06c636059a73c46f3a313a2a004860c81b9",
       "size": 279825
     },
     {
-      "path": "/assets/vendor-ui-OeZrlIJQ.js",
-      "sha256": "5599d75eec710b8d95eab18772cf197d988c822f9faf96af266700e035d1d24b",
+      "path": "/assets/vendor-ui-Ch50XDcg.js",
+      "sha256": "f412a0df35b8a7809c3c50af72e1270249034fca28f5bf71363bf4967699c8a3",
       "size": 498323
     },
     {
@@ -820,18 +820,18 @@
       "size": 9129
     },
     {
-      "path": "/assets/web-ChmI_f_Y.js",
-      "sha256": "a5e9563260e994bd3a70d3bfb48fac56a04dc87221a8ae8850ceacb273f5886a",
-      "size": 6468
-    },
-    {
       "path": "/assets/web-Cr0s5Qzf.js",
       "sha256": "13bb411940eac58a1a3da8fb2c01f48c7e7e6a567f54f3a5f09fe67f51da3e27",
       "size": 6799
     },
     {
-      "path": "/assets/WordDocumentViewer-BobPoUiV.js",
-      "sha256": "088336a36aba4d61401641894173e3d72b4835a5c1930483b3934812d1dcabc9",
+      "path": "/assets/web-D8WimzQP.js",
+      "sha256": "ae10500e1a237fadf6e459bac3d6b4e9afa316af540b95434c7aa81e96311186",
+      "size": 6468
+    },
+    {
+      "path": "/assets/WordDocumentViewer-BBtC5wds.js",
+      "sha256": "1b3ce04009d6dab306b9311b10415d960804968923474eac9055d2f0dbbf351e",
       "size": 11740
     },
     {
@@ -865,6 +865,241 @@
       "size": 11835
     },
     {
+      "path": "/covers/gallery/artemis-01.jpg",
+      "sha256": "132572695d0801c05025384bebb9bcc392e890e7dfc16e5a8a16d12d69ff0fa2",
+      "size": 8843
+    },
+    {
+      "path": "/covers/gallery/artemis-02.jpg",
+      "sha256": "c7821733c60814ce3f2ec7e36969bc4d1c2aef31d3200b52ae4cb88014de1116",
+      "size": 75657
+    },
+    {
+      "path": "/covers/gallery/artemis-03.jpg",
+      "sha256": "3c50fdf888ee209c56dcc845025f7e4ceb18864aa3df4d2ad2bb231544371297",
+      "size": 162869
+    },
+    {
+      "path": "/covers/gallery/artemis-04.jpg",
+      "sha256": "70e0d9ab559dd9c0f6468d947daf3d3f391f1553d17cf3bb820696bbcf246349",
+      "size": 203146
+    },
+    {
+      "path": "/covers/gallery/gradients-01.jpg",
+      "sha256": "ed8eac76c7b903ed78f28df339c88e79880424f6136c2a4aa66bce0f6dc10db4",
+      "size": 16750
+    },
+    {
+      "path": "/covers/gallery/gradients-02.jpg",
+      "sha256": "3b939c0ad5bd4cf8195d8c04c7338757072c74935a2e6eef6b6853442752dca3",
+      "size": 8679
+    },
+    {
+      "path": "/covers/gallery/gradients-03.jpg",
+      "sha256": "9002f8f6ffbb82a2d20dba192ca5a099dd3c8fdf51ae2a29a4375ad0e31ccb80",
+      "size": 13795
+    },
+    {
+      "path": "/covers/gallery/gradients-04.jpg",
+      "sha256": "4fb1ac70b0b73fb4c0039454b68d01cf08e16930c8c9b41b553dde71a09a63e1",
+      "size": 14980
+    },
+    {
+      "path": "/covers/gallery/gradients-05.jpg",
+      "sha256": "05c932e4fb3f3a6fb16d909990e8ffe86b8e61d12204589216eb0231bc61dd0e",
+      "size": 26301
+    },
+    {
+      "path": "/covers/gallery/gradients-06.jpg",
+      "sha256": "17d062be6bc1695f557303ef2b93719490609517c876cb4bc56611d060d68477",
+      "size": 15729
+    },
+    {
+      "path": "/covers/gallery/gradients-07.jpg",
+      "sha256": "484e8cdf4bb2ae67f4c8dce004b26870c03fa04d7df7aadf98e3012b32a51889",
+      "size": 13496
+    },
+    {
+      "path": "/covers/gallery/hudsonriverschool-01.jpg",
+      "sha256": "e0261877c1d013993b889678851800239e45991e0794a1b285e88c23f1e90f9f",
+      "size": 132241
+    },
+    {
+      "path": "/covers/gallery/hudsonriverschool-02.jpg",
+      "sha256": "019af93dabeda6ba22f62b78e803b4a7cd28c3bf03ddc702824bddf0803b2230",
+      "size": 106660
+    },
+    {
+      "path": "/covers/gallery/hudsonriverschool-03.jpg",
+      "sha256": "37fef51cba2f1b022ccc64d458d56843a8ca94b884af0755686aa7fa1ff4de79",
+      "size": 128397
+    },
+    {
+      "path": "/covers/gallery/hudsonriverschool-04.jpg",
+      "sha256": "c05334c0848d3acf4e8a175b4adff35fac44c46e470ab357cde8a113c6900570",
+      "size": 148107
+    },
+    {
+      "path": "/covers/gallery/met-01.jpg",
+      "sha256": "f5ace1cd8347c32952f03c723af82f000c35af7b7004e123e97579ad3e09a211",
+      "size": 363189
+    },
+    {
+      "path": "/covers/gallery/met-02.jpg",
+      "sha256": "7cd371d42bca79b6c1a97b1982df6cc38fa8eff5b1dba043422cfca8236fb57b",
+      "size": 369377
+    },
+    {
+      "path": "/covers/gallery/met-03.jpg",
+      "sha256": "3c13588ee56cb7478fe51c953b502e98349e2dbefa43b9c457afb3a2ca51d502",
+      "size": 331972
+    },
+    {
+      "path": "/covers/gallery/met-04.jpg",
+      "sha256": "975de0cf8fa113cd4a1399d2850ce5d41d01bb39e6e135c923f5d4b64fa1712e",
+      "size": 560692
+    },
+    {
+      "path": "/covers/gallery/met-05.jpg",
+      "sha256": "ffa94666f27167585f9e6ce22b1e24f95ce17d6f7b64548371640d37e4a42e97",
+      "size": 352310
+    },
+    {
+      "path": "/covers/gallery/met-06.jpg",
+      "sha256": "a66497c6ebba41181ccfc9dc2bea3f441967a1be15f209ca02623ca595a5c616",
+      "size": 189864
+    },
+    {
+      "path": "/covers/gallery/met-07.jpg",
+      "sha256": "352244cba5ff840b903b92a382e2beb2f9892907fee705d83053e0fbed62a3de",
+      "size": 141095
+    },
+    {
+      "path": "/covers/gallery/met-08.jpg",
+      "sha256": "921d5bf04177ff2486bc177619268bfaf34552b8bc80a51602c4bf8bb01f3a45",
+      "size": 185860
+    },
+    {
+      "path": "/covers/gallery/nasa-01.jpg",
+      "sha256": "145c5aa367277646bceaead06675d691ec8f1344676568f6bbd9968de7c1b19e",
+      "size": 140254
+    },
+    {
+      "path": "/covers/gallery/nasa-02.jpg",
+      "sha256": "75e4a6961b2e94eb8410dfeead225bc87b63d2307f588c62a8ba784652574cd9",
+      "size": 143328
+    },
+    {
+      "path": "/covers/gallery/nasa-03.jpg",
+      "sha256": "ea9cc0abfe476c7543ab6ac532e48e428da1d712adfd55bf50e56564e9b2f015",
+      "size": 351234
+    },
+    {
+      "path": "/covers/gallery/nasa-04.jpg",
+      "sha256": "7514ae7d2bf6c173852bc85af51ddc2c822a8014e6e1ecd6fd0d9ab07cd1ffbe",
+      "size": 184211
+    },
+    {
+      "path": "/covers/gallery/nasa-05.jpg",
+      "sha256": "135260467808db73b9f56794429c7dfadc1cec09288c70e712118426abef7a8e",
+      "size": 80643
+    },
+    {
+      "path": "/covers/gallery/nasa-06.jpg",
+      "sha256": "6bf752a5d9f1b9b00eb608dc4cd1c4db6e8d76565684d381b1d66abb609cd29c",
+      "size": 359279
+    },
+    {
+      "path": "/covers/gallery/nasa-07.jpg",
+      "sha256": "f5790d11948db37144a82aed986eba0fc15b9594d3b5044c5fc5a4a2a311cc4f",
+      "size": 196339
+    },
+    {
+      "path": "/covers/gallery/nasa-08.jpg",
+      "sha256": "4a957dfa792a4a7e171e33ca44d5427e9b7bb697b86e4d9e04f0a43763d118b4",
+      "size": 95071
+    },
+    {
+      "path": "/covers/gallery/rijksmuseum-01.jpg",
+      "sha256": "0138e4b1c05fb9197f5b37f8fe78d4485f0efb1f6a2f813ad1e7b32055cbaec8",
+      "size": 305821
+    },
+    {
+      "path": "/covers/gallery/rijksmuseum-02.jpg",
+      "sha256": "f6bee1b813397ba4fe20538397a729b2797c2a206251af771c978d27189e608a",
+      "size": 129283
+    },
+    {
+      "path": "/covers/gallery/rijksmuseum-03.jpg",
+      "sha256": "d88ee3396a35828c926d46dab4058da8ed9439beb32bc3b777e4a1ee537a50c3",
+      "size": 175858
+    },
+    {
+      "path": "/covers/gallery/rijksmuseum-04.jpg",
+      "sha256": "a9977e8f63ae9f2cb1e9660046d8b8304c349c076644dddb95a45c6adc163105",
+      "size": 374903
+    },
+    {
+      "path": "/covers/gallery/rijksmuseum-05.jpg",
+      "sha256": "a24a365d9d2eeeb62343825cd7ca5128832ec834b34199deca8d3be8a97496f7",
+      "size": 292559
+    },
+    {
+      "path": "/covers/gallery/rijksmuseum-06.jpg",
+      "sha256": "756f6dbe90b659c57afebdcb16947c5feb2c593e307491acf8286003e9b51e3b",
+      "size": 122293
+    },
+    {
+      "path": "/covers/gallery/webb-01.jpg",
+      "sha256": "a3ce04ed4570caa3d303718443fb52588f27d8657400f1cc015940e4c71090ba",
+      "size": 227643
+    },
+    {
+      "path": "/covers/gallery/webb-02.jpg",
+      "sha256": "07656aa7c9e8195097dd4b8d9dfd9b5588e39d7cc9266c26111b8b95a8d62875",
+      "size": 161672
+    },
+    {
+      "path": "/covers/gallery/webb-03.jpg",
+      "sha256": "a1edd21249a07db8da256d3a5e5f53e4c3684073c691aeebd8762fa8112ba852",
+      "size": 139738
+    },
+    {
+      "path": "/covers/gallery/webb-04.jpg",
+      "sha256": "555bee1d53ed5daa5733a3f19aaefbb2013bfd94bf292662b625527973840c72",
+      "size": 158316
+    },
+    {
+      "path": "/covers/gallery/woodcuts-01.jpg",
+      "sha256": "0c50570fdc9666fd350a529710c189eee8b41f0af40505f19390ac1a99f10304",
+      "size": 285295
+    },
+    {
+      "path": "/covers/gallery/woodcuts-02.jpg",
+      "sha256": "20f0112e290e8dbcc637ced90f762451bd25db1523868e04f5d3ab1d6c89378f",
+      "size": 196835
+    },
+    {
+      "path": "/covers/gallery/woodcuts-03.jpg",
+      "sha256": "b1c632f4245e9a80fb841d572979f5096c7df4d4e98c7d9171141cc5bb25821e",
+      "size": 269736
+    },
+    {
+      "path": "/covers/gallery/woodcuts-04.jpg",
+      "sha256": "7cb88777789c88aff5a565f9f0e245baa72796b8ab081ecf5189ee35f5e43774",
+      "size": 257793
+    },
+    {
+      "path": "/covers/gallery/woodcuts-05.jpg",
+      "sha256": "523ea8989e7f0f0440dd2c47cd247ab7c8e1d647b34465e56fc90ee291b1b710",
+      "size": 231272
+    },
+    {
+      "path": "/covers/gallery/woodcuts-06.jpg",
+      "sha256": "7fdabde1efef3ab3e6b6b409b41e04a1805a58d1e4b416f4e3d71f627b39d1ee",
+      "size": 233737
+    },
+    {
       "path": "/covers/graphic-design.jpg",
       "sha256": "e865c927fed4b8abdf100ab5d6d1691cb3bcc831d04731d74a7594400ee4b032",
       "size": 14675
@@ -880,284 +1115,49 @@
       "size": 10266
     },
     {
-      "path": "/covers/notion-gallery/artemis-01.jpg",
-      "sha256": "132572695d0801c05025384bebb9bcc392e890e7dfc16e5a8a16d12d69ff0fa2",
-      "size": 8843
+      "path": "/covers/programming.jpg",
+      "sha256": "b151b1c636b0beec6ea74a2612297957ef4d105f763eeb6aedcaacc4e698ecc1",
+      "size": 8312
     },
     {
-      "path": "/covers/notion-gallery/artemis-02.jpg",
-      "sha256": "c7821733c60814ce3f2ec7e36969bc4d1c2aef31d3200b52ae4cb88014de1116",
-      "size": 75657
-    },
-    {
-      "path": "/covers/notion-gallery/artemis-03.jpg",
-      "sha256": "3c50fdf888ee209c56dcc845025f7e4ceb18864aa3df4d2ad2bb231544371297",
-      "size": 162869
-    },
-    {
-      "path": "/covers/notion-gallery/artemis-04.jpg",
-      "sha256": "70e0d9ab559dd9c0f6468d947daf3d3f391f1553d17cf3bb820696bbcf246349",
-      "size": 203146
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-01.jpg",
-      "sha256": "ed8eac76c7b903ed78f28df339c88e79880424f6136c2a4aa66bce0f6dc10db4",
-      "size": 16750
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-02.jpg",
-      "sha256": "3b939c0ad5bd4cf8195d8c04c7338757072c74935a2e6eef6b6853442752dca3",
-      "size": 8679
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-03.jpg",
-      "sha256": "9002f8f6ffbb82a2d20dba192ca5a099dd3c8fdf51ae2a29a4375ad0e31ccb80",
-      "size": 13795
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-04.jpg",
-      "sha256": "4fb1ac70b0b73fb4c0039454b68d01cf08e16930c8c9b41b553dde71a09a63e1",
-      "size": 14980
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-05.jpg",
-      "sha256": "05c932e4fb3f3a6fb16d909990e8ffe86b8e61d12204589216eb0231bc61dd0e",
-      "size": 26301
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-06.jpg",
-      "sha256": "17d062be6bc1695f557303ef2b93719490609517c876cb4bc56611d060d68477",
-      "size": 15729
-    },
-    {
-      "path": "/covers/notion-gallery/gradients-07.jpg",
-      "sha256": "484e8cdf4bb2ae67f4c8dce004b26870c03fa04d7df7aadf98e3012b32a51889",
-      "size": 13496
-    },
-    {
-      "path": "/covers/notion-gallery/hudsonriverschool-01.jpg",
-      "sha256": "e0261877c1d013993b889678851800239e45991e0794a1b285e88c23f1e90f9f",
-      "size": 132241
-    },
-    {
-      "path": "/covers/notion-gallery/hudsonriverschool-02.jpg",
-      "sha256": "019af93dabeda6ba22f62b78e803b4a7cd28c3bf03ddc702824bddf0803b2230",
-      "size": 106660
-    },
-    {
-      "path": "/covers/notion-gallery/hudsonriverschool-03.jpg",
-      "sha256": "37fef51cba2f1b022ccc64d458d56843a8ca94b884af0755686aa7fa1ff4de79",
-      "size": 128397
-    },
-    {
-      "path": "/covers/notion-gallery/hudsonriverschool-04.jpg",
-      "sha256": "c05334c0848d3acf4e8a175b4adff35fac44c46e470ab357cde8a113c6900570",
-      "size": 148107
-    },
-    {
-      "path": "/covers/notion-gallery/met-01.jpg",
-      "sha256": "f5ace1cd8347c32952f03c723af82f000c35af7b7004e123e97579ad3e09a211",
-      "size": 363189
-    },
-    {
-      "path": "/covers/notion-gallery/met-02.jpg",
-      "sha256": "7cd371d42bca79b6c1a97b1982df6cc38fa8eff5b1dba043422cfca8236fb57b",
-      "size": 369377
-    },
-    {
-      "path": "/covers/notion-gallery/met-03.jpg",
-      "sha256": "3c13588ee56cb7478fe51c953b502e98349e2dbefa43b9c457afb3a2ca51d502",
-      "size": 331972
-    },
-    {
-      "path": "/covers/notion-gallery/met-04.jpg",
-      "sha256": "975de0cf8fa113cd4a1399d2850ce5d41d01bb39e6e135c923f5d4b64fa1712e",
-      "size": 560692
-    },
-    {
-      "path": "/covers/notion-gallery/met-05.jpg",
-      "sha256": "ffa94666f27167585f9e6ce22b1e24f95ce17d6f7b64548371640d37e4a42e97",
-      "size": 352310
-    },
-    {
-      "path": "/covers/notion-gallery/met-06.jpg",
-      "sha256": "a66497c6ebba41181ccfc9dc2bea3f441967a1be15f209ca02623ca595a5c616",
-      "size": 189864
-    },
-    {
-      "path": "/covers/notion-gallery/met-07.jpg",
-      "sha256": "352244cba5ff840b903b92a382e2beb2f9892907fee705d83053e0fbed62a3de",
-      "size": 141095
-    },
-    {
-      "path": "/covers/notion-gallery/met-08.jpg",
-      "sha256": "921d5bf04177ff2486bc177619268bfaf34552b8bc80a51602c4bf8bb01f3a45",
-      "size": 185860
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-01.jpg",
-      "sha256": "145c5aa367277646bceaead06675d691ec8f1344676568f6bbd9968de7c1b19e",
-      "size": 140254
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-02.jpg",
-      "sha256": "75e4a6961b2e94eb8410dfeead225bc87b63d2307f588c62a8ba784652574cd9",
-      "size": 143328
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-03.jpg",
-      "sha256": "ea9cc0abfe476c7543ab6ac532e48e428da1d712adfd55bf50e56564e9b2f015",
-      "size": 351234
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-04.jpg",
-      "sha256": "7514ae7d2bf6c173852bc85af51ddc2c822a8014e6e1ecd6fd0d9ab07cd1ffbe",
-      "size": 184211
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-05.jpg",
-      "sha256": "135260467808db73b9f56794429c7dfadc1cec09288c70e712118426abef7a8e",
-      "size": 80643
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-06.jpg",
-      "sha256": "6bf752a5d9f1b9b00eb608dc4cd1c4db6e8d76565684d381b1d66abb609cd29c",
-      "size": 359279
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-07.jpg",
-      "sha256": "f5790d11948db37144a82aed986eba0fc15b9594d3b5044c5fc5a4a2a311cc4f",
-      "size": 196339
-    },
-    {
-      "path": "/covers/notion-gallery/nasa-08.jpg",
-      "sha256": "4a957dfa792a4a7e171e33ca44d5427e9b7bb697b86e4d9e04f0a43763d118b4",
-      "size": 95071
-    },
-    {
-      "path": "/covers/notion-gallery/rijksmuseum-01.jpg",
-      "sha256": "0138e4b1c05fb9197f5b37f8fe78d4485f0efb1f6a2f813ad1e7b32055cbaec8",
-      "size": 305821
-    },
-    {
-      "path": "/covers/notion-gallery/rijksmuseum-02.jpg",
-      "sha256": "f6bee1b813397ba4fe20538397a729b2797c2a206251af771c978d27189e608a",
-      "size": 129283
-    },
-    {
-      "path": "/covers/notion-gallery/rijksmuseum-03.jpg",
-      "sha256": "d88ee3396a35828c926d46dab4058da8ed9439beb32bc3b777e4a1ee537a50c3",
-      "size": 175858
-    },
-    {
-      "path": "/covers/notion-gallery/rijksmuseum-04.jpg",
-      "sha256": "a9977e8f63ae9f2cb1e9660046d8b8304c349c076644dddb95a45c6adc163105",
-      "size": 374903
-    },
-    {
-      "path": "/covers/notion-gallery/rijksmuseum-05.jpg",
-      "sha256": "a24a365d9d2eeeb62343825cd7ca5128832ec834b34199deca8d3be8a97496f7",
-      "size": 292559
-    },
-    {
-      "path": "/covers/notion-gallery/rijksmuseum-06.jpg",
-      "sha256": "756f6dbe90b659c57afebdcb16947c5feb2c593e307491acf8286003e9b51e3b",
-      "size": 122293
-    },
-    {
-      "path": "/covers/notion-gallery/webb-01.jpg",
-      "sha256": "a3ce04ed4570caa3d303718443fb52588f27d8657400f1cc015940e4c71090ba",
-      "size": 227643
-    },
-    {
-      "path": "/covers/notion-gallery/webb-02.jpg",
-      "sha256": "07656aa7c9e8195097dd4b8d9dfd9b5588e39d7cc9266c26111b8b95a8d62875",
-      "size": 161672
-    },
-    {
-      "path": "/covers/notion-gallery/webb-03.jpg",
-      "sha256": "a1edd21249a07db8da256d3a5e5f53e4c3684073c691aeebd8762fa8112ba852",
-      "size": 139738
-    },
-    {
-      "path": "/covers/notion-gallery/webb-04.jpg",
-      "sha256": "555bee1d53ed5daa5733a3f19aaefbb2013bfd94bf292662b625527973840c72",
-      "size": 158316
-    },
-    {
-      "path": "/covers/notion-gallery/woodcuts-01.jpg",
-      "sha256": "0c50570fdc9666fd350a529710c189eee8b41f0af40505f19390ac1a99f10304",
-      "size": 285295
-    },
-    {
-      "path": "/covers/notion-gallery/woodcuts-02.jpg",
-      "sha256": "20f0112e290e8dbcc637ced90f762451bd25db1523868e04f5d3ab1d6c89378f",
-      "size": 196835
-    },
-    {
-      "path": "/covers/notion-gallery/woodcuts-03.jpg",
-      "sha256": "b1c632f4245e9a80fb841d572979f5096c7df4d4e98c7d9171141cc5bb25821e",
-      "size": 269736
-    },
-    {
-      "path": "/covers/notion-gallery/woodcuts-04.jpg",
-      "sha256": "7cb88777789c88aff5a565f9f0e245baa72796b8ab081ecf5189ee35f5e43774",
-      "size": 257793
-    },
-    {
-      "path": "/covers/notion-gallery/woodcuts-05.jpg",
-      "sha256": "523ea8989e7f0f0440dd2c47cd247ab7c8e1d647b34465e56fc90ee291b1b710",
-      "size": 231272
-    },
-    {
-      "path": "/covers/notion-gallery/woodcuts-06.jpg",
-      "sha256": "7fdabde1efef3ab3e6b6b409b41e04a1805a58d1e4b416f4e3d71f627b39d1ee",
-      "size": 233737
-    },
-    {
-      "path": "/covers/notion/space-1.jpg",
+      "path": "/covers/space/space-1.jpg",
       "sha256": "ef314c5df0eb0e06dc49995c309c08992be4e80276769dd9f4ad25065e46c6d1",
       "size": 10856
     },
     {
-      "path": "/covers/notion/space-2.jpg",
+      "path": "/covers/space/space-2.jpg",
       "sha256": "1329aabefee53b9374d9a5658018546428bb88cf5ba94998894e4340ac5f9f63",
       "size": 12305
     },
     {
-      "path": "/covers/notion/space-3.jpg",
+      "path": "/covers/space/space-3.jpg",
       "sha256": "9c6b3b6835a2091c286177edf321f0ce2a0b9c9cebc17d4b2d838aa3517b4e7b",
       "size": 12579
     },
     {
-      "path": "/covers/notion/space-4.jpg",
+      "path": "/covers/space/space-4.jpg",
       "sha256": "b63c5cd6de5de0ddf60b655d7780240301f1ebbc7cd51dc0df28e2acb3eab1c1",
       "size": 12840
     },
     {
-      "path": "/covers/notion/space-5.jpg",
+      "path": "/covers/space/space-5.jpg",
       "sha256": "fec28bcf4a820b88411077a77a32564764e8187118c70e0fb0404554c1dbf419",
       "size": 12009
     },
     {
-      "path": "/covers/notion/space-6.jpg",
+      "path": "/covers/space/space-6.jpg",
       "sha256": "9ce53f4648741e5d6e1cb7331489ee89d1646b71866db017be04eed1319d8aab",
       "size": 11563
     },
     {
-      "path": "/covers/notion/space-7.jpg",
+      "path": "/covers/space/space-7.jpg",
       "sha256": "c8fd43a102c26a4311321f5706a3f6fa6799c3a47a8d645625bb7d5ccf86cead",
       "size": 12127
     },
     {
-      "path": "/covers/notion/space-8.jpg",
+      "path": "/covers/space/space-8.jpg",
       "sha256": "4d51a4c52475f4c94d7cba0059ff08c3b9c94bb1a0c1a6aa3ce822e22e26569b",
       "size": 12866
-    },
-    {
-      "path": "/covers/programming.jpg",
-      "sha256": "b151b1c636b0beec6ea74a2612297957ef4d105f763eeb6aedcaacc4e698ecc1",
-      "size": 8312
     },
     {
       "path": "/covers/tasting-cover.jpg",
