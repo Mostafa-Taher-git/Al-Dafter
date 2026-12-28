@@ -30,18 +30,28 @@ test('formats number columns as percent and currency', async () => {
     const cell = page.locator('tr[data-row-id] input[aria-label="Amount"]');
     await expect(cell).toHaveValue('1234.5');
 
-    // Percent format
+    // Percent format via Notion Column Property Menu -> Edit property -> Number format
     await page.locator('.data-table th .database-property').filter({ hasText: 'Amount' }).click();
-    const editor = page.getByRole('dialog', { name: 'Property settings' });
-    await selectOption(editor.getByLabel('Number format'), 'percent');
-    await editor.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(cell).toHaveValue('1234.5%');
+    const propMenu = page.getByRole('menu', { name: 'Amount property menu' });
+    await expect(propMenu).toBeVisible();
+    await propMenu.getByRole('menuitem', { name: 'Edit property' }).click();
+    const editFlyout = page.getByRole('dialog', { name: 'Edit Amount property' });
+    await expect(editFlyout).toBeVisible();
+    await editFlyout.getByRole('button', { name: /Number format/ }).click();
+    await editFlyout.getByRole('menuitemradio', { name: 'Percent', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(cell).toHaveValue('1,234.5%');
 
-    // Currency format
+    // Currency format (US Dollar)
     await page.locator('.data-table th .database-property').filter({ hasText: 'Amount' }).click();
-    await selectOption(page.getByRole('dialog', { name: 'Property settings' }).getByLabel('Number format'), 'currency');
-    await page.getByRole('dialog', { name: 'Property settings' }).getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(cell).toHaveValue('$1,234.5');
+    await page.getByRole('menu', { name: 'Amount property menu' }).getByRole('menuitem', { name: 'Edit property' }).click();
+    const editFlyout2 = page.getByRole('dialog', { name: 'Edit Amount property' });
+    await editFlyout2.getByRole('button', { name: /Number format/ }).click();
+    await editFlyout2.getByRole('menuitemradio', { name: 'US Dollar', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(cell).toHaveValue('$1,234.50');
 
     // Focusing the cell reveals the raw number for editing.
     await cell.click();

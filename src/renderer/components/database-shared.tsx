@@ -1,12 +1,13 @@
 import {
-  ArrowUpRight, CalendarDays, CaseSensitive, Circle, CircleDot, Clock, Columns3, GalleryHorizontal,
+  AlignLeft, ArrowUpRight, Calendar, CaseSensitive, CircleChevronDown, CircleDot, Clock, Columns3, GalleryHorizontal,
   Hash, Link, List, Newspaper, Mail, MapPin, MousePointer, Paperclip, Phone, Sigma, SquareCheck, Table2, User,
 } from 'lucide-react';
 import { evaluateFilterGroup, flattenFilterRules, normalizeFilterGroup, normalizeSorts } from '../../shared/database-query.js';
 import type {
-  CellValue, DatabaseColumn, DatabaseDetail, DatabaseFilterGroup, DatabaseFilterOperator,
-  DatabaseFilterRule, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
+  CellValue, DatabaseColumn, DatabaseDateFormat, DatabaseDetail, DatabaseFilterGroup, DatabaseFilterOperator,
+  DatabaseFilterRule, DatabaseNumberFormat, DatabaseRowRecord, DatabaseRowTemplate, DatabaseSort, DatabaseViewType,
 } from '../../shared/types.js';
+import { formatNotionDate, formatNotionNumber, resolveOptionToneClass } from '../../shared/property-format.js';
 import { TEXT_BACKGROUNDS, currentThemeHex } from './text-colors.js';
 import { normalizeColumnColors, normalizeHiddenGroups } from './database/database-dnd.js';
 
@@ -23,14 +24,9 @@ export interface SavedDatabaseView {
   locked?: boolean;
 }
 
-/** Display formatting for number columns (Notion: Currency / percent / progress display). */
-export function formatNumberCell(value: unknown, format?: 'number' | 'percent' | 'currency'): string {
-  if (value === null || value === undefined || value === '') return '';
-  const numeric = Number(value);
-  if (Number.isNaN(numeric)) return String(value);
-  if (format === 'percent') return `${numeric}%`;
-  if (format === 'currency') return `$${numeric.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-  return String(value);
+/** Display formatting for number columns (Notion: Currency / commas / percent / decimals). */
+export function formatNumberCell(value: unknown, format?: DatabaseNumberFormat, decimalPlaces?: number): string {
+  return formatNotionNumber(value, { format, decimalPlaces });
 }
 
 export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
@@ -38,8 +34,8 @@ export const VIEW_ICONS: Record<DatabaseViewType, React.ReactNode> = {
   board: <Columns3 size={14} />,
   gallery: <GalleryHorizontal size={14} />,
   list: <List size={14} />,
-  calendar: <CalendarDays size={14} />,
-  timeline: <CalendarDays size={14} />,
+  calendar: <Calendar size={14} />,
+  timeline: <Calendar size={14} />,
   feed: <Newspaper size={14} />,
 };
 
@@ -102,33 +98,13 @@ export function calendarDays(month: Date, showWeekends: boolean, startOnMonday =
   return showWeekends ? days : days.filter((day) => day.getDay() !== 0 && day.getDay() !== 6);
 }
 
-const STATUS_FALLBACK_TONES = ['blue', 'purple', 'orange', 'green', 'pink', 'yellow', 'red', 'gray'] as const;
-
-export function statusClass(value: CellValue): string {
-  const raw = String(value ?? '').trim();
-  if (!raw) return 'status-empty';
-  const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  let tone = '';
-  if (['not-started', 'todo', 'to-do', 'backlog', 'open', 'draft', 'archived'].includes(slug)) tone = 'status-tone-gray';
-  else if (['in-progress', 'doing', 'active', 'working', 'started'].includes(slug)) tone = 'status-tone-blue';
-  else if (['done', 'completed', 'complete', 'paid', 'shipped', 'published', 'approved'].includes(slug)) tone = 'status-tone-green';
-  else if (['review', 'pending', 'waiting', 'on-hold', 'paused'].includes(slug)) tone = 'status-tone-yellow';
-  else if (['blocked', 'overdue', 'urgent', 'cancelled', 'canceled', 'failed', 'error'].includes(slug)) tone = 'status-tone-red';
-  else {
-    let hash = 0;
-    for (const ch of raw) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    tone = `status-tone-${STATUS_FALLBACK_TONES[hash % STATUS_FALLBACK_TONES.length] ?? 'gray'}`;
-  }
-  return slug ? `status-${slug} ${tone}` : tone;
+export function statusClass(value: CellValue, optionColors?: Record<string, string>): string {
+  return resolveOptionToneClass(value, optionColors);
 }
 
-/** Bug E: `Nov 30, 2026` formatting; blank when unset (never `mm/dd/yyyy`). */
-export function formatCellDate(value: CellValue): string {
-  if (value === null || value === undefined || value === '') return '';
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
-  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(String(value));
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+/** Formats date cells according to Notion's date format setting (defaults to 'full', e.g. January 1, 2026). */
+export function formatCellDate(value: CellValue, dateFormat: DatabaseDateFormat = 'full'): string {
+  return formatNotionDate(value, dateFormat);
 }
 
 export function viewLabel(database: DatabaseDetail['database'], type: DatabaseViewType): string {
@@ -315,32 +291,33 @@ export function evaluateConditionalColors(
   return { rowColors, cellColors };
 }
 
-/** Header type icons. Verified against reference capture: text→Aa, multiSelect→list, number→Σ, relation→↗;
- *  other glyphs follow Notion convention and are flagged as pending /reference in REVIEW.md. */
+/** Header type icons matching Notion's exact column glyphs (# for Number, ⊙ for Select, ≡ for Text, Aa for Title). */
 export const COLUMN_TYPE_ICONS: Record<DatabaseColumn['type'], React.ReactNode> = {
-  text: <CaseSensitive size={18} />,
-  number: <Sigma size={18} />,
-  select: <Circle size={18} />,
-  multiSelect: <List size={18} />,
-  status: <CircleDot size={18} />,
-  date: <CalendarDays size={18} />,
-  person: <User size={18} />,
-  filesMedia: <Paperclip size={18} />,
-  checkbox: <SquareCheck size={18} />,
-  url: <Link size={18} />,
-  phone: <Phone size={18} />,
-  email: <Mail size={18} />,
-  relation: <ArrowUpRight size={18} />,
-  rollup: <Sigma size={18} />,
-  formula: <Sigma size={18} />,
-  button: <MousePointer size={18} />,
-  id: <Hash size={18} />,
-  place: <MapPin size={18} />,
-  createdTime: <Clock size={18} />,
-  lastEditedTime: <Clock size={18} />,
-  createdBy: <User size={18} />,
-  lastEditedBy: <User size={18} />,
+  text: <AlignLeft size={15} />,
+  number: <Hash size={15} />,
+  select: <CircleChevronDown size={15} />,
+  multiSelect: <List size={15} />,
+  status: <CircleDot size={15} />,
+  date: <Calendar size={15} />,
+  person: <User size={15} />,
+  filesMedia: <Paperclip size={15} />,
+  checkbox: <SquareCheck size={15} />,
+  url: <Link size={15} />,
+  phone: <Phone size={15} />,
+  email: <Mail size={15} />,
+  relation: <ArrowUpRight size={15} />,
+  rollup: <Sigma size={15} />,
+  formula: <Sigma size={15} />,
+  button: <MousePointer size={15} />,
+  id: <Hash size={15} />,
+  place: <MapPin size={15} />,
+  createdTime: <Clock size={15} />,
+  lastEditedTime: <Clock size={15} />,
+  createdBy: <User size={15} />,
+  lastEditedBy: <User size={15} />,
 };
+
+export const TITLE_COLUMN_ICON: React.ReactNode = <CaseSensitive size={16} />;
 
 /** Footer Calculate labels (help-sourced order/behaviour; visible text uppercased by CSS).
  *  Observed in reference: countAll→COUNT, sum→SUM. Other labels pending /reference (REVIEW.md). */

@@ -65,12 +65,16 @@ test('block handle menu opens with the full Notion action set and runs every act
       return detail.blocks[0]?.data;
     })).toMatchObject({ textColor: 'red', backgroundColor: 'blue' });
 
-    // Move Up on the first block is a silent no-op (no error toast).
+    // Move to opens the clean hierarchical Move page to... card (no Top/Up/Down/Bottom clutter).
     await openHandleMenu(page);
     await menu.getByText('Move to', { exact: true }).click();
     const moveSubmenu = page.locator('.notion-move-submenu');
     await expect(moveSubmenu).toBeVisible();
-    await moveSubmenu.getByText('Up', { exact: true }).click();
+    await expect(moveSubmenu.getByPlaceholder('Move page to...')).toBeVisible();
+    await expect(moveSubmenu.getByText('Within this page', { exact: true })).toHaveCount(0);
+    await expect(moveSubmenu.getByRole('menuitem', { name: 'Up', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await expect(page.locator('.toast.error')).toHaveCount(0);
 
     // Turn into -> Heading 1.
@@ -160,12 +164,10 @@ test('grip menu anchors to the handle rect, flyouts sit beside items, footer sta
       await expect(menu).toBeVisible();
       await page.waitForTimeout(180);
       const menuRect = (await menu.boundingBox())!;
-      const sidebarRect = (await page.locator('.sidebar').boundingBox())!;
-      const sidebarSearch = await page.locator('.sidebar-search, .sidebar-header').first().boundingBox();
-      expect(menuRect.x, `menu right of grip at ${width}`).toBeGreaterThanOrEqual(gripRect.x + gripRect.width - 4);
+      // Notion placement: opens cleanly to the LEFT of the grip dots at desktop widths.
+      expect(menuRect.x + menuRect.width, `menu left of grip at ${width}`).toBeLessThanOrEqual(gripRect.x + 8);
+      expect(menuRect.x, `menu stays inside viewport at ${width}`).toBeGreaterThanOrEqual(0);
       expect(Math.abs(menuRect.y - gripRect.y), `menu aligned with grip at ${width}`).toBeLessThanOrEqual(10);
-      expect(menuRect.x, `menu outside sidebar at ${width}`).toBeGreaterThan(sidebarRect.x + sidebarRect.width);
-      if (sidebarSearch) expect(menuRect.x).toBeGreaterThan(sidebarSearch.x + sidebarSearch.width);
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
     }
@@ -252,14 +254,14 @@ test('target block highlights while open and callout Edit icon persists', async 
     await page.keyboard.press('Escape');
     await expect.poll(() => targetBlock.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 
-    // Collapsed sidebar: the menu still anchors to the grip and never overlaps the sidebar.
+    // Collapsed sidebar: the menu still anchors to the grip without clipping off-screen.
     await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
     await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
     await page.locator('.bn-inline-content').first().hover();
     const gripCollapsed = (await page.locator('.bn-side-menu .bn-button').last().boundingBox())!;
     await page.locator('.bn-side-menu .bn-button').last().click();
     const menuCollapsed = (await page.locator('.notion-block-menu').boundingBox())!;
-    expect(menuCollapsed.x).toBeGreaterThanOrEqual(gripCollapsed.x + gripCollapsed.width - 4);
+    expect(menuCollapsed.x).toBeGreaterThanOrEqual(0);
     expect(Math.abs(menuCollapsed.y - gripCollapsed.y)).toBeLessThanOrEqual(10);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click();

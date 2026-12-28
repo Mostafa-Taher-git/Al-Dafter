@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { ASSET_CHUNK_BASE64_MAX, MAX_ATTACHMENT_CHUNKS, MAX_ATTACHMENT_SIZE } from '../asset-limits.js';
 import { htmlToPlainText, normalizeSearch, sanitizeContent } from '../content.js';
+import { sanitizeIconValue } from '../emoji-filter.js';
+import { VALID_DATE_FORMATS, VALID_NUMBER_FORMATS, VALID_OPTION_COLORS } from '../property-format.js';
 import type {
   BlockKind,
   BlockMoveOptions,
@@ -540,15 +542,65 @@ export function normalizeDatabaseColumns(value: unknown, strict = true): Databas
     const options = Array.isArray(column.options)
       ? column.options.filter((option): option is string => typeof option === 'string' && Boolean(option.trim())).map((option) => option.trim().slice(0, 100)).slice(0, 50)
       : undefined;
-    const format = column.format === 'percent' || column.format === 'currency' || column.format === 'number' ? column.format : undefined;
+    const rawIcon = typeof column.icon === 'string' ? sanitizeIconValue(column.icon.trim()).slice(0, 80) : '';
+    const description = typeof column.description === 'string' && column.description.trim()
+      ? column.description.trim().slice(0, 500)
+      : undefined;
+    let optionColors: Record<string, NonNullable<DatabaseColumn['barColor']>> | undefined;
+    if (column.optionColors && typeof column.optionColors === 'object' && !Array.isArray(column.optionColors)) {
+      const cleaned: Record<string, NonNullable<DatabaseColumn['barColor']>> = {};
+      for (const [k, v] of Object.entries(column.optionColors).slice(0, 60)) {
+        if (typeof k === 'string' && k.trim() && typeof v === 'string' && VALID_OPTION_COLORS.has(v)) {
+          cleaned[k.trim().slice(0, 100)] = v as NonNullable<DatabaseColumn['barColor']>;
+        }
+      }
+      if (Object.keys(cleaned).length > 0) optionColors = cleaned;
+    }
+    const optionSort = column.optionSort === 'manual' || column.optionSort === 'asc' || column.optionSort === 'desc'
+      ? column.optionSort
+      : undefined;
+    const format = typeof column.format === 'string' && VALID_NUMBER_FORMATS.has(column.format)
+      ? (column.format as DatabaseColumn['format'])
+      : undefined;
+    const decimalPlaces = typeof column.decimalPlaces === 'number' && Number.isInteger(column.decimalPlaces)
+      && column.decimalPlaces >= 0 && column.decimalPlaces <= 4
+      ? column.decimalPlaces
+      : undefined;
+    const showAs = column.showAs === 'number' || column.showAs === 'bar' || column.showAs === 'ring'
+      ? column.showAs
+      : undefined;
+    const barColor = typeof column.barColor === 'string' && VALID_OPTION_COLORS.has(column.barColor)
+      ? (column.barColor as DatabaseColumn['barColor'])
+      : undefined;
+    const barDivideBy = typeof column.barDivideBy === 'number' && Number.isFinite(column.barDivideBy) && column.barDivideBy > 0
+      ? Math.min(1_000_000_000, column.barDivideBy)
+      : undefined;
+    const barShowNumber = typeof column.barShowNumber === 'boolean' ? column.barShowNumber : undefined;
+    const dateFormat = typeof column.dateFormat === 'string' && VALID_DATE_FORMATS.has(column.dateFormat)
+      ? (column.dateFormat as DatabaseColumn['dateFormat'])
+      : undefined;
+    const timeFormat = column.timeFormat === '12h' || column.timeFormat === '24h' ? column.timeFormat : undefined;
+    const wrap = typeof column.wrap === 'boolean' ? column.wrap : undefined;
     const fallback = column.default;
     const fallbackValue = typeof fallback === 'string' ? fallback.slice(0, 500) : typeof fallback === 'number' && Number.isFinite(fallback) ? fallback : typeof fallback === 'boolean' ? fallback : undefined;
     columns.push({
       id: column.id.slice(0, 200),
       name: column.name.trim().slice(0, 200),
       type: column.type,
+      ...(rawIcon ? { icon: rawIcon } : {}),
+      ...(description ? { description } : {}),
       ...(options ? { options } : {}),
+      ...(optionColors ? { optionColors } : {}),
+      ...(optionSort ? { optionSort } : {}),
       ...(format ? { format } : {}),
+      ...(decimalPlaces !== undefined ? { decimalPlaces } : {}),
+      ...(showAs ? { showAs } : {}),
+      ...(barColor ? { barColor } : {}),
+      ...(barDivideBy !== undefined ? { barDivideBy } : {}),
+      ...(barShowNumber !== undefined ? { barShowNumber } : {}),
+      ...(dateFormat ? { dateFormat } : {}),
+      ...(timeFormat ? { timeFormat } : {}),
+      ...(wrap !== undefined ? { wrap } : {}),
       ...(fallbackValue !== undefined ? { default: fallbackValue } : {}),
       width: typeof column.width === 'number' && Number.isFinite(column.width)
         ? Math.max(80, Math.min(600, column.width))

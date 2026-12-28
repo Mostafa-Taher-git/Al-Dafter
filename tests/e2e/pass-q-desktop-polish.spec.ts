@@ -209,7 +209,7 @@ test('Pass Q desktop: code block language & copy, non-destructive grip families,
     expect(labels.join('|')).toContain('Rename');
     expect(labels.join('|')).not.toContain('Turn into');
     await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Rename/ }).click();
-    const ttTitleInput = page.locator(`.bn-block-outer[data-id="${ids.textTable}"] .text-table-name-input`);
+    const ttTitleInput = page.locator('.notion-rename-popover .notion-rename-input');
     await expect(ttTitleInput).toBeFocused();
     await page.keyboard.press('Escape');
 

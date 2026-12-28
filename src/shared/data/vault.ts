@@ -950,6 +950,36 @@ export class Vault {
     });
   }
 
+  reorderDatabaseRows(databaseId: string, orderedRowIds: string[]): void {
+    if (!Array.isArray(orderedRowIds)) {
+      throw new VaultError('validation', 'Ordered row ids must be an array.');
+    }
+    this.transaction(() => {
+      const db = this.db.prepare('SELECT id FROM databases WHERE id = ?').get(databaseId);
+      if (!db) throw new VaultError('not_found', `Database ${databaseId} was not found.`);
+      const existing = this.db.prepare(
+        'SELECT id FROM database_rows WHERE database_id = ? ORDER BY position, created_at',
+      ).all(databaseId).map((row) => asRow<{ id: string }>(row).id);
+      const existingSet = new Set(existing);
+      const seen = new Set<string>();
+      const finalOrder: string[] = [];
+      for (const id of orderedRowIds) {
+        if (typeof id === 'string' && existingSet.has(id) && !seen.has(id)) {
+          seen.add(id);
+          finalOrder.push(id);
+        }
+      }
+      for (const id of existing) {
+        if (!seen.has(id)) finalOrder.push(id);
+      }
+      const now = Date.now();
+      const stmt = this.db.prepare('UPDATE database_rows SET position = ?, updated_at = ? WHERE id = ? AND database_id = ?');
+      finalOrder.forEach((rowId, index) => {
+        stmt.run(index, now, rowId, databaseId);
+      });
+    });
+  }
+
   deleteDatabaseRow(id: string): void {
     this.transaction(() => {
       const row = asRow<DataRow | undefined>(this.db.prepare('SELECT * FROM database_rows WHERE id = ?').get(id));

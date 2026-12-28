@@ -390,3 +390,168 @@ html[data-mobile='true'] .doc-file-inline-title { min-width: 120px; }
 @media (max-height: 520px) {
   html[data-mobile='true'] .settings-modal { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
 }
+
+/* ---------- v0.21.0: Mobile Touch Sheets for Property Menu, Row Menu, Rename & Move To ---------- */
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet,
+html[data-mobile='true'] .notion-row-menu.is-mobile-sheet,
+html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet,
+html[data-mobile='true'] .database-title-menu.is-mobile-sheet,
+html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet,
+html[data-mobile='true'] .notion-move-popover.is-mobile-sheet,
+html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet,
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet {
+  width: min(560px, calc(100vw - 16px));
+  max-height: min(76dvh, calc(var(--vvh, 100dvh) - 48px));
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+}
+/* Lift IME-active sheets above the software keyboard in non-adjustResize Mode B WebViews (--kb-inset is 0px on Android adjustResize). */
+html[data-mobile='true'].is-ime-open .is-mobile-sheet {
+  bottom: calc(var(--kb-inset, 0px) + 8px) !important;
+  max-height: calc(var(--vvh, 100dvh) - 16px) !important;
+}
+html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet {
+  bottom: calc(var(--kb-inset, 0px) + 10px) !important;
+  max-height: min(46dvh, calc(var(--vvh, 100dvh) - 24px)) !important;
+}
+html[data-mobile='true'] .notion-move-popover.is-mobile-sheet,
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet {
+  bottom: calc(var(--kb-inset, 0px) + 8px) !important;
+  max-height: min(76dvh, calc(var(--vvh, 100dvh) - 24px)) !important;
+}
+html[data-mobile='true'] .mobile-sheet-backdrop ~ .mobile-sheet-backdrop {
+  background: rgb(0 0 0 / 22%);
+}
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-item,
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-edit-select-row,
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-dropdown-item,
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-color-row,
+html[data-mobile='true'] .notion-row-menu.is-mobile-sheet .notion-block-menu-item,
+html[data-mobile='true'] .text-table-row-menu.is-mobile-sheet .notion-block-menu-item,
+html[data-mobile='true'] .database-title-menu.is-mobile-sheet .notion-block-menu-item,
+html[data-mobile='true'] .text-table-menu-popover.is-mobile-sheet .notion-block-menu-item,
+html[data-mobile='true'] .notion-move-popover.is-mobile-sheet .notion-move-row-btn,
+html[data-mobile='true'] .prop-mobile-inline-sub .notion-move-row-btn {
+  min-height: 44px;
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 14.5px;
+}
+html[data-mobile='true'] .notion-move-caret {
+  flex: 0 0 36px;
+  min-width: 36px;
+  min-height: 36px;
+  width: 36px;
+  height: 36px;
+}
+html[data-mobile='true'] .notion-move-caret-spacer {
+  flex: 0 0 36px;
+  width: 36px;
+}
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-header-bar { padding: 4px 6px; }
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-icon-btn,
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-info-btn,
+html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet .notion-rename-icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
+}
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-option-more-btn {
+  flex: 0 0 36px;
+  min-width: 36px;
+  min-height: 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  align-self: center;
+}
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-menu-name-input,
+html[data-mobile='true'] .notion-prop-menu.is-mobile-sheet .prop-option-create-input,
+html[data-mobile='true'] .notion-rename-popover.is-mobile-sheet .notion-rename-input,
+html[data-mobile='true'] .notion-move-popover.is-mobile-sheet .notion-move-search-wrap,
+html[data-mobile='true'] .prop-mobile-inline-sub .notion-move-search-wrap {
+  min-height: 42px;
+  font-size: 15px;
+}
+html[data-mobile='true'] .prop-bar-setting-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+html[data-mobile='true'] .prop-bar-color-dots {
+  gap: 2px;
+}
+html[data-mobile='true'] .prop-bar-color-dot {
+  width: 36px;
+  height: 36px;
+}
+html[data-mobile='true'] .prop-bar-color-swatch {
+  width: 18px;
+  height: 18px;
+}
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-search {
+  height: 44px;
+}
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-shuffle,
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-clear {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+}
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-remove {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 40px;
+}
+html[data-mobile='true'] .prop-icon-picker.is-mobile-sheet .prop-icon-picker-cat {
+  flex: 1 1 0;
+  width: auto;
+  min-height: 44px;
+  height: 44px;
+}
+/* Hide desktop hover row-actions pill on mobile so it never leaks over scrolled table cells. */
+html[data-mobile='true'] .data-table .row-actions {
+  display: none !important;
+}
+/* Stack Bar value above a sleek full-width bar on mobile so large currencies never clip in narrow columns. */
+html[data-mobile='true'] .database-number-visual {
+  font-size: 12.5px;
+}
+html[data-mobile='true'] .database-number-visual.is-bar {
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: auto;
+  min-height: 34px;
+  padding: 3px 6px;
+}
+html[data-mobile='true'] .database-number-visual.is-bar .database-number-visual-label {
+  max-width: 100%;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+html[data-mobile='true'] .database-number-visual.is-bar .database-number-bar-track {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 0 4px;
+  height: 4px;
+}
+html[data-mobile='true'] .table-mobile-row-menu-btn {
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+}

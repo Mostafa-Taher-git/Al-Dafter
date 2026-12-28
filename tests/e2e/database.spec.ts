@@ -345,11 +345,16 @@ test('edits database property types and resizes columns with theme-aware styles'
     await page.getByRole('button', { name: 'Add property', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Property settings' });
     await editor.getByLabel('Property name').fill('Priority');
-    await selectOption(editor.getByLabel('Property type'), 'select');
-    await editor.getByLabel('New option name').fill('High');
-    await editor.getByRole('button', { name: 'Add option', exact: true }).click();
-    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await editor.getByRole('button', { name: 'Select', exact: true }).click();
     await expect(page.locator('.data-table th').getByRole('button', { name: 'Priority', exact: true })).toBeVisible();
+    // Add the High option via Notion's Edit property flyout
+    await page.locator('.data-table th').getByRole('button', { name: 'Priority', exact: true }).click();
+    await page.getByRole('menu', { name: 'Priority property menu' }).getByRole('menuitem', { name: 'Edit property' }).click();
+    const editFlyout = page.getByRole('dialog', { name: 'Edit Priority property' });
+    await editFlyout.getByLabel('New option name').fill('High');
+    await editFlyout.getByLabel('New option name').press('Enter');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     const priorityCell = page.locator('.data-table tbody tr').first().locator('.database-status[aria-label="Priority"]');
     await priorityCell.click();
     await page.getByRole('option', { name: 'High', exact: true }).click();
@@ -384,7 +389,7 @@ test('edits database property types and resizes columns with theme-aware styles'
       if (!box) return false;
       return box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844;
     }).toBe(true);
-    expect(await lightEditor.locator('label').first().evaluate((element) => getComputedStyle(element).color)).toBe('rgb(111, 108, 103)');
+    expect(await lightEditor.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
     await lightEditor.getByRole('button', { name: 'Close property settings', exact: true }).click();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.evaluate(async () => {

@@ -172,12 +172,13 @@ test('Delete property shows the confirm dialog (copy per walkthrough; geometry P
 
     const headersBefore = await page.locator('.data-table th').count();
     await page.locator('.data-table th .database-property').filter({ hasText: 'Status' }).click();
-    await expect(page.getByRole('dialog', { name: 'Property settings' })).toBeVisible();
-    await page.getByRole('button', { name: 'Delete property' }).click();
+    const propMenu = page.getByRole('menu', { name: 'Status property menu' });
+    await expect(propMenu).toBeVisible();
+    await propMenu.getByRole('menuitem', { name: 'Delete property', exact: true }).click();
 
     const confirm = page.getByRole('alertdialog');
     await expect(confirm).toBeVisible();
-    await expect(confirm).toContainText('Delete this property for everyone on Sprint 5 DB?');
+    await expect(confirm).toContainText('Delete "Status" from Sprint 5 DB?');
     await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeVisible();
     await expect(confirm.getByRole('button', { name: 'Delete' })).toBeVisible();
 
@@ -187,9 +188,9 @@ test('Delete property shows the confirm dialog (copy per walkthrough; geometry P
     await expect(page.locator('.data-table th')).toHaveCount(headersBefore);
 
     // Delete removes it (mutation is async - assert with retry). The property
-    // editor stays open behind the confirm dialog after Cancel.
-    await expect(page.getByRole('button', { name: 'Delete property' })).toBeVisible();
-    await page.getByRole('button', { name: 'Delete property' }).click();
+    // menu stays open behind the confirm dialog after Cancel.
+    await expect(propMenu.getByRole('menuitem', { name: 'Delete property', exact: true })).toBeVisible();
+    await propMenu.getByRole('menuitem', { name: 'Delete property', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByRole('alertdialog')).toBeHidden();
     await expect(page.locator('.data-table th')).toHaveCount(headersBefore - 1);

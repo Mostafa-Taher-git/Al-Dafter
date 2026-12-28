@@ -162,11 +162,11 @@ test('Text Table: typed columns, Excel-like editing, Calculate Sum, persistence 
 
     await table.getByLabel('Name cell').first().fill('Alpha row');
     await table.getByRole('button', { name: 'Add column' }).click();
-    // Column settings portal to <body> (Pass P: no clipping inside the scroll container).
-    const columnMenu = page.locator('.text-table-column-menu');
+    // Column creation portals to <body> using the unified Notion New Property picker (Pass P + v0.21.0).
+    const columnMenu = page.locator('.notion-prop-add-popover');
     await expect(columnMenu).toBeVisible();
-    await columnMenu.getByLabel('Column name').fill('Score');
-    await selectOption(columnMenu.getByLabel('Column type'), 'number');
+    await columnMenu.getByLabel('Property name').fill('Score');
+    await columnMenu.getByRole('button', { name: 'Number', exact: true }).click();
     await expect(table.getByRole('button', { name: 'Edit Score' })).toBeVisible();
     const scoreCells = table.getByLabel('Score cell');
     await scoreCells.nth(0).fill('10');

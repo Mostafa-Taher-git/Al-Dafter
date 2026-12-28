@@ -1,6 +1,6 @@
 # AL-Dafter
 
-**Status: Public Beta (`v0.20.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
+**Status: Public Beta (`v0.21.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
 
 AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
 
@@ -16,7 +16,9 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 | --- | --- | --- |
 | ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
 
-## Highlights (`v0.20.0` — Public Beta)
+## Highlights (`v0.21.0` — Public Beta)
+
+- **Notion 1:1 Database, Table, EX Table & Unified Menu Parity:** Left-anchored grip menus (`⋮⋮`) with full-target translucent blue highlights and signature blue submenu chevrons (`>`), distinct floating `[Icon | Title]` Rename popovers, searchable hierarchical `Move page to...` pickers, shared Column Property Menus across Databases & EX Tables (monochrome Property Icon Picker, 10 Notion option colors + draggable option sorting, 17 currency/number formats, live `Number / Bar / Ring` cells, formatted `Calculate` footers, Date formats, Freeze/Wrap/Insert/Duplicate), desktop row hover gutters with persisted vertical drag-and-drop row reordering, mobile long-press row menus + `44px` bottom sheets, and a permanent cross-drive Windows NSIS installer update fix.
 
 - **Hardened Local-First Security & Privacy:** Section password locks (PBKDF2-SHA256) are enforced across both the UI and all 24 local MCP server tools; Electron runs default-deny media/geolocation permission handlers, strict IPC sender origin checks, allowlisted embed anti-framing, sandboxed iframes, `javascript: false` PDF print rendering, and SSRF pinned-IP `net.BlockList` validation (blocking IPv4-mapped IPv6 hex bypasses & DNS rebinding). `npm audit` passes with **0 vulnerabilities**.
 - **Chunked State-Vector Encrypted P2P Sync:** Direct WebRTC DataChannel sync with AES-256-GCM binary encryption, 16 KB chunked framing + `bufferedAmount` backpressure (large 300+ KB syncs never trip SCTP limits), stateful `HELLO_SV` → `DELTA` catch-up across reconnects, lazy-loaded sync bundle, configurable custom Signaling & STUN/TURN servers, and deterministic starter-workspace IDs (zero duplicate pages on pairing).

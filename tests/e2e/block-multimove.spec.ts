@@ -9,21 +9,23 @@ function collectErrors(page: Page): string[] {
 }
 
 interface Seeded {
-  pageId: string;
-  ids: Record<'A' | 'B' | 'C' | 'D' | 'E', string>;
+  sourceId: string;
+  targetId: string;
+  nestedParentId: string;
+  nestedChildId: string;
 }
 
-async function seedFiveBlocks(page: Page, title: string): Promise<Seeded> {
-  return page.evaluate(async (name) => {
-    const detail = await window.alDafter.pages.create({ title: name, parentId: null });
-    const created = detail.page ?? detail;
-    const ids = {} as Record<'A' | 'B' | 'C' | 'D' | 'E', string>;
+async function seedPages(page: Page, prefix: string): Promise<Seeded> {
+  return page.evaluate(async (label) => {
+    const source = (await window.alDafter.pages.create({ title: `${label} Source`, parentId: null })).page;
+    const target = (await window.alDafter.pages.create({ title: `${label} Target`, parentId: null })).page;
+    const nestedParent = (await window.alDafter.pages.create({ title: `${label} Folder`, parentId: null })).page;
+    const nestedChild = (await window.alDafter.pages.create({ title: `${label} Nested`, parentId: nestedParent.id })).page;
     for (const letter of ['A', 'B', 'C', 'D', 'E'] as const) {
-      const [row] = await window.alDafter.blocks.insert(created.id, [{ kind: 'paragraph', content: `Block ${letter}`, data: {} }]);
-      ids[letter] = row.id;
+      await window.alDafter.blocks.insert(source.id, [{ kind: 'paragraph', content: `Block ${letter}`, data: {} }]);
     }
-    return { pageId: created.id, ids };
-  }, title);
+    return { sourceId: source.id, targetId: target.id, nestedParentId: nestedParent.id, nestedChildId: nestedChild.id };
+  }, prefix);
 }
 
 async function openPage(page: Page, pageId: string): Promise<void> {
@@ -34,16 +36,13 @@ async function openPage(page: Page, pageId: string): Promise<void> {
   await expect(page.locator('.bn-block-outer').first()).toBeVisible();
 }
 
-async function storedOrder(page: Page, pageId: string): Promise<string[]> {
+async function storedTexts(page: Page, pageId: string): Promise<string[]> {
   return page.evaluate(async (id) => {
     const detail = await window.alDafter.pages.get(id);
-    return detail.blocks.map((block) => (block.content ?? '').replace(/<[^>]*>/g, '').trim().replace(/^Block\s+/, ''));
+    return detail.blocks
+      .map((block) => (block.content ?? '').replace(/<[^>]*>/g, '').trim())
+      .filter(Boolean);
   }, pageId);
-}
-
-async function domOrder(page: Page): Promise<string[]> {
-  return page.locator('.bn-block-outer').evaluateAll((elements) => elements
-    .map((element) => (element.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/^Block\s+/, '')));
 }
 
 async function openGripMenu(page: Page, blockIndex: number): Promise<void> {
@@ -52,32 +51,7 @@ async function openGripMenu(page: Page, blockIndex: number): Promise<void> {
   await expect(page.locator('.notion-block-menu')).toBeVisible();
 }
 
-async function pickMoveTo(page: Page, action: 'Top' | 'Up' | 'Down' | 'Bottom'): Promise<void> {
-  await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Move to/ }).hover();
-  const submenu = page.locator('.notion-move-submenu');
-  await expect(submenu).toBeVisible();
-  await submenu.getByRole('menuitem', { name: new RegExp(`^${action}$`) }).click();
-  await expect(page.locator('.notion-block-menu')).toHaveCount(0);
-}
-
-/** Selects a contiguous run of blocks and moves it with the grip menu. */
-async function moveRange(page: Page, pageId: string, firstIndex: number, lastIndex: number, action: 'Top' | 'Up' | 'Down' | 'Bottom'): Promise<void> {
-  await page.locator('.bn-inline-content').nth(firstIndex).click();
-  await page.keyboard.down('Shift');
-  await page.locator('.bn-inline-content').nth(lastIndex).click();
-  await page.keyboard.up('Shift');
-  await openGripMenu(page, firstIndex);
-  await pickMoveTo(page, action);
-  await expect.poll(() => storedOrder(page, pageId)).not.toEqual(['A', 'B', 'C', 'D', 'E']);
-}
-
-async function moveSingle(page: Page, pageId: string, blockIndex: number, action: 'Top' | 'Bottom'): Promise<void> {
-  await page.locator('.bn-inline-content').nth(blockIndex).click();
-  await openGripMenu(page, blockIndex);
-  await pickMoveTo(page, action);
-}
-
-test('multi-block Move to Top keeps the selection order and persists', async () => {
+test('multi-block Move to transfers selected blocks in order to another page via hierarchical picker (and removes legacy Up/Down/Top/Bottom)', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-multimove-'));
   let app: ElectronApplication | undefined;
   try {
@@ -87,16 +61,35 @@ test('multi-block Move to Top keeps the selection order and persists', async () 
     const errors = collectErrors(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.waitForSelector('.app-shell');
-    const seeded = await seedFiveBlocks(page, 'Move top');
-    await openPage(page, seeded.pageId);
+    const seeded = await seedPages(page, 'MultiMove');
+    await openPage(page, seeded.sourceId);
 
-    await moveRange(page, seeded.pageId, 1, 3, 'Top');
-    await expect.poll(() => storedOrder(page, seeded.pageId)).toEqual(['B', 'C', 'D', 'A', 'E']);
+    // Select contiguous blocks B, C, D and open Move to
+    await page.locator('.bn-inline-content').nth(1).click();
+    await page.keyboard.down('Shift');
+    await page.locator('.bn-inline-content').nth(3).click();
+    await page.keyboard.up('Shift');
+    await openGripMenu(page, 1);
 
-    // Reload proves the persisted positions, not just the mounted document.
-    await openPage(page, seeded.pageId);
-    await expect.poll(() => domOrder(page)).toEqual(['B', 'C', 'D', 'A', 'E']);
-    expect(await storedOrder(page, seeded.pageId)).toEqual(['B', 'C', 'D', 'A', 'E']);
+    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
+    const moveMenu = page.locator('.notion-move-submenu');
+    await expect(moveMenu).toBeVisible();
+
+    // Legacy within-page Top/Up/Down/Bottom items are permanently gone (drag-and-drop handles within-page reorder).
+    await expect(moveMenu.getByText('Within this page')).toHaveCount(0);
+    await expect(moveMenu.getByRole('menuitem', { name: /^Top$|^Bottom$|^Up$|^Down$/ })).toHaveCount(0);
+
+    // Search and move selected blocks to Target page
+    await moveMenu.locator('.notion-move-search-input').fill('MultiMove Target');
+    await moveMenu.getByRole('menuitem', { name: /MultiMove Target/ }).click();
+    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
+
+    await expect.poll(() => storedTexts(page, seeded.sourceId)).toEqual(['Block A', 'Block E']);
+    await expect.poll(() => storedTexts(page, seeded.targetId)).toEqual(['Block B', 'Block C', 'Block D']);
+
+    // Reload proves persistence on both source and destination pages.
+    await openPage(page, seeded.targetId);
+    expect(await storedTexts(page, seeded.targetId)).toEqual(['Block B', 'Block C', 'Block D']);
     expect(errors).toEqual([]);
   } finally {
     await app?.close();
@@ -104,8 +97,8 @@ test('multi-block Move to Top keeps the selection order and persists', async () 
   }
 });
 
-test('multi-block Move to Bottom keeps the selection order and persists', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-multimove-'));
+test('single-block Move to expands nested folder tree and moves block to nested subpage', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-multimove-nested-'));
   let app: ElectronApplication | undefined;
   try {
     const launched = await launch(dataDir);
@@ -114,70 +107,21 @@ test('multi-block Move to Bottom keeps the selection order and persists', async 
     const errors = collectErrors(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.waitForSelector('.app-shell');
-    const seeded = await seedFiveBlocks(page, 'Move bottom');
-    await openPage(page, seeded.pageId);
+    const seeded = await seedPages(page, 'NestedMove');
+    await openPage(page, seeded.sourceId);
 
-    await moveRange(page, seeded.pageId, 1, 3, 'Bottom');
-    await expect.poll(() => storedOrder(page, seeded.pageId)).toEqual(['A', 'E', 'B', 'C', 'D']);
+    await page.locator('.bn-inline-content').nth(4).click();
+    await openGripMenu(page, 4);
+    await page.locator('.notion-block-menu').getByRole('menuitem', { name: /Move to/ }).click();
+    const moveMenu = page.locator('.notion-move-submenu');
+    await expect(moveMenu).toBeVisible();
 
-    await openPage(page, seeded.pageId);
-    await expect.poll(() => domOrder(page)).toEqual(['A', 'E', 'B', 'C', 'D']);
-    expect(errors).toEqual([]);
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
+    await moveMenu.getByRole('button', { name: 'Expand NestedMove Folder' }).click();
+    await moveMenu.getByRole('menuitem', { name: /NestedMove Nested/ }).click();
+    await expect(page.locator('.notion-block-menu')).toHaveCount(0);
 
-test('multi-block Move up and Move down shift the run by one slot', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-multimove-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    const errors = collectErrors(page);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.waitForSelector('.app-shell');
-    const up = await seedFiveBlocks(page, 'Move up');
-    const down = await seedFiveBlocks(page, 'Move down');
-
-    await openPage(page, up.pageId);
-    await moveRange(page, up.pageId, 1, 3, 'Up');
-    await expect.poll(() => storedOrder(page, up.pageId)).toEqual(['B', 'C', 'D', 'A', 'E']);
-
-    await openPage(page, down.pageId);
-    await moveRange(page, down.pageId, 1, 3, 'Down');
-    await expect.poll(() => storedOrder(page, down.pageId)).toEqual(['A', 'E', 'B', 'C', 'D']);
-    expect(errors).toEqual([]);
-  } finally {
-    await app?.close();
-    removeTestDir(dataDir);
-  }
-});
-
-test('single-block Move to Top and Bottom anchor on the first and last block', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-multimove-'));
-  let app: ElectronApplication | undefined;
-  try {
-    const launched = await launch(dataDir);
-    app = launched.app;
-    const page = launched.page;
-    const errors = collectErrors(page);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.waitForSelector('.app-shell');
-    const seeded = await seedFiveBlocks(page, 'Move single');
-    await openPage(page, seeded.pageId);
-
-    // E to the top, then A to the bottom of the new order (E A B C D).
-    await moveSingle(page, seeded.pageId, 4, 'Top');
-    await expect.poll(() => storedOrder(page, seeded.pageId)).toEqual(['E', 'A', 'B', 'C', 'D']);
-
-    await moveSingle(page, seeded.pageId, 1, 'Bottom');
-    await expect.poll(() => storedOrder(page, seeded.pageId)).toEqual(['E', 'B', 'C', 'D', 'A']);
-
-    await openPage(page, seeded.pageId);
-    await expect.poll(() => domOrder(page)).toEqual(['E', 'B', 'C', 'D', 'A']);
+    await expect.poll(() => storedTexts(page, seeded.sourceId)).toEqual(['Block A', 'Block B', 'Block C', 'Block D']);
+    await expect.poll(() => storedTexts(page, seeded.nestedChildId)).toEqual(['Block E']);
     expect(errors).toEqual([]);
   } finally {
     await app?.close();

@@ -11,33 +11,29 @@ import {
 } from '@tanstack/react-table';
 import type { CellContext, ColumnDef, ColumnOrderState, ColumnSizingState, HeaderContext, RowSelectionState, VisibilityState } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, Copy, MoreHorizontal, PanelRightOpen, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Copy, GripVertical, MoreHorizontal, PanelRightOpen, Plus, Trash2 } from 'lucide-react';
 import type {
-  CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseRowRecord,
+  CellValue, DatabaseAggregation, DatabaseColumn, DatabaseDetail, DatabaseRowRecord, DatabaseSort,
 } from '../../../shared/types.js';
 import { aggregateRows } from '../../../shared/database-query.js';
 import { DatabaseCell } from '../database-cells';
 import { PageIcon } from '../PageIcon';
-import { NotionPopover } from '../RadixUI';
+import { NotionPopover, NotionTooltip } from '../RadixUI';
 import { NotionSelect } from '../NotionSelect';
 import { useMobilePlatform } from '../../viewport';
 import {
-  CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, columnWidth, readOnlyCellValue,
+  CALC_LABELS, COLUMN_TYPE_ICONS, READ_ONLY_PROPERTY_TYPES, TITLE_COLUMN_ICON, columnWidth, readOnlyCellValue,
 } from '../database-shared';
 import type { SavedDatabaseView } from '../database-shared';
 import type { SubitemRowMeta, SubitemSettings } from '../subitems';
 import { subitemDisplayFor } from '../subitems';
 import type { DatabaseRowGroup, LayoutPropertyRule } from './database-types';
+import { DatabaseRowMenu } from './DatabaseRowMenu';
+import { PropertyIconGlyph } from './PropertyIconPicker';
 
 const SELECT_COLUMN_ID = '__select';
 const TRAILING_COLUMN_ID = '__trailing';
 
-/**
- * Stable component types for TanStack cells/headers. `flexRender` treats any
- * function as a component type, so an inline `cell: () => ...` would remount the
- * whole cell subtree (losing drafts) whenever column defs are rebuilt. These
- * module-level components read the live renderers from the table `meta`.
- */
 interface TableEngineMeta {
   renderCell: (row: DatabaseRowRecord, columnId: string) => React.ReactNode;
   renderHeader: (columnId: string) => React.ReactNode;
@@ -69,23 +65,10 @@ export interface BulkEditState {
   onDuplicateSelected: () => void;
 }
 
-/** Small type glyph shown on a bulk-edit property chip. */
-function bulkPropertyGlyph(type: string): string {
-  switch (type) {
-    case 'number': return '#';
-    case 'select': case 'status': return '⊙';
-    case 'multiSelect': return '☰';
-    case 'date': case 'createdTime': case 'lastEditedTime': return '📅';
-    case 'checkbox': return '☑';
-    case 'url': return '🔗';
-    case 'email': return '✉';
-    case 'person': case 'createdBy': case 'lastEditedBy': return '👤';
-    case 'filesMedia': return '▣';
-    case 'formula': return 'ƒ';
-    case 'relation': return '↔';
-    case 'rollup': return 'Σ';
-    default: return 'Aa';
-  }
+function bulkPropertyGlyph(column: DatabaseColumn): React.ReactNode {
+  const custom = PropertyIconGlyph({ icon: column.icon, size: 13 });
+  if (custom) return custom;
+  return COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text;
 }
 
 export interface DatabaseTableViewProps {
@@ -101,6 +84,7 @@ export interface DatabaseTableViewProps {
   showPageIcon: boolean;
   frozenIds: ReadonlySet<string>;
   frozenLeft: ReadonlyMap<string, number>;
+  activeSorts?: DatabaseSort[];
   layoutRules: Map<string, LayoutPropertyRule>;
   subitemMeta: Map<string, SubitemRowMeta>;
   subitems: SubitemSettings;
@@ -114,6 +98,7 @@ export interface DatabaseTableViewProps {
   onBulkSelectedChange: (next: ReadonlySet<string>) => void;
   bulkEdit: BulkEditState;
   titleColumn?: DatabaseColumn;
+  profileName?: string;
   showSubitemCount: boolean;
   onToggleSubitemCollapse: (rowId: string) => void;
   onOpenRow: (row: DatabaseRowRecord) => void;
@@ -124,6 +109,13 @@ export interface DatabaseTableViewProps {
   onAddOption: (columnId: string, option: string) => Promise<void>;
   onResizeColumn: (columnId: string, width: number) => Promise<void>;
   onReorderColumns: (activeId: string, overId: string) => Promise<void>;
+  onReorderRows?: (activeRowId: string, targetRowId: string, place: 'before' | 'after') => Promise<void>;
+  onAddRowAfter?: (afterRowId: string) => Promise<void>;
+  onDuplicateRow?: (row: DatabaseRowRecord) => Promise<void>;
+  onDeleteRow?: (rowId: string) => Promise<void>;
+  onUpdateRowIcon?: (row: DatabaseRowRecord, icon: string) => Promise<void>;
+  onMovedRow?: () => Promise<void>;
+  onError?: (message: string) => void;
   onOpenPropertyEditor: (column: DatabaseColumn | null, element: HTMLElement) => void;
   onOpenPropertyVisibility: (element: HTMLElement) => void;
   renderRowActions: (row: DatabaseRowRecord) => React.ReactElement;
@@ -159,7 +151,12 @@ function SortableHeader({
       {...attributes}
       {...listeners}
     >
-      <button type="button" className="database-property" onClick={(event) => onPropertyClick(column, event.currentTarget)}>
+      <button
+        type="button"
+        className="database-property"
+        title={column.description || undefined}
+        onClick={(event) => onPropertyClick(column, event.currentTarget)}
+      >
         {children}
       </button>
       <div
@@ -182,16 +179,34 @@ function SortableHeader({
 export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactElement {
   const {
     database, rows, hasActiveFilters = false, tableColumns, columnWidths, onColumnWidthsChange, hiddenColumnIds, showPropertyIcons, showPageIcon, frozenIds, frozenLeft,
-    layoutRules, subitemMeta, subitems, viewType, collapsedSubitems, conditionalRowColors, conditionalCellColors,
-    tableGroups, aggregations, bulkSelected, onBulkSelectedChange, bulkEdit, titleColumn, showSubitemCount,
+    activeSorts = [], layoutRules, subitemMeta, subitems, viewType, collapsedSubitems, conditionalRowColors, conditionalCellColors,
+    tableGroups, aggregations, bulkSelected, onBulkSelectedChange, bulkEdit, titleColumn, profileName, showSubitemCount,
     onToggleSubitemCollapse, onOpenRow, onOpenPeek, onOpenPage, navFor, onSaveCell, onAddOption, onResizeColumn,
-    onReorderColumns, onOpenPropertyEditor, onOpenPropertyVisibility, renderRowActions, onAddRow, onUpdateConfig,
+    onReorderColumns, onReorderRows, onAddRowAfter, onDuplicateRow, onDeleteRow, onUpdateRowIcon, onMovedRow, onError,
+    onOpenPropertyEditor, onOpenPropertyVisibility, renderRowActions, onAddRow, onUpdateConfig,
   } = props;
 
+  const isMobile = useMobilePlatform();
   const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
+  const [rowMenuState, setRowMenuState] = useState<{ rowId: string; anchor: HTMLElement } | null>(null);
+  const [dragRowId, setDragRowId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ rowId: string; place: 'before' | 'after' } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const resizeRef = useRef<{ id: string; startX: number; startWidth: number; width: number } | null>(null);
+
+  const clearLongPress = (): void => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => () => clearLongPress(), []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const columnById = useMemo(() => new Map(database.columns.map((column) => [column.id, column])), [database.columns]);
+  const sortByColumn = useMemo(() => new Map(activeSorts.map((sort) => [sort.columnId, sort.direction])), [activeSorts]);
 
   const rowSelection = useMemo<RowSelectionState>(
     () => Object.fromEntries(Array.from(bulkSelected, (id) => [id, true])),
@@ -199,8 +214,6 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   );
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [bulkMoreOpen, setBulkMoreOpen] = useState(false);
-  // The selection pill floats immediately above the table (never under the
-  // pinned header): its bottom tracks the scroller's top edge on scroll/resize.
   const [pillBottom, setPillBottom] = useState(18);
   const pillVisible = bulkSelected.size > 0;
   useEffect(() => {
@@ -220,6 +233,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       window.removeEventListener('resize', update);
     };
   }, [pillVisible]);
+
   const columnVisibility = useMemo<VisibilityState>(
     () => Object.fromEntries(database.columns.map((column) => [column.id, !hiddenColumnIds.has(column.id)])),
     [database.columns, hiddenColumnIds],
@@ -247,7 +261,22 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     onUpdateConfig({ hiddenColumns: hidden.length > 0 ? hidden : undefined });
   };
 
-  // Cell content is rendered by the closures below (column-aware, sub-item aware).
+  function focusTableCell(rowId: string, columnId: string): void {
+    setActiveCell({ rowId, columnId });
+    window.requestAnimationFrame(() => {
+      const cell = scrollRef.current?.querySelector<HTMLElement>(
+        `tbody tr[data-row-id="${CSS.escape(rowId)}"] td[data-column-id="${CSS.escape(columnId)}"]`,
+      );
+      const interactive = cell?.querySelector<HTMLElement>('input, button, select');
+      if (interactive) {
+        interactive.focus();
+        if (interactive instanceof HTMLButtonElement) interactive.click();
+      } else {
+        cell?.focus();
+      }
+    });
+  }
+
   function renderCellContent(row: DatabaseRowRecord, column: DatabaseColumn): React.ReactNode {
     const meta = subitemMeta.get(row.id);
     const nested = subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested';
@@ -264,7 +293,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
             onClick={(event) => { event.stopPropagation(); onToggleSubitemCollapse(row.id); }}
           ><ChevronDown size={13} /></button>
         ) : null}
-        {column.id === titleColumn?.id && showPageIcon && <PageIcon name={row.icon ?? '📄'} size={18} />}
+        {column.id === titleColumn?.id && showPageIcon && <PageIcon name={row.icon ?? '📄'} size={17} />}
         {column.id === titleColumn?.id && showSubitemCount && (meta?.childIds.length ?? 0) > 0 ? (
           <span className="subitem-count" aria-label={`${meta!.childIds.length} sub-items`}>{meta!.childIds.length}</span>
         ) : null}
@@ -287,7 +316,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               if (!pageId) return;
               onOpenPeek(pageId, 'side', navFor(row));
             }}
-          ><span className="row-quick-face"><span>Open</span><PanelRightOpen size={16} aria-hidden="true" /></span></button>
+          ><span className="row-quick-face"><PanelRightOpen size={13} aria-hidden="true" /><span>OPEN</span></span></button>
         )}
         {column.id !== titleColumn?.id && !['checkbox', 'status', 'select', 'multiSelect', 'date'].includes(column.type) && (
           <button
@@ -296,13 +325,13 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               event.stopPropagation();
               void navigator.clipboard?.writeText(String(row.cells[column.id] ?? '')).catch(() => undefined);
             }}
-          ><Copy size={16} aria-hidden="true" /></button>
+          ><Copy size={14} aria-hidden="true" /></button>
         )}
       </>
     );
   }
 
-  const isMobile = useMobilePlatform();
+  const selectColWidth = isMobile ? 28 : 68;
   const effectiveColumnWidth = (column: DatabaseColumn): number => {
     const raw = columnWidths[column.id] ?? columnWidth(column);
     return isMobile && column.id === titleColumn?.id ? Math.min(raw, 168) : raw;
@@ -313,10 +342,11 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     if (raw <= 168) return columnWidths;
     return { ...columnWidths, [titleColumn.id]: 168 };
   }, [columnWidths, isMobile, titleColumn]);
+
   const columns = useMemo<ColumnDef<DatabaseRowRecord>[]>(() => {
     const defs: ColumnDef<DatabaseRowRecord>[] = [{
       id: SELECT_COLUMN_ID,
-      size: 28,
+      size: selectColWidth,
       enableResizing: false,
       enableSorting: false,
       header: noopCell,
@@ -340,7 +370,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       cell: noopCell,
     });
     return defs;
-  }, [database.columns, isMobile, titleColumn?.id]);
+  }, [database.columns, isMobile, selectColWidth, titleColumn?.id]);
 
   const table = useReactTable({
     data: rows,
@@ -357,12 +387,16 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       renderHeader: (columnId: string) => {
         const column = columnById.get(columnId);
         if (!column) return null;
+        const sortDir = sortByColumn.get(column.id);
+        const iconNode = PropertyIconGlyph({ icon: column.icon, size: 15 })
+          ?? (column.id === titleColumn?.id ? TITLE_COLUMN_ICON : (COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text));
         return (
           <>
             {showPropertyIcons ? (
-              <span className="database-property-icon" aria-hidden="true">{COLUMN_TYPE_ICONS[column.type] ?? COLUMN_TYPE_ICONS.text}</span>
+              <span className="database-property-icon" aria-hidden="true">{iconNode}</span>
             ) : null}
             <span className="database-property-name">{column.name}</span>
+            {sortDir && <span className="database-property-sort-indicator" aria-hidden="true">{sortDir === 'asc' ? '↑' : '↓'}</span>}
           </>
         );
       },
@@ -458,7 +492,8 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
   };
 
   const sortableColumnIds = tableColumns.map((column) => column.id);
-  const tableWidth = tableColumns.reduce((sum, column) => sum + effectiveColumnWidth(column), 0) + 96;
+  const tableWidth = tableColumns.reduce((sum, column) => sum + effectiveColumnWidth(column), 0) + selectColWidth + 68;
+  const menuRow = rowMenuState ? rows.find((item) => item.id === rowMenuState.rowId) ?? null : null;
 
   return (
     <div ref={scrollRef} className={`table-scroll${isVirtualized ? ' is-virtualized' : ''}`}>
@@ -467,7 +502,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           <strong className="bulk-edit-count">{bulkSelected.size} selected</strong>
           <span className="bulk-pill-divider" aria-hidden="true" />
           <div className="bulk-property-chips" role="group" aria-label="Edit a property">
-            {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type)).map((column) => (
+            {database.columns.filter((column) => !READ_ONLY_PROPERTY_TYPES.has(column.type) && column.id !== titleColumn?.id).map((column) => (
               <button
                 type="button" key={column.id}
                 className={`bulk-property-chip${bulkEdit.propertyId === column.id ? ' is-armed' : ''}`}
@@ -475,28 +510,36 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                 aria-pressed={bulkEdit.propertyId === column.id}
                 onClick={() => bulkEdit.onPropertyChange(column.id)}
               >
-                <span className="bulk-chip-icon" aria-hidden="true">{bulkPropertyGlyph(column.type)}</span>{column.name}
+                <span className="bulk-chip-icon" aria-hidden="true">{bulkPropertyGlyph(column)}</span>
+                <span>{column.name}</span>
               </button>
             ))}
           </div>
-          <span className="bulk-pill-divider" aria-hidden="true" />
-          {bulkEdit.column && (bulkEdit.column.type === 'select' || bulkEdit.column.type === 'status') ? (
-            <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
-              <option value="">Empty</option>
-              {(bulkEdit.column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
-            </NotionSelect>
-          ) : bulkEdit.column?.type === 'checkbox' ? (
-            <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}><option value="true">Checked</option><option value="false">Unchecked</option></NotionSelect>
-          ) : bulkEdit.column?.type === 'date' ? (
-            <input type="date" aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
-          ) : bulkEdit.column ? (
-            <input aria-label="Bulk edit value" placeholder="New value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
-          ) : null}
-          <button type="button" className="bulk-edit-apply" disabled={!bulkEdit.column} onClick={bulkEdit.onApply}>Apply</button>
+          {bulkEdit.column && (
+            <>
+              <span className="bulk-pill-divider" aria-hidden="true" />
+              {(bulkEdit.column.type === 'select' || bulkEdit.column.type === 'status') ? (
+                <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
+                  <option value="">Empty</option>
+                  {(bulkEdit.column.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                </NotionSelect>
+              ) : bulkEdit.column.type === 'checkbox' ? (
+                <NotionSelect aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)}>
+                  <option value="true">Checked</option>
+                  <option value="false">Unchecked</option>
+                </NotionSelect>
+              ) : bulkEdit.column.type === 'date' ? (
+                <input type="date" aria-label="Bulk edit value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
+              ) : (
+                <input aria-label="Bulk edit value" placeholder="New value" value={bulkEdit.value} onChange={(event) => bulkEdit.onValueChange(event.target.value)} />
+              )}
+              <button type="button" className="bulk-edit-apply" onClick={bulkEdit.onApply}>Apply</button>
+            </>
+          )}
           <span className="bulk-pill-divider" aria-hidden="true" />
           <button
             type="button"
-            className={`bulk-pill-icon${bulkDeleteConfirm ? ' is-confirming' : ''}`}
+            className={`bulk-pill-icon danger-menu-item${bulkDeleteConfirm ? ' is-confirming' : ''}`}
             aria-label={bulkDeleteConfirm ? 'Confirm delete selected rows' : 'Delete selected rows'}
             title={bulkDeleteConfirm ? 'Confirm delete' : 'Delete'}
             onClick={() => { if (!bulkDeleteConfirm) { setBulkDeleteConfirm(true); return; } setBulkDeleteConfirm(false); bulkEdit.onDeleteSelected(); }}
@@ -510,9 +553,9 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
             role="menu"
             ariaLabel="More bulk actions"
             align="end"
-            trigger={<button type="button" className="bulk-pill-icon" aria-label="More bulk actions">⋯</button>}
+            trigger={<button type="button" className="bulk-pill-icon" aria-label="More bulk actions"><MoreHorizontal size={14} /></button>}
           >
-            <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onDuplicateSelected(); }}>Duplicate selected rows</button>
+            <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onDuplicateSelected(); }}><Copy size={13} />Duplicate selected rows</button>
             <button type="button" role="menuitem" onClick={() => { setBulkMoreOpen(false); bulkEdit.onClear(); }}>Clear selection</button>
           </NotionPopover>
         </div>
@@ -520,18 +563,20 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleColumnDragEnd}>
         <table className="data-table" style={{ width: tableWidth }}>
           <colgroup>
-            <col className="table-select-col" style={{ width: 28 }} />
+            <col className="table-select-col" style={{ width: selectColWidth }} />
             {tableColumns.map((column) => <col key={column.id} style={{ width: effectiveColumnWidth(column) }} />)}
             <col style={{ width: 68 }} />
           </colgroup>
           <thead><tr>
             <th className="table-select-cell">
-              <input
-                type="checkbox" aria-label="Select all rows"
-                checked={table.getIsAllRowsSelected()}
-                ref={(element) => { if (element) element.indeterminate = table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected(); }}
-                onChange={() => table.toggleAllRowsSelected()}
-              />
+              <div className="table-select-head-inner">
+                <input
+                  type="checkbox" aria-label="Select all rows"
+                  checked={table.getIsAllRowsSelected()}
+                  ref={(element) => { if (element) element.indeterminate = table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected(); }}
+                  onChange={() => table.toggleAllRowsSelected()}
+                />
+              </div>
             </th>
             <SortableContext items={sortableColumnIds} strategy={horizontalListSortingStrategy}>
               {table.getHeaderGroups()[0]?.headers.filter((header) => header.column.id !== SELECT_COLUMN_ID && header.column.id !== TRAILING_COLUMN_ID).map((header) => {
@@ -574,14 +619,40 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               const tanstackRow = rowById.get(row.id);
               if (!tanstackRow) return null;
               const meta = subitemMeta.get(row.id);
+              const isMenuOpenHere = rowMenuState?.rowId === row.id;
+              const isDropBefore = dropTarget?.rowId === row.id && dropTarget.place === 'before';
+              const isDropAfter = dropTarget?.rowId === row.id && dropTarget.place === 'after';
               let propertyIndex = -1;
               return (
                 <tr
                   key={row.id}
                   data-row-id={row.id}
                   data-parent-id={meta?.parentId ?? undefined}
-                  className={`${bulkSelected.has(row.id) ? 'is-bulk-selected' : ''}${meta?.depth ? ' is-subitem' : ''}`}
+                  className={[
+                    bulkSelected.has(row.id) ? 'is-bulk-selected' : '',
+                    isMenuOpenHere ? 'is-menu-selected' : '',
+                    dragRowId === row.id ? 'is-row-dragging' : '',
+                    isDropBefore ? 'is-drag-over-before' : '',
+                    isDropAfter ? 'is-drag-over-after' : '',
+                    meta?.depth ? 'is-subitem' : '',
+                  ].filter(Boolean).join(' ') || undefined}
                   style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
+                  onDragOver={(event) => {
+                    if (!dragRowId || dragRowId === row.id) return;
+                    event.preventDefault();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const place = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                    setDropTarget((curr) => (curr?.rowId === row.id && curr.place === place ? curr : { rowId: row.id, place }));
+                  }}
+                  onDrop={(event) => {
+                    if (!dragRowId || dragRowId === row.id) return;
+                    event.preventDefault();
+                    const place = dropTarget?.rowId === row.id ? dropTarget.place : 'after';
+                    const fromId = dragRowId;
+                    setDragRowId(null);
+                    setDropTarget(null);
+                    void onReorderRows?.(fromId, row.id, place);
+                  }}
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest('input, select, button')) return;
                     onOpenRow(row);
@@ -589,19 +660,78 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                 >
                   {tanstackRow.getVisibleCells().map((cell) => {
                     if (cell.column.id === SELECT_COLUMN_ID) {
+                      const rowLabel = String(row.cells[titleColumn?.id ?? 'title'] ?? '').slice(0, 40) || 'Untitled';
                       return (
                         <td className="table-select-cell" key={cell.id} onClick={(event) => event.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select row ${String(row.cells[titleColumn?.id ?? 'title'] ?? '').slice(0, 40) || 'Untitled'}`}
-                            checked={tanstackRow.getIsSelected()}
-                            onChange={() => tanstackRow.toggleSelected()}
-                          />
+                          <div className="table-row-gutter">
+                            {!isMobile && (
+                              <>
+                                <NotionTooltip label="Add row below" side="bottom">
+                                  <button
+                                    type="button"
+                                    className="table-row-gutter-btn table-row-add-btn"
+                                    aria-label={`Add row below ${rowLabel}`}
+                                    onClick={() => void (onAddRowAfter ? onAddRowAfter(row.id) : onAddRow())}
+                                  >
+                                    <Plus size={13} />
+                                  </button>
+                                </NotionTooltip>
+                                <NotionTooltip label="Drag to move · Click to open menu" side="bottom" disabled={isMenuOpenHere}>
+                                  <button
+                                    type="button"
+                                    className="table-row-gutter-btn table-row-grip-btn"
+                                    aria-label={`Row actions for ${rowLabel}`}
+                                    aria-expanded={isMenuOpenHere}
+                                    draggable={Boolean(onReorderRows)}
+                                    onDragStart={(event) => {
+                                      setDragRowId(row.id);
+                                      event.dataTransfer.effectAllowed = 'move';
+                                      event.dataTransfer.setData('text/plain', row.id);
+                                    }}
+                                    onDragEnd={() => {
+                                      setDragRowId(null);
+                                      setDropTarget(null);
+                                    }}
+                                    onClick={(event) => {
+                                      const btn = event.currentTarget;
+                                      setRowMenuState((curr) => (curr?.rowId === row.id ? null : { rowId: row.id, anchor: btn }));
+                                    }}
+                                  >
+                                    <GripVertical size={13} />
+                                  </button>
+                                </NotionTooltip>
+                              </>
+                            )}
+                            <input
+                              type="checkbox"
+                              aria-label={`Select row ${rowLabel}`}
+                              checked={tanstackRow.getIsSelected()}
+                              onChange={() => tanstackRow.toggleSelected()}
+                            />
+                          </div>
                         </td>
                       );
                     }
                     if (cell.column.id === TRAILING_COLUMN_ID) {
-                      return <td className="row-actions-cell" key={cell.id}>{renderRowActions(row)}</td>;
+                      return (
+                        <td className="row-actions-cell" key={cell.id}>
+                          {isMobile && (
+                            <button
+                              type="button"
+                              className="row-action table-mobile-row-menu-btn"
+                              aria-label="Row actions"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                const btn = event.currentTarget;
+                                setRowMenuState((curr) => (curr?.rowId === row.id ? null : { rowId: row.id, anchor: btn }));
+                              }}
+                            >
+                              <MoreHorizontal size={15} />
+                            </button>
+                          )}
+                          {renderRowActions(row)}
+                        </td>
+                      );
                     }
                     const column = database.columns.find((item) => item.id === cell.column.id);
                     if (!column) return null;
@@ -612,7 +742,11 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                       <td
                         key={cell.id}
                         data-column-id={column.id}
-                        className={`${column.id === 'title' ? 'title-cell' : `col-${column.type}`}${frozen ? ' is-frozen' : ''}`}
+                        className={[
+                          column.id === 'title' ? 'title-cell' : `col-${column.type}`,
+                          frozen ? 'is-frozen' : '',
+                          column.wrap ? 'is-wrapped' : '',
+                        ].filter(Boolean).join(' ')}
                         style={{
                           ...(conditionalCellColors.get(`${row.id}:${column.id}`) ? { backgroundColor: conditionalCellColors.get(`${row.id}:${column.id}`) } : {}),
                           ...(column.id === titleColumn?.id && subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (meta?.depth ?? 0) > 0
@@ -626,6 +760,29 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                         tabIndex={(!activeCell && row === rows[0] && columnIndex === 0) || (activeCell?.rowId === row.id && activeCell.columnId === column.id) ? 0 : -1}
                         onFocus={() => setActiveCell({ rowId: row.id, columnId: column.id })}
                         onKeyDown={(event) => handleGridKeyDown(event, columnIndex)}
+                        onContextMenu={isMobile && column.id === titleColumn?.id ? (event) => {
+                          event.preventDefault();
+                          setRowMenuState({ rowId: row.id, anchor: event.currentTarget });
+                        } : undefined}
+                        onTouchStart={isMobile && column.id === titleColumn?.id ? (event) => {
+                          if (event.touches.length !== 1) return;
+                          const touch = event.touches[0]!;
+                          const targetCell = event.currentTarget;
+                          clearLongPress();
+                          longPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
+                          longPressTimerRef.current = window.setTimeout(() => {
+                            longPressTimerRef.current = null;
+                            setRowMenuState({ rowId: row.id, anchor: targetCell });
+                          }, 480);
+                        } : undefined}
+                        onTouchMove={isMobile && column.id === titleColumn?.id ? (event) => {
+                          const origin = longPressOriginRef.current;
+                          const touch = event.touches[0];
+                          if (!origin || !touch) return;
+                          if (Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) > 10) clearLongPress();
+                        } : undefined}
+                        onTouchEnd={isMobile && column.id === titleColumn?.id ? clearLongPress : undefined}
+                        onTouchCancel={isMobile && column.id === titleColumn?.id ? clearLongPress : undefined}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
@@ -645,7 +802,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                 return (
                   <td className="footer-calc" key={column.id}>
                     {aggregation && (
-                      <span className="calc-label" aria-hidden="true">{CALC_LABELS[aggregation] ?? aggregation}<span className="calc-value aggregation-value">{aggregateRows(rows, column, aggregation)}</span></span>
+                      <span className="calc-label" aria-hidden="true">{CALC_LABELS[aggregation] ?? aggregation}<span className="calc-value aggregation-value" dir="ltr">{aggregateRows(rows, column, aggregation)}</span></span>
                     )}
                     <NotionSelect aria-label={`Aggregate ${column.name}`} value={aggregation ?? ''} onChange={(event) => onUpdateConfig({ aggregations: { ...(aggregations ?? {}), [column.id]: event.target.value || undefined } })}>
                       <option value="">Calculate</option>
@@ -660,6 +817,26 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
         </table>
       </DndContext>
       {rows.length === 0 && hasActiveFilters && <div className="table-empty-message">No rows match the current filters.</div>}
+
+      {menuRow && rowMenuState && (
+        <DatabaseRowMenu
+          open
+          onOpenChange={(open) => { if (!open) setRowMenuState(null); }}
+          anchor={rowMenuState.anchor}
+          row={menuRow}
+          columns={database.columns}
+          titleColumnId={titleColumn?.id}
+          profileName={profileName}
+          onOpenPeek={(pageId, mode) => onOpenPeek(pageId, mode, navFor(menuRow))}
+          onOpenPage={onOpenPage}
+          onFocusCell={focusTableCell}
+          onUpdateRowIcon={onUpdateRowIcon ?? (async () => undefined)}
+          onDuplicateRow={onDuplicateRow ?? (async () => undefined)}
+          onDeleteRow={onDeleteRow ?? (async () => undefined)}
+          onMoved={onMovedRow}
+          onError={onError ?? (() => undefined)}
+        />
+      )}
     </div>
   );
 }

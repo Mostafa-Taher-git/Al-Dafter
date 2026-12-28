@@ -63,10 +63,10 @@ test('freezes table columns up to a chosen column and unfreezes them', async () 
 
     // Freeze up to the Status column (prefix: Name + Status).
     await page.locator('.data-table th .database-property', { hasText: 'Status' }).click();
-    const editor = page.getByRole('dialog', { name: 'Property settings' });
-    await expect(editor).toBeVisible();
-    await editor.getByRole('button', { name: 'Freeze up to column' }).click();
-    await expect(editor).toHaveCount(0);
+    const propMenu = page.getByRole('menu', { name: 'Status property menu' });
+    await expect(propMenu).toBeVisible();
+    await propMenu.getByRole('menuitem', { name: 'Freeze', exact: true }).click();
+    await expect(propMenu).toHaveCount(0);
 
     const nameHeader = page.locator('.data-table thead th', { hasText: 'Name' }).first();
     const statusHeader = page.locator('.data-table thead th', { hasText: 'Status' }).first();
@@ -82,7 +82,7 @@ test('freezes table columns up to a chosen column and unfreezes them', async () 
 
     // Unfreeze via the (now frozen) Status column menu.
     await page.locator('.data-table th .database-property', { hasText: 'Status' }).click();
-    await editor.getByRole('button', { name: 'Unfreeze column' }).click();
+    await page.getByRole('menu', { name: 'Status property menu' }).getByRole('menuitem', { name: 'Unfreeze column', exact: true }).click();
     await expect(nameHeader).not.toHaveClass(/is-frozen/);
     await expect(statusHeader).not.toHaveClass(/is-frozen/);
   } finally {

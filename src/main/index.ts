@@ -763,6 +763,7 @@ function registerIpc(): void {
     }
     return requireVault().updateDatabaseRow(payload.id, payload.cells, payload.expectedRevision, payload.appearance);
   });
+  handleTrusted('databaseRows:reorder', (_event, payload: { databaseId: string; orderedRowIds: string[] }) => requireVault().reorderDatabaseRows(payload.databaseId, payload.orderedRowIds));
   handleTrusted('databaseRows:delete', (_event, id: string) => requireVault().deleteDatabaseRow(id));
 
   handleTrusted('comments:list', (_event, pageId: string) => requireVault().listComments(pageId));

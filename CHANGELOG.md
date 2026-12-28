@@ -1,5 +1,24 @@
 # AL-Dafter Changelog
 
+## [0.21.0] - 2026-12-28
+
+### Notion 1:1 Database, Table, EX Table & Unified Menu Parity Overhaul + Cross-Drive Windows NSIS Update Fix
+- **Unified Grip Menus, Left-of-Grip Anchoring, Blue Selection Highlight & Signature Blue Chevrons (`BlockNoteWorkspaceEditor.tsx`, `DatabaseView.tsx`, `DatabaseRowMenu.tsx`, `ExTableBlock.tsx`, `RadixUI.tsx`, `styles.css`, `mobile.css`):**
+  - Clicking `⋮⋮` on blocks, embedded databases, Database table rows, and EX Table rows now anchors flush to the **left of the grip dots** in LTR (mirrored to the right in Arabic RTL, auto-flipping gracefully on narrow viewports) and highlights the entire target element in translucent Notion blue.
+  - Standardized all block, database, row, EX Table, and property menus onto one unified Notion menu shell with signature blue submenu chevrons (`rgb(35, 131, 226)`), neutral-at-rest → red-on-hover destructive items, RTL logical alignment, stacked `Last edited` footers, and automatic grip-tooltip suppression while any menu is open.
+- **Distinct Floating `Rename` Popover & Hierarchical `Move to` Tree (`NotionRenamePopover.tsx`, `NotionMoveToPopover.tsx`):**
+  - Direct clicks on Database or EX Table titles continue inline editing; clicking **`Rename`** from any Database, EX Table, or inline Page menu opens Notion's compact floating `[Clickable Icon button | Selected Title input]` bar (lifting automatically above mobile IME keyboards in Mode A & B) and supports persisted custom icons on EX Tables.
+  - Replaced legacy `Within this page (Top / Up / Down / Bottom)` and flat move menus with Notion's searchable, expandable `Move page to...` tree (`Suggested`, nested subpage carets, page icons, lock badges, `dir="auto"` BiDi search, and `44px` mobile touch rows).
+- **Shared 1:1 Notion Column Property Menu across Databases & EX Tables (`NotionPropertyMenu.tsx`, `PropertyIconPicker.tsx`, `property-format.ts`, `database-cells.tsx`, `database-query.ts`, `vault-helpers.ts`, `ex-table-engine.ts`):**
+  - Built one shared Column Property Menu for both Databases and EX Tables (hover-intent desktop flyouts + inline mobile bottom-sheet accordions, strictly zero AI or account/permission UI): monochrome categorized Property Icon Picker (`Icon` | `Remove`, `Filter...`, randomizer, 5 categories, enforcing `emoji-filter.ts`), inline rename, and `ⓘ` description toggle.
+  - **Select / Multi-select / Status:** `Sort` (`Manual` / `Alphabetical` / `Reverse alphabetical`), `Type a new option...`, draggable options, option rename propagating across cells, delete, and all 10 Notion pill colors.
+  - **Number & EX Table numeric types:** 17 Notion number/currency formats (including USD `-$1,000,000.00`, EGP, SAR, EUR, Percent), `Decimal places`, visual `Show as` (`Number` | `Bar` | `Ring`) with Color, Divide by, Show number, BiDi-safe `dir="ltr"` negative currency isolation, stacked mobile Bar layout, and formatted footer `Calculate` aggregations.
+  - **Date & Column Operations:** `Full date` (`January 1, 2024`), `MDY`, `DMY`, `YMD`, `Relative`, `12h`/`24h` time format, `Change type`, `Filter`, `Sort`, `Group`, `Calculate`, `Freeze`, `Hide`, `Wrap content`, `Insert left`, `Insert right`, `Duplicate property`, and confirmed `Delete property`.
+- **Table Row Hover Gutter, Vertical Row Drag-and-Drop & Row Page Menu (`DatabaseTableView.tsx`, `DatabaseRowMenu.tsx`, `ExTableBlock.tsx`, `vault.ts`, `local-api.ts`, `main/index.ts`, `preload/index.ts`):**
+  - Added desktop hover `+` / `⋮⋮` / checkbox row gutters, vertical row drag-and-drop reordering persisted via `databaseRows.reorder` across SQLite, IndexedDB, and IPC, sticky `Name` cell mobile long-press menu + trailing `•••`, and matching EX Table row gutter UX.
+- **Permanent Cross-Drive Windows NSIS Update Fix (`build/installer.nsh`, `electron-builder.yml`):**
+  - Added custom `customRemoveFiles` NSIS macro performing a same-volume lock check inside `$INSTDIR` before recursive removal, fixing *"AL-Dafter cannot be closed"* failures when updating installations located on non-`C:` drives (e.g., `T:\APPS\AL-Dafter`).
+
 ## [0.20.0] - 2026-12-27
 
 ### Security Hardening, Chunked State-Vector P2P Sync, Zero-Lag Incremental Storage, Full Backup/Restore, Missed & Native Alarms, Obsidian Vault Import/Export & Slim Packaging

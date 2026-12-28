@@ -1172,6 +1172,30 @@ export const localApi: ALDafterApi = {
       markPut('databaseRows', row.id, row);
       return clone(row);
     }),
+    reorder: async (databaseId, orderedRowIds) => mutateFast(() => {
+      const rows = state.snapshot.databaseRows
+        .filter((item) => item.databaseId === databaseId)
+        .sort((a, b) => a.position - b.position);
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const seen = new Set<string>();
+      const finalRows: DatabaseRowRecord[] = [];
+      for (const rowId of orderedRowIds) {
+        const match = byId.get(rowId);
+        if (match && !seen.has(rowId)) {
+          seen.add(rowId);
+          finalRows.push(match);
+        }
+      }
+      for (const row of rows) {
+        if (!seen.has(row.id)) finalRows.push(row);
+      }
+      const timestamp = now();
+      finalRows.forEach((row, index) => {
+        row.position = index;
+        row.updatedAt = timestamp;
+        markPut('databaseRows', row.id, row);
+      });
+    }),
     delete: async (rowId) => mutateFull((draft) => {
       const row = draft.snapshot.databaseRows.find((item) => item.id === rowId);
       if (row) removeRowPagesInside(draft, [row.pageId]);

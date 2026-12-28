@@ -2,6 +2,7 @@ import type {
   CellValue, DatabaseAggregation, DatabaseColumn, DatabaseFilterGroup, DatabaseFilterOperator,
   DatabaseFilterRule, DatabaseRowRecord, DatabaseSort,
 } from './types.js';
+import { formatNotionNumber } from './property-format.js';
 
 const OPERATORS = new Set<DatabaseFilterOperator>([
   'is', 'isNot', 'contains', 'doesNotContain', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty',
@@ -242,33 +243,33 @@ export function aggregateRows(rows: DatabaseRowRecord[], column: DatabaseColumn,
       const numbers = extractFiniteNumbers(values);
       let total = 0;
       for (const value of numbers) total += value;
-      return formatNumber(total);
+      return formatColumnNumber(total, column);
     }
     case 'average': {
       const numbers = extractFiniteNumbers(values);
       if (numbers.length === 0) return '—';
       let total = 0;
       for (const value of numbers) total += value;
-      return formatNumber(total / numbers.length);
+      return formatColumnNumber(total / numbers.length, column);
     }
     case 'median': {
       const numbers = extractFiniteNumbers(values);
       if (numbers.length === 0) return '—';
       const sorted = numbers.slice().sort((a, b) => a - b);
       const middle = Math.floor(sorted.length / 2);
-      return formatNumber(sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2);
+      return formatColumnNumber(sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2, column);
     }
     case 'min': {
       const bounds = numberBounds(extractFiniteNumbers(values));
-      return bounds ? formatNumber(bounds.min) : '—';
+      return bounds ? formatColumnNumber(bounds.min, column) : '—';
     }
     case 'max': {
       const bounds = numberBounds(extractFiniteNumbers(values));
-      return bounds ? formatNumber(bounds.max) : '—';
+      return bounds ? formatColumnNumber(bounds.max, column) : '—';
     }
     case 'range': {
       const bounds = numberBounds(extractFiniteNumbers(values));
-      return bounds ? formatNumber(bounds.max - bounds.min) : '—';
+      return bounds ? formatColumnNumber(bounds.max - bounds.min, column) : '—';
     }
     default: return '—';
   }
@@ -351,4 +352,15 @@ function formatDateBound(values: CellValue[], earliest: boolean): string {
 
 function formatNumber(value: number): string {
   return Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '—';
+}
+
+function formatColumnNumber(value: number, column: DatabaseColumn): string {
+  if (!Number.isFinite(value)) return '—';
+  if (column.format && column.format !== 'number') {
+    return formatNotionNumber(value, { format: column.format, decimalPlaces: column.decimalPlaces });
+  }
+  if (column.decimalPlaces !== undefined) {
+    return formatNotionNumber(value, { format: 'number', decimalPlaces: column.decimalPlaces });
+  }
+  return formatNumber(value);
 }

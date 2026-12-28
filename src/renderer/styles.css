@@ -905,7 +905,7 @@ img { max-width: 100%; }
 .database-popover button:not(.icon-button):not(.color-swatch):not(.pv-drag):not(.pv-eye):not(.filter-remove):not(.property-editor-close) { display: flex; align-items: center; gap: 8px; width: 100%; height: 31px; padding: 0 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text); text-align: left; font-size: 12px; }
 .database-popover button:not(.icon-button):not(.color-swatch):not(.pv-drag):not(.pv-eye):not(.filter-remove):not(.property-editor-close):hover { background: var(--hover); }
 .database-popover button > svg:last-child:not(:first-child) { margin-inline-start: auto; color: var(--blue); }
-.database-popover button > svg.menu-chevron { margin-inline-start: auto; color: var(--faint); }
+.database-popover button > svg.menu-chevron { margin-inline-start: auto; color: var(--blue); }
 .database-popover .icon-button.small { display: grid; place-items: center; flex: 0 0 26px; width: 26px; min-width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
 .database-popover .icon-button.small:hover { background: var(--hover); color: var(--text); }
 .database-popover .color-swatch { width: 18px; min-width: 18px; height: 18px; padding: 0; }
@@ -1057,6 +1057,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .date-cell-popover-footer button { border: 0; background: transparent; color: var(--muted); font-size: 13px; }
 .database-status.is-compact { height: 20px; min-width: 0; padding: 0 6px; font-size: 12px; }
 .database-status.status-tone-gray, .status-pill.status-tone-gray { background: rgb(155 154 151 / 22%); color: #d3d1cb; }
+.database-status.status-tone-brown, .status-pill.status-tone-brown { background: rgb(159 107 83 / 28%); color: #d6a994; }
 .database-status.status-tone-blue, .status-pill.status-tone-blue { background: rgb(46 134 222 / 24%); color: #7cc0ff; }
 .database-status.status-tone-green, .status-pill.status-tone-green { background: rgb(46 160 67 / 24%); color: #6ee08d; }
 .database-status.status-tone-yellow, .status-pill.status-tone-yellow { background: rgb(217 154 38 / 24%); color: #f2c97d; }
@@ -1066,6 +1067,7 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .database-status.status-tone-red, .status-pill.status-tone-red { background: rgb(224 88 83 / 24%); color: #f59b97; }
 .database-status.status-empty, .status-pill.status-empty { background: transparent; color: var(--faint); font-weight: 400; }
 :root[data-theme='light'] .database-status.status-tone-gray, :root[data-theme='light'] .status-pill.status-tone-gray { background: #e8e7e4; color: #3f3d39; }
+:root[data-theme='light'] .database-status.status-tone-brown, :root[data-theme='light'] .status-pill.status-tone-brown { background: #eee0da; color: #64473a; }
 :root[data-theme='light'] .database-status.status-tone-blue, :root[data-theme='light'] .status-pill.status-tone-blue { background: #d6e9f8; color: #165994; }
 :root[data-theme='light'] .database-status.status-tone-green, :root[data-theme='light'] .status-pill.status-tone-green { background: #d8efe0; color: #1b6437; }
 :root[data-theme='light'] .database-status.status-tone-yellow, :root[data-theme='light'] .status-pill.status-tone-yellow { background: #faecc8; color: #7d540e; }
@@ -4102,7 +4104,7 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .notion-block-menu-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; }
 .notion-block-menu:focus { outline: none; }
 .notion-block-menu-type { padding: 4px 8px 6px; color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.notion-block-menu-item { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; }
+.notion-block-menu-item { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: start; }
 .notion-block-menu-item:hover, .notion-block-menu-item[aria-expanded='true'] { background: var(--hover); }
 .notion-block-menu-item.is-danger { color: var(--danger); }
 .notion-block-menu-item.is-danger .notion-block-menu-glyph { color: inherit; }
@@ -4110,17 +4112,17 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .notion-turn-check { display: inline-grid; flex: 0 0 14px; place-items: center; width: 14px; color: var(--blue); font-size: 11px; }
 .notion-block-menu-item > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notion-block-menu-item kbd { color: var(--faint); font-size: 9px; }
-.notion-block-menu-chevron { flex: 0 0 auto; color: var(--faint); }
+.notion-block-menu-chevron { flex: 0 0 auto; margin-inline-start: auto; color: var(--blue); }
 .notion-block-menu-footer { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; padding: 7px 8px 3px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10px; line-height: 1.45; }
 .notion-block-menu-footer-label { font-weight: 600; }
 .notion-block-menu-footer-meta { color: var(--muted); }
 .notion-block-flyout { z-index: calc(var(--z-menu) + 2); width: 238px; max-height: min(470px, calc(100dvh - 24px)); overflow-y: auto; padding: 5px; border: 1px solid var(--menu-border); border-radius: 9px; background: var(--menu-bg); box-shadow: var(--menu-shadow); font-size: 12px; }
 .notion-color-submenu { width: 222px; }
 .notion-color-heading { padding: 6px 7px 3px; color: var(--faint); font-size: 9px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.notion-color-row { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: left; }
+.notion-color-row { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 11px; text-align: start; }
 .notion-color-row:hover { background: var(--hover); }
 .notion-color-swatch { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 3px; font-size: 9px; }
-.notion-color-shortcut { margin-left: auto; color: var(--faint); font-size: 9px; }
+.notion-color-shortcut { margin-inline-start: auto; color: var(--faint); font-size: 9px; }
 .notion-move-search { width: calc(100% - 8px); height: 24px; margin: 2px 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 11px; }
 .notion-move-list { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
 .notion-block-menu-empty { padding: 6px 8px; color: var(--faint); font-size: 11px; }
@@ -4161,6 +4163,11 @@ html.has-titlebar-overlay .layout-editor-topbar { padding-right: 16px; }
 .blocknote-workspace .bn-side-menu .bn-button:has(> svg[data-test='dragHandleAdd']):focus-visible::after {
   opacity: 1;
   transform: translateY(-50%);
+}
+/* Suppress hover grip tooltips whenever any block/row/database menu is open so they never overlap highlighted text. */
+body:has(.notion-block-menu, .notion-row-menu, .notion-prop-menu, .notion-rename-popover) .blocknote-workspace .bn-side-menu .bn-button::after {
+  opacity: 0 !important;
+  visibility: hidden;
 }
 
 /* Pass N addendum: highlighted target block + callout icon flyout. */
@@ -4780,7 +4787,7 @@ html[data-mobile='true'] .whiteboard-resize-corner { width: 24px; height: 24px; 
 .ex-fn-chip:hover:not(:disabled) { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
 .ex-fn-chip:disabled { opacity: .4; cursor: default; }
 
-.ex-table-block .text-table-scroll { min-height: 232px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.ex-table-block .text-table-scroll { min-height: 252px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .ex-table-block .text-table-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
 .ex-table-block .text-table-scroll::-webkit-scrollbar-track { background: transparent; }
 .ex-table-block .text-table-scroll::-webkit-scrollbar-thumb { border-radius: 99px; background: var(--line-strong); }
@@ -5031,3 +5038,1195 @@ html[dir='rtl'] .cal-row-chevron, html[dir='rtl'] .cal-range-arrow { transform: 
 .calendar-alert-notes { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.5; max-height: 120px; overflow-y: auto; }
 .calendar-alert-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .calendar-alert-actions > button { display: inline-flex; align-items: center; gap: 5px; }
+
+/* ===== v0.21.0: 1:1 Notion Database, Table, EX Table & Unified Menu Parity ===== */
+
+/* Signature blue submenu chevrons unified across ALL menus (mirrored in RTL) */
+.menu-chevron,
+.notion-block-menu-chevron,
+.view-tab-menu-chevron,
+.prop-menu-chevron {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  color: var(--blue) !important;
+}
+html[dir='rtl'] .menu-chevron,
+html[dir='rtl'] .notion-block-menu-chevron,
+html[dir='rtl'] .view-tab-menu-chevron,
+html[dir='rtl'] .prop-menu-chevron {
+  transform: scaleX(-1);
+}
+
+/* Unified menu shell across Block Menu, Database Menu, Row Menu & EX Table Menu */
+.database-title-menu.notion-block-menu,
+.notion-row-menu.notion-block-menu,
+.text-table-menu-popover.notion-block-menu,
+.text-table-row-menu.notion-block-menu {
+  width: 252px;
+  padding: 5px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+}
+.database-title-menu.notion-block-menu .notion-block-menu-item,
+.notion-row-menu.notion-block-menu .notion-block-menu-item,
+.text-table-menu-popover.notion-block-menu .notion-block-menu-item,
+.text-table-row-menu.notion-block-menu .notion-block-menu-item {
+  height: 29px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.database-title-menu.notion-block-menu .notion-block-menu-type,
+.notion-row-menu.notion-block-menu .notion-block-menu-type,
+.text-table-menu-popover.notion-block-menu .notion-block-menu-type,
+.text-table-row-menu.notion-block-menu .notion-block-menu-type {
+  padding: 5px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+.notion-block-menu-item.danger-menu-item,
+.prop-menu-item.danger-menu-item {
+  color: var(--text) !important;
+}
+.notion-block-menu-item.danger-menu-item:hover,
+.notion-block-menu-item.danger-menu-item:focus-visible,
+.prop-menu-item.danger-menu-item:hover,
+.prop-menu-item.danger-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--danger) 13%, transparent) !important;
+  color: var(--danger) !important;
+}
+.notion-block-menu-item.danger-menu-item:hover .notion-block-menu-glyph,
+.notion-block-menu-item.danger-menu-item:focus-visible .notion-block-menu-glyph,
+.prop-menu-item.danger-menu-item:hover .prop-menu-icon,
+.prop-menu-item.danger-menu-item:focus-visible .prop-menu-icon {
+  color: var(--danger) !important;
+}
+
+/* Full target translucent Notion blue highlight when Database / Row grip menu is open */
+.database-view.is-menu-selected .database-toolbar,
+.database-view.is-menu-selected .table-scroll,
+.database-view.is-menu-selected .board-scroll,
+.database-view.is-menu-selected .gallery-view,
+.database-view.is-menu-selected .list-view,
+.database-view.is-menu-selected .calendar-view,
+.database-view.is-menu-selected .timeline-view,
+.database-view.is-menu-selected .feed-view {
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  border-radius: 6px;
+}
+.database-view.is-menu-selected .data-table th,
+.database-view.is-menu-selected .data-table td {
+  background: color-mix(in srgb, var(--blue) 12%, var(--bg));
+}
+:root[data-theme='light'] .database-view.is-menu-selected .database-toolbar,
+:root[data-theme='light'] .database-view.is-menu-selected .table-scroll {
+  background: rgb(35 131 226 / 9%);
+}
+:root[data-theme='light'] .database-view.is-menu-selected .data-table th,
+:root[data-theme='light'] .database-view.is-menu-selected .data-table td {
+  background: color-mix(in srgb, var(--blue) 8%, var(--bg));
+}
+.data-table tr.is-menu-selected > td,
+.data-table tr.is-bulk-selected > td,
+.ex-table tr.is-menu-selected > td,
+.ex-table tr.is-selected-row > td {
+  background: color-mix(in srgb, var(--blue) 16%, transparent) !important;
+}
+:root[data-theme='light'] .data-table tr.is-menu-selected > td,
+:root[data-theme='light'] .data-table tr.is-bulk-selected > td,
+:root[data-theme='light'] .ex-table tr.is-menu-selected > td,
+:root[data-theme='light'] .ex-table tr.is-selected-row > td {
+  background: rgb(35 131 226 / 10%) !important;
+}
+
+/* Table row hover gutter (+, grip handle, checkbox) & vertical row drag indicator */
+.data-table .table-select-cell,
+.ex-table .text-table-select-head,
+.ex-table .text-table-select {
+  width: 68px;
+  min-width: 68px !important;
+  padding: 0 4px !important;
+  border-right: 0 !important;
+  vertical-align: middle;
+}
+html[data-mobile='true'] .data-table .table-select-cell { width: 28px; min-width: 28px !important; }
+html[data-mobile='true'] .ex-table .text-table-select-head,
+html[data-mobile='true'] .ex-table .text-table-select { width: 30px; min-width: 30px !important; }
+.table-select-head-inner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-inline-end: 4px;
+}
+html[data-mobile='true'] .table-select-head-inner { justify-content: center; padding-inline-end: 0; }
+.table-row-gutter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding-inline-end: 4px;
+}
+html[data-mobile='true'] .table-row-gutter { justify-content: center; padding-inline-end: 0; }
+.table-row-gutter-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--faint);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity .1s ease, background .1s ease, color .1s ease;
+}
+.table-row-grip-btn { cursor: grab; }
+.table-row-grip-btn:active { cursor: grabbing; }
+.table-row-gutter-btn:hover,
+.table-row-gutter-btn:focus-visible,
+.table-row-gutter-btn[aria-expanded='true'] {
+  opacity: 1;
+  background: var(--hover);
+  color: var(--text);
+}
+.data-table tr:hover .table-row-gutter-btn,
+.data-table tr.is-menu-selected .table-row-gutter-btn,
+.data-table tr.is-bulk-selected .table-row-gutter-btn,
+.ex-table tr:hover .table-row-gutter-btn,
+.ex-table tr.is-menu-selected .table-row-gutter-btn,
+.ex-table tr.is-selected-row .table-row-gutter-btn {
+  opacity: 1;
+}
+.data-table tr.is-menu-selected .table-select-cell input[type='checkbox'],
+.ex-table tr.is-menu-selected .text-table-select input[type='checkbox'] {
+  opacity: 1;
+}
+.data-table tr.is-row-dragging,
+.ex-table tr.is-row-dragging {
+  opacity: 0.45;
+}
+.data-table tr.is-drag-over-before > td,
+.ex-table tr.is-drag-over-before > td {
+  box-shadow: inset 0 2px 0 0 var(--blue);
+}
+.data-table tr.is-drag-over-after > td,
+.ex-table tr.is-drag-over-after > td {
+  box-shadow: inset 0 -2px 0 0 var(--blue);
+}
+
+/* Sleek Notion [◫ OPEN] hover badge on title cell */
+.row-quick-open {
+  right: 6px;
+  width: auto;
+  min-width: 62px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--panel-raised);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+}
+html[dir='rtl'] .row-quick-open { right: auto; left: 6px; }
+.row-quick-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 7px;
+  height: 100%;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.row-quick-open:hover .row-quick-face {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Per-column sort indicator & wrap content */
+.database-property-sort-indicator {
+  margin-inline-start: auto;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 600;
+}
+.data-table td.is-wrapped,
+.ex-table td.is-wrapped {
+  height: auto;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  white-space: normal;
+  word-break: break-word;
+}
+.data-table td.is-wrapped .database-input,
+.ex-table td.is-wrapped .text-table-input {
+  height: auto;
+  white-space: normal;
+}
+
+/* EX Table frozen columns */
+.ex-table th.is-frozen,
+.ex-table td.is-frozen {
+  position: sticky;
+  z-index: 4;
+  background: var(--bg);
+  box-shadow: 1px 0 0 var(--line);
+}
+.ex-table thead th.is-frozen {
+  z-index: 6;
+  background: var(--panel);
+}
+
+/* Floating Bulk Edit chip value popover */
+.bulk-value-popover {
+  width: 240px;
+  padding: 8px;
+}
+.bulk-value-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bulk-value-controls input,
+.bulk-value-controls .notion-select-trigger {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.bulk-chip-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+/* Number Bar & Ring progress cells */
+.database-number-visual {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 29px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.database-number-visual:hover,
+.database-number-visual:focus-visible {
+  background: var(--hover);
+  border-color: var(--line);
+}
+.database-number-visual-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: ltr;
+  unicode-bidi: isolate;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.database-number-bar-track {
+  position: relative;
+  flex: 1 1 28px;
+  min-width: 22px;
+  max-width: 96px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  overflow: hidden;
+}
+.database-number-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width .16s ease;
+}
+.database-number-ring {
+  flex: 0 0 16px;
+}
+.data-table .col-number .database-input,
+.ex-table .text-table-input.is-number,
+.calc-value,
+.text-table-calc-value {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.ex-table-icon-btn {
+  display: grid;
+  flex: 0 0 26px;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.ex-table-icon-btn:hover { background: var(--hover); }
+
+/* Distinct Notion floating Rename Popover (icon button + full-width selected input) */
+.notion-rename-popover {
+  z-index: calc(var(--z-menu) + 5);
+  width: min(350px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+}
+.notion-rename-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.notion-rename-icon-btn {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.notion-rename-icon-btn:hover {
+  background: var(--hover);
+}
+.notion-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--blue);
+  border-radius: 6px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 26%, transparent);
+}
+
+/* Clean Hierarchical Notion "Move page to..." Card */
+.notion-move-popover {
+  z-index: calc(var(--z-menu) + 4);
+  width: 280px;
+  padding: 6px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+}
+.notion-move-submenu {
+  width: 280px !important;
+  padding: 6px !important;
+}
+.notion-move-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.notion-move-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.notion-move-search-wrap:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 22%, transparent);
+}
+.notion-move-search-icon { flex: 0 0 auto; }
+.notion-move-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.notion-move-section-label {
+  padding: 2px 6px 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.notion-move-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 270px;
+  overflow-y: auto;
+}
+.notion-move-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+  padding-inline-end: 4px;
+  border-radius: 6px;
+}
+.notion-move-row.is-highlighted,
+.notion-move-row:hover {
+  background: var(--hover);
+}
+.notion-move-caret {
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  width: 18px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.notion-move-caret:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+html[dir='rtl'] .notion-move-caret svg { transform: scaleX(-1); }
+.notion-move-caret-spacer { flex: 0 0 18px; width: 18px; }
+.notion-move-row-btn {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto !important;
+  min-height: 28px;
+  padding: 3px 4px !important;
+  border: 0;
+  background: transparent !important;
+  color: var(--text);
+  font-size: 13px !important;
+  text-align: start !important;
+  cursor: pointer;
+}
+.notion-move-row-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.notion-move-row-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notion-move-row-path {
+  max-width: 100%;
+  color: var(--faint);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notion-move-root-icon { flex: 0 0 auto; color: var(--muted); }
+.notion-move-lock-icon { flex: 0 0 auto; color: var(--muted); opacity: 0.85; }
+.notion-move-current-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.notion-move-empty {
+  padding: 14px 8px;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 1:1 Notion Column Header Property Menu & Flyouts */
+.notion-prop-menu {
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  max-height: min(560px, calc(100dvh - 96px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+}
+.prop-menu-header-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 5px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--bg);
+}
+.prop-menu-header-bar:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 22%, transparent);
+}
+.prop-menu-icon-btn {
+  display: grid;
+  flex: 0 0 26px;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.prop-menu-icon-btn:hover { background: var(--hover); color: var(--text); }
+.prop-menu-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.prop-menu-info-btn {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.prop-menu-info-btn:hover { background: var(--hover); color: var(--text); }
+.prop-menu-info-btn.is-active { color: var(--blue); }
+.prop-menu-desc-wrap {
+  margin-bottom: 5px;
+}
+.prop-menu-desc-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+.prop-menu-desc-input:focus { border-color: var(--blue); }
+.prop-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 29px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.prop-menu-item:hover,
+.prop-menu-item[aria-expanded='true'] {
+  background: var(--hover);
+}
+.prop-menu-item > span:not(.prop-menu-icon) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prop-menu-icon {
+  display: inline-grid;
+  flex: 0 0 16px;
+  place-items: center;
+  color: var(--muted);
+}
+.prop-check-icon {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  color: var(--blue);
+}
+.prop-menu-divider {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--line);
+}
+
+/* Property Flyouts (Edit property, Change type, Sort, Calculate) */
+.notion-prop-flyout {
+  z-index: calc(var(--z-menu) + 3);
+  max-height: min(520px, calc(100dvh - 96px));
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+}
+.notion-prop-edit-flyout { width: 276px; }
+.notion-prop-type-flyout { width: 214px; }
+.notion-prop-compact-flyout { width: 204px; }
+.prop-type-flyout-list,
+.prop-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.prop-edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+}
+.prop-edit-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.prop-edit-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.prop-edit-select-row:hover { background: var(--hover); }
+.prop-edit-row-value {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.prop-edit-select-row .prop-menu-chevron {
+  margin-inline-start: 2px;
+}
+.prop-inline-dropdown {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.prop-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.prop-dropdown-item:hover,
+.prop-dropdown-item.is-selected {
+  background: var(--hover);
+}
+.prop-edit-section-label {
+  padding: 4px 6px 1px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.prop-edit-divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+.prop-option-create-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.prop-option-create-input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 26%, transparent);
+}
+.prop-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.prop-option-row {
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+}
+.prop-option-row.is-dragging { opacity: 0.45; }
+.prop-option-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.prop-option-row-main:hover { background: var(--hover); }
+.prop-option-grip {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  color: var(--faint);
+  cursor: grab;
+}
+.prop-option-more-btn {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  margin-inline-start: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.prop-option-more-btn .prop-menu-chevron { margin-inline-start: 0; }
+.prop-option-more-btn:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.prop-option-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 2px 6px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.prop-option-rename-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  outline: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.prop-option-rename-input:focus { border-color: var(--blue); }
+.prop-option-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.prop-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 27px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.prop-color-row:hover { background: var(--hover); }
+.prop-color-swatch {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+}
+.prop-color-swatch.status-tone-gray { background: #5a5a57; }
+.prop-color-swatch.status-tone-brown { background: #64473a; }
+.prop-color-swatch.status-tone-orange { background: #d9730d; }
+.prop-color-swatch.status-tone-yellow { background: #cb912f; }
+.prop-color-swatch.status-tone-green { background: #448361; }
+.prop-color-swatch.status-tone-blue { background: #2383e2; }
+.prop-color-swatch.status-tone-purple { background: #9065b0; }
+.prop-color-swatch.status-tone-pink { background: #c14c8a; }
+.prop-color-swatch.status-tone-red { background: #d44c47; }
+.prop-options-empty {
+  padding: 8px 6px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* Number "Show as" 3 visual cards (42 Number | Bar | Ring) */
+.prop-show-as-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 4px;
+}
+.prop-show-as-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 58px;
+  padding: 6px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color .12s ease, background .12s ease, color .12s ease;
+}
+.prop-show-as-card:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.prop-show-as-card.is-active {
+  border: 1.5px solid var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+  color: var(--blue);
+  font-weight: 500;
+}
+.prop-show-as-glyph {
+  display: grid;
+  place-items: center;
+  height: 20px;
+}
+.prop-show-as-num {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+}
+.prop-bar-preview-track {
+  display: block;
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 25%, transparent);
+  overflow: hidden;
+}
+.prop-bar-preview-fill {
+  display: block;
+  width: 62%;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+}
+.prop-bar-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 6px 4px;
+  border-top: 1px solid var(--line);
+}
+.prop-bar-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.prop-bar-color-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.prop-bar-color-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.prop-bar-color-dot:hover { background: var(--hover); }
+.prop-bar-color-swatch {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+}
+.prop-bar-color-dot.is-active .prop-bar-color-swatch {
+  box-shadow: 0 0 0 2px var(--menu-bg), 0 0 0 3.5px var(--blue);
+}
+.prop-bar-divide-input {
+  width: 82px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: end;
+}
+.prop-bar-divide-input:focus { border-color: var(--blue); outline: none; }
+.prop-bar-toggle-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+}
+.prop-segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.prop-seg-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.prop-seg-btn.is-active {
+  background: var(--blue);
+  color: #fff;
+}
+.prop-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.prop-edit-field input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.prop-edit-field input:focus { border-color: var(--blue); }
+.prop-edit-note {
+  margin: 4px 6px 2px;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.prop-mobile-inline-sub {
+  margin: 4px 0 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+/* Monochrome Property Icon Picker (matching Notion screenshot) */
+.prop-icon-picker {
+  z-index: calc(var(--z-menu) + 6);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 312px;
+  padding: 8px;
+  border: 1px solid var(--menu-border);
+  border-radius: 10px;
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+}
+.prop-icon-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.prop-icon-picker-tab {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.prop-icon-picker-remove {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.prop-icon-picker-remove:hover { background: var(--hover); color: var(--danger); }
+.prop-icon-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--blue);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.prop-icon-picker-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.prop-icon-picker-clear,
+.prop-icon-picker-shuffle {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.prop-icon-picker-clear:hover,
+.prop-icon-picker-shuffle:hover { background: var(--hover); color: var(--text); }
+.prop-icon-picker-section-title {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.prop-icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 2px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.prop-icon-picker-cell {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.prop-icon-picker-cell:hover { background: var(--hover); }
+.prop-icon-picker-cell.is-selected {
+  background: color-mix(in srgb, var(--blue) 22%, transparent);
+  color: var(--blue);
+}
+.prop-icon-picker-empty {
+  grid-column: 1 / -1;
+  padding: 16px 8px;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: center;
+}
+.prop-icon-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.prop-icon-picker-cat {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.prop-icon-picker-cat:hover { background: var(--hover); color: var(--text); }
+.prop-icon-picker-cat.is-active { background: var(--active); color: var(--text); }

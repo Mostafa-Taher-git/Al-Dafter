@@ -6,6 +6,21 @@
  * Compatibility: seamlessly migrates legacy v1 single-sheet `TextTableData` JSON.
  */
 
+import type {
+  DatabaseDateFormat,
+  DatabaseNumberFormat,
+  DatabaseNumberShowAs,
+  DatabaseOptionSort,
+  NotionOptionColor,
+} from '../../../shared/types.js';
+import {
+  VALID_DATE_FORMATS,
+  VALID_NUMBER_FORMATS,
+  VALID_OPTION_COLORS,
+  formatNotionNumber,
+} from '../../../shared/property-format.js';
+import { sanitizeIconValue } from '../../../shared/emoji-filter.js';
+
 export type ExTableColumnType =
   | 'text'
   | 'number'
@@ -24,8 +39,20 @@ export interface ExTableColumn {
   id: string;
   name: string;
   type: ExTableColumnType;
+  icon?: string;
+  description?: string;
   width?: number;
   options?: string[];
+  optionColors?: Record<string, NotionOptionColor>;
+  optionSort?: DatabaseOptionSort;
+  numberFormat?: DatabaseNumberFormat;
+  decimalPlaces?: number;
+  showAs?: DatabaseNumberShowAs;
+  barColor?: NotionOptionColor;
+  barDivideBy?: number;
+  barShowNumber?: boolean;
+  dateFormat?: DatabaseDateFormat;
+  wrap?: boolean;
 }
 
 export interface ExTableRow {
@@ -39,6 +66,7 @@ export interface ExTableSheet {
   columns: ExTableColumn[];
   rows: ExTableRow[];
   hidden?: string[];
+  frozenUpTo?: string;
   sort?: { columnId: string; desc: boolean } | null;
   filter?: { columnId: string; value: string } | null;
   aggregate?: Record<string, ExTableAggregate>;
@@ -47,6 +75,7 @@ export interface ExTableSheet {
 export interface ExTableData {
   version: 2;
   name: string;
+  icon?: string;
   hideTitle: boolean;
   activeSheetId: string;
   sheets: ExTableSheet[];
@@ -161,12 +190,48 @@ function sanitizeSheet(raw: Partial<ExTableSheet>, fallbackId: string, fallbackN
   const columns = Array.isArray(raw.columns)
     ? raw.columns
         .filter((col): col is ExTableColumn => Boolean(col) && typeof col.id === 'string' && typeof col.name === 'string')
-        .map((col) => ({
-          ...col,
-          type: (VALID_COLUMN_TYPES.has(col.type) ? col.type : 'text') as ExTableColumnType,
-          ...(typeof col.width === 'number' && Number.isFinite(col.width) ? { width: Math.max(70, Math.min(640, col.width)) } : {}),
-          ...(Array.isArray(col.options) ? { options: col.options.filter((opt): opt is string => typeof opt === 'string') } : {}),
-        }))
+        .map((col) => {
+          const safeIcon = typeof col.icon === 'string' ? sanitizeIconValue(col.icon.trim()).slice(0, 80) : '';
+          const description = typeof col.description === 'string' && col.description.trim() ? col.description.trim().slice(0, 500) : undefined;
+          let optionColors: Record<string, NotionOptionColor> | undefined;
+          if (col.optionColors && typeof col.optionColors === 'object' && !Array.isArray(col.optionColors)) {
+            const cleaned: Record<string, NotionOptionColor> = {};
+            for (const [k, v] of Object.entries(col.optionColors).slice(0, 60)) {
+              if (typeof k === 'string' && k.trim() && typeof v === 'string' && VALID_OPTION_COLORS.has(v)) {
+                cleaned[k.trim().slice(0, 100)] = v as NotionOptionColor;
+              }
+            }
+            if (Object.keys(cleaned).length > 0) optionColors = cleaned;
+          }
+          const optionSort = col.optionSort === 'manual' || col.optionSort === 'asc' || col.optionSort === 'desc' ? col.optionSort : undefined;
+          const numberFormat = typeof col.numberFormat === 'string' && VALID_NUMBER_FORMATS.has(col.numberFormat) ? col.numberFormat as DatabaseNumberFormat : undefined;
+          const decimalPlaces = typeof col.decimalPlaces === 'number' && Number.isInteger(col.decimalPlaces) && col.decimalPlaces >= 0 && col.decimalPlaces <= 4 ? col.decimalPlaces : undefined;
+          const showAs = col.showAs === 'number' || col.showAs === 'bar' || col.showAs === 'ring' ? col.showAs : undefined;
+          const barColor = typeof col.barColor === 'string' && VALID_OPTION_COLORS.has(col.barColor) ? col.barColor as NotionOptionColor : undefined;
+          const barDivideBy = typeof col.barDivideBy === 'number' && Number.isFinite(col.barDivideBy) && col.barDivideBy > 0 ? Math.min(1_000_000_000, col.barDivideBy) : undefined;
+          const barShowNumber = typeof col.barShowNumber === 'boolean' ? col.barShowNumber : undefined;
+          const dateFormat = typeof col.dateFormat === 'string' && VALID_DATE_FORMATS.has(col.dateFormat) ? col.dateFormat as DatabaseDateFormat : undefined;
+          const wrap = typeof col.wrap === 'boolean' ? col.wrap : undefined;
+          return {
+            id: col.id,
+            name: col.name,
+            type: (VALID_COLUMN_TYPES.has(col.type) ? col.type : 'text') as ExTableColumnType,
+            ...(safeIcon ? { icon: safeIcon } : {}),
+            ...(description ? { description } : {}),
+            ...(typeof col.width === 'number' && Number.isFinite(col.width) ? { width: Math.max(70, Math.min(640, col.width)) } : {}),
+            ...(Array.isArray(col.options) ? { options: col.options.filter((opt): opt is string => typeof opt === 'string') } : {}),
+            ...(optionColors ? { optionColors } : {}),
+            ...(optionSort ? { optionSort } : {}),
+            ...(numberFormat ? { numberFormat } : {}),
+            ...(decimalPlaces !== undefined ? { decimalPlaces } : {}),
+            ...(showAs ? { showAs } : {}),
+            ...(barColor ? { barColor } : {}),
+            ...(barDivideBy !== undefined ? { barDivideBy } : {}),
+            ...(barShowNumber !== undefined ? { barShowNumber } : {}),
+            ...(dateFormat ? { dateFormat } : {}),
+            ...(wrap !== undefined ? { wrap } : {}),
+          };
+        })
     : [];
   if (columns.length === 0) return null;
   const rows: ExTableRow[] = Array.isArray(raw.rows)
@@ -191,6 +256,7 @@ function sanitizeSheet(raw: Partial<ExTableSheet>, fallbackId: string, fallbackN
     columns,
     rows,
     hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => typeof id === 'string') : [],
+    ...(typeof raw.frozenUpTo === 'string' && columns.some((c) => c.id === raw.frozenUpTo) ? { frozenUpTo: raw.frozenUpTo } : {}),
     sort: raw.sort && typeof raw.sort === 'object' && typeof raw.sort.columnId === 'string'
       ? { columnId: raw.sort.columnId, desc: Boolean(raw.sort.desc) }
       : null,
@@ -215,9 +281,11 @@ export function parseExTableData(raw: string): ExTableData {
         const activeSheetId = typeof parsed.activeSheetId === 'string' && sheets.some((s) => s.id === parsed.activeSheetId)
           ? parsed.activeSheetId
           : sheets[0]!.id;
+        const icon = typeof parsed.icon === 'string' ? sanitizeIconValue(parsed.icon.trim()).slice(0, 80) : '';
         return {
           version: 2,
           name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'EX Table',
+          ...(icon ? { icon } : {}),
           hideTitle: parsed.hideTitle === true,
           activeSheetId,
           sheets,
@@ -227,9 +295,11 @@ export function parseExTableData(raw: string): ExTableData {
     // Legacy v1 single-sheet migration
     const legacy = sanitizeSheet(parsed as Partial<ExTableSheet>, 'sheet-1', 'Sheet 1');
     if (legacy) {
+      const icon = typeof parsed.icon === 'string' ? sanitizeIconValue(parsed.icon.trim()).slice(0, 80) : '';
       return {
         version: 2,
         name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'EX Table',
+        ...(icon ? { icon } : {}),
         hideTitle: parsed.hideTitle === true,
         activeSheetId: legacy.id,
         sheets: [legacy],
@@ -923,16 +993,30 @@ export function createWorkbookEvaluator(workbook: ExTableData): WorkbookEvaluato
   };
 }
 
-export function formatEvaluatedCell(evaluated: EvaluatedCell, colType: ExTableColumnType): string {
+export function formatEvaluatedCell(
+  evaluated: EvaluatedCell,
+  colType: ExTableColumnType,
+  options?: { numberFormat?: DatabaseNumberFormat; decimalPlaces?: number },
+): string {
   if (evaluated.error) return evaluated.error;
   const val = evaluated.value;
   if (typeof val === 'boolean') return val ? 'TRUE' : 'FALSE';
   if (typeof val === 'number') {
+    if (options?.numberFormat) {
+      return formatNotionNumber(val, { format: options.numberFormat, decimalPlaces: options.decimalPlaces });
+    }
     if (colType === 'currency') {
-      return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const decimals = options?.decimalPlaces ?? 2;
+      return val.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
     }
     if (colType === 'percent') {
+      if (options?.decimalPlaces !== undefined) {
+        return `${val.toLocaleString('en-US', { minimumFractionDigits: options.decimalPlaces, maximumFractionDigits: options.decimalPlaces })}%`;
+      }
       return `${Number.isInteger(val) ? val : Math.round(val * 100) / 100}%`;
+    }
+    if (options?.decimalPlaces !== undefined) {
+      return val.toLocaleString('en-US', { minimumFractionDigits: options.decimalPlaces, maximumFractionDigits: options.decimalPlaces });
     }
     return Number.isInteger(val)
       ? val.toLocaleString('en-US')
@@ -967,7 +1051,11 @@ export function aggregateEvaluatedColumn(
   }
   if (numbers.length === 0) return '';
   const sum = numbers.reduce((acc, v) => acc + v, 0);
-  const formatNum = (n: number): string => formatEvaluatedCell({ raw: String(n), value: n, isFormula: false }, column.type);
+  const formatNum = (n: number): string => formatEvaluatedCell(
+    { raw: String(n), value: n, isFormula: false },
+    column.type,
+    { numberFormat: column.numberFormat, decimalPlaces: column.decimalPlaces },
+  );
   if (type === 'sum') return formatNum(Math.round(sum * 100) / 100);
   if (type === 'average') return formatNum(Math.round((sum / numbers.length) * 100) / 100);
   if (type === 'min') return formatNum(Math.min(...numbers));

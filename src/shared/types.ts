@@ -268,14 +268,52 @@ export type DatabaseColumnType =
   | 'filesMedia' | 'relation' | 'rollup' | 'formula' | 'button' | 'id' | 'place'
   | 'createdTime' | 'lastEditedTime' | 'createdBy' | 'lastEditedBy';
 
+export type NotionOptionColor =
+  | 'default' | 'gray' | 'brown' | 'orange' | 'yellow'
+  | 'green' | 'blue' | 'purple' | 'pink' | 'red';
+
+export type DatabaseNumberFormat =
+  | 'number' | 'numberWithCommas' | 'percent' | 'currency'
+  | 'usd' | 'eur' | 'gbp' | 'egp' | 'sar' | 'aed'
+  | 'jpy' | 'cny' | 'inr' | 'cad' | 'aud' | 'chf' | 'brl' | 'krw';
+
+export type DatabaseNumberShowAs = 'number' | 'bar' | 'ring';
+export type DatabaseOptionSort = 'manual' | 'asc' | 'desc';
+export type DatabaseDateFormat = 'full' | 'mdy' | 'dmy' | 'ymd' | 'relative';
+export type DatabaseTimeFormat = '12h' | '24h';
+
 export interface DatabaseColumn {
   id: string;
   name: string;
   type: DatabaseColumnType;
+  /** Optional custom property icon (vector icon token or allowed emoji; absent = default type icon). */
+  icon?: string;
+  /** Optional property description shown in the column header tooltip & menu info bar. */
+  description?: string;
   options?: string[];
+  /** Explicit per-option Notion color assignments keyed by option label. */
+  optionColors?: Record<string, NotionOptionColor>;
+  /** Option ordering inside Select / Multi-select / Status pickers. */
+  optionSort?: DatabaseOptionSort;
   width?: number;
-  /** A→Z Number format options (help/database-properties): number / percent / currency display. */
-  format?: 'number' | 'percent' | 'currency';
+  /** Number display format (number / commas / percent / currencies). */
+  format?: DatabaseNumberFormat;
+  /** Optional explicit decimal places (0–4); absent = format default. */
+  decimalPlaces?: number;
+  /** Number visualization mode: plain Number, progress Bar, or circular Ring. */
+  showAs?: DatabaseNumberShowAs;
+  /** Fill color for Bar / Ring visualization. */
+  barColor?: NotionOptionColor;
+  /** Denominator for Bar / Ring visualization (defaults to 100). */
+  barDivideBy?: number;
+  /** Whether to show the formatted numeric label alongside Bar / Ring (defaults to true). */
+  barShowNumber?: boolean;
+  /** Date display format (defaults to Notion 'full' e.g. January 1, 2026). */
+  dateFormat?: DatabaseDateFormat;
+  /** Time display format when timestamps are shown. */
+  timeFormat?: DatabaseTimeFormat;
+  /** Per-column text wrapping toggle (table view). */
+  wrap?: boolean;
   /** A→Z Property defaults — value prefilled when a new row is created. */
   default?: CellValue;
 }

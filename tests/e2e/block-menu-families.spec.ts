@@ -186,7 +186,7 @@ test('block grip menu matches the owner-transcribed Notion families', async () =
 
     // Rename rewrites the linked page title and the inline block label.
     await page.locator('.notion-block-menu').getByRole('menuitem', { name: 'Rename' }).click();
-    const renameInput = page.locator('.notion-page-rename-popover input');
+    const renameInput = page.locator('.notion-rename-popover input');
     await expect(renameInput).toBeVisible();
     await renameInput.fill('Families renamed');
     await renameInput.press('Enter');

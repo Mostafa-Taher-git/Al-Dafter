@@ -209,7 +209,7 @@ test('adds dependencies and shifts dates per the configured mode', async () => {
     // 2026-12-03 → 2026-12-12 (Saturday) → rolls to Monday 2026-12-14.
     await dateValue(ids.blocker).click();
     await page.locator('.date-cell-day:not(.is-outside)', { hasText: /^10$/ }).click();
-    await expect(dateValue(ids.blocked)).toHaveText('Dec 14, 2026');
+    await expect(dateValue(ids.blocked)).toHaveText('December 14, 2026');
 
     // Do not automatically shift → later edits leave Build alone.
     await page.getByRole('button', { name: 'More database actions', exact: true }).click();
@@ -220,7 +220,7 @@ test('adds dependencies and shifts dates per the configured mode', async () => {
     await page.keyboard.press('Escape');
     await dateValue(ids.blocker).click();
     await page.locator('.date-cell-day:not(.is-outside)', { hasText: /^20$/ }).click();
-    await expect(dateValue(ids.blocked)).toHaveText('Dec 14, 2026');
+    await expect(dateValue(ids.blocked)).toHaveText('December 14, 2026');
 
     // Shift only when dates overlap (no weekend guard): Design → 2026-12-25
     // pulls Build (Dec 14) forward to Dec 25…
@@ -232,12 +232,12 @@ test('adds dependencies and shifts dates per the configured mode', async () => {
     await page.keyboard.press('Escape');
     await dateValue(ids.blocker).click();
     await page.locator('.date-cell-day:not(.is-outside)', { hasText: /^25$/ }).click();
-    await expect(dateValue(ids.blocked)).toHaveText('Dec 25, 2026');
+    await expect(dateValue(ids.blocked)).toHaveText('December 25, 2026');
 
     // …and moving Design back before Build (Dec 10 < Dec 25) causes no shift.
     await dateValue(ids.blocker).click();
     await page.locator('.date-cell-day:not(.is-outside)', { hasText: /^10$/ }).click();
-    await expect(dateValue(ids.blocked)).toHaveText('Dec 25, 2026');
+    await expect(dateValue(ids.blocked)).toHaveText('December 25, 2026');
   } finally {
     await app?.close();
     removeTestDir(dataDir);

@@ -33,11 +33,13 @@ test('prefills new rows with property defaults', async () => {
     app = launched.app;
     const page = launched.page;
     await openFormatsDb(page);
-    // Set a default on the Priority property.
+    // Set a default on the Priority property via Edit property flyout.
     await page.locator('.data-table th .database-property').filter({ hasText: 'Priority' }).click();
-    const editor = page.getByRole('dialog', { name: 'Property settings' });
-    await editor.getByLabel('Default value').fill('High');
-    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('menu', { name: 'Priority property menu' }).getByRole('menuitem', { name: 'Edit property' }).click();
+    const editFlyout = page.getByRole('dialog', { name: 'Edit Priority property' });
+    await editFlyout.getByLabel('Default value').fill('High');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     // New row inherits the default.
     await page.getByRole('button', { name: 'New', exact: true }).click();
     await expect.poll(async () => page.locator('tr[data-row-id]').count()).toBe(2);
@@ -45,8 +47,10 @@ test('prefills new rows with property defaults', async () => {
     await expect(newCell).toHaveValue('High');
     // Editing the default and creating another row picks up the new value.
     await page.locator('.data-table th .database-property').filter({ hasText: 'Priority' }).click();
-    await page.getByRole('dialog', { name: 'Property settings' }).getByLabel('Default value').fill('Low');
-    await page.getByRole('dialog', { name: 'Property settings' }).getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('menu', { name: 'Priority property menu' }).getByRole('menuitem', { name: 'Edit property' }).click();
+    await page.getByRole('dialog', { name: 'Edit Priority property' }).getByLabel('Default value').fill('Low');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'New', exact: true }).click();
     await expect.poll(async () => page.locator('tr[data-row-id]').count()).toBe(3);
     await expect(page.locator('tr[data-row-id]').last().locator('input[aria-label="Priority"]')).toHaveValue('Low');
@@ -65,9 +69,9 @@ test('hides a property in the current view and shows it again from View settings
     const page = launched.page;
     await openFormatsDb(page);
     await expect(page.locator('.data-table th .database-property').filter({ hasText: 'Priority' })).toBeVisible();
-    // Hide it from the property editor.
+    // Hide it from the property menu.
     await page.locator('.data-table th .database-property').filter({ hasText: 'Priority' }).click();
-    await page.getByRole('dialog', { name: 'Property settings' }).getByRole('button', { name: 'Hide property in this view' }).click();
+    await page.getByRole('menu', { name: 'Priority property menu' }).getByRole('menuitem', { name: 'Hide', exact: true }).click();
     await expect(page.locator('.data-table th .database-property').filter({ hasText: 'Priority' })).toHaveCount(0);
     await expect(page.locator('tr[data-row-id] input[aria-label="Priority"]')).toHaveCount(0);
     // Unhide from View settings.

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus } from 'lucide-react';
 import type { CellValue, DatabaseColumn } from '../../shared/types.js';
-import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass , formatNumberCell } from './database-shared';
+import { READ_ONLY_PROPERTY_TYPES, calendarDays, dateKey, formatCellDate, statusClass, formatNumberCell } from './database-shared';
+import { computeProgressPercent, optionColorCssVar, sortColumnOptions } from '../../shared/property-format.js';
 import { weekStartsOnMonday } from '../settings-snapshot';
 import { NotionSelect } from './NotionSelect';
 import { NotionPopover } from './RadixUI';
@@ -20,7 +21,10 @@ function StatusSelect({
   const selectedValues = isMulti
     ? draft.split(',').map((item) => item.trim()).filter(Boolean)
     : draft ? [draft] : [];
-  const options = Array.from(new Set([...(column.options ?? []), ...selectedValues]));
+  const options = sortColumnOptions(
+    Array.from(new Set([...(column.options ?? []), ...selectedValues])),
+    column.optionSort,
+  );
 
   const toggleValue = (option: string): void => {
     if (!isMulti) {
@@ -71,7 +75,7 @@ function StatusSelect({
                 <span className="status-pill-empty">—</span>
               ) : (
                 selectedValues.map((val, idx) => (
-                  <span key={`${val}-${idx}`} className={`status-pill ${statusClass(val)}`}>{val}</span>
+                  <span key={`${val}-${idx}`} className={`status-pill ${statusClass(val, column.optionColors)}`}>{val}</span>
                 ))
               )}
               <ChevronDown size={12} className="status-trigger-chevron" aria-hidden="true" />
@@ -79,7 +83,7 @@ function StatusSelect({
           ) : (
             <button
               type="button"
-              className={`database-status status-select-trigger ${statusClass(draft)} ${isStatus && draft ? 'has-status-dot' : ''} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
+              className={`database-status status-select-trigger ${statusClass(draft, column.optionColors)} ${isStatus && draft ? 'has-status-dot' : ''} ${compact ? 'is-compact' : ''} ${statusSaveFailed ? 'has-save-error' : ''}`}
               aria-label={column.name}
               aria-haspopup="listbox"
               disabled={disabled}
@@ -100,7 +104,7 @@ function StatusSelect({
             const isSelected = selectedValues.includes(option);
             return (
               <button type="button" role="option" key={option} aria-selected={isSelected} className="status-select-option" onClick={() => toggleValue(option)}>
-                <span className={`status-pill ${statusClass(option)} ${isStatus ? 'has-status-dot' : ''}`}>
+                <span className={`status-pill ${statusClass(option, column.optionColors)} ${isStatus ? 'has-status-dot' : ''}`}>
                   {isStatus && <span className="status-dot" aria-hidden="true" />}
                   {option}
                 </span>
@@ -124,13 +128,13 @@ function StatusSelect({
 }
 
 /** Clean date cell + Notion calendar popover; blank when unset. */
-function DateCell({ value, onSave }: { value: CellValue; onSave: (value: string) => void }): React.ReactElement {
+function DateCell({ column, value, onSave }: { column: DatabaseColumn; value: CellValue; onSave: (value: string) => void }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState<Date>(() => {
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
     return match ? new Date(Number(match[1]), Number(match[2]) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   });
-  const current = formatCellDate(value);
+  const current = formatCellDate(value, column.dateFormat);
   const selectedMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
   const selectedKey = selectedMatch ? `${selectedMatch[1]}-${selectedMatch[2]}-${selectedMatch[3]}` : '';
 
@@ -277,20 +281,67 @@ export function DatabaseCell({
     );
   }
   if (column.type === 'date') {
-    return <DateCell value={value} onSave={(next) => { if (!dirtyRef.current) baseRevisionRef.current = revision; dirtyRef.current = true; draftRef.current = next; setDraft(next); void onSave(next, baseRevisionRef.current); }} />;
+    return <DateCell column={column} value={value} onSave={(next) => { if (!dirtyRef.current) baseRevisionRef.current = revision; dirtyRef.current = true; draftRef.current = next; setDraft(next); void onSave(next, baseRevisionRef.current); }} />;
   }
   if (READ_ONLY_PROPERTY_TYPES.has(column.type)) {
     return <span className={`database-readonly ${compact ? 'is-compact' : ''}`} title={readOnlyValue}>{readOnlyValue ?? '—'}</span>;
   }
-  // A→Z Number format options: formatted display (percent/currency) when idle,
-  // raw numeric editing while focused.
+  // Number formatting + Notion Bar/Ring progress visualization when idle.
   const numberFormat = column.type === 'number' ? column.format : undefined;
-  const showFormatted = !!numberFormat && numberFormat !== 'number' && !numberFocused && !dirtyRef.current;
+  const formattedNumber = column.type === 'number' ? formatNumberCell(value, numberFormat, column.decimalPlaces) : '';
+  const hasNumericValue = column.type === 'number' && value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value));
+  const showVisualProgress = hasNumericValue && (column.showAs === 'bar' || column.showAs === 'ring') && !numberFocused && !dirtyRef.current;
+
+  if (showVisualProgress) {
+    const pct = computeProgressPercent(value, column.barDivideBy ?? 100);
+    const fill = optionColorCssVar(column.barColor ?? 'green');
+    const showNum = column.barShowNumber !== false;
+    const radius = 6.5;
+    const circumference = 2 * Math.PI * radius;
+    const dashOffset = circumference * (1 - pct / 100);
+    return (
+      <button
+        type="button"
+        className={`database-number-visual is-${column.showAs}${compact ? ' is-compact' : ''}`}
+        aria-label={`${column.name}: ${formattedNumber}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setNumberFocused(true);
+        }}
+      >
+        {showNum && <span className="database-number-visual-label" dir="ltr">{formattedNumber}</span>}
+        {column.showAs === 'bar' ? (
+          <span className="database-number-bar-track" aria-hidden="true">
+            <span className="database-number-bar-fill" style={{ width: `${pct}%`, backgroundColor: fill }} />
+          </span>
+        ) : (
+          <svg className="database-number-ring" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
+            <circle cx="9" cy="9" r={radius} fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.2" />
+            <circle
+              cx="9"
+              cy="9"
+              r={radius}
+              fill="none"
+              stroke={fill}
+              strokeWidth="2.2"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+              strokeLinecap="round"
+              transform="rotate(-90 9 9)"
+            />
+          </svg>
+        )}
+      </button>
+    );
+  }
+
+  const showFormatted = column.type === 'number' && (Boolean(numberFormat && numberFormat !== 'number') || column.decimalPlaces !== undefined) && !numberFocused && !dirtyRef.current;
   return (
     <input
       className={`database-input ${compact ? 'is-compact' : ''}`}
       type={column.type === 'number' && !showFormatted ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
-      value={showFormatted ? formatNumberCell(value, numberFormat) : draft}
+      autoFocus={column.type === 'number' && numberFocused && (column.showAs === 'bar' || column.showAs === 'ring')}
+      value={showFormatted ? formattedNumber : draft}
       onFocus={() => { if (column.type === 'number') setNumberFocused(true); }}
       onChange={(event) => {
         if (!dirtyRef.current) baseRevisionRef.current = revision;
@@ -315,7 +366,7 @@ export function DatabaseCell({
         });
       }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-      dir="auto" aria-label={column.name}
+      dir={column.type === 'number' ? 'ltr' : 'auto'} aria-label={column.name}
     />
   );
 }

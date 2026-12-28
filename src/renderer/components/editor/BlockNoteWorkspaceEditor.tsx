@@ -25,6 +25,8 @@ import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { NotionDialog, NotionPopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { IconPicker } from '../IconPicker';
+import { NotionMoveToContent } from '../NotionMoveToPopover';
+import { NotionRenamePopover } from '../NotionRenamePopover';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
 import { CODE_BLOCK_LANGUAGE_LIST, codeLanguageLabel, normalizeCodeLanguage } from './code-block.js';
@@ -919,15 +921,13 @@ function NotionBlockHandleMenu({
   const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'move' | 'callout' | 'align' | 'listformat'; rect: DOMRect } | null>(null);
   // Second-level Page-in flyout: separate state so the Turn flyout stays mounted.
   const [pageIn, setPageIn] = useState<{ rect: DOMRect } | null>(null);
-  const [pageInQuery, setPageInQuery] = useState('');
   const ui = useEditorUI();
-  const [menuSide, setMenuSide] = useState<'left' | 'right'>('right');
+  const [menuSide, setMenuSide] = useState<'left' | 'right'>('left');
   const selectedBlocks = (() => { try { return editor.getSelection()?.blocks ?? []; } catch { return []; } })();
   const multiBlocks = selectedBlocks.length > 1 ? selectedBlocks : [];
   const targetIds = multiBlocks.length > 1 ? multiBlocks.map((item) => item.id) : blockId ? [blockId] : [];
   const isMulti = multiBlocks.length > 1;
   const homogeneous = isMulti && multiBlocks.every((item) => item.type === multiBlocks[0]!.type);
-  const [moveQuery, setMoveQuery] = useState('');
   const [lastColor, setLastColor] = useState<string>(() => {
     try { return window.localStorage.getItem('al-dafter-last-block-color') ?? 'yellow'; } catch { return 'yellow'; }
   });
@@ -950,10 +950,14 @@ function NotionBlockHandleMenu({
       // as menus open, so a live anchor would re-measure the wrong position.
       const button = grip.closest('button') ?? grip;
       const buttonRect = button.getBoundingClientRect();
-      // Prefer opening left of the grip only when it cannot cover the sidebar.
-      const sidebarRect = document.querySelector('.sidebar')?.getBoundingClientRect();
-      const sidebarRight = sidebarRect && sidebarRect.width > 0 ? sidebarRect.right : 0;
-      setMenuSide(buttonRect.left - 250 - 12 > sidebarRight + 8 ? 'left' : 'right');
+      // Notion placement: anchor cleanly to the LEFT of the grip dots (mirrored in RTL),
+      // flipping only when the viewport itself lacks room so the menu never clips.
+      const isRtl = document.documentElement.dir === 'rtl';
+      if (isRtl) {
+        setMenuSide(window.innerWidth - buttonRect.right >= 260 ? 'right' : 'left');
+      } else {
+        setMenuSide(buttonRect.left >= 260 ? 'left' : 'right');
+      }
       setAnchorRect(buttonRect);
       setFlyout(null);
       setBlockId(id);
@@ -971,7 +975,7 @@ function NotionBlockHandleMenu({
     const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
     const style = document.createElement('style');
     style.setAttribute('data-handle-highlight', 'true');
-    style.textContent = `${selector} { background: color-mix(in srgb, var(--blue) 9%, transparent); border-radius: 5px; }\n:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 6%); }`;
+    style.textContent = `${selector} { background: color-mix(in srgb, var(--blue) 14%, transparent); border-radius: 6px; }\n:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 9%); }`;
     document.head.appendChild(style);
     return () => style.remove();
   }, [open, targetIds.join(',')]);
@@ -1142,31 +1146,6 @@ function NotionBlockHandleMenu({
       setLastColor(color);
     });
   };
-  const move = (direction: -1 | 1 | 'top' | 'bottom'): void => {
-    if (targetIds.length === 0) return;
-    try {
-      if (targetIds.length > 1) {
-        // Keep the selection's internal order: reverse for upward runs.
-        if (direction === 'top') {
-          for (const id of [...targetIds].reverse()) for (let index = 0; index < editor.document.length; index += 1) editor.moveBlocksUp(id);
-        } else if (direction === 'bottom') {
-          for (const id of targetIds) for (let index = 0; index < editor.document.length; index += 1) editor.moveBlocksDown(id);
-        } else if (direction === -1) {
-          for (const id of targetIds) editor.moveBlocksUp(id);
-        } else {
-          for (const id of [...targetIds].reverse()) editor.moveBlocksDown(id);
-        }
-      } else if (direction === -1) editor.moveBlocksUp(targetIds[0]!);
-      else if (direction === 1) editor.moveBlocksDown(targetIds[0]!);
-      else {
-        const total = editor.document.length;
-        for (let index = 0; index < total; index += 1) {
-          if (direction === 'top') editor.moveBlocksUp(targetIds[0]!); else editor.moveBlocksDown(targetIds[0]!);
-        }
-      }
-    } catch { /* edges are silent no-ops */ }
-    close();
-  };
   const moveToPage = (targetPageId: string): void => {
     if (targetIds.length === 0) return;
     if (ui.onRequireUnlockPage?.(targetPageId, () => moveToPage(targetPageId), 'Enter the section password before moving items into this page.')) {
@@ -1200,7 +1179,7 @@ function NotionBlockHandleMenu({
       return;
     }
     if (!blockId || !stored) return;
-    if (targetPageId === stored.pageId) { move('bottom'); return; }
+    if (targetPageId === stored.pageId) { close(); return; }
     run(async () => {
       await api.blocks.insert(targetPageId, [{ kind: stored.kind, content: stored.content, checked: stored.checked, data: stored.data }]);
       await api.blocks.delete(blockId);
@@ -1248,30 +1227,30 @@ function NotionBlockHandleMenu({
     if (!isMulti && entry.label === 'Toggle heading 4') turnSequence.push({ id: 'columns', label: '2 columns' });
   }
 
-  const pageInTargets = pages.filter((item) => !item.trashedAt && item.id !== ui.pageId && !ui.isPageLocked?.(item.id)
-    && (!pageInQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(pageInQuery.trim().toLowerCase()))).slice(0, 60);
+  const pageInExcludeIds = new Set<string>([ui.pageId]);
 
   const copyLink = (): void => {
     if (!blockId) return;
     run(() => navigator.clipboard.writeText(`${window.location.href.split('#')[0]}#block=${blockId}`));
   };
   // Moving a page block must never reparent the page into its own subtree.
-  const pageTargetBlocked = (() => {
+  const moveExcludeIds = (() => {
     const blocked = new Set<string>();
-    if (!pageTarget) return blocked;
-    blocked.add(pageTarget.id);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const item of pages) {
-        if (item.parentId && blocked.has(item.parentId) && !blocked.has(item.id)) { blocked.add(item.id); changed = true; }
+    if (pageTarget) {
+      blocked.add(pageTarget.id);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const item of pages) {
+          if (item.parentId && blocked.has(item.parentId) && !blocked.has(item.id)) { blocked.add(item.id); changed = true; }
+        }
       }
+      if (pageTarget.parentId === ui.pageId) blocked.add(ui.pageId);
+    } else if (stored?.pageId) {
+      blocked.add(stored.pageId);
     }
     return blocked;
   })();
-  const moveTargets = pages.filter((item) => !item.trashedAt && !pageTargetBlocked.has(item.id) && !ui.isPageLocked?.(item.id)
-    && (pageTarget ? !(pageTarget.parentId === ui.pageId && item.id === ui.pageId) : item.id !== stored?.pageId)
-    && (!moveQuery.trim() || (item.title || 'Untitled').toLowerCase().includes(moveQuery.trim().toLowerCase()))).slice(0, 50);
 
   return (
     <>
@@ -1529,46 +1508,47 @@ function NotionBlockHandleMenu({
         </div>
       </NotionPopover>
       {pageTarget && (
-        <NotionPopover
+        <NotionRenamePopover
           open={Boolean(pageRename)}
           onOpenChange={(next) => { if (!next) setPageRename(null); }}
           anchor={pageRename ? rectAnchor(pageRename.rect) : null}
-          className="notion-page-rename-popover"
-          role="dialog"
-          ariaLabel="Rename page"
-          side="bottom"
-          align="start"
-          onFocusOutside={(event) => event.preventDefault()}
-        >
-          <div className="notion-media-field is-popover">
-            <input
-              autoFocus
-              value={pageRename?.value ?? ''}
-              aria-label="Page name"
-              onChange={(event) => setPageRename((current) => current ? { ...current, value: event.target.value } : current)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  const value = (pageRename?.value ?? '').trim();
-                  if (!value) { setPageRename(null); return; }
-                  const commit = (): void => {
-                    run(async () => {
-                      await api.pages.update(pageTarget.id, { title: value });
-                      await onRefreshPages?.();
-                    });
-                  };
-                  if (ui.onRequireUnlockPage?.(pageTarget.id, commit, 'Enter the section password before renaming this page.')) {
-                    setPageRename(null);
-                    close();
-                    return;
-                  }
-                  commit();
-                }
-                if (event.key === 'Escape') setPageRename(null);
-              }}
-            />
-          </div>
-        </NotionPopover>
+          value={pageTarget.title || 'Untitled'}
+          icon={pageTarget.icon || 'file-text'}
+          placeholder="Untitled"
+          ariaLabel="Page name"
+          onCommit={(nextTitle) => {
+            const commit = (): void => {
+              run(async () => {
+                await api.pages.update(pageTarget.id, { title: nextTitle });
+                await onRefreshPages?.();
+              });
+            };
+            if (ui.onRequireUnlockPage?.(pageTarget.id, commit, 'Enter the section password before renaming this page.')) {
+              setPageRename(null);
+              close();
+              return;
+            }
+            commit();
+          }}
+          onSelectIcon={(icon) => {
+            const apply = (): void => {
+              void (async () => {
+                try { await api.pages.update(pageTarget.id, { icon }); await onRefreshPages?.(); }
+                catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+              })();
+            };
+            if (ui.onRequireUnlockPage?.(pageTarget.id, apply, 'Enter the section password before editing this page icon.')) {
+              setPageRename(null);
+              close();
+              return;
+            }
+            apply();
+          }}
+          onRemoveIcon={() => {
+            void api.pages.update(pageTarget.id, { icon: '' }).then(() => onRefreshPages?.()).catch((error) => onError(error instanceof Error ? error.message : String(error)));
+          }}
+          onError={onError}
+        />
       )}
 
       <NotionPopover
@@ -1650,15 +1630,14 @@ function NotionBlockHandleMenu({
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <input className="notion-move-search" value={pageInQuery} onChange={(event) => setPageInQuery(event.target.value)} placeholder="Search pages…" aria-label="Search parent pages" />
-        <div className="notion-move-list">
-          {pageInTargets.map((item) => (
-            <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => convertToPage(item.id)}>
-              <PageIcon name={item.icon} size={14} /><span dir="auto">{item.title || 'Untitled'}</span>
-            </button>
-          ))}
-          {pageInTargets.length === 0 && <span className="notion-block-menu-empty">No matching pages.</span>}
-        </div>
+        <NotionMoveToContent
+          pages={pages}
+          excludeIds={pageInExcludeIds}
+          isPageLocked={ui.isPageLocked}
+          placeholder="Search pages..."
+          searchAriaLabel="Search parent pages"
+          onSelect={(targetId) => { if (targetId) convertToPage(targetId); }}
+        />
       </NotionPopover>
 
       <NotionPopover
@@ -1785,7 +1764,7 @@ function NotionBlockHandleMenu({
         anchor={flyout?.id === 'move' ? rectAnchor(flyout.rect) : null}
         contentRef={flyoutRefCallbacks.move}
         className="bn-drag-handle-submenu notion-block-flyout notion-move-submenu"
-        role="group"
+        role="dialog"
         ariaLabel="Move to"
         side="right"
         align="start"
@@ -1796,20 +1775,13 @@ function NotionBlockHandleMenu({
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="notion-color-heading">Within this page</div>
-        {(['Top', 'Up', 'Down', 'Bottom'] as const).map((label) => (
-          <button type="button" role="menuitem" key={label} className="notion-block-menu-item" onClick={() => move(label === 'Top' ? 'top' : label === 'Up' ? -1 : label === 'Down' ? 1 : 'bottom')}>{label}</button>
-        ))}
-        <div className="notion-color-heading">Move to page</div>
-        <input className="notion-move-search" value={moveQuery} onChange={(event) => setMoveQuery(event.target.value)} placeholder="Search pages…" aria-label="Search pages to move to" />
-        <div className="notion-move-list">
-          {moveTargets.map((item) => (
-            <button type="button" role="menuitem" key={item.id} className="notion-block-menu-item" onClick={() => moveToPage(item.id)}>
-              <PageIcon name={item.icon} size={14} /><span dir="auto">{item.title || 'Untitled'}</span>
-            </button>
-          ))}
-          {moveTargets.length === 0 && <span className="notion-block-menu-empty">No matching pages.</span>}
-        </div>
+        <NotionMoveToContent
+          pages={pages}
+          excludeIds={moveExcludeIds}
+          isPageLocked={ui.isPageLocked}
+          placeholder="Move page to..."
+          onSelect={(targetId) => { if (targetId) moveToPage(targetId); }}
+        />
       </NotionPopover>
       {pageTarget && iconAnchorEl && (
         <IconPicker

@@ -25,14 +25,15 @@ export function NotionTooltipProvider({ children }: { children: ReactNode }): Re
   return <Tooltip.Provider delayDuration={300}>{children}</Tooltip.Provider>;
 }
 
-export function NotionTooltip({ label, shortcut, children, side = 'bottom' }: {
+export function NotionTooltip({ label, shortcut, children, side = 'bottom', disabled = false }: {
   label: string;
   shortcut?: string;
   children: ReactElement;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  disabled?: boolean;
 }): ReactElement {
   return (
-    <Tooltip.Root>
+    <Tooltip.Root open={disabled ? false : undefined}>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content className="notion-tooltip" side={side} sideOffset={6} collisionPadding={8}>
@@ -188,7 +189,7 @@ export function NotionPopover({
   side = 'bottom', align = 'start', sideOffset = 4, contentStyle, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onMouseEnter, onMouseLeave, onMouseMove, onFocusOutside, onPointerDownOutside, contentRef, portalContainer, mobileSheet = false, avoidCollisions = true, collisionPadding,
 }: NotionPopoverProps): ReactElement {
   const resolvedCollisionPadding = collisionPadding ?? (
-    className && /\b(database-popover|property-editor)\b/.test(className) && !isMobilePlatform()
+    className && /\b(database-popover|property-editor|notion-prop-menu|notion-prop-flyout|notion-rename-popover|notion-move-popover|prop-icon-picker)\b/.test(className) && !isMobilePlatform()
       ? { top: 86, right: 10, bottom: 10, left: 10 }
       : 8
   );

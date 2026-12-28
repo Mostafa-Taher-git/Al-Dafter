@@ -19,8 +19,11 @@ import { NotionAlertDialog, NotionPopover, NotionTooltip } from './RadixUI';
 import { useSubmenuIntent } from './submenu-intent';
 import { downloadFile, safeFileName } from './Overlays';
 import { DatabaseCell } from './database-cells';
-import { FilterGroupEditor, PropertyEditor } from './database-filters';
-import { READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
+import { FilterGroupEditor } from './database-filters';
+import { COLUMN_TYPE_ICONS, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, READ_ONLY_PROPERTY_TYPES, VIEW_ICONS, buildViewCsv, calendarDays, columnWidth, dateKey, evaluateConditionalColors, normalizeViews, readOnlyCellValue, statusClass, type ConditionalColorRule } from './database-shared';
+import { NotionPropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from './database/NotionPropertyMenu';
+import { NotionMoveToContent } from './NotionMoveToPopover';
+import { NotionRenamePopover } from './NotionRenamePopover';
 import {
   CARD_VIEWS, descendantIds, normalizeDependencyEdges, normalizeDependencySettings,
   normalizeSubitemLinks, normalizeSubitemSettings, planDependencyShift, pruneSubitemState,
@@ -80,6 +83,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
+  const [renamePopoverOpen, setRenamePopoverOpen] = useState(false);
   const [titleMenuOpen, setTitleMenuOpen] = useState(false);
   const [duplicateMenuOpen, setDuplicateMenuOpen] = useState(false);
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
@@ -87,6 +91,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [hostPageState, setHostPageState] = useState<{ favorite: boolean; locked: boolean } | null>(null);
   const [moveTargets, setMoveTargets] = useState<PageRecord[]>([]);
   const titleMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const titleBlockRef = useRef<HTMLDivElement>(null);
   const [titleMenuAnchorEl, setTitleMenuAnchorEl] = useState<HTMLElement | null>(null);
   const gutterGripRef = useRef<HTMLButtonElement>(null);
   const duplicateMenuButtonRef = useRef<HTMLButtonElement>(null);
@@ -110,8 +115,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [dependencyMenuAnchor, setDependencyMenuAnchor] = useState<HTMLElement | null>(null);
   const [viewRenameId, setViewRenameId] = useState<string | null>(null);
   const [viewNameDraft, setViewNameDraft] = useState('');
-  const [propertyDraft, setPropertyDraft] = useState<DatabaseColumn | null>(null);
-  const [propertyPosition, setPropertyPosition] = useState({ left: 0, top: 0 });
+  const [propertyMenuState, setPropertyMenuState] = useState<{ mode: 'edit' | 'add'; columnId: string | null; anchor: HTMLElement } | null>(null);
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
   const [viewSettingsPanel, setViewSettingsPanel] = useState<'main' | 'properties'>('main');
   const [viewSettingsAnchor, setViewSettingsAnchor] = useState<HTMLElement | null>(null);
@@ -437,7 +441,6 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         const latest = await api.databases.get(databaseId);
         const columns = updater(latest.database.columns);
         await api.databases.updateColumns(databaseId, columns, latest.database.updatedAt);
-        setPropertyDraft(null);
         await load(true);
         await onChanged();
         return true;
@@ -451,24 +454,158 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
 
   const openPropertyEditor = (column: DatabaseColumn | null, element: HTMLElement): void => {
     setToolbarPopover(null);
-    const rect = element.getBoundingClientRect();
-    setPropertyPosition({ left: Math.min(Math.max(12, rect.left), window.innerWidth - 320), top: Math.min(Math.max(12, rect.bottom + 4), window.innerHeight - 430) });
-    setPropertyDraft(column ? { ...column, options: column.options ? [...column.options] : undefined } : { id: '', name: 'New property', type: 'text', width: 200 });
+    setPropertyMenuState({
+      mode: column ? 'edit' : 'add',
+      columnId: column ? column.id : null,
+      anchor: element,
+    });
   };
 
-  const commitProperty = async (): Promise<void> => {
-    if (!detail || !propertyDraft) return;
-    const draft = { ...propertyDraft, name: propertyDraft.name.trim() };
-    if (!draft.name) return;
-    const id = draft.id || `prop-${Date.now().toString(36)}`;
-    await mutateColumns((columns) => columns.some((column) => column.id === draft.id)
-      ? columns.map((column) => column.id === draft.id ? { ...draft, id } : column)
-      : [...columns, { ...draft, id }]);
+  const createColumnFromPicker = async (name: string, type: string): Promise<void> => {
+    const colType = type as DatabaseColumn['type'];
+    const id = `prop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const newCol: DatabaseColumn = {
+      id,
+      name: name.trim() || PROPERTY_TYPE_LABELS[colType] || 'Property',
+      type: colType,
+      width: columnWidth({ id, name, type: colType }),
+      ...(colType === 'status' ? { options: ['Not started', 'In progress', 'Done'] } : colType === 'select' || colType === 'multiSelect' ? { options: ['Option 1', 'Option 2'] } : {}),
+    };
+    await mutateColumns((columns) => [...columns, newCol]);
   };
 
-  const deleteProperty = async (): Promise<void> => {
-    if (!detail || !propertyDraft || detail.database.columns.length <= 1) return;
-    await mutateColumns((columns) => columns.length <= 1 ? columns : columns.filter((column) => column.id !== propertyDraft.id));
+  const insertColumnRelative = async (refColumnId: string, side: 'left' | 'right'): Promise<void> => {
+    const id = `prop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const created: DatabaseColumn = { id, name: 'Property', type: 'text', width: 180 };
+    await mutateColumns((columns) => {
+      const idx = columns.findIndex((c) => c.id === refColumnId);
+      const next = columns.slice();
+      const insertIdx = idx < 0 ? next.length : side === 'left' ? idx : idx + 1;
+      next.splice(insertIdx, 0, created);
+      return next;
+    });
+  };
+
+  const duplicateColumn = async (columnId: string): Promise<void> => {
+    const latest = await api.databases.get(databaseId);
+    const source = latest.database.columns.find((c) => c.id === columnId);
+    if (!source) return;
+    const copyId = `prop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const copyCol: DatabaseColumn = {
+      ...structuredClone(source),
+      id: copyId,
+      name: `${source.name} copy`,
+    };
+    const saved = await mutateColumns((columns) => {
+      const idx = columns.findIndex((c) => c.id === columnId);
+      const next = columns.slice();
+      next.splice(idx >= 0 ? idx + 1 : next.length, 0, copyCol);
+      return next;
+    });
+    if (!saved) return;
+    // Copy cell values from the source column into the duplicated column.
+    const refreshed = await api.databases.get(databaseId);
+    for (const row of refreshed.rows) {
+      const srcVal = row.cells[columnId];
+      if (srcVal !== undefined && srcVal !== null && srcVal !== '') {
+        await api.databaseRows.update(row.id, { ...row.cells, [copyId]: srcVal }, row.revision).catch(() => undefined);
+      }
+    }
+    await load(true);
+    await onChanged();
+  };
+
+  const renameColumnOptionInRows = async (columnId: string, oldName: string, newName: string): Promise<void> => {
+    try {
+      const latest = await api.databases.get(databaseId);
+      const col = latest.database.columns.find((c) => c.id === columnId);
+      if (!col) return;
+      for (const row of latest.rows) {
+        const val = row.cells[columnId];
+        if (typeof val !== 'string' || !val) continue;
+        let nextVal = val;
+        if (col.type === 'multiSelect') {
+          const parts = val.split(',').map((item) => item.trim());
+          if (!parts.includes(oldName)) continue;
+          nextVal = parts.map((item) => (item === oldName ? newName : item)).join(', ');
+        } else {
+          if (val !== oldName) continue;
+          nextVal = newName;
+        }
+        await api.databaseRows.update(row.id, { ...row.cells, [columnId]: nextVal }, row.revision).catch(() => undefined);
+      }
+      await load(true);
+      await onChanged();
+    } catch { /* non-fatal */ }
+  };
+
+  const deleteColumnById = async (columnId: string): Promise<void> => {
+    if (!detail || detail.database.columns.length <= 1) return;
+    await mutateColumns((columns) => (columns.length <= 1 ? columns : columns.filter((column) => column.id !== columnId)));
+    setPropertyMenuState(null);
+  };
+
+  const reorderTableRows = async (activeRowId: string, targetRowId: string, place: 'before' | 'after'): Promise<void> => {
+    if (!detail || activeRowId === targetRowId) return;
+    const ids = rows.map((item) => item.id);
+    const fromIdx = ids.indexOf(activeRowId);
+    const toIdx = ids.indexOf(targetRowId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const nextIds = ids.slice();
+    const [moved] = nextIds.splice(fromIdx, 1);
+    const adjustedTarget = nextIds.indexOf(targetRowId);
+    const insertIdx = place === 'before' ? adjustedTarget : adjustedTarget + 1;
+    nextIds.splice(insertIdx, 0, moved!);
+    try {
+      await api.databaseRows.reorder(databaseId, nextIds);
+      if (Array.isArray(activeView?.config.cardOrder) && activeView.config.cardOrder.length > 0) {
+        updateConfig({ cardOrder: nextIds });
+      }
+      await load(true);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const addRowAfter = async (afterRowId: string): Promise<void> => {
+    if (!detail) return;
+    const titleCol = detail.database.columns.find((column) => column.id === 'title') ?? detail.database.columns[0];
+    const template = viewsRef.current.find((view) => view.id === activeViewIdRef.current)?.config.template as DatabaseRowTemplate | undefined;
+    try {
+      const propertyDefaults = Object.fromEntries(
+        detail.database.columns
+          .filter((column) => column.default !== undefined && column.default !== null && column.default !== '')
+          .map((column) => [column.id, column.default as CellValue]),
+      );
+      const created = await api.databaseRows.add(databaseId, {
+        ...propertyDefaults,
+        ...(template?.cells ?? {}),
+        ...(titleCol ? { [titleCol.id]: template?.cells[titleCol.id] ?? 'Untitled' } : {}),
+      }, { icon: '📄' });
+      const currentIds = detail.rows.map((r) => r.id);
+      const idx = currentIds.indexOf(afterRowId);
+      const nextIds = currentIds.slice();
+      nextIds.splice(idx >= 0 ? idx + 1 : nextIds.length, 0, created.id);
+      await api.databaseRows.reorder(databaseId, nextIds);
+      await load(true);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const updateRowIcon = async (row: DatabaseRowRecord, icon: string): Promise<void> => {
+    try {
+      const latestDetail = await api.databases.get(databaseId);
+      const latestRow = latestDetail.rows.find((item) => item.id === row.id);
+      if (!latestRow) return;
+      await api.databaseRows.update(latestRow.id, latestRow.cells, latestRow.revision, { icon: icon || null });
+      await load(true);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const removeRow = async (rowId: string): Promise<void> => {
@@ -674,13 +811,19 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const normalized = query.trim().toLowerCase();
     const active = views.find((view) => view.id === activeViewId);
     const filterGroup = active?.filterGroup ?? filterGroupFromRules(active?.filters ?? []);
+    const activeViewTypeForSort = active?.type ?? detail.database.viewType;
     const sorts = active?.sorts?.length
       ? active.sorts
-      : titleColumn ? [{ id: 'default-title', columnId: titleColumn.id, direction: sortDescending ? 'desc' as const : 'asc' as const }] : [];
+      : activeViewTypeForSort === 'table'
+        ? (sortDescending && titleColumn ? [{ id: 'default-title', columnId: titleColumn.id, direction: 'desc' as const }] : [])
+        : titleColumn
+          ? [{ id: 'default-title', columnId: titleColumn.id, direction: sortDescending ? 'desc' as const : 'asc' as const }]
+          : [];
     const filtered = detail.rows
       .filter((row) => !hideCompleted || !completedColumn || !row.cells[completedColumn.id])
       .filter((row) => !normalized || detail.database.columns.some((column) => String(row.cells[column.id] ?? '').toLowerCase().includes(normalized)));
-    const sorted = sortDatabaseRows(evaluateFilterGroup(filtered, detail.database.columns, filterGroup), detail.database.columns, sorts);
+    const evaluated = evaluateFilterGroup(filtered, detail.database.columns, filterGroup);
+    const sorted = sorts.length > 0 ? sortDatabaseRows(evaluated, detail.database.columns, sorts) : evaluated;
     // Board card order (dnd-kit) applies only when the view has no explicit sort.
     const cardOrder = !active?.sorts?.length && Array.isArray(active?.config.cardOrder)
       ? (active.config.cardOrder as unknown[]).filter((id): id is string => typeof id === 'string')
@@ -752,7 +895,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setDuplicateMenuOpen(false);
     if (!detail?.database.pageId) return;
     void api.pages.list(false)
-      .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId && page.parentId === null).slice(0, 50)))
+      .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId)))
       .catch(() => setMoveTargets([]));
   };
   const titleFlyoutIntent = useSubmenuIntent<'duplicate' | 'move'>({
@@ -1162,7 +1305,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       if (column.type === 'checkbox' && value !== true) continue;
       const label = column.type === 'checkbox' ? '☑' : String(value);
       if (!label.trim()) continue;
-      const tone = column.type === 'status' || column.type === 'select' || column.type === 'multiSelect' ? statusClass(value) : '';
+      const tone = column.type === 'status' || column.type === 'select' || column.type === 'multiSelect' ? statusClass(value, column.optionColors) : '';
       pills.push({ id: column.id, label, tone });
       if (pills.length >= limit) break;
     }
@@ -1258,10 +1401,22 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const target = detail?.database.pageId ? `#page=${detail.database.pageId}` : `#database=${databaseId}`;
     void navigator.clipboard.writeText(`${window.location.href.split('#')[0]}${target}`).catch(() => undefined);
   };
+  const saveTitleFromPopover = async (nextName: string): Promise<void> => {
+    if (!detail) return;
+    const next = nextName.trim() || 'Untitled database';
+    if (next === detail.database.name) return;
+    try {
+      const updated = await api.databases.update(detail.database.id, { name: next, expectedUpdatedAt: detail.database.updatedAt });
+      setDetail((current) => current ? { ...current, database: updated } : current);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
   const startTitleRename = (): void => {
     closeTitleMenu();
     if (config.hideTitle) updateConfig({ hideTitle: false });
-    beginTitleEdit();
+    setRenamePopoverOpen(true);
   };
   const mergeCsvFile = async (file: File): Promise<void> => {
     if (!detail) return;
@@ -1299,6 +1454,14 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const activeViewForMenu = views.find((view) => view.id === activeViewId);
   const viewTypeLabels: Record<string, string> = { table: 'Table', board: 'Board', gallery: 'Gallery', list: 'List', calendar: 'Calendar', timeline: 'Timeline', feed: 'Feed' };
   const activeViewLabel = activeViewForMenu?.name || viewTypeLabels[activeViewForMenu?.type ?? database.viewType] || 'Table';
+  const titleMenuFromGutter = titleMenuAnchorEl === gutterGripRef.current;
+  const titleMenuSide = (() => {
+    if (!titleMenuFromGutter || !titleMenuAnchorEl) return 'bottom' as const;
+    const rect = titleMenuAnchorEl.getBoundingClientRect();
+    const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+    if (isRtl) return window.innerWidth - rect.right >= 265 ? 'right' as const : 'left' as const;
+    return rect.left >= 260 ? 'left' as const : 'right' as const;
+  })();
   const titleMenu = (
     <div className="database-title-menu-wrap">
       <button
@@ -1316,10 +1479,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       <NotionPopover
         open={titleMenuOpen}
         onOpenChange={handleTitleMenuOpen}
-        className="database-popover database-title-menu"
+        className="notion-block-menu database-popover database-title-menu"
         role="menu"
         ariaLabel="Database title menu"
         anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
+        side={titleMenuSide}
+        align="start"
+        sideOffset={6}
         mobileSheet
         onMouseMove={titleFlyoutIntent.onMenuMouseMove}
         onMouseLeave={titleFlyoutIntent.onMenuMouseLeave}
@@ -1329,22 +1495,25 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         }}
         onFocusOutside={(event) => { if (duplicateMenuOpen || moveMenuOpen) event.preventDefault(); }}
       >
-        <div className="database-title-menu-type">Database · {activeViewLabel}</div>
-        <button type="button" role="menuitem" onClick={turnDatabaseIntoPage}><FileText size={14} />Turn into page</button>
-        <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); setIconMenuOpen(true); }}><Smile size={14} />Edit icon</button>
-        {database.pageId && <button type="button" role="menuitem" onClick={toggleHostFavorite}><Star size={14} />{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</button>}
-        {database.pageId && <button type="button" role="menuitem" onClick={toggleHostLock}>{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}{hostPageState?.locked ? 'Unlock' : 'Lock'}</button>}
-        <button type="button" role="menuitem" onClick={startTitleRename}><Pencil size={14} />Rename</button>
-        <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><Upload size={14} />Merge with CSV</button>
-        <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><Maximize2 size={14} />View database</button>
-        {database.pageId && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><FileText size={14} />Open as page</button>}
-        {onOpenDatabase && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><Plus size={14} />Open in new tab</button>}
-        {database.pageId && onOpenPeek && <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><PanelRightOpen size={14} />Open in side peek</button>}
-        <button type="button" role="menuitem" onClick={copyDatabaseLink}><Link2 size={14} />Copy link</button>
+        <div className="notion-block-menu-type database-title-menu-type">Database · {activeViewLabel}</div>
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={turnDatabaseIntoPage}><span className="notion-block-menu-glyph"><FileText size={14} /></span><span>Turn into page</span></button>
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); setIconMenuOpen(true); }}><span className="notion-block-menu-glyph"><Smile size={14} /></span><span>Edit icon</span></button>
+        {database.pageId && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={toggleHostFavorite}><span className="notion-block-menu-glyph"><Star size={14} /></span><span>{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>}
+        {database.pageId && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={toggleHostLock}><span className="notion-block-menu-glyph">{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}</span><span>{hostPageState?.locked ? 'Unlock' : 'Lock'}</span></button>}
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={startTitleRename}><span className="notion-block-menu-glyph"><Pencil size={14} /></span><span>Rename</span></button>
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><span className="notion-block-menu-glyph"><Upload size={14} /></span><span>Merge with CSV</span></button>
+        <div className="prop-menu-divider" />
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><span className="notion-block-menu-glyph"><Maximize2 size={14} /></span><span>View database</span></button>
+        {database.pageId && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><span className="notion-block-menu-glyph"><FileText size={14} /></span><span>Open as page</span></button>}
+        {onOpenDatabase && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><span className="notion-block-menu-glyph"><Plus size={14} /></span><span>Open in new tab</span></button>}
+        {database.pageId && onOpenPeek && <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><span className="notion-block-menu-glyph"><PanelRightOpen size={14} /></span><span>Open in side peek</span></button>}
+        <div className="prop-menu-divider" />
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={copyDatabaseLink}><span className="notion-block-menu-glyph"><Link2 size={14} /></span><span>Copy link</span></button>
         <button
           ref={duplicateMenuButtonRef}
           type="button"
           role="menuitem"
+          className="notion-block-menu-item"
           data-submenu-trigger="duplicate"
           aria-expanded={duplicateMenuOpen}
           onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('duplicate', event)}
@@ -1357,12 +1526,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             }
           }}
         >
-          <Copy size={14} />Duplicate{isMobile && duplicateMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
+          <span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate</span>{isMobile && duplicateMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
         </button>
         {isMobile && duplicateMenuOpen && (
           <div className="database-title-inline-submenu" role="group" aria-label="Duplicate database">
-            <button type="button" role="menuitem" onClick={() => duplicateDatabase(true)}><Copy size={14} />Duplicate with rows</button>
-            <button type="button" role="menuitem" onClick={() => duplicateDatabase(false)}><Copy size={14} />Duplicate structure only</button>
+            <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
+            <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
           </div>
         )}
         {database.pageId && (
@@ -1371,36 +1540,41 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               ref={moveMenuButtonRef}
               type="button"
               role="menuitem"
+              className="notion-block-menu-item"
               data-submenu-trigger="move"
               aria-expanded={moveMenuOpen}
               onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('move', event)}
               onClick={(event) => {
                 if (isMobile) {
                   setDuplicateMenuOpen(false);
-                  setMoveMenuOpen((open) => !open);
+                  if (!moveMenuOpen) openMoveMenu();
+                  else setMoveMenuOpen(false);
                 } else {
                   titleFlyoutIntent.openImmediately('move', event.currentTarget);
                 }
               }}
             >
-              <CornerDownRight size={14} />Move to{isMobile && moveMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
+              <span className="notion-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>{isMobile && moveMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
             </button>
             {isMobile && moveMenuOpen && (
               <div className="database-title-inline-submenu" role="group" aria-label="Move database page to">
-                <button type="button" role="menuitem" onClick={() => moveHostPageTo(null)}><CornerDownRight size={14} />Top level</button>
-                {moveTargets.map((page) => (
-                  <button key={page.id} type="button" role="menuitem" onClick={() => moveHostPageTo(page.id)}><FileText size={14} />{page.title || 'Untitled'}</button>
-                ))}
+                <NotionMoveToContent
+                  pages={moveTargets}
+                  excludeIds={new Set([database.pageId])}
+                  allowRoot
+                  placeholder="Move page to..."
+                  onSelect={(targetId) => moveHostPageTo(targetId)}
+                />
               </div>
             )}
           </>
         )}
-        <button type="button" role="menuitem" onClick={startTitleRename}><FileText size={14} />Edit title</button>
-        <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><Trash2 size={14} />Delete</button>
-        <button type="button" role="menuitem" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><Columns3 size={14} />{config.hideTitle ? 'Show title' : 'Hide title'}</button>
-        <div className="database-title-menu-footer">
-          <span>Last edited</span>
-          <span>{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={startTitleRename}><span className="notion-block-menu-glyph"><FileText size={14} /></span><span>Edit title</span></button>
+        <button type="button" role="menuitem" className="notion-block-menu-item danger-menu-item is-danger" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><span className="notion-block-menu-glyph"><Trash2 size={14} /></span><span>Delete</span></button>
+        <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><span className="notion-block-menu-glyph"><Columns3 size={14} /></span><span>{config.hideTitle ? 'Show title' : 'Hide title'}</span></button>
+        <div className="notion-block-menu-footer database-title-menu-footer">
+          <span className="notion-block-menu-footer-label">Last edited</span>
+          <span className="notion-block-menu-footer-meta">{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
         </div>
       </NotionPopover>
       {!isMobile && (
@@ -1408,7 +1582,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           open={duplicateMenuOpen}
           onOpenChange={(next) => setDuplicateMenuOpen(next)}
           contentRef={duplicateFlyoutRef}
-          className="database-popover database-title-flyout"
+          className="notion-block-flyout database-popover database-title-flyout"
           role="menu"
           ariaLabel="Duplicate database"
           anchor={duplicateMenuButtonRef.current ?? undefined}
@@ -1419,8 +1593,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onOpenAutoFocus={(event) => event.preventDefault()}
           onFocusOutside={(event) => event.preventDefault()}
         >
-          <button type="button" role="menuitem" onClick={() => duplicateDatabase(true)}><Copy size={14} />Duplicate with rows</button>
-          <button type="button" role="menuitem" onClick={() => duplicateDatabase(false)}><Copy size={14} />Duplicate structure only</button>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
+          <button type="button" role="menuitem" className="notion-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="notion-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
         </NotionPopover>
       )}
       {!isMobile && (
@@ -1428,8 +1602,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           open={moveMenuOpen}
           onOpenChange={(next) => setMoveMenuOpen(next)}
           contentRef={moveFlyoutRef}
-          className="database-popover database-title-flyout"
-          role="menu"
+          className="notion-block-flyout notion-move-submenu database-popover database-title-flyout"
+          role="dialog"
           ariaLabel="Move database page to"
           anchor={moveMenuButtonRef.current ?? undefined}
           side="right"
@@ -1439,12 +1613,28 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onOpenAutoFocus={(event) => event.preventDefault()}
           onFocusOutside={(event) => event.preventDefault()}
         >
-          <button type="button" role="menuitem" onClick={() => moveHostPageTo(null)}><CornerDownRight size={14} />Top level</button>
-          {moveTargets.map((page) => (
-            <button key={page.id} type="button" role="menuitem" onClick={() => moveHostPageTo(page.id)}><FileText size={14} />{page.title || 'Untitled'}</button>
-          ))}
+          <NotionMoveToContent
+            pages={moveTargets}
+            excludeIds={database.pageId ? new Set([database.pageId]) : undefined}
+            allowRoot
+            placeholder="Move page to..."
+            onSelect={(targetId) => moveHostPageTo(targetId)}
+          />
         </NotionPopover>
       )}
+      <NotionRenamePopover
+        open={renamePopoverOpen}
+        onOpenChange={setRenamePopoverOpen}
+        anchor={titleBlockRef.current ?? titleMenuButtonRef.current ?? undefined}
+        value={database.name}
+        icon={database.icon || 'table-2'}
+        placeholder="Untitled database"
+        ariaLabel="Rename database"
+        onCommit={(nextName) => void saveTitleFromPopover(nextName)}
+        onSelectIcon={(icon) => void saveDatabaseIcon(icon)}
+        onRemoveIcon={() => void saveDatabaseIcon('')}
+        onError={onError}
+      />
       <input
         ref={csvMergeInputRef}
         type="file"
@@ -1482,7 +1672,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   );
 
   return (
-    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
+    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${titleMenuOpen ? 'is-menu-selected' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
       {embedded ? (
         <div className="database-embedded-title">
           <div className="database-embedded-gutter">
@@ -1494,7 +1684,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                 onClick={() => { void onAddBlockBelow?.(); }}
               ><Plus size={16} /></button>
             </NotionTooltip>
-            <NotionTooltip label="Drag to move, click to open menu" side="bottom">
+            <NotionTooltip label="Drag to move, click to open menu" side="bottom" disabled={titleMenuOpen}>
               <button
                 ref={gutterGripRef}
                 type="button"
@@ -1509,7 +1699,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
               ><span className="database-embedded-grip-icon" aria-hidden="true" /></button>
             </NotionTooltip>
           </div>
-          <div className="database-title-block database-embedded-title-block">
+          <div ref={titleBlockRef} className="database-title-block database-embedded-title-block">
             {!config.hideTitle && database.icon && database.icon !== 'table-2' && (
               <button type="button" className="database-embedded-icon-btn" aria-label="Change database icon" onClick={(event) => { setTitleMenuAnchorEl(event.currentTarget); setIconMenuOpen(true); }}>
                 <PageIcon name={database.icon} size={20} />
@@ -1522,7 +1712,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       ) : (
         <header className="database-header">
           <div className="database-title-icon"><PageIcon name={database.icon} size={34} /></div>
-          <div className="database-title-block">
+          <div ref={titleBlockRef} className="database-title-block">
             {titleField(false)}
             {database.description && <p dir="auto">{database.description}</p>}
           </div>
@@ -2214,6 +2404,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           showPageIcon={config.showPageIcon !== false}
           frozenIds={frozenIds}
           frozenLeft={frozenLeft}
+          activeSorts={activeSorts}
           layoutRules={layoutRules}
           subitemMeta={subitemMeta}
           subitems={subitems}
@@ -2237,6 +2428,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             onDuplicateSelected: () => void duplicateBulkSelected(),
           }}
           titleColumn={titleColumn}
+          profileName={profileName}
           showSubitemCount={showSubitemCount}
           onToggleSubitemCollapse={toggleSubitemCollapse}
           onOpenRow={openRow}
@@ -2247,6 +2439,13 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onAddOption={(columnId, next) => mutateColumns((columns) => columns.map((item) => item.id === columnId ? { ...item, options: [...(item.options ?? []), next] } : item)).then(() => undefined)}
           onResizeColumn={(columnId, width) => mutateColumns((columns) => columns.map((column) => column.id === columnId ? { ...column, width } : column)).then(() => undefined)}
           onReorderColumns={(activeId, overId) => mutateColumns((columns) => reorderDatabaseColumns(columns, activeId, overId)).then(() => undefined)}
+          onReorderRows={reorderTableRows}
+          onAddRowAfter={addRowAfter}
+          onDuplicateRow={duplicateRow}
+          onDeleteRow={removeRow}
+          onUpdateRowIcon={updateRowIcon}
+          onMovedRow={async () => { await load(true); await onChanged(); }}
+          onError={onError}
           onOpenPropertyEditor={openPropertyEditor}
           onOpenPropertyVisibility={(element) => openViewSettings('properties', element)}
           renderRowActions={renderRowActions}
@@ -2254,28 +2453,136 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onUpdateConfig={updateConfig}
         />
       )}
-      {propertyDraft && (
-        <PropertyEditor
-          draft={propertyDraft} onChange={setPropertyDraft} position={propertyPosition}
-          canDelete={Boolean(propertyDraft.id) && database.columns.length > 1}
-          databaseName={database.name}
-          visibility={propertyDraft.id && viewType === 'table' ? {
-            hidden: hiddenColumnIds.has(propertyDraft.id),
-            onToggle: () => {
+      {propertyMenuState && (() => {
+        const activeCol = propertyMenuState.columnId
+          ? database.columns.find((col) => col.id === propertyMenuState.columnId) ?? null
+          : null;
+        if (propertyMenuState.mode === 'edit' && !activeCol) return null;
+        const dbTypeChoices: PropertyTypeChoice[] = PROPERTY_TYPES
+          .filter((type) => type !== 'createdBy' && type !== 'lastEditedBy' && type !== 'button' && type !== 'place')
+          .map((type) => ({
+            type,
+            label: PROPERTY_TYPE_LABELS[type],
+            icon: COLUMN_TYPE_ICONS[type],
+          }));
+        const colForMenu: UnifiedPropertyColumn = activeCol
+          ? { ...activeCol, isTitle: activeCol.id === titleColumn?.id }
+          : { id: '', name: '', type: 'text', width: 200 };
+        const calcChoices: PropertyCalculateChoice[] = activeCol?.type === 'number'
+          ? [
+              { value: 'sum', label: 'Sum' },
+              { value: 'average', label: 'Average' },
+              { value: 'median', label: 'Median' },
+              { value: 'min', label: 'Min' },
+              { value: 'max', label: 'Max' },
+              { value: 'range', label: 'Range' },
+              { value: 'countAll', label: 'Count all' },
+              { value: 'countValues', label: 'Count values' },
+              { value: 'countUnique', label: 'Count unique' },
+              { value: 'countEmpty', label: 'Count empty' },
+              { value: 'countNotEmpty', label: 'Count not empty' },
+              { value: 'percentEmpty', label: 'Percent empty' },
+              { value: 'percentNotEmpty', label: 'Percent not empty' },
+            ]
+          : activeCol?.type === 'date'
+            ? [
+                { value: 'earliest', label: 'Earliest date' },
+                { value: 'latest', label: 'Latest date' },
+                { value: 'dateRange', label: 'Date range' },
+                { value: 'countAll', label: 'Count all' },
+                { value: 'countValues', label: 'Count values' },
+                { value: 'countEmpty', label: 'Count empty' },
+                { value: 'countNotEmpty', label: 'Count not empty' },
+              ]
+            : [
+                { value: 'countAll', label: 'Count all' },
+                { value: 'countValues', label: 'Count values' },
+                { value: 'countUnique', label: 'Count unique' },
+                { value: 'countEmpty', label: 'Count empty' },
+                { value: 'countNotEmpty', label: 'Count not empty' },
+                { value: 'percentEmpty', label: 'Percent empty' },
+                { value: 'percentNotEmpty', label: 'Percent not empty' },
+              ];
+        const colSort = activeCol ? (activeSorts.find((s) => s.columnId === activeCol.id)?.direction ?? null) : null;
+        return (
+          <NotionPropertyMenu
+            open
+            onOpenChange={(open) => { if (!open) setPropertyMenuState(null); }}
+            anchor={propertyMenuState.anchor}
+            mode={propertyMenuState.mode}
+            column={colForMenu}
+            availableTypes={dbTypeChoices}
+            sortDirection={colSort}
+            isGrouped={Boolean(activeCol && config.groupBy === activeCol.id)}
+            currentCalculation={activeCol ? (config.aggregations?.[activeCol.id] ?? '') : ''}
+            calculateOptions={calcChoices}
+            isFrozen={Boolean(activeCol && frozenIds.has(activeCol.id))}
+            isHidden={Boolean(activeCol && hiddenColumnIds.has(activeCol.id))}
+            canDelete={Boolean(activeCol && activeCol.id !== titleColumn?.id && database.columns.length > 1)}
+            containerName={database.name}
+            supportsDefaultValue
+            confirmDelete
+            onCreateColumn={(name, type) => void createColumnFromPicker(name, type)}
+            onPatch={(patch) => {
+              if (!activeCol) return;
+              void mutateColumns((columns) => columns.map((col) => {
+                if (col.id !== activeCol.id) return col;
+                const merged: DatabaseColumn = { ...col, ...patch, type: (patch.type ?? col.type) as DatabaseColumn['type'] };
+                return merged;
+              }));
+            }}
+            onRenameOption={(oldName, newName) => {
+              if (activeCol) void renameColumnOptionInRows(activeCol.id, oldName, newName);
+            }}
+            onFilter={activeCol ? () => {
+              const existing = activeFilterGroup.rules.some((rule) => rule.columnId === activeCol.id);
+              if (!existing) {
+                updateFilterGroup({
+                  ...activeFilterGroup,
+                  rules: [
+                    ...activeFilterGroup.rules,
+                    { id: `filter-${crypto.randomUUID()}`, columnId: activeCol.id, operator: activeCol.type === 'text' ? 'contains' : 'is', value: '' },
+                  ],
+                });
+              }
+              setToolbarPopover('filter');
+            } : undefined}
+            onSort={activeCol ? (direction) => {
+              if (!direction) {
+                updateSorts(activeSorts.filter((s) => s.columnId !== activeCol.id));
+              } else {
+                const others = activeSorts.filter((s) => s.columnId !== activeCol.id);
+                updateSorts([{ id: `sort-${crypto.randomUUID()}`, columnId: activeCol.id, direction }, ...others]);
+              }
+            } : undefined}
+            onGroup={activeCol ? () => {
+              if (config.groupBy === activeCol.id) {
+                updateConfig({ groupBy: undefined, boardColumns: [] });
+              } else {
+                updateConfig({ groupBy: activeCol.id, boardColumns: activeCol.options ?? [] });
+              }
+            } : undefined}
+            onCalculate={activeCol ? (value) => {
+              const nextAggs = { ...(config.aggregations ?? {}) };
+              if (value) nextAggs[activeCol.id] = value as DatabaseAggregation;
+              else delete nextAggs[activeCol.id];
+              updateConfig({ aggregations: nextAggs });
+            } : undefined}
+            onToggleFreeze={activeCol && viewType === 'table' ? () => {
+              updateConfig({ frozenUpTo: frozenIds.has(activeCol.id) ? undefined : activeCol.id });
+            } : undefined}
+            onToggleHide={activeCol && viewType === 'table' ? () => {
               const next = new Set(hiddenColumnIds);
-              if (!next.delete(propertyDraft.id)) next.add(propertyDraft.id);
+              if (!next.delete(activeCol.id)) next.add(activeCol.id);
               updateConfig({ hiddenColumns: next.size > 0 ? [...next] : undefined });
-              setPropertyDraft(null);
-            },
-          } : undefined}
-          freeze={viewType === 'table' && propertyDraft.id ? {
-            frozen: frozenIds.has(propertyDraft.id),
-            onFreeze: () => { updateConfig({ frozenUpTo: propertyDraft.id }); setPropertyDraft(null); },
-            onUnfreeze: () => { updateConfig({ frozenUpTo: undefined }); setPropertyDraft(null); },
-          } : undefined}
-          onSave={() => void commitProperty()} onDelete={() => void deleteProperty()} onClose={() => setPropertyDraft(null)}
-        />
-      )}
+            } : undefined}
+            onInsertLeft={activeCol ? () => void insertColumnRelative(activeCol.id, 'left') : undefined}
+            onInsertRight={activeCol ? () => void insertColumnRelative(activeCol.id, 'right') : undefined}
+            onDuplicate={activeCol ? () => void duplicateColumn(activeCol.id) : undefined}
+            onDelete={activeCol ? () => void deleteColumnById(activeCol.id) : undefined}
+          />
+        );
+      })()}
     </section>
   );
 }
