@@ -103,9 +103,9 @@ describe('Desktop custom storage location paths & validation', () => {
     const ok = validateCustomDataDir(validTarget, { currentDataDir: currentData, installDirs: [installDir] });
     expect(ok).toEqual({ ok: true, resolved: resolve(validTarget) });
 
-    // Case-insensitive helper handles Windows drive/folder casing
-    expect(isSameOrChildPath('T:\\APPS\\AL-Dafter', 't:\\apps\\al-dafter\\sub', true)).toBe(true);
-    expect(isSameOrChildPath('T:\\APPS\\AL-Dafter', 'T:\\AL-Dafter-Data', true)).toBe(false);
+    // Case-insensitive helper handles mixed-casing paths across OSes
+    expect(isSameOrChildPath(join(base, 'APPS', 'AL-Dafter'), join(base, 'apps', 'al-dafter', 'sub'), true)).toBe(true);
+    expect(isSameOrChildPath(join(base, 'APPS', 'AL-Dafter'), join(base, 'AL-Dafter-Data'), true)).toBe(false);
   });
 
   it('Vault.backupTo creates a clean WAL-free SQLite copy on another directory that passes validation', () => {
