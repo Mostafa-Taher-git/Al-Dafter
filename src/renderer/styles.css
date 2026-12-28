@@ -5257,7 +5257,7 @@ html[data-mobile='true'] .table-row-gutter { justify-content: center; padding-in
 }
 @media (min-width: 840px) {
   html:not([data-mobile='true']) .editor-page {
-    --editor-gutter: clamp(64px, 6.4cqi, 68px);
+    --editor-gutter: 64px;
   }
   html:not([data-mobile='true']) .page-peek .editor-page {
     --editor-gutter: clamp(20px, 5.6cqi, 40px);
