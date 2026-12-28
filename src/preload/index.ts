@@ -48,6 +48,12 @@ const api: ALDafterApi = {
       return () => { ipcRenderer.removeListener('desktop:notification-clicked', handler); };
     },
     pickImportFolder: () => ipcRenderer.invoke('import:pick-folder'),
+    getStorageInfo: () => ipcRenderer.invoke('desktop:get-storage-info'),
+    openDataDir: () => ipcRenderer.invoke('desktop:open-data-dir'),
+    openInstallDir: () => ipcRenderer.invoke('desktop:open-install-dir'),
+    chooseAndMoveDataDir: () => ipcRenderer.invoke('desktop:choose-move-data-dir'),
+    resetDataDirToDefault: () => ipcRenderer.invoke('desktop:reset-data-dir'),
+    relocateLinuxAppImage: () => ipcRenderer.invoke('desktop:relocate-linux-appimage'),
     onSystemResume: (listener) => {
       const handler = (): void => listener();
       ipcRenderer.on('app:system-resume', handler);

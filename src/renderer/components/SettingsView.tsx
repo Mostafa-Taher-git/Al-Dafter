@@ -20,7 +20,7 @@ import { formatFileSizeShort } from '../../shared/calendar.js';
 import logo from '../assets/al-dafter-logo.png';
 import type {
   AgentAccessConfig, AppSettings, BackupEntry, BackupResult, CellValue, DatabaseColumn,
-  PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
+  DesktopStorageInfo, PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
 import { dedupeSidebarGroups, getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
 const P2PSyncPanel = lazy(() => import('./P2PSyncPanel.js').then((mod) => ({ default: mod.P2PSyncPanel })));
@@ -29,7 +29,7 @@ import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { WorkspaceRingtonePanel } from './WorkspaceRingtonePanel';
 import { SectionPasswordDialog, type SectionPasswordDialogMode } from './SectionLockDialogs';
 import { NotionSelect } from './NotionSelect';
-import { NotionDialog } from './RadixUI';
+import { NotionAlertDialog, NotionDialog } from './RadixUI';
 import { useMobilePlatform } from '../viewport';
 import { isUnicodeEmoji } from './emoji-search';
 
@@ -70,7 +70,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'preferences', label: 'Preferences', description: 'Make AL-Dafter look and feel right for you.', group: 'Local', icon: Settings2, keywords: 'preferences appearance theme language light dark' },
   { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
   { id: 'help', label: 'Help & shortcuts', description: 'Keyboard shortcuts and offline workspace guide.', group: 'Local', icon: Keyboard, keywords: 'help shortcuts keyboard hotkeys commands search find zoom copy duplicate sidebar dark light' },
-  { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup' },
+  { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup storage drive folder install location move' },
   { id: 'sidebar', label: 'Sidebar', description: 'Choose what appears in your sidebar and how it behaves.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation pages locked favorites databases collapse sections startup preview' },
   { id: 'sections', label: 'Sections', description: 'Organize top-level pages into synced sections and protect them with a password.', group: 'Workspace', icon: FolderLock, keywords: 'sections groups private work password lock protect sync' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
@@ -501,6 +501,9 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
   const [workspaceName, setWorkspaceName] = useState(settings.workspaceName);
   const [workspaceIcon, setWorkspaceIcon] = useState(settings.workspaceIcon);
   const [status, setStatus] = useState<VaultStatus | null>(null);
+  const [storageInfo, setStorageInfo] = useState<DesktopStorageInfo | null>(null);
+  const [storageBusy, setStorageBusy] = useState(false);
+  const [storageConfirm, setStorageConfirm] = useState<null | 'move-data' | 'reset-data' | 'move-app'>(null);
   const [traySupported, setTraySupported] = useState(true);
   useEffect(() => {
     if (isMobile || !api.desktop) return;
@@ -508,6 +511,11 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
     void api.desktop.getSettings().then((info) => {
       if (active) setTraySupported(info.traySupported);
     }).catch(() => undefined);
+    if (api.desktop.getStorageInfo) {
+      void api.desktop.getStorageInfo().then((info) => {
+        if (active) setStorageInfo(info);
+      }).catch(() => undefined);
+    }
     return () => { active = false; };
   }, [isMobile]);
   const [integrity, setIntegrity] = useState('');
@@ -1193,10 +1201,151 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
             </div>
             <SettingsGroup title="Local vault & backups" description="Your pages and attachments stay on this device. Export portable backups or restore safely — AL-Dafter always creates a safety backup before restoring.">
               <div className="vault-facts">
-                <div><HardDrive size={17} /><span>Data location</span><code dir="ltr">{status?.dataDir ?? '—'}</code></div>
+                <div><HardDrive size={17} /><span>Data location</span><code dir="ltr">{storageInfo?.dataDir ?? status?.dataDir ?? '—'}</code></div>
                 <div><BookOpen size={17} /><span>Pages</span><strong>{status?.pageCount ?? '—'}</strong></div>
                 <div><ShieldCheck size={17} /><span>Integrity</span><strong>{integrity === 'ok' || /^[a-f0-9]{64}$/i.test(integrity) ? 'Healthy' : integrity || 'Checking…'}</strong></div>
               </div>
+              {!isMobile && storageInfo && (
+                <div className="storage-location-card" aria-label="Desktop storage and installation location">
+                  <div className="storage-location-row">
+                    <div className="storage-location-meta">
+                      <div className="storage-location-title-line">
+                        <strong>Workspace data folder</strong>
+                        <span className={`storage-location-badge${storageInfo.isCustomDataDir ? ' is-custom' : ''}`}>
+                          {storageInfo.envOverride ? 'Env override' : storageInfo.isCustomDataDir ? 'Custom drive' : 'Default'}
+                        </span>
+                        {storageInfo.databaseSizeBytes > 0 && (
+                          <span className="storage-location-size" dir="ltr">{formatFileSizeShort(storageInfo.databaseSizeBytes)}</span>
+                        )}
+                      </div>
+                      <code className="storage-location-path" dir="ltr">{storageInfo.dataDir}</code>
+                      <p className="storage-location-hint">
+                        Store your SQLite database, attachments, and backups on any drive or folder outside the installation directory so your system drive stays free.
+                      </p>
+                    </div>
+                    <div className="storage-location-actions">
+                      <button
+                        type="button"
+                        className="secondary-button small"
+                        disabled={storageBusy}
+                        onClick={() => void api.desktop?.openDataDir?.().catch((error) => onError(messageOf(error)))}
+                      >
+                        <FolderOpen size={14} />Open folder
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button small"
+                        disabled={storageBusy || storageInfo.envOverride}
+                        title={storageInfo.envOverride ? 'Overridden by AL_DAFTER_DATA_DIR' : 'Choose another drive or folder for workspace data'}
+                        onClick={() => setStorageConfirm('move-data')}
+                      >
+                        <HardDrive size={14} />Move to another drive…
+                      </button>
+                      {storageInfo.isCustomDataDir && !storageInfo.envOverride && (
+                        <button
+                          type="button"
+                          className="text-button small"
+                          disabled={storageBusy}
+                          onClick={() => setStorageConfirm('reset-data')}
+                        >
+                          <RotateCcw size={13} />Reset to default
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="storage-location-row">
+                    <div className="storage-location-meta">
+                      <div className="storage-location-title-line">
+                        <strong>App installation folder</strong>
+                        <span className="storage-location-badge">
+                          {storageInfo.canRelocateApp ? 'AppImage' : storageInfo.platform === 'win32' ? 'Windows' : storageInfo.platform === 'linux' ? 'Linux' : 'Desktop'}
+                        </span>
+                      </div>
+                      <code className="storage-location-path" dir="ltr">{storageInfo.appImagePath ?? storageInfo.installDir}</code>
+                      <p className="storage-location-hint">
+                        {storageInfo.canRelocateApp
+                          ? 'Running as a portable AppImage. Move it to any drive or mount and automatic updates will install in place on that same drive.'
+                          : storageInfo.platform === 'win32'
+                            ? 'Choose any drive during Windows Setup. Updates automatically install in place on this same drive without touching your notes.'
+                            : 'Use the Linux AppImage (or install-linux.sh from GitHub Releases) to install and auto-update AL-Dafter on any drive or mount.'}
+                      </p>
+                    </div>
+                    <div className="storage-location-actions">
+                      <button
+                        type="button"
+                        className="secondary-button small"
+                        disabled={storageBusy}
+                        onClick={() => void api.desktop?.openInstallDir?.().catch((error) => onError(messageOf(error)))}
+                      >
+                        <FolderOpen size={14} />Open install folder
+                      </button>
+                      {storageInfo.canRelocateApp && (
+                        <button
+                          type="button"
+                          className="secondary-button small"
+                          disabled={storageBusy}
+                          onClick={() => setStorageConfirm('move-app')}
+                        >
+                          <FolderInput size={14} />Move app to another drive…
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <NotionAlertDialog
+                    open={storageConfirm !== null}
+                    onOpenChange={(open) => { if (!open) setStorageConfirm(null); }}
+                    title={storageConfirm === 'move-data'
+                      ? 'Move workspace data to another drive or folder?'
+                      : storageConfirm === 'reset-data'
+                        ? 'Reset workspace data to the default folder?'
+                        : 'Move AL-Dafter AppImage to another drive or folder?'}
+                    confirmLabel={storageConfirm === 'reset-data' ? 'Move & restart' : 'Choose folder…'}
+                    confirmClassName="primary-button"
+                    onConfirm={() => {
+                      const action = storageConfirm;
+                      setStorageConfirm(null);
+                      if (!action || storageBusy) return;
+                      setStorageBusy(true);
+                      void (async () => {
+                        try {
+                          if (action === 'move-data') {
+                            const result = await api.desktop?.chooseAndMoveDataDir?.();
+                            if (result?.moved) {
+                              onNotice(`Moved workspace data to ${result.targetDir ?? 'the selected folder'}.`);
+                              const nextInfo = await api.desktop?.getStorageInfo?.();
+                              if (nextInfo) setStorageInfo(nextInfo);
+                            }
+                          } else if (action === 'reset-data') {
+                            const result = await api.desktop?.resetDataDirToDefault?.();
+                            if (result?.moved) {
+                              onNotice(`Moved workspace data back to ${result.targetDir ?? 'the default folder'}.`);
+                              const nextInfo = await api.desktop?.getStorageInfo?.();
+                              if (nextInfo) setStorageInfo(nextInfo);
+                            }
+                          } else if (action === 'move-app') {
+                            const result = await api.desktop?.relocateLinuxAppImage?.();
+                            if (result?.relocated) {
+                              onNotice(`Installed AL-Dafter at ${result.targetPath ?? 'the selected drive'}.`);
+                              const nextInfo = await api.desktop?.getStorageInfo?.();
+                              if (nextInfo) setStorageInfo(nextInfo);
+                            }
+                          }
+                        } catch (error) {
+                          onError(messageOf(error));
+                        } finally {
+                          setStorageBusy(false);
+                        }
+                      })();
+                    }}
+                  >
+                    <p className="confirm-dialog-copy">
+                      {storageConfirm === 'move-app'
+                        ? 'AL-Dafter will copy itself to your chosen drive as AL-Dafter.AppImage, update your desktop application launcher, and relaunch from the new drive so future updates stay on that drive.'
+                        : 'AL-Dafter will flush open editors, create a safety backup, copy your SQLite vault and backups to the destination folder, keep your previous folder intact as a backup, and restart automatically.'}
+                    </p>
+                  </NotionAlertDialog>
+                </div>
+              )}
               <input
                 ref={backupRestoreInputRef}
                 className="visually-hidden"

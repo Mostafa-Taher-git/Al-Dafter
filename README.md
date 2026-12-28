@@ -1,6 +1,6 @@
 # AL-Dafter
 
-**Status: Public Beta (`v0.21.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
+**Status: Public Beta (`v0.22.0`)** · **License: [MIT](LICENSE)** · **Platforms: Windows, Linux, Android & PWA**
 
 AL-Dafter is a private, offline-first, local-first Notion-style personal workspace for one person. It runs on Windows, Linux, Android, and HTTPS/PWA browsers with **no accounts, no login, no cloud workspace, and no in-app AI** — while still letting external AI agents connect locally through a built-in **24-tool stdio MCP server**.
 
@@ -16,7 +16,9 @@ AL-Dafter is a private, offline-first, local-first Notion-style personal workspa
 | --- | --- | --- |
 | ![Sprint Board view](docs/screenshots/desktop-board.png) | ![Light theme with native Arabic RTL layout](docs/screenshots/desktop-arabic-light.png) | <img src="docs/screenshots/mobile-workspace.png" alt="Mobile Android workspace" width="220" /> |
 
-## Highlights (`v0.21.0` — Public Beta)
+## Highlights (`v0.22.0` — Public Beta)
+
+- **Custom Drive & Folder Storage + Same-Drive Updates (Windows & Linux Desktop):** Install AL-Dafter on any drive/mount on Windows (NSIS directory picker with same-volume cross-drive update & legacy upgrade recovery) or Linux (portable AppImage with in-app **Move app to another drive…** and `install-linux.sh --dir /mnt/data/AL-Dafter`), AND move your workspace SQLite vault + attachments + backups to any drive via **Settings → General → Workspace data folder** so `C:` or `/` never fills up (automatic safety backup, WAL-free `VACUUM INTO` migration, MCP automatically follows).
 
 - **Notion 1:1 Database, Table, EX Table & Unified Menu Parity:** Left-anchored grip menus (`⋮⋮`) with full-target translucent blue highlights and signature blue submenu chevrons (`>`), distinct floating `[Icon | Title]` Rename popovers, searchable hierarchical `Move page to...` pickers, shared Column Property Menus across Databases & EX Tables (monochrome Property Icon Picker, 10 Notion option colors + draggable option sorting, 17 currency/number formats, live `Number / Bar / Ring` cells, formatted `Calculate` footers, Date formats, Freeze/Wrap/Insert/Duplicate), desktop row hover gutters with persisted vertical drag-and-drop row reordering, mobile long-press row menus + `44px` bottom sheets, and a permanent cross-drive Windows NSIS installer update fix.
 
@@ -38,8 +40,8 @@ AL-Dafter is currently in **Public Beta**. Get the latest Windows installer, Lin
 
 | Platform | Package | Storage |
 | --- | --- | --- |
-| Windows | NSIS installer (`AL-Dafter-Setup-*.exe`) | `%APPDATA%\AL-Dafter` |
-| Linux | AppImage or `.deb` | `~/.local/share/AL-Dafter` |
+| Windows | NSIS installer (`AL-Dafter-Setup-*.exe`, any drive) | `%APPDATA%\AL-Dafter` or any chosen drive (`Settings → General`) |
+| Linux | AppImage + `install-linux.sh` (any drive) or `.deb` | `~/.local/share/AL-Dafter` or any chosen drive (`Settings → General`) |
 | Android | APK, Android 8.0+ (target SDK 36) | App-sandbox IndexedDB |
 | HTTPS / PWA | Web bundle (`web-bundle.zip`) | Browser IndexedDB |
 

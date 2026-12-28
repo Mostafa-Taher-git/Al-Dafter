@@ -97,9 +97,12 @@ jobs:
           path: test-results/
       - run: npm audit --audit-level=high
       - run: npm run package:linux -- --publish never
-      - name: Remove generated builder debug metadata
+      - name: Remove generated builder debug metadata and stage Linux custom-drive installer
         shell: bash
-        run: rm -f release/builder-debug.yml
+        run: |
+          rm -f release/builder-debug.yml
+          cp scripts/install-linux.sh release/install-linux.sh
+          chmod 755 release/install-linux.sh
       - run: node scripts/security-audit.mjs release
       - uses: actions/upload-artifact@v4
         with:
@@ -109,6 +112,7 @@ jobs:
             release/AL-Dafter-*.AppImage
             release/AL-Dafter-*.deb
             release/latest-linux.yml
+            release/install-linux.sh
 
   android:
     needs: prepare

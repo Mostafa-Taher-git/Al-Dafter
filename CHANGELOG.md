@@ -1,5 +1,17 @@
 # AL-Dafter Changelog
 
+## [0.22.0] - 2026-12-28
+
+### Desktop Custom Drive / Folder Storage & Same-Drive Installation/Updates (Windows & Linux)
+- **Custom Workspace Data Location on Windows & Linux (`src/shared/data/paths.ts`, `src/shared/data/vault.ts`, `src/main/index.ts`, `src/preload/index.ts`, `SettingsView.tsx`):**
+  - Added **Settings → General → Storage & installation** (Desktop-only, strictly hidden on Mobile/Android) allowing Windows and Linux users to move their workspace SQLite vault (`al-dafter-notion.sqlite`), binary attachments, and `backups/` to ANY drive or folder outside the installation directory so system drives (`C:\` / `/`) stay free.
+  - Atomic `storage-location.json` bootstrap resolution keeps both the Desktop app and the local MCP server aligned on the chosen drive (`AL_DAFTER_DATA_DIR` remains highest priority for tests/overrides), enforces strict boundary validation (rejecting drive roots, installation directories, and nested/self paths), flushes editors, takes a mandatory pre-migration safety backup, writes a WAL-free copy via `Vault.backupTo()` (`VACUUM INTO`) + `Vault.validateBackupFile()`, preserves the previous folder intact as a fallback, and restarts cleanly into the new location (with **Reset to default** support).
+- **Linux Custom-Drive App Install & Same-Drive Auto-Updates (`src/main/linux-appimage.ts`, `src/main/update-manager.ts`, `scripts/install-linux.sh`, `.github/workflows/build.yml`):**
+  - Added in-app **Move app to another drive…** when running as a Linux AppImage: installs `AL-Dafter.AppImage` onto any chosen drive/mount, creates/updates `~/.local/share/applications/al-dafter.desktop` + hicolor icon, and relaunches from the new drive so all future `electron-updater` updates happen in place on that same drive.
+  - Added `appimage-filename-updated` listener in `UpdateManager` so versioned AppImages keep their desktop launcher synced after auto-updates, and shipped `scripts/install-linux.sh` in Linux release artifacts for interactive or CLI (`--dir`, `--data-dir`) custom-drive installation.
+- **Windows Legacy Cross-Drive Upgrade Recovery (`build/installer.nsh`):**
+  - Added `customUnInstallCheck` alongside `customRemoveFiles` so upgrading over pre-`v0.21.0` installations located on non-`C:` drives recovers automatically if the legacy uninstaller fails strictly due to the cross-drive rename bug while `AL-Dafter.exe` is unlocked.
+
 ## [0.21.0] - 2026-12-28
 
 ### Notion 1:1 Database, Table, EX Table & Unified Menu Parity Overhaul + Cross-Drive Windows NSIS Update Fix

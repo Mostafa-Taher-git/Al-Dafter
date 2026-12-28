@@ -1,16 +1,18 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, session, shell, Tray, type WebContents } from 'electron';
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import { basename, dirname as pathDirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { getDataDir } from '../shared/data/paths.js';
+import { getDataDir, getDatabasePath, getDefaultDataDir, readCustomDataDir, validateCustomDataDir, writeCustomDataDir } from '../shared/data/paths.js';
 import { Vault } from '../shared/data/vault.js';
 import { sanitizeContent } from '../shared/content.js';
 import { isSafeOpenInAppExtension } from '../shared/file-signatures.js';
-import type { AgentAccessConfig, BlockKind, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
+import type { AgentAccessConfig, BlockKind, DesktopStorageInfo, P2PSyncStatus, WorkspaceSnapshot } from '../shared/types.js';
 import type { UpdateManager } from './update-manager.js';
 import { fetchLinkPreview } from './link-preview.js';
+import { getLinuxAppImageDir, relocateAppImageFile, syncLinuxDesktopEntry } from './linux-appimage.js';
 
 const dirname = fileURLToPath(new URL('.', import.meta.url));
 const rendererRoot = join(dirname, '../renderer');
@@ -230,7 +232,7 @@ app.setName('AL-Dafter');
 app.setAppUserModelId('com.al-dafter.app');
 app.enableSandbox();
 
-const dataDir = getDataDir();
+let dataDir = getDataDir();
 app.setPath('userData', dataDir);
 
 const hasLock = app.requestSingleInstanceLock();
@@ -912,6 +914,177 @@ function registerIpc(): void {
     ...readDesktopPrefs(),
     traySupported: Boolean(tray),
   }));
+  const getInstallDirectories = (): string[] => {
+    const dirs = new Set<string>();
+    try { dirs.add(resolve(pathDirname(process.execPath))); } catch { /* ignore */ }
+    try { dirs.add(resolve(app.getAppPath())); } catch { /* ignore */ }
+    try { if (process.resourcesPath) dirs.add(resolve(process.resourcesPath)); } catch { /* ignore */ }
+    const appImageDir = getLinuxAppImageDir();
+    if (appImageDir) dirs.add(appImageDir);
+    return Array.from(dirs);
+  };
+  const getDesktopStorageInfo = (): DesktopStorageInfo => {
+    const envOverride = Boolean(process.env.AL_DAFTER_DATA_DIR?.trim());
+    const defaultDir = getDefaultDataDir();
+    const rawAppImage = process.platform === 'linux' ? process.env.APPIMAGE?.trim() : undefined;
+    const appImagePath = rawAppImage && isAbsolute(rawAppImage) && existsSync(rawAppImage) ? resolve(rawAppImage) : null;
+    const installDir = appImagePath
+      ? pathDirname(appImagePath)
+      : (app.isPackaged ? resolve(pathDirname(process.execPath)) : resolve(app.getAppPath()));
+    let databaseSizeBytes = 0;
+    try {
+      const dbPath = getDatabasePath(dataDir);
+      if (existsSync(dbPath)) databaseSizeBytes += statSync(dbPath).size;
+      if (existsSync(`${dbPath}-wal`)) databaseSizeBytes += statSync(`${dbPath}-wal`).size;
+    } catch { /* non-fatal */ }
+    return {
+      platform: process.platform,
+      dataDir,
+      defaultDataDir: defaultDir,
+      isCustomDataDir: !envOverride && Boolean(readCustomDataDir(defaultDir)),
+      envOverride,
+      installDir,
+      appImagePath,
+      canRelocateApp: process.platform === 'linux' && Boolean(appImagePath),
+      databaseSizeBytes,
+    };
+  };
+  const migrateVaultToDir = async (
+    targetDir: string,
+    options: { isReset: boolean; sender: WebContents },
+  ): Promise<{ moved: boolean; targetDir: string; safetyBackupPath: string; restarted: boolean }> => {
+    if (process.env.AL_DAFTER_DATA_DIR?.trim()) {
+      throw new Error('Workspace storage location is controlled by the AL_DAFTER_DATA_DIR environment variable.');
+    }
+    const validation = validateCustomDataDir(targetDir, {
+      currentDataDir: dataDir,
+      installDirs: getInstallDirectories(),
+    });
+    if (!validation.ok) throw new Error(validation.error);
+    const resolvedTarget = validation.resolved;
+
+    // Verify destination is writable before flushing or copying anything.
+    mkdirSync(resolvedTarget, { recursive: true, mode: 0o700 });
+    const writeProbe = join(resolvedTarget, `.al-dafter-probe-${process.pid}-${Date.now()}.tmp`);
+    try {
+      writeFileSync(writeProbe, 'ok', 'utf8');
+      rmSync(writeProbe, { force: true });
+    } catch {
+      throw new Error('Cannot write to the selected folder. Check drive permissions or free space and try another folder.');
+    }
+
+    await requestRendererFlush(options.sender);
+    const current = requireVault();
+    const safetyBackupPath = current.backup();
+
+    const targetDbPath = getDatabasePath(resolvedTarget);
+    if (existsSync(targetDbPath)) {
+      const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
+      copyFileSync(targetDbPath, join(resolvedTarget, `al-dafter-notion.pre-migration-${stamp}.sqlite`));
+    }
+    const tempTargetDb = join(resolvedTarget, `.al-dafter-migrate-${process.pid}-${Date.now()}.sqlite`);
+    try {
+      current.backupTo(tempTargetDb);
+      Vault.validateBackupFile(tempTargetDb);
+      for (const sidecar of [`${targetDbPath}-wal`, `${targetDbPath}-shm`]) {
+        if (existsSync(sidecar)) rmSync(sidecar, { force: true });
+      }
+      renameSync(tempTargetDb, targetDbPath);
+    } catch (error) {
+      try { if (existsSync(tempTargetDb)) rmSync(tempTargetDb, { force: true }); } catch { /* ignore */ }
+      throw error;
+    }
+
+    // Copy existing backups and agent config into the new folder without overwriting newer files.
+    const oldBackupsDir = join(dataDir, 'backups');
+    const newBackupsDir = join(resolvedTarget, 'backups');
+    if (existsSync(oldBackupsDir)) {
+      mkdirSync(newBackupsDir, { recursive: true, mode: 0o700 });
+      for (const entry of readdirSync(oldBackupsDir)) {
+        const src = join(oldBackupsDir, entry);
+        const dst = join(newBackupsDir, entry);
+        try {
+          if (statSync(src).isFile() && !existsSync(dst)) copyFileSync(src, dst);
+        } catch { /* non-fatal individual backup copy */ }
+      }
+    }
+    const oldAgentCfg = join(dataDir, 'agent-access.json');
+    const newAgentCfg = join(resolvedTarget, 'agent-access.json');
+    try {
+      if (existsSync(oldAgentCfg) && !existsSync(newAgentCfg)) copyFileSync(oldAgentCfg, newAgentCfg);
+    } catch { /* non-fatal */ }
+
+    writeCustomDataDir(options.isReset ? null : resolvedTarget);
+
+    if (process.env.AL_DAFTER_TEST_NO_RELAUNCH === '1') {
+      current.close();
+      vault = null;
+      dataDir = resolvedTarget;
+      vault = Vault.open(dataDir);
+      refreshTrayMenu();
+      return { moved: true, targetDir: resolvedTarget, safetyBackupPath, restarted: false };
+    }
+
+    isQuitting = true;
+    current.close();
+    vault = null;
+    app.relaunch();
+    app.exit(0);
+    return { moved: true, targetDir: resolvedTarget, safetyBackupPath, restarted: true };
+  };
+  handleTrusted('desktop:get-storage-info', () => getDesktopStorageInfo());
+  handleTrusted('desktop:open-data-dir', async () => {
+    const err = await shell.openPath(dataDir);
+    if (err) throw new Error(err);
+  });
+  handleTrusted('desktop:open-install-dir', async () => {
+    const info = getDesktopStorageInfo();
+    const err = await shell.openPath(info.installDir);
+    if (err) throw new Error(err);
+  });
+  handleTrusted('desktop:choose-move-data-dir', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const picked = await dialog.showOpenDialog(win!, {
+      title: 'Choose a new drive or folder for AL-Dafter workspace data',
+      buttonLabel: 'Move workspace here',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { moved: false };
+    return migrateVaultToDir(picked.filePaths[0], { isReset: false, sender: event.sender });
+  });
+  handleTrusted('desktop:reset-data-dir', async (event) => {
+    const defaultDir = getDefaultDataDir();
+    return migrateVaultToDir(defaultDir, { isReset: true, sender: event.sender });
+  });
+  handleTrusted('desktop:relocate-linux-appimage', async (event) => {
+    const info = getDesktopStorageInfo();
+    if (!info.canRelocateApp || !info.appImagePath) {
+      throw new Error('Moving the application binary from inside AL-Dafter is only available when running as a Linux AppImage.');
+    }
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const picked = await dialog.showOpenDialog(win!, {
+      title: 'Choose a drive or folder to install AL-Dafter (AppImage)',
+      buttonLabel: 'Install AL-Dafter here',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { relocated: false };
+    await requestRendererFlush(event.sender);
+    const targetPath = relocateAppImageFile(info.appImagePath, picked.filePaths[0], { forbiddenDataDir: dataDir });
+    const iconCandidate = join(app.getAppPath(), 'assets', 'al-dafter-logo-transparent.png');
+    const desktopEntryPath = syncLinuxDesktopEntry(targetPath, {
+      iconSourcePath: existsSync(iconCandidate) ? iconCandidate : undefined,
+    });
+    if (process.env.AL_DAFTER_TEST_NO_RELAUNCH === '1') {
+      return { relocated: true, targetPath, desktopEntryPath, restarted: false };
+    }
+    isQuitting = true;
+    vault?.close();
+    vault = null;
+    const child = spawn(targetPath, [], { detached: true, stdio: 'ignore' });
+    child.unref();
+    app.exit(0);
+    return { relocated: true, targetPath, desktopEntryPath, restarted: true };
+  });
   handleTrusted('desktop:set-keep-in-background', (_event, enabled: unknown) => {
     const next = saveDesktopPrefs({ keepInBackground: enabled === true });
     refreshTrayMenu();

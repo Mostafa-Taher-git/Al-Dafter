@@ -13,6 +13,9 @@ import type {
   DatabaseDetail,
   DatabaseRecord,
   DatabaseRowRecord,
+  DesktopAppRelocateResult,
+  DesktopStorageInfo,
+  DesktopStorageMoveResult,
   NewBlockInput,
   PageDetail,
   PagePatch,
@@ -58,6 +61,12 @@ export interface ALDafterApi {
     showNotification?(input: { title: string; body?: string; silent?: boolean; eventId?: string }): Promise<boolean>;
     onNotificationClick?(listener: (eventId?: string) => void): () => void;
     pickImportFolder?(): Promise<{ folderName: string; files: Array<{ path: string; data: Uint8Array }> } | null>;
+    getStorageInfo?(): Promise<DesktopStorageInfo>;
+    openDataDir?(): Promise<void>;
+    openInstallDir?(): Promise<void>;
+    chooseAndMoveDataDir?(): Promise<DesktopStorageMoveResult>;
+    resetDataDirToDefault?(): Promise<DesktopStorageMoveResult>;
+    relocateLinuxAppImage?(): Promise<DesktopAppRelocateResult>;
     onSystemResume(listener: () => void): () => void;
     onSettingsChanged(listener: (patch: { keepInBackground?: boolean; launchAtLogin?: boolean }) => void): () => void;
   };

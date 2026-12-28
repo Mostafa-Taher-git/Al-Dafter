@@ -406,6 +406,32 @@ export interface VaultStatus {
   changeVersion: number;
 }
 
+export interface DesktopStorageInfo {
+  platform: string;
+  dataDir: string;
+  defaultDataDir: string;
+  isCustomDataDir: boolean;
+  envOverride: boolean;
+  installDir: string;
+  appImagePath: string | null;
+  canRelocateApp: boolean;
+  databaseSizeBytes: number;
+}
+
+export interface DesktopStorageMoveResult {
+  moved: boolean;
+  targetDir?: string;
+  safetyBackupPath?: string;
+  restarted?: boolean;
+}
+
+export interface DesktopAppRelocateResult {
+  relocated: boolean;
+  targetPath?: string;
+  desktopEntryPath?: string | null;
+  restarted?: boolean;
+}
+
 export interface AgentAccessConfig {
   mode: 'source' | 'packaged';
   command: string;

@@ -1,7 +1,10 @@
 import { app, BrowserWindow } from 'electron';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import electronUpdater from 'electron-updater';
 import type { UpdateInfo } from 'electron-updater';
 import type { UpdateStatus } from '../shared/types.js';
+import { syncLinuxDesktopEntry } from './linux-appimage.js';
 
 const { autoUpdater } = electronUpdater;
 
@@ -72,6 +75,19 @@ export class UpdateManager {
       this.status.error = error.message;
       this.emit();
     });
+    if (process.platform === 'linux') {
+      // Keep ~/.local/share/applications/al-dafter.desktop synced when a versioned
+      // AppImage updates in place on a custom drive/mount.
+      (autoUpdater as unknown as { on(event: string, listener: (newPath: string) => void): void })
+        .on('appimage-filename-updated', (newPath: string) => {
+          try {
+            const iconCandidate = join(app.getAppPath(), 'assets', 'al-dafter-logo-transparent.png');
+            syncLinuxDesktopEntry(newPath, {
+              iconSourcePath: existsSync(iconCandidate) ? iconCandidate : undefined,
+            });
+          } catch { /* non-fatal launcher sync */ }
+        });
+    }
     this.startupTimer = setTimeout(() => void this.check(), 15_000);
     this.intervalTimer = setInterval(() => void this.check(), 6 * 60 * 60_000);
   }

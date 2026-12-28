@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { htmlToPlainText, normalizeSearch, sanitizeContent } from '../content.js';
 import { isBlockedEmoji, sanitizeIconValue } from '../emoji-filter.js';
@@ -1469,8 +1469,18 @@ export class Vault {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
     const path = join(dir, `al-dafter-${stamp}-${randomUUID().slice(0, 8)}.sqlite`);
-    this.db.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
-    return path;
+    return this.backupTo(path);
+  }
+
+  /** Creates a clean, self-contained WAL-free SQLite copy at an explicit destination path. */
+  backupTo(targetFilePath: string): string {
+    if (!targetFilePath || targetFilePath.includes('\0')) {
+      throw new VaultError('validation', 'Backup destination path is invalid.');
+    }
+    mkdirSync(dirname(targetFilePath), { recursive: true, mode: 0o700 });
+    if (existsSync(targetFilePath)) rmSync(targetFilePath, { force: true });
+    this.db.exec(`VACUUM INTO '${targetFilePath.replaceAll("'", "''")}'`);
+    return targetFilePath;
   }
 
   listBackups(): BackupEntry[] {

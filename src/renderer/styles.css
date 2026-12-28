@@ -1665,6 +1665,17 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .vault-facts span { color: var(--muted); }
 .vault-facts code { overflow: hidden; color: var(--faint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .vault-facts strong { color: var(--text); font-size: 11px; font-weight: 500; }
+.storage-location-card { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.storage-location-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 14px; }
+.storage-location-row + .storage-location-row { padding-top: 12px; border-top: 1px solid var(--line); }
+.storage-location-meta { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; min-width: 0; }
+.storage-location-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); }
+.storage-location-badge { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: 10.5px; font-weight: 500; }
+.storage-location-badge.is-custom { background: color-mix(in srgb, var(--blue) 16%, transparent); color: var(--blue); }
+.storage-location-size { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.storage-location-path { display: block; max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.storage-location-hint { margin: 0; color: var(--faint); font-size: 11.5px; line-height: 1.45; }
+.storage-location-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 1 auto; }
 .backup-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .backup-list-section { margin-top: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
 .backup-list-heading { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
