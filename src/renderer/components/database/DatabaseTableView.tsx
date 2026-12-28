@@ -360,7 +360,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     );
   }
 
-  const selectColWidth = isMobile ? 28 : 68;
+  const selectColWidth = isMobile ? 28 : 60;
   const effectiveColumnWidth = (column: DatabaseColumn): number => {
     const raw = columnWidths[column.id] ?? columnWidth(column);
     return isMobile && column.id === titleColumn?.id ? Math.min(raw, 168) : raw;
@@ -594,7 +594,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
           <colgroup>
             <col className="table-select-col" style={{ width: selectColWidth }} />
             {tableColumns.map((column) => <col key={column.id} style={{ width: effectiveColumnWidth(column) }} />)}
-            <col style={{ width: 68 }} />
+            <col className="table-trailing-col" />
           </colgroup>
           <thead><tr>
             <th className="table-select-cell">
@@ -642,7 +642,12 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               const entry = flatItems[item.index];
               if (!entry) return null;
               if (entry.kind === 'group') {
-                return <tr className="table-group-row" key={entry.key}><td colSpan={columnCount}>{entry.label}</td></tr>;
+                return (
+                  <tr className="table-group-row" key={entry.key}>
+                    <td className="table-select-cell" aria-hidden="true" />
+                    <td colSpan={Math.max(1, columnCount - 1)}>{entry.label}</td>
+                  </tr>
+                );
               }
               const row = entry.row;
               const tanstackRow = rowById.get(row.id);

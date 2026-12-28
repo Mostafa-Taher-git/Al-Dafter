@@ -1156,7 +1156,7 @@ export const exTableSpec = createReactBlockSpec(
       const menuColumn = columnMenu?.columnId ? columnById.get(columnMenu.columnId) ?? null : null;
       const allHidden = visibleColumns.length === 0;
       const hasActiveFilters = Boolean(search.trim() || (sheet.filter && sheet.filter.value.trim()));
-      const selectColWidth = isMobile ? 30 : 68;
+      const selectColWidth = isMobile ? 30 : 60;
       const frozenIndex = sheet.frozenUpTo ? visibleColumns.findIndex((col) => col.id === sheet.frozenUpTo) : -1;
       const frozenIds = new Set(frozenIndex >= 0 ? visibleColumns.slice(0, frozenIndex + 1).map((col) => col.id) : []);
       const frozenLeft = new Map<string, number>();
@@ -1556,10 +1556,10 @@ export const exTableSpec = createReactBlockSpec(
             <table className="text-table ex-table" style={{ width: tableWidth }}>
               <colgroup>
                 <col style={{ width: selectColWidth }} />
-                <col style={{ width: 36 }} />
+                <col style={{ width: 38 }} />
                 {visibleColumns.map((column) => <col key={column.id} style={{ width: column.width ?? 150 }} />)}
                 <col style={{ width: 30 }} />
-                <col style={{ width: isMobile ? 34 : 18 }} />
+                <col style={isMobile ? { width: 34 } : undefined} />
               </colgroup>
               <thead>
                 <tr>

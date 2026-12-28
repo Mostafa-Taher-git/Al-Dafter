@@ -69,21 +69,26 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     await expect(headerSelectAll).toHaveCSS('opacity', '1');
     await page.mouse.move(10, 10);
 
-    // Flush + New page under first column and zero stray tfoot bottom border
-    const tableBorderAudit = await dbView.locator('.data-table').evaluate((table) => {
-      const selectTh = table.querySelector('thead th.table-select-cell');
-      const newBtn = table.querySelector('.table-new-row button');
-      const firstHeader = table.querySelector('thead th:nth-child(2)');
-      const tfootCell = table.querySelector('tfoot td.footer-calc');
+    // Flush + New page under first column, zero stray tfoot bottom border, and straight-line alignment
+    // with the active Table view tab (60px hover gutter hangs into the left page margin on desktop)
+    const tableBorderAudit = await dbView.evaluate((view) => {
+      const table = view.querySelector('.data-table');
+      const selectTh = table?.querySelector('thead th.table-select-cell');
+      const newBtn = table?.querySelector('.table-new-row button');
+      const firstHeader = table?.querySelector('thead th:nth-child(2)');
+      const activeTab = view.querySelector('.view-tab.is-active');
+      const tfootCell = table?.querySelector('tfoot td.footer-calc');
       return {
         selectThBorderBottom: selectTh ? getComputedStyle(selectTh).borderBottomWidth : null,
         tfootBorderBottom: tfootCell ? getComputedStyle(tfootCell).borderBottomWidth : null,
         newBtnLeft: newBtn ? newBtn.getBoundingClientRect().left : 0,
         firstHeaderLeft: firstHeader ? firstHeader.getBoundingClientRect().left : 0,
+        activeTabLeft: activeTab ? activeTab.getBoundingClientRect().left : 0,
       };
     });
     expect(tableBorderAudit.selectThBorderBottom).toBe('0px');
     expect(tableBorderAudit.tfootBorderBottom).toBe('0px');
+    expect(Math.abs(tableBorderAudit.firstHeaderLeft - tableBorderAudit.activeTabLeft)).toBeLessThanOrEqual(2);
     expect(Math.abs(tableBorderAudit.newBtnLeft - tableBorderAudit.firstHeaderLeft)).toBeLessThanOrEqual(16);
 
     // View settings -> LAYOUT icons render at full >= 16px size with card borders and blue active Table card
@@ -139,6 +144,8 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     const dbMenu = page.locator('.database-title-menu');
     await expect(dbMenu).toBeVisible();
     await expect(dbView).toHaveClass(/is-menu-selected/);
+    const selectGutterBgWhileMenuOpen = await dbView.locator('.data-table thead th.table-select-cell').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(selectGutterBgWhileMenuOpen).toBe('rgba(0, 0, 0, 0)');
     const dbMenuRect = (await dbMenu.boundingBox())!;
     expect(dbMenuRect.x + dbMenuRect.width).toBeLessThanOrEqual(dbGripRect.x + 8);
 
@@ -241,18 +248,25 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     const exFramelessAudit = await exBlock.evaluate((el) => {
       const box = getComputedStyle(el);
       const activeSheet = el.querySelector('.ex-sheet-tab.is-active');
+      const rowNumHead = el.querySelector('thead th.ex-row-num-head');
+      const titleBtn = el.querySelector('.text-table-name');
       const sheetStyle = activeSheet ? getComputedStyle(activeSheet) : null;
       return {
         blockBorderTop: box.borderTopWidth,
         blockBorderRadius: box.borderTopLeftRadius,
         sheetBorderTopColor: sheetStyle?.borderTopColor ?? '',
         sheetBorderTopWidth: sheetStyle?.borderTopWidth ?? '',
+        rowNumHeadLeft: rowNumHead ? rowNumHead.getBoundingClientRect().left : 0,
+        activeSheetLeft: activeSheet ? activeSheet.getBoundingClientRect().left : 0,
+        titleLeft: titleBtn ? titleBtn.getBoundingClientRect().left : 0,
       };
     });
     expect(exFramelessAudit.blockBorderTop).toBe('0px');
     expect(exFramelessAudit.blockBorderRadius).toBe('0px');
     expect(exFramelessAudit.sheetBorderTopColor).toBe('rgb(35, 131, 226)');
     expect(exFramelessAudit.sheetBorderTopWidth).toBe('2px');
+    expect(Math.abs(exFramelessAudit.rowNumHeadLeft - exFramelessAudit.activeSheetLeft)).toBeLessThanOrEqual(2);
+    expect(Math.abs(exFramelessAudit.rowNumHeadLeft - exFramelessAudit.titleLeft)).toBeLessThanOrEqual(2);
 
     const exSelectAll = exBlock.locator('.text-table-select-head input[type="checkbox"]');
     await page.mouse.move(10, 10);

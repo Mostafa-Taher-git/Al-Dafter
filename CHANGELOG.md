@@ -1,5 +1,14 @@
 # AL-Dafter Changelog
 
+## [0.25.1] - 2026-12-28
+
+### Straight-Line Outdented Table Gutters (Database Table, `EX Table` & `Library`)
+- **Zero-Gap Table Alignment Across All Views (`DatabaseTableView.tsx`, `ExTableBlock.tsx`, `styles.css`, `db-table-parity.spec.ts`):**
+  - Eliminated the `68px` dead start-side gap across Desktop Database tables (embedded, full-page, and Full width), `EX Table`, and `Library`: row hover controls (`+ ⋮⋮ □`) now sit cleanly inside a `60px` outdented start-margin gutter (`32px` on `Library`, mirrored in Arabic RTL and safely disabled in narrow `< 840px` windows, Side Peek, and Mobile).
+  - Column 1 (`Aa Name` in Database Table, `#` in `EX Table`, `Page name` in `Library`), row content, grouped table headers, and `+ New page` now align straight down in a `0px`-delta vertical line beneath the title and active view/sheet tab.
+  - Set trailing utility `<col>` elements to `width: auto` so narrow tables never proportionally stretch the `60px` gutter column, and scoped Database open-menu `.is-menu-selected` blue highlights and row-drag drop lines so they never bleed into the empty start margin.
+  - Made `Library` header `Select all` checkbox hover-revealed on desktop (softly visible on mobile touchscreens) to match Database and `EX Table`.
+
 ## [0.25.0] - 2026-12-28
 
 ### Database UI Polish, Frameless `EX Table` Redesign, Collapsible Toolbars & Evergreen Docs
