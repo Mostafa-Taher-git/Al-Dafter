@@ -2866,9 +2866,9 @@ export default function App(): React.ReactElement {
             pages={unlockedPages.filter((page) => !page.hiddenInTree)}
             sections={unlockedGraphSections}
             graphSettings={settings.graphSettings}
-            onGraphSettingsChange={(patch) => void updateSettings({
-              graphSettings: { ...(settings.graphSettings ?? DEFAULT_SETTINGS.graphSettings!), ...patch },
-            })}
+            onGraphSettingsChange={(patch) => void updateSettings((current) => ({
+              graphSettings: { ...(current.graphSettings ?? DEFAULT_SETTINGS.graphSettings!), ...patch },
+            }))}
             onOpenPage={(id) => void openPage(id)}
             onError={showError}
           />

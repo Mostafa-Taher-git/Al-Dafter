@@ -313,11 +313,7 @@ export function GraphView({
     setLocalPrefs((current) => ({ ...current, ...graphSettings }));
   }, [graphSettings]);
 
-  const prefs = useMemo<GraphSettings>(() => ({
-    ...DEFAULT_GRAPH_SETTINGS,
-    ...localPrefs,
-    ...graphSettings,
-  }), [graphSettings, localPrefs]);
+  const prefs = localPrefs;
 
   const updatePref = useCallback((patch: Partial<GraphSettings>): void => {
     setLocalPrefs((current) => ({ ...current, ...patch }));
