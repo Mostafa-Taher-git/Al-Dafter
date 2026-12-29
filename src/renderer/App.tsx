@@ -1376,11 +1376,11 @@ export default function App(): React.ReactElement {
   const updateSettings = useCallback((patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)): Promise<boolean> => updateSettingsValue((current) => typeof patch === 'function' ? patch(current) : patch), [updateSettingsValue]);
 
   const archivingQuickNotesRef = useRef(false);
-  const archiveQuickNotes = useCallback(async (options?: { manual?: boolean }): Promise<boolean> => {
+  const archiveQuickNotes = useCallback(async (options?: { manual?: boolean; noteText?: string }): Promise<boolean> => {
     if (archivingQuickNotesRef.current) return false;
     const currentSettings = settingsRef.current;
     const home = currentSettings.home ?? DEFAULT_HOME_SETTINGS;
-    const noteText = home.quickNote.trim();
+    const noteText = (options?.noteText ?? home.quickNote).trim();
     if (!noteText) {
       if (options?.manual) showNotice('Quick notes is empty.');
       return false;
@@ -3076,7 +3076,7 @@ export default function App(): React.ReactElement {
         onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
         onNewPage={() => void createPage()} onSearch={() => setSearchOpen(true)}
         onOpenHomeSettings={() => openSettings('home')}
-        onArchiveQuickNotes={async () => { await archiveQuickNotes({ manual: true }); }}
+        onArchiveQuickNotes={(noteText) => archiveQuickNotes({ manual: true, noteText })}
         onSettings={updateSettings} onError={showError}
       />
     );

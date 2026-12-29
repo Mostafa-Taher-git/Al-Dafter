@@ -39,9 +39,15 @@ test('Side Peek starts below Row 1 and never collides with the titlebar overlay 
     expect(peekHeader!.y).toBeGreaterThanOrEqual(tabRow!.y + tabRow!.height - 1);
     expect(overlaps(peekBox!, overlayRect(viewportWidth))).toBe(false);
     expect(await page.locator('.topbar-tab-row').evaluate((element) => getComputedStyle(element).paddingRight)).toBe('144px');
-    // Desktop (>= 1100px) keeps the Sidebar beside the two panes, like Notion.
+    // Side Peek auto-collapses the desktop sidebar for clean breathing room,
+    // and manually reopening it lets all three panes coexist cleanly without overlay collision.
     if (viewportWidth >= 1100) {
+      await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
+      await page.locator('.topbar-sidebar-toggle').click();
       await expect(page.locator('.sidebar')).toBeVisible();
+      const reopenedPeekBox = await peek.boundingBox();
+      expect(reopenedPeekBox).toBeTruthy();
+      expect(overlaps(reopenedPeekBox!, overlayRect(viewportWidth))).toBe(false);
     }
   } finally {
     await app?.close();
@@ -159,6 +165,8 @@ test('1920x1080 fullscreen scaling: full-width header, fluid database and Side P
     const peek = page.getByRole('region', { name: 'Side Peek' });
     await expect(peek).toBeVisible();
     if (viewportWidth >= 1100) {
+      await expect(page.locator('.sidebar')).toHaveClass(/is-collapsed/);
+      await page.locator('.topbar-sidebar-toggle').click();
       await expect(page.locator('.sidebar')).toBeVisible();
       const widths = await page.evaluate(() => ({
         sidebar: document.querySelector('.sidebar')!.getBoundingClientRect().width,

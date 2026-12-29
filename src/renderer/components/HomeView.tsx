@@ -103,7 +103,7 @@ function HomeViewBase({
   onNewPage: () => void;
   onSearch: () => void;
   onOpenHomeSettings?: () => void;
-  onArchiveQuickNotes?: () => Promise<void>;
+  onArchiveQuickNotes?: (noteText?: string) => Promise<boolean | void>;
   onSettings: (patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)) => Promise<boolean>;
   onError: (message: string) => void;
 }): React.ReactElement {
@@ -121,6 +121,7 @@ function HomeViewBase({
   const [tasks, setTasks] = useState<HomeTaskItem[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const noteDebounceRef = useRef<number | null>(null);
   const greetingRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { if (document.activeElement !== noteRef.current) setNote(home.quickNote); }, [home.quickNote]);
@@ -137,12 +138,17 @@ function HomeViewBase({
   useEffect(() => {
     if (note === persistedNote) return;
     const timer = window.setTimeout(() => {
+      noteDebounceRef.current = null;
       const updatedAt = note.trim() ? Date.now() : undefined;
       void onSettings((current) => ({
         home: { ...(current.home ?? DEFAULT_HOME_SETTINGS), quickNote: note, quickNoteUpdatedAt: updatedAt },
       })).catch((error) => onError(error instanceof Error ? error.message : String(error)));
     }, 500);
-    return () => window.clearTimeout(timer);
+    noteDebounceRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (noteDebounceRef.current === timer) noteDebounceRef.current = null;
+    };
   }, [note, persistedNote, onError, onSettings]);
 
   useEffect(() => {
@@ -535,16 +541,18 @@ function HomeViewBase({
   const openCount = useMemo(() => tasks.filter((item) => !item.completed).length, [tasks]);
 
   const handleArchiveNoteNow = async (): Promise<void> => {
-    if (!onArchiveQuickNotes || !note.trim() || archivingNote) return;
+    const draft = note;
+    if (!onArchiveQuickNotes || !draft.trim() || archivingNote) return;
+    // Cancel any pending debounce save so an earlier keystroke cannot resurrect
+    // the archived draft after archiveQuickNotes clears settings.home.quickNote.
+    if (noteDebounceRef.current !== null) {
+      window.clearTimeout(noteDebounceRef.current);
+      noteDebounceRef.current = null;
+    }
     setArchivingNote(true);
     try {
-      // Flush any unsaved keystrokes into settings first so archive sees the latest text.
-      if (note !== persistedNote) {
-        await onSettings((current) => ({
-          home: { ...(current.home ?? DEFAULT_HOME_SETTINGS), quickNote: note, quickNoteUpdatedAt: Date.now() },
-        }));
-      }
-      await onArchiveQuickNotes();
+      const archived = await onArchiveQuickNotes(draft);
+      if (archived !== false) setNote('');
     } finally {
       setArchivingNote(false);
     }
