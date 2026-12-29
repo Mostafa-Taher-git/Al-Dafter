@@ -313,9 +313,9 @@ export function jsonObject(value: string | null | undefined): Record<string, unk
 export function normalizeBlockData(kind: BlockKind, value: unknown, strict = true): Record<string, unknown> {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const result: Record<string, unknown> = {};
-  if (typeof source.color === 'string' && /^[a-z]{1,20}$/.test(source.color)) result.color = source.color;
-  if (typeof source.textColor === 'string' && /^[a-z]{1,20}$/.test(source.textColor)) result.textColor = source.textColor;
-  if (typeof source.backgroundColor === 'string' && /^[a-z]{1,20}$/.test(source.backgroundColor)) result.backgroundColor = source.backgroundColor;
+  if (typeof source.color === 'string' && /^[a-z]{1,20}$/.test(source.color) && (kind === 'callout' || source.color !== 'default')) result.color = source.color;
+  if (typeof source.textColor === 'string' && /^[a-z]{1,20}$/.test(source.textColor) && source.textColor !== 'default') result.textColor = source.textColor;
+  if (typeof source.backgroundColor === 'string' && /^[a-z]{1,20}$/.test(source.backgroundColor) && source.backgroundColor !== 'default') result.backgroundColor = source.backgroundColor;
   if (source.textAlignment === 'center' || source.textAlignment === 'right' || source.textAlignment === 'justify') {
     result.textAlignment = source.textAlignment;
   }
@@ -377,6 +377,9 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
     const numberFormats = ['numbers', 'letters', 'roman', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman'];
     const allowed = kind === 'numbered' ? numberFormats : bulletFormats;
     if (allowed.includes(source.listFormat)) result.listFormat = source.listFormat;
+  }
+  if (kind === 'numbered' && Number.isInteger(source.start) && Number(source.start) > 1 && Number(source.start) <= 100_000) {
+    result.start = Number(source.start);
   }
   if (typeof source.language === 'string') result.language = source.language.slice(0, 40);
   if (typeof source.wrap === 'boolean') result.wrap = source.wrap;

@@ -86,6 +86,7 @@ export interface ALDafterApi {
   };
   blocks: {
     get(id: string): Promise<BlockRecord>;
+    listByKind(kind: BlockKind, options?: { pageId?: string; limit?: number }): Promise<BlockRecord[]>;
     flush(pending: Array<{ id: string; content: string; kind?: BlockKind; checked?: boolean; data?: Record<string, unknown>; expectedRevision?: number; reconcile?: { content: string; kind: BlockKind; checked: boolean; data?: Record<string, unknown> } }>): { ok: boolean; error?: string; revisions?: Record<string, number> };
     insert(pageId: string, blocks: NewBlockInput[]): Promise<BlockRecord[]>;
     update(id: string, patch: { content?: string; kind?: BlockKind; checked?: boolean; data?: Record<string, unknown>; expectedRevision?: number }): Promise<BlockRecord>;

@@ -99,7 +99,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBatch, onInsertBlocks, onCreateChildPage, onCreateDatabase,
-  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, onError, onDatabaseChanged,
+  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, activePeekPageId, onError, onDatabaseChanged,
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked, onRequireUnlockPage,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
@@ -756,7 +756,7 @@ export function Editor({
         ) : null;
         const propertiesSection = database ? (
           <Suspense fallback={<div className="view-loading">Loading database…</div>}>
-            <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenDatabase={onOpenDatabase} onOpenPeek={onOpenPeek} profileName={profileName} isPageLocked={isPageLocked} onRequireUnlockPage={onRequireUnlockPage}
+            <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenDatabase={onOpenDatabase} onOpenPeek={onOpenPeek} activePeekPageId={activePeekPageId} profileName={profileName} isPageLocked={isPageLocked} onRequireUnlockPage={onRequireUnlockPage}
               layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties, propertyIcons: databaseLayout.propertyIcons, templates: databaseLayout.databaseTemplates }}
               onAddBlockBelow={async () => {
                 // Database hosts filter the first two paragraph blocks out of the

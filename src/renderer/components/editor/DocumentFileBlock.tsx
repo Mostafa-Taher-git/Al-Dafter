@@ -8,7 +8,7 @@ import {
 import { MAX_AUTO_SYNC_SIZE } from '../../../shared/asset-limits.js';
 import { detectFileFormat, formatFileSize, inspectFileSignature } from '../../../shared/file-signatures.js';
 import { api } from '../../api';
-import { AssetImage, loadAssetBytes, uploadAsset, uploadBytesAsset } from '../../assets';
+import { AssetImage, decodeDataUrlBytes, loadAssetBytes, uploadAsset, uploadBytesAsset } from '../../assets';
 import { useMobilePlatform } from '../../viewport';
 import { WorkspacePopover } from '../RadixUI';
 import { useEditorUI } from './editor-context';
@@ -370,13 +370,9 @@ export const documentFileSpec = createReactBlockSpec(
 
       const handleDownload = async (): Promise<void> => {
         try {
-          const filename = name.trim() || 'download';
-          if (url.startsWith('asset:')) {
-            const binary = await loadAssetBytes(url);
-            if (!binary) throw new Error('The file is not available on this device yet.');
-            const copy = new Uint8Array(binary.bytes.byteLength);
-            copy.set(binary.bytes);
-            const blobUrl = URL.createObjectURL(new Blob([copy], { type: binary.mime || 'application/octet-stream' }));
+          const filename = (name.trim() || (localPath ? localPath.split(/[\\/]/).pop() : '') || 'download').trim() || 'download';
+          const triggerBlobDownload = (blob: Blob): void => {
+            const blobUrl = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = blobUrl;
             anchor.download = filename;
@@ -384,6 +380,22 @@ export const documentFileSpec = createReactBlockSpec(
             anchor.click();
             anchor.remove();
             window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+            showBriefNotice(`Downloaded "${filename}".`);
+          };
+          if (effectiveAssetRef.startsWith('asset:') || effectiveAssetRef.startsWith('local:')) {
+            const binary = await loadAssetBytes(effectiveAssetRef);
+            if (!binary) throw new Error('The file is not available on this device yet.');
+            const copy = new Uint8Array(binary.bytes.byteLength);
+            copy.set(binary.bytes);
+            triggerBlobDownload(new Blob([copy], { type: binary.mime || fileMime || 'application/octet-stream' }));
+            return;
+          }
+          if (url.startsWith('data:')) {
+            const decoded = decodeDataUrlBytes(url);
+            if (!decoded) throw new Error('The embedded file could not be decoded.');
+            const copy = new Uint8Array(decoded.bytes.byteLength);
+            copy.set(decoded.bytes);
+            triggerBlobDownload(new Blob([copy], { type: decoded.mime || fileMime || 'application/octet-stream' }));
             return;
           }
           if (/^https?:\/\//i.test(url)) {
@@ -394,6 +406,7 @@ export const documentFileSpec = createReactBlockSpec(
             }
             return;
           }
+          throw new Error('The file is not available to download.');
         } catch (error) {
           ui.onError?.(error instanceof Error ? error.message : String(error));
         }
@@ -848,13 +861,21 @@ export const documentFileSpec = createReactBlockSpec(
           {caption && <div className="doc-file-caption" dir="auto">{caption}</div>}
 
           {fullscreen && createPortal(
-            <div className="doc-fullscreen-backdrop" role="dialog" aria-modal="true" aria-label={displayName}>
+            <div
+              className="doc-fullscreen-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label={displayName}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
               <div ref={fullscreenModalRef} tabIndex={-1} className="doc-fullscreen-modal">
                 <header className="doc-fullscreen-header">
                   <div className="doc-fullscreen-title">
                     <span className="doc-format-badge" style={{ '--doc-accent': format.accent } as React.CSSProperties}>{format.badge}</span>
                     <strong dir="auto">{displayName}</strong>
                     {chips.length > 0 && <span className="doc-file-chips">{chips.join(' · ')}</span>}
+                    {notice && <span className="doc-file-notice" role="status">{notice}</span>}
                   </div>
                   <div className="doc-fullscreen-actions">
                     {canOpenInApp && (

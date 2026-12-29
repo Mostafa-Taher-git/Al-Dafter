@@ -6,6 +6,7 @@ import {
 import { CALENDAR_COLOR_IDS, DEFAULT_RINGTONE_ID } from './calendar.js';
 import { isBlockedEmoji } from './emoji-filter.js';
 import { sanitizeContent } from './content.js';
+import { normalizeHomeSettings } from './home-settings.js';
 import { dedupeSidebarGroups, normalizeSectionPasswordLock } from './section-lock.js';
 import type {
   BlockRecord, CalendarAttachment, CalendarEventEntry, CoverAlbumEntry, CustomEmojiEntry,
@@ -46,19 +47,6 @@ function number(value: unknown, fallback = 0): number {
 
 function boolean(value: unknown, fallback = false): boolean {
   return typeof value === 'boolean' ? value : fallback;
-}
-
-function normalizeHomeSettings(value: unknown): HomeSettings | undefined {
-  if (!record(value) || typeof value.greeting !== 'string' || typeof value.quickNote !== 'string' || !Array.isArray(value.widgets)) return undefined;
-  const ids = new Set<string>();
-  const widgets = value.widgets.flatMap((item): HomeWidgetConfig[] => {
-    if (!record(item) || typeof item.id !== 'string' || !item.id || ids.has(item.id)) return [];
-    if (typeof item.type !== 'string' || !HOME_WIDGET_TYPES.has(item.type as HomeWidgetConfig['type']) || typeof item.enabled !== 'boolean') return [];
-    ids.add(item.id);
-    return [{ id: item.id.slice(0, 120), type: item.type as HomeWidgetConfig['type'], enabled: item.enabled }];
-  }).slice(0, 32);
-  const icon = typeof value.icon === 'string' && value.icon.trim() ? value.icon.slice(0, 120) : undefined;
-  return { greeting: value.greeting.slice(0, 300), quickNote: value.quickNote.slice(0, 100_000), widgets, ...(icon ? { icon } : {}) };
 }
 
 function isSafeCustomEmojiIcon(value: string): boolean {
@@ -578,9 +566,22 @@ export function applySnapshotToDoc(doc: Y.Doc, input: WorkspaceSnapshot): void {
       const home = doc.getMap<unknown>('home') as unknown as YMap;
       updateText(ensureText(home, 'greeting'), snapshot.home.greeting);
       updateText(ensureText(home, 'quickNote'), snapshot.home.quickNote);
+      if (snapshot.home.quickNoteUpdatedAt !== undefined) {
+        if (home.get('quickNoteUpdatedAt') !== snapshot.home.quickNoteUpdatedAt) home.set('quickNoteUpdatedAt', snapshot.home.quickNoteUpdatedAt);
+      } else if (home.has('quickNoteUpdatedAt')) {
+        home.delete('quickNoteUpdatedAt');
+      }
       // The icon is a single choice, so last-write-wins on the home map field
       // (a Y.Text would merge two concurrently picked emoji into nonsense).
       if (snapshot.home.icon !== undefined && home.get('icon') !== snapshot.home.icon) home.set('icon', snapshot.home.icon);
+      for (const prefKey of ['recent', 'favorites', 'quickNotes', 'tasks'] as const) {
+        const prefVal = snapshot.home[prefKey];
+        if (prefVal !== undefined) {
+          if (!equal(home.get(prefKey), prefVal)) home.set(prefKey, prefVal);
+        } else if (home.has(prefKey)) {
+          home.delete(prefKey);
+        }
+      }
       const widgets = ensureMap(home, 'widgets');
       removeMissing(widgets, new Set(snapshot.home.widgets.map((widget) => widget.id)));
       for (const widget of snapshot.home.widgets) setFields(ensureMap(widgets, widget.id), widget as unknown as Record<string, unknown>);
@@ -795,8 +796,13 @@ function homeFromMap(value: YMap): HomeSettings | undefined {
   return normalizeHomeSettings({
     greeting: greeting.toString(),
     quickNote: quickNote.toString(),
+    quickNoteUpdatedAt: typeof value.get('quickNoteUpdatedAt') === 'number' ? value.get('quickNoteUpdatedAt') : undefined,
     widgets: result,
     icon: typeof value.get('icon') === 'string' ? value.get('icon') : undefined,
+    recent: value.get('recent'),
+    favorites: value.get('favorites'),
+    quickNotes: value.get('quickNotes'),
+    tasks: value.get('tasks'),
   });
 }
 

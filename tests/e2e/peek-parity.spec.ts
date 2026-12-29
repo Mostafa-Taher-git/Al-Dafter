@@ -26,9 +26,10 @@ test('side peek opens over the open page — both editors stay mounted (substrat
     await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
     await expect(peek.locator('.editor-title')).toHaveValue('Game ideas backlog');
 
-    // shell + geometry (REFERENCE): sidebar stays at desktop widths, 50% split of the workspace body, 12px resizer
+    // shell + geometry (REFERENCE): Side Peek auto-collapses the sidebar for breathing room,
+    // splits the workspace body 50/50 with a 12px resizer, and lets the user reopen the sidebar anytime.
     await expect(page.locator('.app-shell')).toHaveClass(/has-side-peek/);
-    await expect(page.locator('.sidebar')).toBeVisible();
+    await expect(page.locator('.app-shell')).toHaveClass(/sidebar-collapsed/);
     const tabRowBox = await page.locator('.topbar-tab-row').boundingBox();
     const peekHeaderBox = await peek.locator('.peek-header').boundingBox();
     expect(peekHeaderBox?.y ?? 0).toBeGreaterThanOrEqual((tabRowBox?.y ?? 0) + (tabRowBox?.height ?? 0) - 1);
@@ -44,6 +45,7 @@ test('side peek opens over the open page — both editors stay mounted (substrat
     await page.keyboard.press('Escape');
     await expect(peek).toBeHidden();
     await expect(page.locator('.main-pane .editor-title')).toHaveValue('Notes & drafts');
+    await expect(page.locator('.app-shell')).not.toHaveClass(/sidebar-collapsed/);
     await expect(page.locator('.sidebar')).toBeVisible();
   } finally {
     await app?.close();
@@ -119,8 +121,10 @@ test('Center Peek and Side Peek header actions work: cover, icon, comment, custo
     await coverMenu.locator('.cover-grid button').first().click();
     await expect(center.locator('.page-cover-image')).toBeVisible();
 
-    // Switch the same preview to Side Peek and change the cover from there.
-    await center.getByRole('button', { name: 'Side peek', exact: true }).click();
+    // Switch the same preview to Side Peek via the hover-revealed peek-mode menu and change the cover from there.
+    await center.locator('.peek-header').hover();
+    await center.getByRole('button', { name: 'Switch peek mode', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Side peek', exact: true }).click();
     const side = page.locator('.page-peek.side-peek');
     await expect(side).toBeVisible();
     await side.locator('.page-cover').hover();
@@ -234,10 +238,11 @@ test('Escape closes the peek menus before the peek itself', async () => {
     await page.locator('.data-table .title-cell').first().click({ position: { x: 10, y: 18 } });
     const peek = page.getByRole('region', { name: 'Side Peek' });
     await expect(peek).toBeVisible();
-    await peek.locator('.peek-parent-wrap > button').click();
-    await expect(page.locator('.peek-parent-menu')).toBeVisible();
+    await peek.locator('.peek-header').hover();
+    await peek.getByRole('button', { name: 'Switch peek mode', exact: true }).click();
+    await expect(page.locator('.peek-mode-menu')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.peek-parent-menu')).toHaveCount(0);
+    await expect(page.locator('.peek-mode-menu')).toHaveCount(0);
     await expect(peek).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(peek).toHaveCount(0);

@@ -869,4 +869,38 @@ describe('Vault', () => {
     expect(second.status().pageCount).toBe(basePageCount + 40);
     expect(first.integrityCheck()).toBe('ok');
   });
+
+  it('clears reset-to-default block data keys when patch.data replaces them, while preserving data on content-only patches', () => {
+    const vault = openVault();
+    const page = vault.createPage({ title: 'Color reset persistence' });
+    const [block] = vault.insertBlocks(page.page.id, [{
+      kind: 'paragraph',
+      content: '<p>Styled paragraph</p>',
+      data: { textColor: 'red', backgroundColor: 'yellow', color: 'yellow', textAlignment: 'center', textDirection: 'rtl', indent: 2 },
+    }]);
+    expect(block.data).toMatchObject({
+      textColor: 'red',
+      backgroundColor: 'yellow',
+      color: 'yellow',
+      textAlignment: 'center',
+      textDirection: 'rtl',
+      indent: 2,
+    });
+
+    // Content-only update (patch.data omitted) preserves existing metadata.
+    const editedContent = vault.updateBlock(block.id, { content: '<p>Edited text</p>', expectedRevision: block.revision });
+    expect(editedContent.data).toMatchObject({ textColor: 'red', backgroundColor: 'yellow', indent: 2 });
+
+    // Replacing data with {} (all props reset to default) clears old keys from SQLite.
+    const reset = vault.updateBlock(block.id, { content: '<p>Edited text</p>', data: {}, expectedRevision: editedContent.revision });
+    expect(reset.data).toEqual({});
+    expect(vault.getBlock(block.id).data).toEqual({});
+
+    // Explicitly passing 'default' for colors also normalizes away cleanly.
+    const explicitDefault = vault.updateBlock(block.id, {
+      data: { textColor: 'default', backgroundColor: 'default', color: 'default' },
+      expectedRevision: reset.revision,
+    });
+    expect(explicitDefault.data).toEqual({});
+  });
 });

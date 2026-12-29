@@ -500,7 +500,9 @@ export const inlinePageSpec = createReactBlockSpec(
     render: ({ block }) => {
       const ui = useEditorUI();
       const pageId = block.props.pageId;
-      const page = ui.pages.find((item) => item.id === pageId);
+      const listPage = ui.pages.find((item) => item.id === pageId);
+      const [loadedPage, setLoadedPage] = useState<PageDetail['page'] | null>(null);
+      const page = listPage ?? (loadedPage?.id === pageId ? loadedPage : undefined);
       const ancestors = (() => {
         const chain: typeof ui.pages = [];
         const seen = new Set<string>();
@@ -515,6 +517,19 @@ export const inlinePageSpec = createReactBlockSpec(
       const [hovered, setHovered] = useState(false);
       const [preview, setPreview] = useState<PageDetail | null>(null);
       const lockedBySection = Boolean(pageId && ui.isPageLocked?.(pageId));
+      // If a brand-new page block mounts before `ui.pages` refreshes (e.g. Turn into -> Page),
+      // resolve its title immediately from storage so it never flashes "Untitled".
+      useEffect(() => {
+        if (listPage || !pageId || lockedBySection) return;
+        let cancelled = false;
+        void api.pages.get(pageId).then((detail) => {
+          if (!cancelled) {
+            setLoadedPage(detail.page);
+            setPreview((current) => current ?? detail);
+          }
+        }).catch(() => undefined);
+        return () => { cancelled = true; };
+      }, [listPage, lockedBySection, pageId]);
       useEffect(() => {
         if (!hovered || preview || !pageId || lockedBySection) return;
         let cancelled = false;
@@ -540,7 +555,11 @@ export const inlinePageSpec = createReactBlockSpec(
               startPageDrag(event, { pageId, source: 'editor', sourcePageId: ui.pageId, sourceBlockId: block.id });
             }}
             onDragEnd={endPageDrag}
-            onClick={(event) => { event.preventDefault(); if (pageId) ui.onOpenPage(pageId); }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (pageId) ui.onOpenPage(pageId);
+            }}
           >
             <span className="inline-page-icon"><PageIcon name={lockedBySection ? 'lock' : (page?.icon || '📄')} size={18} /></span>
             <span className="inline-page-title" dir="auto">{page?.title || 'Untitled'}</span>

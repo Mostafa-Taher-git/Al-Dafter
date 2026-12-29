@@ -327,7 +327,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
       await page.waitForTimeout(700);
     };
 
-    // Notion order inside the flyout: Page/Page in after Heading 4, 2 columns before Divider.
+    // Turn into order: Page after Heading 4 (zero Page in), 2 columns after Toggle heading 4 (zero Divider).
     await openHandleMenu(page);
     await page.locator('.ws-block-menu').getByRole('menuitem', { name: /Turn into/ }).click();
     const orderFlyout = page.locator('.bn-drag-handle-submenu').first();
@@ -335,10 +335,10 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
     const labels = await orderFlyout.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.textContent?.trim() ?? ''));
     const indexOf = (label: string): number => labels.findIndex((text) => text === label);
     expect(indexOf('Heading 4')).toBeLessThan(indexOf('Page'));
-    expect(indexOf('Page')).toBeLessThan(indexOf('Page in'));
-    expect(indexOf('Page in')).toBeLessThan(indexOf('Bulleted list'));
+    expect(indexOf('Page')).toBeLessThan(indexOf('Bulleted list'));
+    expect(indexOf('Page in')).toBe(-1);
+    expect(indexOf('Divider')).toBe(-1);
     expect(indexOf('Toggle heading 4')).toBeLessThan(indexOf('2 columns'));
-    expect(indexOf('2 columns')).toBeLessThan(indexOf('Divider'));
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(page.locator('.ws-block-menu')).toHaveCount(0);
@@ -387,7 +387,7 @@ test('Turn into: Heading 4, Page and 2 columns round-trip', async () => {
   }
 });
 
-test('Turn into > Page in creates the page under the chosen parent', async () => {
+test('Turn into > Page uses exact block text as title, shows immediately, and opens cleanly on click', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'al-dafter-handle-'));
   let app: ElectronApplication | undefined;
   try {
@@ -395,13 +395,11 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     app = launched.app;
     const page = launched.page;
     await page.setViewportSize({ width: 1280, height: 900 });
-    const parentId = await page.evaluate(async () => (await window.alDafter.pages.create({ title: 'FU2 parent target' })).page.id);
-    await page.reload();
     await page.waitForSelector('.app-shell');
     await openFirstPage(page);
     const firstBlock = page.locator('.bn-inline-content').first();
     await firstBlock.click();
-    await page.keyboard.type('FU2 page in title');
+    await page.keyboard.type('Converted Roadmap Page');
     await page.waitForTimeout(300);
 
     await openHandleMenu(page);
@@ -409,32 +407,16 @@ test('Turn into > Page in creates the page under the chosen parent', async () =>
     await menu.getByRole('menuitem', { name: /Turn into/ }).click();
     const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
     await expect(turnFlyout).toBeVisible();
-    const pageInItem = turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true });
-    await pageInItem.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
-    const itemRect = (await pageInItem.boundingBox())!;
-    const turnRect = (await turnFlyout.evaluate((element) => element.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect().toJSON())) as DOMRect;
-    await pageInItem.click();
-    const pageInFlyout = page.locator('.ws-pagein-flyout');
-    await expect(pageInFlyout).toBeVisible();
-    await page.waitForTimeout(250);
-    const pickerRect = (await pageInFlyout.evaluate((element) => element.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect().toJSON())) as DOMRect;
-    // All three layers stay visible simultaneously.
-    await expect(page.getByRole('menu', { name: 'Block actions' })).toBeVisible();
-    await expect(page.getByRole('group', { name: 'Turn into' })).toBeVisible();
-    await expect(page.getByRole('group', { name: 'Page in' })).toBeVisible();
-    // Picker sits just outside the Turn flyout, top aligned with its item.
-    expect(Math.abs(pickerRect.y - itemRect.y), 'picker top aligned').toBeLessThanOrEqual(10);
-    const gap = pickerRect.x - turnRect.right;
-    expect(gap, 'picker gap from Turn flyout').toBeGreaterThanOrEqual(0);
-    expect(gap, 'picker gap from Turn flyout').toBeLessThanOrEqual(12);
-    await pageInFlyout.getByLabel('Search parent pages').fill('FU2 parent target');
-    await pageInFlyout.getByRole('menuitem', { name: /FU2 parent target/ }).click();
-    await expect.poll(() => page.evaluate(async (parent) => {
-      const pages = await window.alDafter.pages.list(true);
-      return pages.find((item) => item.title === 'FU2 page in title')?.parentId === parent;
-    }, parentId), { timeout: 15000 }).toBe(true);
-    await expect(page.locator('.inline-page-block').first()).toBeVisible();
+    await expect(turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true })).toHaveCount(0);
+    await turnFlyout.getByRole('menuitem', { name: 'Page', exact: true }).click();
+
+    const inlineLink = page.locator('.inline-page-block').first();
+    await expect(inlineLink).toBeVisible({ timeout: 10000 });
+    await expect(inlineLink).toContainText('Converted Roadmap Page');
+
+    // Clicking the newly converted page block opens the real child page immediately.
+    await inlineLink.click();
+    await expect(page.locator('.editor-title')).toHaveValue('Converted Roadmap Page', { timeout: 10000 });
   } finally {
     await app?.close();
     removeTestDir(dataDir);
@@ -544,14 +526,11 @@ test('hovering away from submenu triggers onto non-submenu items closes open fly
     await expect(page.locator('.ws-move-popover')).toHaveCount(0);
     await expect(page.locator('.ws-move-submenu')).toHaveCount(0);
 
-    // Hover Turn into -> Page in -> hover Heading 1 closes Page in while keeping Turn into open -> hover Duplicate closes Turn into.
+    // Hover Turn into -> hover Heading 1 keeps Turn into open -> hover Duplicate closes Turn into.
     await menu.getByRole('menuitem', { name: /Turn into/ }).hover();
     const turnFlyout = page.locator('.bn-drag-handle-submenu').first();
     await expect(turnFlyout).toBeVisible();
-    await turnFlyout.getByRole('menuitem', { name: 'Page in', exact: true }).hover();
-    await expect(page.locator('.ws-pagein-flyout')).toBeVisible();
     await turnFlyout.getByRole('menuitem', { name: 'Heading 1', exact: true }).hover();
-    await expect(page.locator('.ws-pagein-flyout')).toHaveCount(0);
     await expect(turnFlyout).toBeVisible();
     await menu.getByRole('menuitem', { name: /Duplicate/ }).hover();
     await expect(page.locator('.bn-drag-handle-submenu')).toHaveCount(0);

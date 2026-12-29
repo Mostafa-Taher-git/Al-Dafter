@@ -105,6 +105,7 @@ export interface DatabaseTableViewProps {
   onToggleSubitemCollapse: (rowId: string) => void;
   onOpenRow: (row: DatabaseRowRecord) => void;
   onOpenPeek: (pageId: string, mode: 'side' | 'center', nav?: string[]) => void;
+  activePeekPageId?: string | null;
   onOpenPage: (pageId: string) => void;
   navFor: (row: DatabaseRowRecord) => string[] | undefined;
   onSaveCell: (row: DatabaseRowRecord, columnId: string, value: CellValue, revision: number) => Promise<boolean>;
@@ -185,7 +186,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
     database, rows, hasActiveFilters = false, tableColumns, columnWidths, onColumnWidthsChange, hiddenColumnIds, showPropertyIcons, showPageIcon, frozenIds, frozenLeft,
     activeSorts = [], layoutRules, subitemMeta, subitems, viewType, collapsedSubitems, conditionalRowColors, conditionalCellColors,
     tableGroups, aggregations, bulkSelected, onBulkSelectedChange, bulkEdit, titleColumn, profileName, showSubitemCount,
-    onToggleSubitemCollapse, onOpenRow, onOpenPeek, onOpenPage, navFor, onSaveCell, onAddOption, onResizeColumn,
+    onToggleSubitemCollapse, onOpenRow, onOpenPeek, activePeekPageId, onOpenPage, navFor, onSaveCell, onAddOption, onResizeColumn,
     onReorderColumns, onReorderRows, onAddRowAfter, onDuplicateRow, onDeleteRow, onUpdateRowIcon, onMovedRow, isPageLocked, onRequireUnlockPage, onError,
     onOpenPropertyEditor, onOpenPropertyVisibility, renderRowActions, onAddRow, onUpdateConfig,
   } = props;
@@ -654,6 +655,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
               if (!tanstackRow) return null;
               const meta = subitemMeta.get(row.id);
               const isMenuOpenHere = rowMenuState?.rowId === row.id || rowMoveState?.row.id === row.id;
+              const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
               const isDropBefore = dropTarget?.rowId === row.id && dropTarget.place === 'before';
               const isDropAfter = dropTarget?.rowId === row.id && dropTarget.place === 'after';
               let propertyIndex = -1;
@@ -665,6 +667,7 @@ export function DatabaseTableView(props: DatabaseTableViewProps): React.ReactEle
                   className={[
                     bulkSelected.has(row.id) ? 'is-bulk-selected' : '',
                     isMenuOpenHere ? 'is-menu-selected' : '',
+                    isPeekActive ? 'is-peek-active' : '',
                     dragRowId === row.id ? 'is-row-dragging' : '',
                     isDropBefore ? 'is-drag-over-before' : '',
                     isDropAfter ? 'is-drag-over-after' : '',

@@ -920,6 +920,24 @@ export const localApi: ALDafterApi = {
   },
   blocks: {
     get: async (blockId) => { await initializeLocalApi(); const block = blockById.get(blockId); if (!block) throw new Error('Block not found.'); return clone(block); },
+    listByKind: async (kind, options) => {
+      await initializeLocalApi();
+      const limit = Math.max(1, Math.min(500, Math.floor(options?.limit ?? 200)));
+      const activePageIds = new Set(
+        state.snapshot.pages.filter((page) => page.trashedAt === null).map((page) => page.id),
+      );
+      const matches = state.snapshot.blocks.filter((block) => (
+        block.kind === kind
+        && activePageIds.has(block.pageId)
+        && (!options?.pageId || block.pageId === options.pageId)
+      ));
+      if (options?.pageId) {
+        matches.sort((a, b) => a.position - b.position || a.createdAt - b.createdAt);
+      } else {
+        matches.sort((a, b) => b.updatedAt - a.updatedAt || a.position - b.position);
+      }
+      return clone(matches.slice(0, limit));
+    },
     flush: (pending) => {
       const revisions: Record<string, number> = {};
       const timestamp = now();
@@ -979,18 +997,20 @@ export const localApi: ALDafterApi = {
       delete rootData.columnId;
       delete rootData.indent;
       rootData.syncOriginal = true;
+      const hasDataPatch = patch.data !== undefined;
       for (const member of group) {
         const isRoot = member.id === rootId;
+        const isEditedMember = member.id === block.id;
         const placement = member.data ?? {};
-        const requestedPlacement = isRoot ? (patch.data ?? {}) : {};
+        const placementSource = isEditedMember && hasDataPatch ? (patch.data ?? {}) : placement;
         member.kind = nextKind;
         member.content = sanitizedContent;
         member.checked = nextChecked;
         member.data = {
           ...rootData,
-          ...(typeof requestedPlacement.columnListId === 'string' ? { columnListId: requestedPlacement.columnListId } : typeof placement.columnListId === 'string' ? { columnListId: placement.columnListId } : {}),
-          ...(typeof requestedPlacement.columnId === 'string' ? { columnId: requestedPlacement.columnId } : typeof placement.columnId === 'string' ? { columnId: placement.columnId } : {}),
-          ...(Number.isInteger(requestedPlacement.indent) ? { indent: requestedPlacement.indent } : Number.isInteger(placement.indent) ? { indent: placement.indent } : {}),
+          ...(typeof placementSource.columnListId === 'string' && placementSource.columnListId ? { columnListId: placementSource.columnListId } : {}),
+          ...(typeof placementSource.columnId === 'string' && placementSource.columnId ? { columnId: placementSource.columnId } : {}),
+          ...(Number.isInteger(placementSource.indent) && Number(placementSource.indent) > 0 ? { indent: placementSource.indent } : {}),
           ...(isRoot ? { syncOriginal: true } : { syncOriginal: false, syncSourceId: rootId }),
         };
         member.revision += 1;

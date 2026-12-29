@@ -19,11 +19,12 @@ import { exportFullWorkspaceBackup, restoreFullWorkspaceBackup } from '../worksp
 import { formatFileSizeShort } from '../../shared/calendar.js';
 import logo from '../assets/al-dafter-logo.png';
 import type {
-  AgentAccessConfig, AppSettings, BackupEntry, BackupResult, CellValue, DatabaseColumn,
+  AgentAccessConfig, AppSettings, BackupEntry, BackupResult, CellValue, DatabaseColumn, DatabaseRecord,
   DesktopStorageInfo, PageRecord, SectionPasswordLock, SidebarGroup, UpdateStatus, VaultStatus, P2PSyncStatus,
 } from '../../shared/types.js';
 import { dedupeSidebarGroups, getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
 const P2PSyncPanel = lazy(() => import('./P2PSyncPanel.js').then((mod) => ({ default: mod.P2PSyncPanel })));
+import { HomeSettingsPanel } from './HomeSettingsPanel';
 import { WorkspaceEmojiPanel } from './WorkspaceEmojiPanel';
 import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { WorkspaceRingtonePanel } from './WorkspaceRingtonePanel';
@@ -36,7 +37,8 @@ import { isUnicodeEmoji } from './emoji-search';
 interface Props {
   settings: AppSettings;
   pages: PageRecord[];
-  initialSection?: SectionId;
+  databases?: DatabaseRecord[];
+  initialSection?: SettingsSectionId;
   unlockedSections?: ReadonlyMap<string, number>;
   onRequestUnlockSection?: (section: SidebarGroup, onUnlocked?: () => void) => void;
   onLockSection?: (sectionId: string) => void;
@@ -44,6 +46,8 @@ interface Props {
   onSidebarTabsChange: (updater: (tabs: string[]) => string[]) => Promise<boolean>;
   onSidebarGroupsChange: (updater: (groups: SidebarGroup[]) => SidebarGroup[]) => Promise<boolean>;
   onDataChanged: () => Promise<void>;
+  onArchiveQuickNotes?: () => Promise<void>;
+  onOpenPage?: (id: string) => void;
   onClose: () => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
@@ -52,7 +56,8 @@ interface Props {
   onP2PForceSync: () => Promise<void>;
 }
 
-type SectionId = 'profile' | 'preferences' | 'notifications' | 'help' | 'general' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'ringtones' | 'sync' | 'updates';
+export type SettingsSectionId = 'profile' | 'preferences' | 'notifications' | 'help' | 'general' | 'home' | 'sidebar' | 'sections' | 'import' | 'mcp' | 'emoji' | 'album' | 'ringtones' | 'sync' | 'updates';
+type SectionId = SettingsSectionId;
 type SidebarTabId = 'home' | 'graph' | 'favorites' | 'private' | 'databases';
 interface ImportResult { kind: 'page' | 'database' | 'zip' | 'desktop'; name: string; count?: number; folders?: number; pages?: number; databases?: number; assets?: number; resolvedLinks?: number; warnings?: string[] }
 
@@ -71,6 +76,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'notifications', label: 'Notifications', description: 'Choose which in-app notices you want to see.', group: 'Local', icon: Bell, keywords: 'notifications alerts notices save import sync' },
   { id: 'help', label: 'Help & shortcuts', description: 'Keyboard shortcuts and offline workspace guide.', group: 'Local', icon: Keyboard, keywords: 'help shortcuts keyboard hotkeys commands search find zoom copy duplicate sidebar dark light' },
   { id: 'general', label: 'General', description: 'Workspace details, landing page, and local vault.', group: 'Workspace', icon: BookOpen, keywords: 'workspace general name icon landing page home vault backup storage drive folder install location move' },
+  { id: 'home', label: 'Home', description: 'Customize Recently visited, Favorites, Quick notes, and My tasks.', group: 'Workspace', icon: Home, keywords: 'home dashboard widgets recently visited favorites quick notes archive auto my tasks checklists display sort' },
   { id: 'sidebar', label: 'Sidebar', description: 'Choose what appears in your sidebar and how it behaves.', group: 'Workspace', icon: PanelLeft, keywords: 'sidebar tabs navigation pages locked favorites databases collapse sections startup preview' },
   { id: 'sections', label: 'Sections', description: 'Organize top-level pages into synced sections and protect them with a password.', group: 'Workspace', icon: FolderLock, keywords: 'sections groups private work password lock protect sync' },
   { id: 'import', label: 'Import', description: 'Bring pages and data into this private workspace.', group: 'Workspace', icon: FolderInput, keywords: 'import text markdown html csv pdf word files drag drop' },
@@ -476,7 +482,7 @@ function UpdatesPanel({ onError, onNotice }: { onError: (message: string) => voi
   );
 }
 
-export function SettingsView({ settings, pages, initialSection = 'general', unlockedSections, onRequestUnlockSection, onLockSection, onSettings, onSidebarTabsChange, onSidebarGroupsChange, onDataChanged, onClose, onError, onNotice, p2pStatus, onP2PReconnect, onP2PForceSync }: Props): React.ReactElement {
+export function SettingsView({ settings, pages, databases = [], initialSection = 'general', unlockedSections, onRequestUnlockSection, onLockSection, onSettings, onSidebarTabsChange, onSidebarGroupsChange, onDataChanged, onArchiveQuickNotes, onOpenPage, onClose, onError, onNotice, p2pStatus, onP2PReconnect, onP2PForceSync }: Props): React.ReactElement {
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [query, setQuery] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1427,6 +1433,18 @@ export function SettingsView({ settings, pages, initialSection = 'general', unlo
               )}
             </SettingsGroup>
           </>
+        );
+      case 'home':
+        return (
+          <HomeSettingsPanel
+            settings={settings}
+            pages={pages}
+            databases={databases}
+            unlockedSections={unlockedMap}
+            onSettings={onSettings}
+            onArchiveQuickNotes={onArchiveQuickNotes}
+            onOpenPage={onOpenPage}
+          />
         );
       case 'sidebar': {
         const showLockedInSidebar = settings.sidebarShowLocked !== false;

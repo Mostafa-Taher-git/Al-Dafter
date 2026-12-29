@@ -93,6 +93,7 @@ const api: ALDafterApi = {
   },
   blocks: {
     get: (id) => ipcRenderer.invoke('blocks:get', id),
+    listByKind: (kind, options) => ipcRenderer.invoke('blocks:list-by-kind', { kind, options }),
     flush: (pending) => ipcRenderer.sendSync('blocks:flush', pending),
     insert: (pageId, blocks) => ipcRenderer.invoke('blocks:insert', { pageId, blocks }),
     update: (id, patch) => ipcRenderer.invoke('blocks:update', { id, patch }),

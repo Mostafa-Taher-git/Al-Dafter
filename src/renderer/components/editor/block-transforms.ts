@@ -2,9 +2,10 @@
  * Shared block transform options for the mobile action sheet and the desktop
  * drag-handle menu. BlockNote accepts these partial blocks in `updateBlock`.
  *
- * Order mirrors Notion's Turn into list. Page / Page in / 2 columns need
- * dedicated flows (page creation, picker, replaceBlocks) and are handled by
- * the desktop menu rather than this simple shared list.
+ * Page and 2 columns need dedicated flows (page creation, column wrapping)
+ * and are handled by the desktop menu rather than this simple shared list.
+ * Non-text targets like Divider are intentionally omitted because converting
+ * a text block into a divider silently destroys its text.
  */
 export const BLOCK_COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 
@@ -27,7 +28,6 @@ export const BLOCK_TURN_INTO: Array<{ label: string; block: Record<string, unkno
   { label: 'Toggle heading 2', block: { type: 'toggle', props: { headingLevel: 2 } } },
   { label: 'Toggle heading 3', block: { type: 'toggle', props: { headingLevel: 3 } } },
   { label: 'Toggle heading 4', block: { type: 'toggle', props: { headingLevel: 4 } } },
-  { label: 'Divider', block: { type: 'divider' } },
 ];
 
 /** True when a Turn-into entry matches the block's current type (for the ✓). */

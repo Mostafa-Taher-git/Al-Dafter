@@ -389,9 +389,9 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
       {menu.linkDisplay && (
         <>
           <div className="editor-context-sep" role="separator" />
-          <div className="editor-context-dir-row" role="group" aria-label="Display link as">
+          <div className="editor-context-display-row" role="group" aria-label="Display link as">
             <span className="editor-context-dir-label">Display as</span>
-            <div className="editor-context-dir-pills">
+            <div className="editor-context-display-pills">
               {([
                 { mode: 'url' as const, label: 'URL' },
                 { mode: 'mention' as const, label: 'Mention' },

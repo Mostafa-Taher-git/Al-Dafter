@@ -1,5 +1,30 @@
 # AL-Dafter Changelog
 
+## [0.27.0] - 2026-12-29
+
+### Home Customization Settings, Peek Chrome Overhaul, Graph Monograms, Color-Reset & Link/Turn-into Fixes
+
+- **`Settings → Home` Customization Page & Flexible `HomeView` (`HomeSettingsPanel.tsx`, `HomeView.tsx`, `home-settings.ts`, `SettingsView.tsx`, `crdt.ts`, `vault.ts`, `local-api.ts`):**
+  - Added a dedicated **`Settings → Home`** section (also reachable from Home's `Customize → Home settings…`) with CRDT-synced customization for all 4 Home widgets using Radix `WorkspaceSelect` (zero native `<select>`):
+    - **Recently visited & Favorites:** switch between `Cards` (with optional `Show page covers`), `Compact`, and `List` layouts, configure sort order (`Most recently visited` / `Workspace order`, `Last edited`, `Title A–Z`), and adjust max item counts (expanding recent visit memory to 32 pages).
+    - **Quick notes auto-archive:** configure timed archival (`Off`, `24h`, `3d`, `7d`, `30d`) to either an auto-created **`Quick Notes Archive`** page or any unlocked target page, plus on-demand **`Archive now`** from both Home and Settings (writes formatted timestamped blocks first before clearing the draft).
+    - **My tasks sources & layouts:** pull tasks from `All tasks (databases & checklists)`, `Databases only`, `Page checklists only`, `Specific page`, or `Specific database` via fast indexed `blocks.listByKind`, display as `List`, `Compact`, or `Grouped by source`, toggle `Show completed tasks`, and toggle checklist checkboxes directly from Home with full reload persistence and strict zero-leak locked-section filtering.
+- **Peek Chrome Overhaul & Topbar Cleanup (`PeekHeader.tsx`, `Topbar.tsx`, `App.tsx`, `DatabaseTableView.tsx`):**
+  - Removed the `Open graph view` button from regular page topbars (kept on core hub views).
+  - Rebuilt Side Peek & Center Peek headers: auto-collapses the desktop sidebar when Side Peek opens (restoring cleanly on close/center-switch if untouched), shows `Add to [Parent ▾]` only on newly created subpages with a collapsible zero-leak **`Pages`** tree card, reveals Peek mode switcher (`Side peek`, `Center peek`, `Full page`, `New tab`, `Edit view default`) and sibling row navigation (`⌃`/`⌄` + `Alt+K`/`Alt+J`) cleanly on hover (always visible on mobile touch), highlights the active peeked database table row in blue, removes the lock glyph next to `Share`, and enforces layered `Escape` on mobile Peek sheets.
+- **Graph View Section Monograms & Reliable Node Clicks (`GraphView.tsx`, `graph-monogram.test.ts`):**
+  - Replaced the file icon inside Section nodes with crisp 1–3 letter uppercase initials (stripping Arabic definite article `"ال"` on multi-word Arabic names and joining with thin spaces).
+  - Deferred `<svg>` pointer capture until actual drag (`>= 5px`) so clicking page nodes opens them reliably on every click without firing after drags.
+- **Authoritative Color & Block Data Reset Persistence (`vault.ts`, `vault-helpers.ts`, `local-api.ts`, `blocknote-persistence.ts`, `BlockNoteWorkspaceEditor.tsx`):**
+  - Fixed `vault.updateBlock` so resetting block or inline text/background colors (or alignment/callout/list props) back to `Default` authoritatively removes stale keys from SQLite instead of resurrecting them from prior `data_json`, normalized `'default'` color values away cleanly, fixed synced-block placement resurrection, and enabled synchronous unmount `flushSync(true)` on Web/Mobile IndexedDB v4.
+- **`Turn into → Page` Fix, Link Toolbar (`Open in browser`), Direct Link Clicks & Zero-Lag Link/Peek Flows (`EditorLinkToolbar.tsx`, `BlockNoteWorkspaceEditor.tsx`, `blocks.tsx`, `block-transforms.ts`, `App.tsx`, `main/index.ts`):**
+  - Fixed `Turn into → Page` to read the live block text as the new child page title (never `"Untitled"`), migrate nested child blocks, refresh pages immediately, swap via clean insert+remove on the atomic `inlinePage` block, and open cleanly on click; removed `Page in` and `Divider` from `Turn into`.
+  - Replaced BlockNote's broken `"Open in new tab"` button with a custom `EditorLinkToolbar` featuring **`Open in browser`** (`api.openExternal`, including `mailto:`) / **`Open page`** (for `#page=` links) plus **`Copy link`**, and enabled direct left-clicking links in `.bn-editor` to open them without hijacking drag selections.
+  - Eliminated link-insert and Peek lag by making `convertLinkBlockDisplay` 0ms instant (optimistic insert + background preview enrichment) and isolating `peekEpoch` from `editorEpoch` so opening/navigating Peek or `/page` never unmounts/remounts the background editor.
+- **Right-Click `Display as` Fit & Fullscreen PDF `Exit full screen` / `Download` Fixes (`EditorContextMenu.tsx`, `DocumentFileBlock.tsx`, `styles.css`):**
+  - Stacked the `Display as` label above a 4-column pill grid so all 4 buttons fit inside `.editor-context-menu` with `0px` overflow.
+  - Enforced `-webkit-app-region: no-drag` across fullscreen modals and underlying titlebar drag strips, isolated portal click/mousedown bubbling, added CSP-safe `decodeDataUrlBytes` fallback for legacy `data:` downloads, and surfaced download confirmation notices inside the fullscreen viewer header.
+
 ## [0.26.0] - 2026-12-29
 
 ### Deep Reliability, Power Features, Whiteboard Precision, Layout & Search Polish, and Strict Zero-Leak Locked Sections

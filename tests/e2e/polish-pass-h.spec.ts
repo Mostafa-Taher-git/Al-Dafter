@@ -4,10 +4,11 @@ import type { ElectronApplication, Page } from './helpers.js';
 async function peekHeaderChecks(page: Page): Promise<void> {
   const peek = page.getByRole('region', { name: 'Side Peek' });
   await expect(peek).toBeVisible();
+  await peek.locator('.peek-header').hover();
   const header = await peek.locator('.peek-header').boundingBox();
   expect(header).toBeTruthy();
   expect(header!.height).toBeLessThanOrEqual(46);
-  for (const label of ['Side peek', 'Center peek', 'Close peek']) {
+  for (const label of ['Close peek', 'Open in full page', 'Switch peek mode', 'Share', 'More peek page actions']) {
     const button = peek.getByRole('button', { name: label, exact: true });
     const box = await button.boundingBox();
     expect(box, label).toBeTruthy();

@@ -1,9 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Copy, LayoutTemplate, Link2, MoreHorizontal, Star, Trash2 } from 'lucide-react';
 import logo from './assets/al-dafter-logo.png';
 import { api, waitForPendingMutations } from './api';
-import { WorkspacePopover } from './components/RadixUI';
+import { PeekHeader, type DatabasePeekDefault, type PeekMode } from './components/PeekHeader';
 import type {
   AppSettings, BlockKind, BlockMoveOptions, BlockRecord, CalendarEventEntry, DatabaseRecord, DatabaseViewType, NewBlockInput, PageDetail, PagePatch, PageRecord, P2PSyncStatus, SidebarGroup, VaultStatus, InboxItem } from '../shared/types.js';
 import { formatMissedElapsed, getDueCalendarAlerts, getMissedCalendarAlerts } from '../shared/calendar.js';
@@ -16,9 +15,15 @@ import { MobileTopPills } from './components/mobile/MobileTopPills.js';
 import { isMobilePlatform, subscribeImeOpen, useMobilePlatform } from './viewport';
 import { Editor } from './components/Editor';
 import { CommentsPanel, COMMENTS_CHANGED_EVENT, countOpenComments } from './components/CommentsPanel';
-import { SettingsView } from './components/SettingsView';
+import { SettingsView, type SettingsSectionId } from './components/SettingsView';
 import { SectionUnlockDialog } from './components/SectionLockDialogs';
 import { dedupeSidebarGroups, getLockedSectionForDatabase, getLockedSectionForPage, isSectionUnlocked } from '../shared/section-lock.js';
+import {
+  buildQuickNoteArchiveBlocks,
+  DEFAULT_HOME_SETTINGS,
+  isQuickNoteArchiveDue,
+  resolveHomePreferences,
+} from '../shared/home-settings.js';
 
 const LibraryView = lazy(() => import('./components/LibraryView').then((mod) => ({ default: mod.LibraryView })));
 const LayoutEditor = lazy(() => import('./components/LayoutEditor').then((mod) => ({ default: mod.LayoutEditor })));
@@ -58,16 +63,6 @@ function isMissingBlockError(error: unknown): boolean {
   return /block/i.test(message) && /not[_ ]found/i.test(message);
 }
 
-/** Virtual popover anchor for menus triggered from a button rect. */
-function rectAnchor(rect: { left: number; top: number; right: number; bottom: number }) {
-  return {
-    getBoundingClientRect: () => ({
-      x: rect.left, y: rect.top, top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom,
-      width: rect.right - rect.left, height: rect.bottom - rect.top, toJSON: () => ({}),
-    }) as DOMRect,
-  };
-}
-
 export default function App(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [pages, setPages] = useState<PageRecord[]>([]);
@@ -83,13 +78,10 @@ export default function App(): React.ReactElement {
   const [unlockPrompt, setUnlockPrompt] = useState<{ section: SidebarGroup; reason?: string; onUnlocked?: () => void } | null>(null);
   const [detail, setDetail] = useState<PageDetail | null>(null);
   const [view, setView] = useState<View>(null);
-  const [peek, setPeek] = useState<{ pageId: string; mode: 'side' | 'center'; nav?: string[] } | null>(null);
+  const [peek, setPeek] = useState<{ pageId: string; mode: PeekMode; nav?: string[]; isNew?: boolean; databaseId?: string } | null>(null);
   const [peekDetail, setPeekDetail] = useState<PageDetail | null>(null);
   const [peekWidth, setPeekWidth] = useState(50);
-  const [peekParentOpen, setPeekParentOpen] = useState(false);
-  const [peekMoreOpen, setPeekMoreOpen] = useState(false);
-  const peekParentAnchorRef = useRef<DOMRect | null>(null);
-  const peekMoreAnchorRef = useRef<DOMRect | null>(null);
+  const [peekMenuOpen, setPeekMenuOpen] = useState(false);
   const [customizeLayoutFor, setCustomizeLayoutFor] = useState<{ pageId: string; anchor: { left: number; top: number } } | null>(null);
   const peekResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 'home', kind: 'home' }]);
@@ -106,7 +98,7 @@ export default function App(): React.ReactElement {
   }, [settings.language]);
   useEffect(() => subscribeImeOpen(setImeOpen), []);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' | 'ringtones'>('general');
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general');
   const [activeCalendarAlert, setActiveCalendarAlert] = useState<ActiveCalendarAlert | null>(null);
   const [queuedCalendarAlerts, setQueuedCalendarAlerts] = useState<ActiveCalendarAlert[]>([]);
   const firedCalendarAlertsRef = useRef<Set<string>>(new Set());
@@ -114,6 +106,9 @@ export default function App(): React.ReactElement {
   const snoozedAlertsRef = useRef<Map<string, { event: CalendarEventEntry; occurrenceDate: string; fireAt: number }>>(new Map());
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const sidebarCollapsedRef = useRef(false);
+  sidebarCollapsedRef.current = sidebarCollapsed;
+  const sidebarAutoCollapsedForPeekRef = useRef(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const isMobileViewport = useMobilePlatform();
   const [imeOpen, setImeOpen] = useState(false);
@@ -122,7 +117,8 @@ export default function App(): React.ReactElement {
   const sidebarPeekCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newTabOpen, setNewTabOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<'main' | 'peek' | null>(null);
+  const shareOpen = shareTarget !== null;
   const [commentCount, setCommentCount] = useState(0);
   const [discussionsSidebarOpen, setDiscussionsSidebarOpen] = useState(false);
   const [focusDiscussionId, setFocusDiscussionId] = useState<string | null>(null);
@@ -133,6 +129,7 @@ export default function App(): React.ReactElement {
   const [focusBlockId, setFocusBlockId] = useState<string | null>(null);
   const [focusTitleId, setFocusTitleId] = useState<string | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
+  const [peekEpoch, setPeekEpoch] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const [updateReady, setUpdateReady] = useState<string | null>(null);
   const [p2pStatus, setP2pStatus] = useState<P2PSyncStatus>({ state: 'offline', peers: 0, lastSyncedAt: null, message: null });
@@ -557,7 +554,7 @@ export default function App(): React.ReactElement {
     };
   }, []);
 
-  const openSettings = useCallback((section: 'general' | 'sidebar' | 'sections' | 'import' | 'sync' | 'updates' | 'notifications' | 'help' | 'ringtones' = 'general'): void => {
+  const openSettings = useCallback((section: SettingsSectionId = 'general'): void => {
     setSettingsSection(section);
     setSettingsOpen(true);
     closeMobileSidebar();
@@ -618,7 +615,7 @@ export default function App(): React.ReactElement {
     if (getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current)) return;
     try {
       const current = JSON.parse(localStorage.getItem('al-dafter-recents') ?? '[]') as string[];
-      localStorage.setItem('al-dafter-recents', JSON.stringify([id, ...current.filter((item) => item !== id)].slice(0, 8)));
+      localStorage.setItem('al-dafter-recents', JSON.stringify([id, ...current.filter((item) => item !== id)].slice(0, 32)));
     } catch { /* local-only best effort */ }
   }, []);
 
@@ -733,8 +730,13 @@ export default function App(): React.ReactElement {
     }
     captureCurrentTabScroll();
     noteRecent(id);
+    if (sidebarAutoCollapsedForPeekRef.current) {
+      sidebarAutoCollapsedForPeekRef.current = false;
+      setSidebarCollapsed(false);
+    }
     setPeek(null);
     setPeekDetail(null);
+    setPeekMenuOpen(false);
     peekRequestRef.current += 1;
     addTab('page', id);
     const request = ++pageRequestRef.current;
@@ -764,28 +766,44 @@ export default function App(): React.ReactElement {
     }
   }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, requestUnlockSection, showError, noteRecent]);
 
-  const openPeek = useCallback(async (id: string, mode: 'side' | 'center' = 'side', nav?: string[]): Promise<void> => {
+  const openPeek = useCallback(async (
+    id: string,
+    mode: PeekMode = 'side',
+    nav?: string[],
+    options?: { isNew?: boolean; databaseId?: string },
+  ): Promise<void> => {
     const lockedSection = getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current);
     if (lockedSection) {
       requestUnlockSection(
         lockedSection,
-        () => { void openPeek(id, mode, nav); },
+        () => { void openPeek(id, mode, nav, options); },
         `Enter the password for "${lockedSection.name}" to preview this page.`,
       );
       return;
     }
-    setPeek({ pageId: id, mode, nav });
+    // Auto-collapse the desktop left sidebar when Side Peek opens so the workspace
+    // and preview have clean breathing room (users can still reopen it manually).
+    if (mode === 'side' && !isMobilePlatform() && !sidebarCollapsedRef.current) {
+      sidebarAutoCollapsedForPeekRef.current = true;
+      setSidebarCollapsed(true);
+    }
+    setPeek({ pageId: id, mode, nav, isNew: options?.isNew, databaseId: options?.databaseId });
     if (mode === 'side') setPeekWidth(50);
     const request = ++peekRequestRef.current;
     setPeekDetail(null);
     try {
       const nextDetail = await api.pages.get(id);
       if (request !== peekRequestRef.current) return;
-      setEditorEpoch((value) => value + 1);
+      // Bump only `peekEpoch` so opening or navigating Peek never remounts the background editor.
+      setPeekEpoch((value) => value + 1);
       setPeekDetail(nextDetail);
     } catch (error) {
       if (request !== peekRequestRef.current) return;
       setPeek(null);
+      if (sidebarAutoCollapsedForPeekRef.current) {
+        sidebarAutoCollapsedForPeekRef.current = false;
+        setSidebarCollapsed(false);
+      }
       showError(error instanceof Error ? error.message : String(error));
     }
   }, [requestUnlockSection, showError]);
@@ -793,9 +811,27 @@ export default function App(): React.ReactElement {
   const closePeek = useCallback((): void => {
     setPeek(null);
     setPeekDetail(null);
-    setPeekParentOpen(false);
-    setPeekMoreOpen(false);
+    setPeekMenuOpen(false);
+    setShareTarget((curr) => (curr === 'peek' ? null : curr));
     peekRequestRef.current += 1;
+    if (sidebarAutoCollapsedForPeekRef.current) {
+      sidebarAutoCollapsedForPeekRef.current = false;
+      setSidebarCollapsed(false);
+    }
+  }, []);
+
+  const switchPeekMode = useCallback((nextMode: PeekMode): void => {
+    setPeek((current) => (current ? { ...current, mode: nextMode } : null));
+    if (nextMode === 'side') {
+      setPeekWidth(50);
+      if (!isMobilePlatform() && !sidebarCollapsedRef.current) {
+        sidebarAutoCollapsedForPeekRef.current = true;
+        setSidebarCollapsed(true);
+      }
+    } else if (sidebarAutoCollapsedForPeekRef.current) {
+      sidebarAutoCollapsedForPeekRef.current = false;
+      setSidebarCollapsed(false);
+    }
   }, []);
 
   const movePeekPage = async (parentId: string | null): Promise<void> => {
@@ -804,7 +840,6 @@ export default function App(): React.ReactElement {
       await api.pages.move(peek.pageId, parentId);
       await refreshPages(false);
       setPeekDetail(await api.pages.get(peek.pageId));
-      setPeekParentOpen(false);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -830,22 +865,22 @@ export default function App(): React.ReactElement {
     // yield only when a nested overlay or active drag exists so @dnd-kit's 50ms
     // post-click PointerSensor detach timer cannot swallow Escape on a freshly opened peek.
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('.board-card.is-dragging')) return;
       // Escape belongs to an open peek menu first (state is still true during
       // this event even if Radix has already requested the close).
-      if (peekParentOpen || peekMoreOpen) return;
+      if (peekMenuOpen) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[data-radix-popper-content-wrapper]')) return;
+      if (target?.closest('[data-radix-popper-content-wrapper], .is-mobile-sheet')) return;
       const hasNestedOverlay = Boolean(document.querySelector(
-        '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .peek-parent-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search',
+        '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .is-mobile-sheet, .mobile-sheet-backdrop, [data-peek-menu-open="true"], .peek-parent-menu, .peek-mode-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search',
       ));
       if (hasNestedOverlay) return;
       closePeek();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closePeek, peek, peekMoreOpen, peekParentOpen]);
+  }, [closePeek, peek, peekMenuOpen]);
 
   const openDatabase = useCallback((id: string): void => {
     const database = databasesRef.current.find((item) => item.id === id);
@@ -1308,7 +1343,9 @@ export default function App(): React.ReactElement {
         const merged = { ...DEFAULT_SETTINGS, ...saved };
         settingsRef.current = merged;
         setSettings(merged);
-        setSidebarCollapsed(merged.sidebarCollapsed);
+        if ('sidebarCollapsed' in patch || !sidebarAutoCollapsedForPeekRef.current) {
+          setSidebarCollapsed(merged.sidebarCollapsed);
+        }
         return true;
       } catch (error) {
         try {
@@ -1337,6 +1374,119 @@ export default function App(): React.ReactElement {
   }, [refreshSettings, showError]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings> | ((current: AppSettings) => Partial<AppSettings>)): Promise<boolean> => updateSettingsValue((current) => typeof patch === 'function' ? patch(current) : patch), [updateSettingsValue]);
+
+  const archivingQuickNotesRef = useRef(false);
+  const archiveQuickNotes = useCallback(async (options?: { manual?: boolean }): Promise<boolean> => {
+    if (archivingQuickNotesRef.current) return false;
+    const currentSettings = settingsRef.current;
+    const home = currentSettings.home ?? DEFAULT_HOME_SETTINGS;
+    const noteText = home.quickNote.trim();
+    if (!noteText) {
+      if (options?.manual) showNotice('Quick notes is empty.');
+      return false;
+    }
+    const prefs = resolveHomePreferences(home).quickNotes;
+    const groups = currentSettings.sidebarGroups ?? [];
+    const activePages = pagesRef.current;
+    const isAccessible = (page: PageRecord | undefined): boolean => Boolean(
+      page
+      && !page.trashedAt
+      && !page.locked
+      && !getLockedSectionForPage(page.id, activePages, groups, unlockedSectionsRef.current),
+    );
+
+    archivingQuickNotesRef.current = true;
+    try {
+      let targetPage: PageRecord | undefined;
+      let nextAutoArchivePageId = prefs.autoArchivePageId;
+
+      if (prefs.destinationMode === 'page') {
+        const chosen = prefs.targetPageId ? activePages.find((page) => page.id === prefs.targetPageId) : undefined;
+        if (!chosen || !isAccessible(chosen)) {
+          if (options?.manual) {
+            showError(chosen?.locked
+              ? 'The Quick notes archive target page is locked. Unlock it or choose another page in Settings → Home.'
+              : 'Choose an unlocked target page in Settings → Home before archiving Quick notes.');
+          }
+          return false;
+        }
+        targetPage = chosen;
+      } else {
+        const byId = prefs.autoArchivePageId
+          ? activePages.find((page) => page.id === prefs.autoArchivePageId)
+          : undefined;
+        if (byId && isAccessible(byId)) {
+          targetPage = byId;
+        } else {
+          const byTitle = activePages.find((page) => page.title.trim().toLowerCase() === 'quick notes archive' && isAccessible(page));
+          if (byTitle) {
+            targetPage = byTitle;
+            nextAutoArchivePageId = byTitle.id;
+          } else {
+            const created = await api.pages.create({ title: 'Quick Notes Archive', icon: '📝', parentId: null });
+            targetPage = created.page;
+            nextAutoArchivePageId = created.page.id;
+            patchPageInList(created.page);
+          }
+        }
+      }
+
+      const existingDetail = await api.pages.get(targetPage.id);
+      const hasExistingContent = existingDetail.blocks.some((block) => (
+        block.content.replace(/<[^>]*>/g, '').trim().length > 0 || block.kind !== 'paragraph'
+      ));
+      const archiveBlocks = buildQuickNoteArchiveBlocks(noteText, Date.now(), hasExistingContent);
+      if (archiveBlocks.length === 0) return false;
+
+      // Safety-first order: write blocks to the archive page FIRST, and clear
+      // Quick notes ONLY after the archive write succeeds.
+      await insertBlocksBatched(targetPage.id, archiveBlocks);
+
+      await updateSettings((latest) => {
+        const latestHome = latest.home ?? DEFAULT_HOME_SETTINGS;
+        const latestQuickNotes = resolveHomePreferences(latestHome).quickNotes;
+        return {
+          home: {
+            ...latestHome,
+            quickNote: '',
+            quickNoteUpdatedAt: undefined,
+            quickNotes: {
+              ...latestQuickNotes,
+              autoArchivePageId: nextAutoArchivePageId,
+            },
+          },
+        };
+      });
+
+      await refreshPages(false);
+      if (activePageIdRef.current === targetPage.id || peekRef.current?.pageId === targetPage.id) {
+        const fresh = await api.pages.get(targetPage.id);
+        applyFreshDetail(fresh);
+        if (activePageIdRef.current === targetPage.id) setEditorEpoch((value) => value + 1);
+        if (peekRef.current?.pageId === targetPage.id) setPeekEpoch((value) => value + 1);
+      }
+      showNotice(`Archived Quick notes to "${targetPage.title || 'Quick Notes Archive'}".`);
+      return true;
+    } catch (error) {
+      if (options?.manual) showError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      archivingQuickNotesRef.current = false;
+    }
+  }, [applyFreshDetail, insertBlocksBatched, patchPageInList, refreshPages, showError, showNotice, updateSettings]);
+
+  // Automatic timed archival for Quick notes (runs once after load, when schedule changes, and every 5 minutes).
+  useEffect(() => {
+    if (loading) return;
+    const checkDue = (): void => {
+      if (isQuickNoteArchiveDue(settingsRef.current.home, Date.now())) {
+        void archiveQuickNotes({ manual: false });
+      }
+    };
+    checkDue();
+    const interval = window.setInterval(checkDue, 5 * 60_000);
+    return () => window.clearInterval(interval);
+  }, [loading, settings.home?.quickNotes?.archiveAfter, settings.home?.quickNoteUpdatedAt, archiveQuickNotes]);
 
   const saveZoomFactor = useCallback((zoomFactor: number): void => {
     void updateSettings({ zoomFactor });
@@ -1425,9 +1575,11 @@ export default function App(): React.ReactElement {
       setMobileSidebarOpen((open) => !open);
       return;
     }
-    const next = !sidebarCollapsed;
+    sidebarAutoCollapsedForPeekRef.current = false;
+    const next = !sidebarCollapsedRef.current;
+    setSidebarCollapsed(next);
     void updateSettings({ sidebarCollapsed: next });
-  }, [clearSidebarPeekTimers, sidebarCollapsed, updateSettings]);
+  }, [clearSidebarPeekTimers, updateSettings]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent): void => {
@@ -1435,16 +1587,16 @@ export default function App(): React.ReactElement {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       // A→Z Letter K — help/keyboard-shortcuts.
-      // ctrl(+shift)+K / ctrl(+shift)+J in a database peek walks the rows in
-      // view order ("previous/next database page"); Windows uses the plain
-      // ctrl form, Mac the ctrl+shift form — both are accepted here.
-      if (peek?.nav && peek.nav.length > 1 && mod && !event.altKey && (key === 'k' || key === 'j')) {
+      // Alt+K / Alt+J or Ctrl(+Shift)+K / Ctrl(+Shift)+J in a database peek
+      // walks the rows in view order ("previous/next database page").
+      const peekNavKey = (key === 'k' || key === 'j') && ((event.altKey && !mod) || (mod && !event.altKey));
+      if (peek?.nav && peek.nav.length > 1 && peekNavKey) {
         const index = peek.nav.indexOf(peek.pageId);
         if (index >= 0) {
           const next = key === 'k' ? peek.nav[index - 1] : peek.nav[index + 1];
           if (next) {
             event.preventDefault();
-            void openPeek(next, peek.mode, peek.nav);
+            void openPeek(next, peek.mode, peek.nav, { databaseId: peek.databaseId });
             return;
           }
         }
@@ -1608,7 +1760,7 @@ export default function App(): React.ReactElement {
       closeMobileSidebar();
       await refreshPages(false);
       if (openInPeek) {
-        await openPeek(created.page.id, 'center');
+        await openPeek(created.page.id, 'center', undefined, { isNew: true });
         return;
       }
       if (groupId) {
@@ -2147,8 +2299,9 @@ export default function App(): React.ReactElement {
   const createChildPage = async (target: PageDetail): Promise<PageRecord | null> => {
     try {
       const created = await api.pages.create({ title: '', icon: '', parentId: target.page.id });
-      await refreshPages(false);
-      await openPeek(created.page.id, 'center');
+      patchPageInList(created.page);
+      void refreshPages(false);
+      void openPeek(created.page.id, 'center', undefined, { isNew: true });
       return created.page;
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -2838,7 +2991,7 @@ export default function App(): React.ReactElement {
           {...bindEditorHandlers(detail)}
           onRecordEdit={recordBlockEdit}
           commentsRequest={commentsRequest} onConsumeCommentsRequest={consumeCommentsRequest} onCommentCountChange={setCommentCount}
-          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
+          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} onError={showError}
           onRefreshPages={async () => { await refreshPages(false); }}
           onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
@@ -2853,7 +3006,7 @@ export default function App(): React.ReactElement {
     if (view?.kind === 'database' && currentDatabase) {
       return (
         <Suspense fallback={<div className="view-loading">Loading database…</div>}>
-          <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} profileName={settings.profileName} isPageLocked={isPageLocked} onRequireUnlockPage={requireUnlockPage}
+          <DatabaseView key={currentDatabase.id} databaseId={currentDatabase.id} onError={showError} onChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }} onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} profileName={settings.profileName} isPageLocked={isPageLocked} onRequireUnlockPage={requireUnlockPage}
             onCustomizeLayout={currentDatabase.pageId ? () => setCustomizeLayoutFor({ pageId: currentDatabase.pageId!, anchor: { left: window.innerWidth / 2 - 160, top: 120 } }) : undefined} />
         </Suspense>
       );
@@ -2922,10 +3075,46 @@ export default function App(): React.ReactElement {
         unlockedSections={unlockedSections}
         onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
         onNewPage={() => void createPage()} onSearch={() => setSearchOpen(true)}
+        onOpenHomeSettings={() => openSettings('home')}
+        onArchiveQuickNotes={async () => { await archiveQuickNotes({ manual: true }); }}
         onSettings={updateSettings} onError={showError}
       />
     );
   })();
+
+  const peekSourceDatabase = peek?.databaseId ? databases.find((item) => item.id === peek.databaseId) ?? null : null;
+  const peekDatabaseDefault: DatabasePeekDefault | undefined = peekSourceDatabase
+    ? (() => {
+      const cfg = (peekSourceDatabase.viewConfig ?? {}) as Record<string, unknown>;
+      const raw = cfg.peekMode;
+      if (raw === 'side' || raw === 'center' || raw === 'full') return raw;
+      return peekSourceDatabase.viewType === 'gallery' ? 'center' : 'side';
+    })()
+    : undefined;
+
+  const updateDatabasePeekDefault = useCallback(async (databaseId: string, nextMode: DatabasePeekDefault): Promise<void> => {
+    const db = databasesRef.current.find((item) => item.id === databaseId);
+    if (!db) return;
+    try {
+      const existingConfig = (db.viewConfig ?? {}) as Record<string, unknown>;
+      const existingViews = Array.isArray(existingConfig.views) ? existingConfig.views as Array<Record<string, unknown>> : null;
+      const activeViewId = typeof existingConfig.activeViewId === 'string' ? existingConfig.activeViewId : existingViews?.[0]?.id;
+      const nextViews = existingViews
+        ? existingViews.map((entry) => entry.id === activeViewId
+          ? { ...entry, config: { ...(entry.config as Record<string, unknown> | undefined ?? {}), peekMode: nextMode } }
+          : entry)
+        : undefined;
+      await api.databases.setView(databaseId, db.viewType, {
+        ...existingConfig,
+        peekMode: nextMode,
+        ...(nextViews ? { views: nextViews } : {}),
+      });
+      await refreshDatabases();
+      showNotice(`Default open mode set to ${nextMode === 'side' ? 'Side peek' : nextMode === 'center' ? 'Center peek' : 'Full page'}.`);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error));
+    }
+  }, [refreshDatabases, showError, showNotice]);
 
   const peekBody = peek ? (
     <>
@@ -2940,7 +3129,8 @@ export default function App(): React.ReactElement {
           onPointerMove={(event) => {
             const resize = peekResizeRef.current;
             if (!resize) return;
-            const next = Math.max(25, Math.min(75, resize.startWidth + (resize.startX - event.clientX) / window.innerWidth * 100));
+            const sign = document.documentElement.dir === 'rtl' ? -1 : 1;
+            const next = Math.max(25, Math.min(75, resize.startWidth + sign * (resize.startX - event.clientX) / window.innerWidth * 100));
             setPeekWidth(next);
           }}
           onPointerUp={() => { peekResizeRef.current = null; }}
@@ -2952,91 +3142,45 @@ export default function App(): React.ReactElement {
           }}
         />
       )}
-      <header className="peek-header">
-        <button type="button" aria-label="Expand to full page" title="Expand to full page ⤢" onClick={() => void openPage(peek.pageId)}>⤢</button>
-        <button type="button" aria-label="Open in full page" className="peek-expand-label" onClick={() => void openPage(peek.pageId)}>Open in full page</button>
-        <div className="peek-parent-wrap">
-          <button type="button" aria-label="Add to parent page" aria-expanded={peekParentOpen}
-            onClick={(event) => {
-              const next = !peekParentOpen;
-              setPeekParentOpen(next);
-              setPeekMoreOpen(false);
-              if (next) peekParentAnchorRef.current = event.currentTarget.getBoundingClientRect();
-            }}>
-            <span>Add to</span>
-            <span className="peek-parent-icon" aria-hidden="true">{pages.find((item) => item.id === peekDetail?.page.parentId)?.icon || '▤'}</span>
-            <strong>{pages.find((item) => item.id === peekDetail?.page.parentId)?.title || 'Workspace'}</strong>
-            <ChevronDown size={13} />
-          </button>
-          {peekParentOpen && peekParentAnchorRef.current && (
-            <WorkspacePopover
-              open
-              onOpenChange={(open) => { if (!open) setPeekParentOpen(false); }}
-              anchor={rectAnchor(peekParentAnchorRef.current)}
-              className="peek-parent-menu"
-              role="menu"
-              ariaLabel="Move page to parent"
-              side="bottom"
-              align="start"
-              sideOffset={4}
-            >
-              <button type="button" role="menuitem" onClick={() => void movePeekPage(null)}>Workspace (no parent)</button>
-              {unlockedPages.filter((item) => item.id !== peek.pageId && !item.hiddenInTree).slice(0, 60).map((item) => (
-                <button type="button" role="menuitem" key={item.id} onClick={() => void movePeekPage(item.id)}>
-                  <span aria-hidden="true">{item.icon || '▤'}</span>{item.title || 'Untitled'}
-                </button>
-              ))}
-            </WorkspacePopover>
-          )}
-        </div>
-        <span className="peek-header-spacer" />
-        <button type="button" aria-label="Copy local page link" title="Copy link" onClick={() => void copyPageLinkById(peek.pageId)}><Link2 size={15} /></button>
-        <button type="button" aria-label={peekDetail?.page.favorite ? 'Remove from Favorites' : 'Add to Favorites'} title="Favorite"
-          onClick={() => void togglePeekFavorite()}><Star size={15} fill={peekDetail?.page.favorite ? 'currentColor' : 'none'} /></button>
-        <div className="peek-more-wrap">
-          <button type="button" aria-label="More peek page actions" aria-expanded={peekMoreOpen}
-            onClick={(event) => { setPeekMoreOpen((open) => !open); setPeekParentOpen(false); peekMoreAnchorRef.current = event.currentTarget.getBoundingClientRect(); }}>
-            <MoreHorizontal size={16} />
-          </button>
-          {peekMoreOpen && peekMoreAnchorRef.current && (
-            <WorkspacePopover
-              open
-              onOpenChange={(open) => { if (!open) setPeekMoreOpen(false); }}
-              anchor={rectAnchor(peekMoreAnchorRef.current)}
-              className="peek-more-menu"
-              role="menu"
-              ariaLabel="More peek page actions"
-              side="bottom"
-              align="end"
-              sideOffset={4}
-            >
-              <button type="button" role="menuitem" onClick={() => { setPeekMoreOpen(false); void copyPageLinkById(peek.pageId); }}><Copy size={14} />Copy link</button>
-              <button type="button" role="menuitem" onClick={() => {
-                setPeekMoreOpen(false);
-                const rect = peekMoreAnchorRef.current;
-                if (rect) setCustomizeLayoutFor({ pageId: peek.pageId, anchor: { left: Math.max(8, rect.right - 300), top: rect.bottom + 6 } });
-              }}><LayoutTemplate size={14} />Customize layout</button>
-              <button type="button" role="menuitem" className="danger-menu-item" onClick={() => { setPeekMoreOpen(false); void trashPage(peek.pageId); }}><Trash2 size={14} />Move to Trash</button>
-            </WorkspacePopover>
-          )}
-        </div>
-        <span className="peek-mode-switch">
-          <button type="button" className={peek.mode === 'side' ? 'is-active' : ''} onClick={() => setPeek({ ...peek, mode: 'side' })}>Side peek</button>
-          <button type="button" className={peek.mode === 'center' ? 'is-active' : ''} onClick={() => setPeek({ ...peek, mode: 'center' })}>Center peek</button>
-        </span>
-        <button type="button" aria-label="Close peek" onClick={closePeek}>×</button>
-      </header>
+      <PeekHeader
+        mode={peek.mode}
+        pageId={peek.pageId}
+        page={peekDetail?.page ?? null}
+        pages={pages}
+        isNew={Boolean(peek.isNew)}
+        nav={peek.nav}
+        isPageLocked={isPageLocked}
+        onMenuOpenChange={setPeekMenuOpen}
+        onClose={closePeek}
+        onOpenFullPage={() => void openPage(peek.pageId)}
+        onOpenNewTab={() => void openPage(peek.pageId)}
+        onSwitchMode={switchPeekMode}
+        onNavigateSibling={peek.nav && peek.nav.length > 1
+          ? (targetId) => void openPeek(targetId, peek.mode, peek.nav, { databaseId: peek.databaseId })
+          : undefined}
+        onMoveToParent={movePeekPage}
+        onShare={() => setShareTarget('peek')}
+        onCopyLink={() => void copyPageLinkById(peek.pageId)}
+        onToggleFavorite={() => void togglePeekFavorite()}
+        onDuplicate={() => void duplicatePage(peek.pageId, { navigate: false })}
+        onCustomizeLayout={(anchor) => setCustomizeLayoutFor({ pageId: peek.pageId, anchor })}
+        onTrash={() => void trashPage(peek.pageId)}
+        databaseDefaultPeekMode={peekDatabaseDefault}
+        onChangeDatabaseDefaultPeekMode={peek.databaseId
+          ? (nextMode) => void updateDatabasePeekDefault(peek.databaseId!, nextMode)
+          : undefined}
+      />
       <div className="peek-content">
         {peekDetail?.page.id === peek.pageId ? (
           <Editor
-            key={`peek-${peekDetail.page.id}-${editorEpoch}`}
+            key={`peek-${peekDetail.page.id}-${peekEpoch}`}
             detail={peekDetail} pages={pages} profileName={settings.profileName} database={peekDatabase} saving={saving}
             focusTitle={false} focusBlockId={focusBlockId}
             onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
             {...bindEditorHandlers(peekDetail)}
             onRecordEdit={recordBlockEdit}
             commentsRequest={null} onCommentCountChange={() => undefined}
-            onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav) => void openPeek(id, mode, nav)} onError={showError}
+            onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} onError={showError}
             onRefreshPages={async () => { await refreshPages(false); }}
             onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
@@ -3081,7 +3225,7 @@ export default function App(): React.ReactElement {
     onSidebarPeekOpen: openSidebarPeek, onSidebarPeekClose: closeSidebarPeek,
     onBack: () => void goHistory(-1), onForward: () => void goHistory(1),
     onUndo: () => void undoOperation(), onRedo: () => void redoOperation(),
-    onToggleSidebar: toggleSidebar, onOpenPage: (id) => void openPage(id), onShare: () => setShareOpen(true), onCopyLink: () => void copyPageLink(),
+    onToggleSidebar: toggleSidebar, onOpenPage: (id) => void openPage(id), onShare: () => setShareTarget('main'), onCopyLink: () => void copyPageLink(),
     onCopyContents: () => void copyPageContents(), onFavorite: () => void toggleFavorite(),
     onDuplicate: () => void duplicateCurrentPage(), onMove: moveCurrentPage, isPageLocked, onRequireUnlockPage: requireUnlockPage,
     onAppearanceChange: updatePageAppearance, onToggleLock: togglePageLock,
@@ -3119,7 +3263,7 @@ export default function App(): React.ReactElement {
         onOpenHome={() => openSpecial('home')} onOpenGraph={() => openSpecial('graph')} onOpenMeetings={() => openSpecial('meetings')} onOpenLibrary={() => openSpecial('library')} onOpenPage={(id) => void openPage(id)}
         onOpenDatabase={openDatabase} onOpenSettings={openSettings} onOpenTrash={() => openSpecial('trash')}
         onDeleteDatabase={deleteDatabase}
-        onExport={() => setShareOpen(true)} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
+        onExport={() => setShareTarget('main')} onUseTemplate={(template: SidebarTemplate) => createPage(template.title, null, undefined, template.blocks)}
         onAddGroup={addSidebarGroup}
         onNewPage={(parentId, groupId) => void createPage('', parentId ?? null, groupId, undefined, Boolean(parentId))}
         onSearch={() => setSearchOpen(true)} onTrashPage={(id) => void trashPage(id)}
@@ -3198,11 +3342,14 @@ export default function App(): React.ReactElement {
 
       {settingsOpen && (
         <SettingsView
-          settings={settings} pages={pages.filter((page) => !page.hiddenInTree)} initialSection={settingsSection}
+          settings={settings} pages={pages.filter((page) => !page.hiddenInTree)} databases={databases} initialSection={settingsSection}
           unlockedSections={unlockedSections} onRequestUnlockSection={requestUnlockSection} onLockSection={lockSection}
           onSettings={updateSettings}
           onSidebarTabsChange={updateSidebarTabs} onSidebarGroupsChange={updateSidebarGroups}
-          onDataChanged={refreshWorkspaceData} onClose={closeSettings}
+          onDataChanged={refreshWorkspaceData}
+          onArchiveQuickNotes={async () => { await archiveQuickNotes({ manual: true }); }}
+          onOpenPage={(id) => { closeSettings(); void openPage(id); }}
+          onClose={closeSettings}
           onError={showError} onNotice={showNotice}
           p2pStatus={p2pStatus} onP2PReconnect={reconnectP2P} onP2PForceSync={forceP2PSync}
         />
@@ -3238,7 +3385,7 @@ export default function App(): React.ReactElement {
       />
       {shareOpen && (
         <ShareDialog
-          detail={detail} onClose={() => setShareOpen(false)} onError={showError} onNotice={showNotice}
+          detail={shareTarget === 'peek' ? peekDetail : detail} onClose={() => setShareTarget(null)} onError={showError} onNotice={showNotice}
         />
       )}
       <AppBanners

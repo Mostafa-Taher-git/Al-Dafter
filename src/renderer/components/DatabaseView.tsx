@@ -49,7 +49,8 @@ interface Props {
   onChanged: () => Promise<void>;
   onOpenPage?: (id: string) => void;
   onOpenDatabase?: (id: string) => void;
-  onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[], databaseId?: string) => void;
+  activePeekPageId?: string | null;
   profileName?: string;
   onCustomizeLayout?: () => void;
   /** Embedded only: insert/focus a paragraph below the database in the host page editor. */
@@ -59,7 +60,7 @@ interface Props {
   layoutConfig?: { mode: 'list' | 'pinned' | 'hidden'; properties: Array<{ id: string; mode?: 'list' | 'pinned' | 'hidden'; visibility: 'always' | 'hideWhenEmpty' | 'alwaysHide'; pinned?: boolean; order: number }>; propertyIcons?: boolean; templates?: boolean };
 }
 
-export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, profileName, onAddBlockBelow, isPageLocked, onRequireUnlockPage, layoutConfig }: Props): React.ReactElement {
+export function DatabaseView({ databaseId, embedded = false, onError, onChanged, onOpenPage, onOpenDatabase, onOpenPeek, activePeekPageId, profileName, onAddBlockBelow, isPageLocked, onRequireUnlockPage, layoutConfig }: Props): React.ReactElement {
   const isMobile = useMobilePlatform();
   const [detail, setDetail] = useState<DatabaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1152,7 +1153,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     const defaultMode = viewType === 'gallery' ? 'center' : 'side';
     const mode = config.peekMode === 'full' || config.peekMode === 'center' || config.peekMode === 'side' ? config.peekMode : defaultMode;
     if (mode === 'full') onOpenPage?.(row.pageId);
-    else if (onOpenPeek) onOpenPeek(row.pageId, mode, navFor(row));
+    else if (onOpenPeek) onOpenPeek(row.pageId, mode, navFor(row), detail?.database.id ?? databaseId);
     else onOpenPage?.(row.pageId);
   };
 
@@ -2557,7 +2558,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           showSubitemCount={showSubitemCount}
           onToggleSubitemCollapse={toggleSubitemCollapse}
           onOpenRow={openRow}
-          onOpenPeek={(pageId, mode, nav) => { if (onOpenPeek) onOpenPeek(pageId, mode, nav); else onOpenPage?.(pageId); }}
+          onOpenPeek={(pageId, mode, nav) => { if (onOpenPeek) onOpenPeek(pageId, mode, nav, detail?.database.id ?? databaseId); else onOpenPage?.(pageId); }}
+          activePeekPageId={activePeekPageId}
           onOpenPage={(pageId) => onOpenPage?.(pageId)}
           navFor={navFor}
           onSaveCell={saveCell}

@@ -116,12 +116,14 @@ test('Add inside page opens Center Peek with offline get-started bar', async () 
 
     const peek = page.getByRole('dialog', { name: 'Center Peek' });
     await expect(peek).toBeVisible();
-    await expect(peek.getByRole('button', { name: 'Expand to full page' })).toBeVisible();
+    await expect(peek.getByRole('button', { name: 'Open in full page' })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'Add to parent page' })).toBeVisible();
+    await expect(peek.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'Copy local page link' })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'Add to Favorites' })).toBeVisible();
     await expect(peek.getByRole('button', { name: 'More peek page actions' })).toBeVisible();
-    await expect(peek.getByRole('button', { name: 'Side peek' })).toBeVisible();
+    await peek.locator('.peek-header').hover();
+    await expect(peek.getByRole('button', { name: 'Switch peek mode' })).toBeVisible();
     for (const label of ['Database', 'Meeting notes', 'Project plan', 'Weekly review', 'Import', 'Whiteboard', 'Form']) {
       await expect(peek.locator('.get-started').getByRole('button', { name: label, exact: true })).toBeVisible();
     }

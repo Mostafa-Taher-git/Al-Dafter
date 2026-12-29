@@ -81,8 +81,8 @@ function pushText(output: AnyInline[], text: string, styles: InlineStyleState): 
   if (styles.underline) clean.underline = true;
   if (styles.strike) clean.strike = true;
   if (styles.code) clean.code = true;
-  if (styles.textColor) clean.textColor = styles.textColor;
-  if (styles.backgroundColor) clean.backgroundColor = styles.backgroundColor;
+  if (styles.textColor && styles.textColor !== 'default') clean.textColor = styles.textColor;
+  if (styles.backgroundColor && styles.backgroundColor !== 'default') clean.backgroundColor = styles.backgroundColor;
   output.push({ type: 'text', text, styles: clean });
 }
 
@@ -116,8 +116,8 @@ function styleDelta(tag: string, attributes: Record<string, string>): InlineStyl
       const color = styleValue(attributes.style, 'color') ?? attributes.color;
       const background = styleValue(attributes.style, 'background-color');
       const delta: InlineStyleState = {};
-      if (color) delta.textColor = color;
-      if (background) delta.backgroundColor = background;
+      if (color && color !== 'default') delta.textColor = color;
+      if (background && background !== 'default') delta.backgroundColor = background;
       return delta;
     }
     default: return {};
@@ -263,8 +263,8 @@ function styledTextToHtml(item: AnyInline): string {
   if (styles.italic) html = `<em>${html}</em>`;
   if (styles.underline) html = `<u>${html}</u>`;
   if (styles.strike) html = `<s>${html}</s>`;
-  if (styles.textColor) html = `<span style="color:${escapeHtml(String(styles.textColor))}">${html}</span>`;
-  if (styles.backgroundColor) html = `<span style="background-color:${escapeHtml(String(styles.backgroundColor))}">${html}</span>`;
+  if (styles.textColor && styles.textColor !== 'default') html = `<span style="color:${escapeHtml(String(styles.textColor))}">${html}</span>`;
+  if (styles.backgroundColor && styles.backgroundColor !== 'default') html = `<span style="background-color:${escapeHtml(String(styles.backgroundColor))}">${html}</span>`;
   return html;
 }
 
@@ -390,7 +390,7 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
     case 'toggleHeading3': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 3, ...color }, content: inline };
     case 'toggleHeading4': return { ...base, type: 'toggle', props: { collapsed: Boolean(data.collapsed), headingLevel: 4, ...color }, content: inline };
     case 'bulleted': return { ...base, type: 'bulletListItem', props: color, content: inline };
-    case 'numbered': return { ...base, type: 'numberedListItem', props: color, content: inline };
+    case 'numbered': return { ...base, type: 'numberedListItem', props: { ...(Number.isInteger(data.start) && Number(data.start) > 1 ? { start: Number(data.start) } : {}), ...color }, content: inline };
     case 'checklist': return { ...base, type: 'checkListItem', props: { checked: block.checked, ...color }, content: inline };
     case 'quote': return { ...base, type: 'quote', props: color, content: inline };
     case 'callout': return { ...base, type: 'callout', props: { icon: String(data.icon ?? '💡'), color: String(data.color ?? 'yellow'), ...(typeof data.textColor === 'string' && data.textColor !== 'default' ? { textColor: data.textColor } : {}) }, content: inline };

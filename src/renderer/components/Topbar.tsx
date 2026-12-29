@@ -417,9 +417,11 @@ function TopbarBase({
           <span className={`save-state ${saving ? 'is-saving' : ''}`} aria-live="polite">
             {saving ? 'Saving…' : editedLabel(editedAt)}
           </span>
-          <button type="button" className={`icon-button optional-action ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
-            <Network size={17} />
-          </button>
+          {(viewKind === 'home' || viewKind === 'graph' || viewKind === 'library' || viewKind === 'meetings') && (
+            <button type="button" className={`icon-button optional-action ${viewKind === 'graph' ? 'is-active' : ''}`} onClick={onOpenGraph} aria-label="Open graph view" title="Graph view" aria-pressed={viewKind === 'graph'}>
+              <Network size={17} />
+            </button>
+          )}
           {isPage && (
             <>
               <button type="button" className="share-button" onClick={onShare}>Share</button>

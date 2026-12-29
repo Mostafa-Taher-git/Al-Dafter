@@ -4,6 +4,7 @@ import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blockno
 import { SideMenuExtension } from '@blocknote/core/extensions';
 import {
   FormattingToolbarController,
+  LinkToolbarController,
   SideMenu,
   SideMenuController,
   SuggestionMenuController,
@@ -26,7 +27,7 @@ import { WorkspaceDialog, WorkspacePopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { IconPicker } from '../IconPicker';
 import { isUnicodeEmoji } from '../emoji-search';
-import { WorkspaceMoveToContent, WorkspaceMoveToPopover } from '../WorkspaceMoveToPopover';
+import { WorkspaceMoveToPopover } from '../WorkspaceMoveToPopover';
 import { WorkspaceRenamePopover } from '../WorkspaceRenamePopover';
 import { PageIcon } from '../PageIcon';
 import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.js';
@@ -43,6 +44,7 @@ import {
 } from 'lucide-react';
 import { EditorSlashMenu, type EditorSlashItem } from './SlashMenu';
 import { EditorFormattingToolbar } from './EditorFormattingToolbar';
+import { EditorLinkToolbar, extractInternalPageId, normalizeExternalLinkUrl } from './EditorLinkToolbar';
 import { MobileEditorToolbar } from '../mobile/MobileEditorToolbar.js';
 import {
   parseRichHtmlToBlocks,
@@ -179,6 +181,7 @@ function useBlockNotePersistence(options: {
         // treat the run as unformatted and the sibling would lose the style.
         const data = { ...(entry.input.data ?? {}) };
         if (typeof db.data.listFormat === 'string' && db.data.listFormat) data.listFormat = db.data.listFormat;
+        if (db.data.textDirection === 'ltr' || db.data.textDirection === 'rtl') data.textDirection = db.data.textDirection;
         baseline.set(db.id, {
           input: { kind: entry.input.kind, content: entry.input.content ?? '', checked: entry.input.checked, data },
           revision: db.revision,
@@ -451,7 +454,7 @@ function useBlockNotePersistence(options: {
   }, [blocks, editor]);
 
   const flushSync = useCallback((force = false): void => {
-    if (latestRef.current.locked || !window.alDafter || (asyncSaveTest() && !force)) return;
+    if (latestRef.current.locked || ((!window.alDafter || asyncSaveTest()) && !force)) return;
     const { updates } = collect();
     if (updates.size === 0) return;
     const payload = [...updates.entries()].map(([id, change]) => {
@@ -769,7 +772,7 @@ function useBlockNotePersistence(options: {
       document.removeEventListener('al-dafter:flush-blocks', handler);
       document.removeEventListener('al-dafter:flush-editors', handler);
       if (timerRef.current) window.clearTimeout(timerRef.current);
-      flushRef.current();
+      flushRef.current(true);
     };
   }, [editor]);
 
@@ -937,8 +940,6 @@ function BlockHandleMenu({
   // Standalone click-to-open "Move page to..." card (never opened on hover).
   const [moveDialog, setMoveDialog] = useState<{ anchor: DOMRect; targetIds: string[]; blockId: string | null; pageTargetId: string | null } | null>(null);
   const pendingMoveRef = useRef(false);
-  // Second-level Page-in flyout: separate state so the Turn flyout stays mounted.
-  const [pageIn, setPageIn] = useState<{ rect: DOMRect } | null>(null);
   const ui = useEditorUI();
   const [menuSide, setMenuSide] = useState<'left' | 'right'>('left');
   const selectedBlocks = (() => { try { return editor.getSelection()?.blocks ?? []; } catch { return []; } })();
@@ -1146,7 +1147,6 @@ function BlockHandleMenu({
   const isVideoEmbed = isEmbed && Boolean(embedUrlValue) && (Boolean(parseYouTubeId(embedUrlValue)) || /vimeo\.com|loom\.com/i.test(embedUrlValue));
   const embedEvent = (name: string): void => { if (block) document.dispatchEvent(new CustomEvent(name, { detail: { blockId: block.id } })); };
   const flyoutNodesRef = useRef(new Map<string, HTMLDivElement | null>());
-  const pageInNodeRef = useRef<HTMLDivElement | null>(null);
   const flyoutRefCallbacks = useMemo(() => {
     const ids = ['turn', 'color', 'callout', 'align', 'listformat', 'displayas'] as const;
     return Object.fromEntries(ids.map((id) => [
@@ -1157,7 +1157,7 @@ function BlockHandleMenu({
       },
     ])) as Record<(typeof ids)[number], (node: HTMLDivElement | null) => void>;
   }, []);
-  const close = (): void => { setOpen(false); setFlyout(null); setPageIn(null); };
+  const close = (): void => { setOpen(false); setFlyout(null); };
   const run = (action: () => void | Promise<void>): void => {
     try {
       const result = action();
@@ -1173,23 +1173,9 @@ function BlockHandleMenu({
     getSubmenuElement: () => (flyout ? flyoutNodesRef.current.get(flyout.id) ?? null : null),
     onOpen: (id, triggerEl) => {
       const rect = triggerEl.getBoundingClientRect();
-      if (id !== 'turn') setPageIn(null);
       setFlyout((current) => current?.id === id ? current : { id, rect });
     },
-    onClose: () => { setFlyout(null); setPageIn(null); },
-  });
-  /** Page-in anchors just outside the Turn flyout, top-aligned with its item. */
-  const pageInIntent = useSubmenuIntent<'pagein'>({
-    activeId: pageIn ? 'pagein' : null,
-    getSubmenuElement: () => pageInNodeRef.current,
-    onOpen: (_id, triggerEl) => {
-      const itemRect = triggerEl.getBoundingClientRect();
-      const parentRect = triggerEl.closest('[data-radix-popper-content-wrapper]')?.getBoundingClientRect();
-      const left = Math.max(itemRect.right, parentRect?.right ?? itemRect.right);
-      setPageIn({ rect: new DOMRect(left, itemRect.top, 0, itemRect.height) });
-    },
-    onClose: () => setPageIn(null),
-    onKeepParentOpen: flyoutIntent.cancel,
+    onClose: () => { setFlyout(null); },
   });
   const turnInto = (entry: { label: string; block: Record<string, unknown> }): void => {
     if (targetIds.length === 0) return;
@@ -1288,18 +1274,29 @@ function BlockHandleMenu({
       }
     });
   };
-  /** Turn into > Page / Page in: create a real page and swap the block for a page block. */
-  const convertToPage = (parentId: string | null): void => {
-    if (!block) return;
-    const source = block as unknown as { id: string; content?: unknown };
-    const title = inlinePlainText(source.content).trim().slice(0, 500) || 'Untitled';
+  /** Turn into > Page: create a real child page with the block's text as title and swap cleanly for an inline page block. */
+  const convertToPage = (): void => {
+    if (!blockId) return;
+    const live = editor.getBlock(blockId) as unknown as { id: string; content?: unknown; children?: unknown[] } | undefined;
+    if (!live) return;
+    const title = inlinePlainText(live.content).trim().slice(0, 500) || 'Untitled';
+    const childInputs = Array.isArray(live.children) && live.children.length > 0
+      ? blockNoteToBlockRecordEntries(live.children as never, ui.pageId).map((entry) => entry.input)
+      : [];
     run(async () => {
-      const created = await api.pages.create({ title, parentId: parentId ?? ui.pageId });
-      try {
-        editor.updateBlock(source.id, { type: 'inlinePage', props: { pageId: created.page.id } } as never);
-      } catch {
-        editor.insertBlocks([{ type: 'inlinePage', props: { pageId: created.page.id } }] as never, source.id, 'after');
-        editor.removeBlocks([source.id]);
+      const created = await api.pages.create({ title, parentId: ui.pageId });
+      if (childInputs.length > 0) {
+        for (let offset = 0; offset < childInputs.length; offset += 150) {
+          await api.blocks.insert(created.page.id, childInputs.slice(offset, offset + 150));
+        }
+      }
+      await onRefreshPages?.();
+      // Always insert + remove rather than updateBlock when swapping inline text into a `content: 'none'` block
+      // so ProseMirror never freezes or carries invalid text nodes onto the atomic inlinePage block.
+      if (editor.getBlock(live.id)) {
+        editor.insertBlocks([{ type: 'inlinePage', props: { pageId: created.page.id } }] as never, live.id, 'after');
+        editor.removeBlocks([live.id]);
+        document.dispatchEvent(new CustomEvent('al-dafter:flush-blocks'));
       }
     });
   };
@@ -1319,18 +1316,15 @@ function BlockHandleMenu({
       editor.removeBlocks([source.id]);
     });
   };
-  // Notion order: Page / Page in after Heading 4; 2 columns after Toggle heading 4.
+  // Order: Page after Heading 4; 2 columns after Toggle heading 4.
   const turnSequence: Array<{ id: string; label: string; entry?: { label: string; block: Record<string, unknown> } }> = [];
   for (const entry of BLOCK_TURN_INTO) {
     turnSequence.push({ id: `entry:${entry.label}`, label: entry.label, entry });
     if (!isMulti && entry.label === 'Heading 4') {
       turnSequence.push({ id: 'page', label: 'Page' });
-      turnSequence.push({ id: 'pagein', label: 'Page in' });
     }
     if (!isMulti && entry.label === 'Toggle heading 4') turnSequence.push({ id: 'columns', label: '2 columns' });
   }
-
-  const pageInExcludeIds = new Set<string>([ui.pageId]);
 
   const copyLink = (): void => {
     if (!blockId) return;
@@ -1361,7 +1355,7 @@ function BlockHandleMenu({
     <>
       <WorkspacePopover
         open={open}
-        onOpenChange={(next) => { setOpen(next); if (!next) { setFlyout(null); setPageIn(null); } }}
+        onOpenChange={(next) => { setOpen(next); if (!next) setFlyout(null); }}
         anchor={anchorRect ? rectAnchor(anchorRect) : null}
         className="bn-drag-handle-menu ws-block-menu"
         role="menu"
@@ -1689,7 +1683,7 @@ function BlockHandleMenu({
 
       <WorkspacePopover
         open={flyout?.id === 'turn'}
-        onOpenChange={(next) => { if (!next) { setPageIn(null); setFlyout((current) => current?.id === 'turn' ? null : current); } }}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'turn' ? null : current); }}
         anchor={flyout?.id === 'turn' ? rectAnchor(flyout.rect) : null}
         contentRef={flyoutRefCallbacks.turn}
         className="bn-drag-handle-submenu ws-block-flyout"
@@ -1700,17 +1694,12 @@ function BlockHandleMenu({
         avoidCollisions={false}
         contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(flyout?.rect.top ?? 0)}px - 8px)` }}
         onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
-        onMouseMove={pageInIntent.onMenuMouseMove}
-        onMouseLeave={(event) => {
-          pageInIntent.onMenuMouseLeave(event);
-          const related = event.relatedTarget as Node | null;
-          if (!related || !pageInNodeRef.current?.contains(related)) flyoutIntent.onSubmenuMouseLeave(event);
-        }}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
         onFocusOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => {
           const target = event.target as HTMLElement | null;
-          if (target?.closest('.ws-pagein-flyout, .ws-block-menu')) event.preventDefault();
+          if (target?.closest('.ws-block-menu')) event.preventDefault();
         }}
       >
         {turnSequence.map((item) => {
@@ -1725,15 +1714,8 @@ function BlockHandleMenu({
           }
           if (item.id === 'page') {
             return (
-              <button type="button" role="menuitem" key={item.id} className="ws-block-menu-item" onClick={() => convertToPage(null)}>
+              <button type="button" role="menuitem" key={item.id} className="ws-block-menu-item" onClick={convertToPage}>
                 <span className="ws-turn-check" aria-hidden="true" /><span>Page</span>
-              </button>
-            );
-          }
-          if (item.id === 'pagein') {
-            return (
-              <button type="button" role="menuitem" key={item.id} className="ws-block-menu-item" data-submenu-trigger="pagein" aria-expanded={Boolean(pageIn)} onMouseEnter={(event) => pageInIntent.handleTriggerEnter('pagein', event)} onClick={(event) => pageInIntent.openImmediately('pagein', event.currentTarget)}>
-                <span className="ws-turn-check" aria-hidden="true" /><span>Page in</span><ChevronRight size={12} className="ws-block-menu-chevron" />
               </button>
             );
           }
@@ -1743,38 +1725,6 @@ function BlockHandleMenu({
             </button>
           );
         })}
-      </WorkspacePopover>
-
-      <WorkspacePopover
-        open={Boolean(pageIn)}
-        onOpenChange={(next) => { if (!next) setPageIn((current) => current ? null : current); }}
-        anchor={pageIn ? rectAnchor(pageIn.rect) : null}
-        contentRef={pageInNodeRef}
-        className="bn-drag-handle-submenu ws-block-flyout ws-pagein-flyout"
-        role="group"
-        ariaLabel="Page in"
-        side="right"
-        align="start"
-        avoidCollisions={false}
-        contentStyle={{ maxHeight: `calc(100dvh - ${Math.round(pageIn?.rect.top ?? 0)}px - 8px)` }}
-        onMouseEnter={pageInIntent.onSubmenuMouseEnter}
-        onMouseLeave={(event) => {
-          pageInIntent.onSubmenuMouseLeave(event);
-          const related = event.relatedTarget as Node | null;
-          if (!related || !flyoutNodesRef.current.get('turn')?.contains(related)) flyoutIntent.onSubmenuMouseLeave(event);
-        }}
-        onFocusOutside={(event) => event.preventDefault()}
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <WorkspaceMoveToContent
-          pages={pages}
-          excludeIds={pageInExcludeIds}
-          isPageLocked={ui.isPageLocked}
-          onRequireUnlockPage={ui.onRequireUnlockPage}
-          placeholder="Search pages..."
-          searchAriaLabel="Search parent pages"
-          onSelect={(targetId) => { if (targetId) convertToPage(targetId); }}
-        />
       </WorkspacePopover>
 
       <WorkspacePopover
@@ -2700,56 +2650,109 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     cachedPreview: LinkPreview | null = null,
   ): void => {
     if (!targetBlockId || !/^https?:\/\//i.test(url)) return;
-    void (async () => {
-      const target = editor.getBlock(targetBlockId);
-      if (!target) return;
-      const preview = cachedPreview ?? await api.linkPreview(url).catch(() => null);
-      let site = preview?.site ?? '';
-      if (!site) {
-        try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { site = url; }
+    const target = editor.getBlock(targetBlockId);
+    if (!target) return;
+
+    const fallbackSite = (() => {
+      try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
+    })();
+
+    const replaceBlock = (id: string, nextBlock: Record<string, unknown>): string => {
+      try {
+        editor.updateBlock(id, nextBlock as never);
+        return id;
+      } catch {
+        const inserted = editor.insertBlocks([nextBlock] as never, id, 'after');
+        editor.removeBlocks([id]);
+        return (inserted?.[0] as { id?: string } | undefined)?.id ?? id;
       }
-      const replaceBlock = (nextBlock: Record<string, unknown>): void => {
-        try { editor.updateBlock(targetBlockId, nextBlock as never); }
-        catch {
-          editor.insertBlocks([nextBlock] as never, targetBlockId, 'after');
-          editor.removeBlocks([targetBlockId]);
-        }
-      };
-      if (option === 'mention') {
-        replaceBlock({
-          type: 'paragraph',
-          content: [{
-            type: 'webMention',
-            props: {
-              url,
-              title: preview?.title ?? url,
-              site,
-              author: preview?.author ?? '',
-              icon: preview?.icon ?? '',
-              image: preview?.image ?? '',
-              provider: preview?.provider ?? 'web',
-            },
-          }],
-        });
-      } else if (option === 'embed') {
-        replaceBlock({ type: 'embed', props: { url } });
-      } else if (option === 'bookmark') {
-        replaceBlock({
-          type: 'bookmark',
+    };
+
+    // Instant 0ms synchronous conversion — never block UI waiting on a remote linkPreview fetch.
+    if (option === 'url') {
+      replaceBlock(targetBlockId, {
+        type: 'paragraph',
+        content: [{ type: 'link', href: url, content: [{ type: 'text', text: url, styles: {} }] }],
+      });
+      return;
+    }
+    if (option === 'embed') {
+      replaceBlock(targetBlockId, { type: 'embed', props: { url } });
+      return;
+    }
+
+    const initialSite = cachedPreview?.site || fallbackSite;
+    let activeId = targetBlockId;
+    if (option === 'mention') {
+      activeId = replaceBlock(targetBlockId, {
+        type: 'paragraph',
+        content: [{
+          type: 'webMention',
           props: {
             url,
-            title: preview?.title ?? '',
-            description: preview?.description ?? '',
-            image: preview?.image ?? '',
+            title: cachedPreview?.title || url,
+            site: initialSite,
+            author: cachedPreview?.author ?? '',
+            icon: cachedPreview?.icon ?? '',
+            image: cachedPreview?.image ?? '',
+            provider: cachedPreview?.provider ?? 'web',
           },
-        });
-      } else {
-        replaceBlock({
-          type: 'paragraph',
-          content: [{ type: 'link', href: url, content: [{ type: 'text', text: url, styles: {} }] }],
-        });
-      }
-    })();
+        }],
+      });
+    } else {
+      activeId = replaceBlock(targetBlockId, {
+        type: 'bookmark',
+        props: {
+          url,
+          title: cachedPreview?.title ?? '',
+          description: cachedPreview?.description ?? '',
+          image: cachedPreview?.image ?? '',
+        },
+      });
+    }
+
+    // If preview metadata was not yet cached, enrich asynchronously in the background without blocking.
+    if (!cachedPreview) {
+      void api.linkPreview(url).then((preview) => {
+        if (!preview) return;
+        let live: ReturnType<typeof editor.getBlock> | undefined;
+        try { live = editor.getBlock(activeId); } catch { return; }
+        if (!live) return;
+        const site = preview.site || fallbackSite;
+        if (option === 'mention') {
+          const content = Array.isArray(live.content) ? live.content as Array<Record<string, unknown>> : [];
+          const hasMatchingMention = content.some((item) => item.type === 'webMention' && ((item.props as Record<string, unknown> | undefined)?.url === url));
+          if (!hasMatchingMention) return;
+          try {
+            editor.updateBlock(activeId, {
+              type: 'paragraph',
+              content: [{
+                type: 'webMention',
+                props: {
+                  url,
+                  title: preview.title || url,
+                  site,
+                  author: preview.author ?? '',
+                  icon: preview.icon ?? '',
+                  image: preview.image ?? '',
+                  provider: preview.provider ?? 'web',
+                },
+              }],
+            } as never);
+          } catch { /* block changed while fetching */ }
+        } else if (option === 'bookmark' && live.type === 'bookmark' && String((live.props as Record<string, unknown>).url ?? '') === url) {
+          try {
+            editor.updateBlock(activeId, {
+              props: {
+                title: preview.title ?? '',
+                description: preview.description ?? '',
+                image: preview.image ?? '',
+              },
+            } as never);
+          } catch { /* block changed while fetching */ }
+        }
+      }).catch(() => undefined);
+    }
   }, [editor]);
 
   const applyPasteAs = useCallback((option: 'mention' | 'embed' | 'bookmark' | 'url'): void => {
@@ -3278,6 +3281,34 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         ref={workspaceRef}
         className={`blocknote-workspace${pasteMenu ? ' is-paste-menu-open' : ''}`}
         data-page-id={pageId}
+        onClick={(event) => {
+          if (event.defaultPrevented || event.button !== 0 || event.altKey) return;
+          const target = event.target as HTMLElement | null;
+          const anchor = target?.closest<HTMLAnchorElement>('.bn-editor a[href]');
+          if (!anchor) return;
+          // Custom blocks and toolbars own their own click handlers.
+          if (anchor.closest('.inline-page-block, .bookmark-card, .embed-block, .doc-file-card, .doc-viewer, .bn-toolbar, .bn-link-toolbar, .paste-as-menu')) return;
+          // Never hijack text drag-selections spanning a link.
+          const sel = window.getSelection();
+          if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
+          const rawHref = (anchor.getAttribute('href') ?? '').trim();
+          if (!rawHref) return;
+          const internalPageId = extractInternalPageId(rawHref);
+          if (internalPageId) {
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenPage(internalPageId);
+            return;
+          }
+          const externalHref = normalizeExternalLinkUrl(rawHref);
+          if (externalHref) {
+            event.preventDefault();
+            event.stopPropagation();
+            void api.openExternal(externalHref).catch((error) => {
+              onError(error instanceof Error ? error.message : String(error));
+            });
+          }
+        }}
         onDragOverCapture={(event) => {
           if (locked) return;
           const payload = getActivePageDrag();
@@ -3371,12 +3402,13 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           slashMenu={false}
           emojiPicker
           formattingToolbar={false}
-          linkToolbar
+          linkToolbar={false}
           tableHandles
           filePanel
           comments={false}
         >
           <FormattingToolbarController formattingToolbar={EditorFormattingToolbar} />
+          <LinkToolbarController linkToolbar={EditorLinkToolbar} />
           <SideMenuController sideMenu={sideMenu} floatingUIOptions={sideMenuFloatingOptions as never} />
           {!mobileViewport && (
             <BlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} marqueeSelectedIds={marqueeSelectedIds} onClearMarquee={() => setMarqueeSelectedIds([])} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />

@@ -469,12 +469,58 @@ export interface HomeWidgetConfig {
   enabled: boolean;
 }
 
+export type HomePageDisplayStyle = 'cards' | 'compact' | 'list';
+export type HomeRecentSort = 'recent' | 'updated' | 'title';
+export type HomeFavoriteSort = 'manual' | 'updated' | 'title';
+export type HomeQuickNoteArchiveAfter = 'off' | '24h' | '3d' | '7d' | '30d';
+export type HomeQuickNoteDestination = 'auto' | 'page';
+export type HomeTasksSource = 'all' | 'databases' | 'checklists' | 'page' | 'database';
+export type HomeTasksDisplayStyle = 'list' | 'compact' | 'grouped';
+export type HomeTasksSort = 'recent' | 'title' | 'source';
+
+export interface HomeRecentPreferences {
+  display?: HomePageDisplayStyle;
+  sort?: HomeRecentSort;
+  limit?: number;
+  showCovers?: boolean;
+}
+
+export interface HomeFavoritesPreferences {
+  display?: HomePageDisplayStyle;
+  sort?: HomeFavoriteSort;
+  limit?: number;
+  showCovers?: boolean;
+}
+
+export interface HomeQuickNotesPreferences {
+  archiveAfter?: HomeQuickNoteArchiveAfter;
+  destinationMode?: HomeQuickNoteDestination;
+  targetPageId?: string | null;
+  autoArchivePageId?: string | null;
+}
+
+export interface HomeTasksPreferences {
+  source?: HomeTasksSource;
+  sourcePageId?: string | null;
+  sourceDatabaseId?: string | null;
+  display?: HomeTasksDisplayStyle;
+  sort?: HomeTasksSort;
+  showCompleted?: boolean;
+  limit?: number;
+}
+
 export interface HomeSettings {
   greeting: string;
   quickNote: string;
+  /** Epoch ms of the last edit to Quick notes (used by optional timed auto-archive). */
+  quickNoteUpdatedAt?: number;
   widgets: HomeWidgetConfig[];
   /** Greeting emoji/icon, changeable like any page icon. Defaults to 👋. */
   icon?: string;
+  recent?: HomeRecentPreferences;
+  favorites?: HomeFavoritesPreferences;
+  quickNotes?: HomeQuickNotesPreferences;
+  tasks?: HomeTasksPreferences;
 }
 
 /** A→Z Inbox (help/updates-and-notifications#inbox): a persisted local notification. */

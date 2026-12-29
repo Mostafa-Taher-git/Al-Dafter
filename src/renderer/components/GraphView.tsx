@@ -71,6 +71,25 @@ function normalizeTitle(value: string): string {
   return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** Build a 1–3 character monogram from a section name (capped at 3 words). */
+export function sectionMonogram(name: string): string {
+  const words = name
+    .trim()
+    .split(/[\s\-_/]+/)
+    .map((raw) => {
+      // Strip Arabic definite article "ال" on multi-letter words (e.g. "العمل" -> "ع")
+      // so multi-word Arabic sections don't repeat "ا" across every word.
+      const word = /^ال[\u0600-\u06FF]{2,}/.test(raw) ? raw.slice(2) : raw;
+      const match = /[\p{L}\p{N}]/u.exec(word);
+      return match ? match[0].toLocaleUpperCase() : '';
+    })
+    .filter(Boolean)
+    .slice(0, 3);
+  if (words.length === 0) return 'S';
+  const hasArabic = words.some((ch) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(ch));
+  return hasArabic ? words.join('\u2009') : words.join('');
+}
+
 function extractLinks(html: string, ids: Set<string>, titles: Map<string, string[]>): Set<string> {
   const document = new DOMParser().parseFromString(html, 'text/html');
   document.querySelectorAll('script, style, noscript, code, pre').forEach((node) => node.remove());
@@ -744,14 +763,29 @@ export function GraphView({
       const finished = nodeDragRef.current;
       nodeDragRef.current = null;
       setDraggingNodeId(null);
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
       if (finished.moved) {
         suppressClickNodeRef.current = finished.nodeId;
         window.setTimeout(() => {
           if (suppressClickNodeRef.current === finished.nodeId) suppressClickNodeRef.current = null;
         }, 120);
         wakePhysics();
+      } else if (event.type === 'pointerup') {
+        const clicked = displayNodesRef.current.find((item) => item.id === finished.nodeId);
+        if (clicked) {
+          suppressClickNodeRef.current = finished.nodeId;
+          window.setTimeout(() => {
+            if (suppressClickNodeRef.current === finished.nodeId) suppressClickNodeRef.current = null;
+          }, 120);
+          if (clicked.kind === 'section') {
+            setHoveredNodeId((curr) => (curr === clicked.id ? null : clicked.id));
+          } else if (clicked.pageId) {
+            onOpenPage(clicked.pageId);
+          }
+        }
       }
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
       return;
     }
     if (panDragRef.current?.pointerId === event.pointerId) {
@@ -790,6 +824,8 @@ export function GraphView({
           if (nodeEl) {
             const nodeId = nodeEl.getAttribute('data-node-id');
             if (!nodeId) return;
+            // Defer setPointerCapture until actual drag movement (>= 5px) so
+            // plain clicks keep their natural target on the <g class="graph-node">.
             nodeDragRef.current = {
               pointerId: event.pointerId,
               nodeId,
@@ -797,7 +833,6 @@ export function GraphView({
               startClientY: event.clientY,
               moved: false,
             };
-            event.currentTarget.setPointerCapture(event.pointerId);
             return;
           }
           event.preventDefault();
@@ -814,6 +849,11 @@ export function GraphView({
             if (!nDrag.moved) {
               nDrag.moved = true;
               setDraggingNodeId(nDrag.nodeId);
+              try {
+                event.currentTarget.setPointerCapture(event.pointerId);
+              } catch {
+                // Synthetic pointer events may not have an active pointer to capture.
+              }
             }
             const bounds = svgRef.current?.getBoundingClientRect();
             if (!bounds) return;
@@ -890,6 +930,8 @@ export function GraphView({
             const isNeighbor = Boolean(focusedNeighbors?.has(node.id));
             const isDimmed = activeFocusId !== null && !isHovered && !isNeighbor;
             const isSection = node.kind === 'section';
+            const monogram = isSection ? sectionMonogram(node.title) : '';
+            const monogramLetters = monogram.replace(/\u2009/g, '').length;
             return (
               <g
                 key={node.id}
@@ -941,19 +983,35 @@ export function GraphView({
                   strokeWidth={isSection ? 2.2 : 1.4}
                   vectorEffect="non-scaling-stroke"
                 />
-                <foreignObject
-                  x={-node.radius}
-                  y={-node.radius}
-                  width={node.radius * 2}
-                  height={node.radius * 2}
-                  className="graph-node-icon"
-                  aria-hidden="true"
-                  pointerEvents="none"
-                >
-                  <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}>
-                    <PageIcon name={node.icon} size={Math.round(node.radius * (isSection ? 0.92 : 1))} />
-                  </div>
-                </foreignObject>
+                {isSection ? (
+                  <text
+                    className="graph-section-monogram"
+                    x={0}
+                    y={0.5}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="var(--text-strong, #ffffff)"
+                    fontSize={monogramLetters === 1 ? 13 : monogramLetters === 2 ? 10.5 : 8.5}
+                    fontWeight={700}
+                    pointerEvents="none"
+                  >
+                    {monogram}
+                  </text>
+                ) : (
+                  <foreignObject
+                    x={-node.radius}
+                    y={-node.radius}
+                    width={node.radius * 2}
+                    height={node.radius * 2}
+                    className="graph-node-icon"
+                    aria-hidden="true"
+                    pointerEvents="none"
+                  >
+                    <div style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}>
+                      <PageIcon name={node.icon} size={Math.round(node.radius)} />
+                    </div>
+                  </foreignObject>
+                )}
                 {(prefs.showLabels || isHovered || isNeighbor || isSection) && (
                   <text
                     className={`graph-label${isSection ? ' graph-label-section' : ''}`}
@@ -1051,7 +1109,7 @@ export function GraphView({
           <p className="graph-settings-note" dir="auto">Trashed, hidden, and locked-section pages are excluded.</p>
         </WorkspacePopover>
       </div>
-      <div className="graph-hint">{isMobile ? 'Drag to pan · Drag nodes · Pinch to zoom' : 'Drag to pan · Drag nodes · Scroll to zoom'}</div>
+      <div className="graph-hint">{isMobile ? 'Tap a page to open · Drag nodes · Pinch to zoom' : 'Click a page to open · Drag nodes · Scroll to zoom'}</div>
       {visibleNodes.length === 0 && (
         <div className="graph-state graph-no-results" role="status">
           <Search size={24} aria-hidden="true" /><strong>No matching pages</strong><span>Try another search or show all pages.</span>

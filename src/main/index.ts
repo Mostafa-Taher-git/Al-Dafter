@@ -619,7 +619,9 @@ function registerIpc(): void {
   });
   handleTrusted('app:open-external', (_event, url: string) => {
     const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only web links can be opened.');
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'mailto:') {
+      throw new Error('Only web or email links can be opened.');
+    }
     return shell.openExternal(parsed.href);
   });
   handleTrusted('link:preview', (_event, url: unknown) => {
@@ -681,6 +683,9 @@ function registerIpc(): void {
   handleTrusted('pages:empty-trash', () => requireVault().emptyTrash());
 
   handleTrusted('blocks:get', (_event, id: string) => requireVault().getBlock(id));
+  handleTrusted('blocks:list-by-kind', (_event, payload: { kind: BlockKind; options?: { pageId?: string; limit?: number } }) => (
+    requireVault().listBlocksByKind(payload.kind, payload.options)
+  ));
   ipcMain.on('blocks:flush', (event, pending: Array<{ id: string; content: string; kind?: BlockKind; checked?: boolean; data?: Record<string, unknown>; expectedRevision?: number; reconcile?: { content: string; kind: BlockKind; checked: boolean; data?: Record<string, unknown> } }>) => {
     try {
       assertTrustedSender(event);

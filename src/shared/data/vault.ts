@@ -452,6 +452,27 @@ export class Vault {
       .all(pageId).map((row) => mapBlock(asRow<BlockRow>(row)));
   }
 
+  listBlocksByKind(kind: BlockKind, options?: { pageId?: string; limit?: number }): BlockRecord[] {
+    if (!BLOCK_KINDS.has(kind)) throw new VaultError('validation', `Unsupported block kind: ${kind}`);
+    const limit = Math.max(1, Math.min(500, Math.floor(options?.limit ?? 200)));
+    if (options?.pageId) {
+      return this.db.prepare(
+        `SELECT b.* FROM blocks b
+         JOIN pages p ON p.id = b.page_id
+         WHERE b.kind = ? AND b.page_id = ? AND p.trashed_at IS NULL
+         ORDER BY b.position, b.created_at
+         LIMIT ?`,
+      ).all(kind, options.pageId, limit).map((row) => mapBlock(asRow<BlockRow>(row)));
+    }
+    return this.db.prepare(
+      `SELECT b.* FROM blocks b
+       JOIN pages p ON p.id = b.page_id
+       WHERE b.kind = ? AND p.trashed_at IS NULL
+       ORDER BY b.updated_at DESC, b.position ASC
+       LIMIT ?`,
+    ).all(kind, limit).map((row) => mapBlock(asRow<BlockRow>(row)));
+  }
+
   insertBlocks(pageId: string, inputs: NewBlockInput[]): BlockRecord[] {
     if (inputs.length > 200) throw new VaultError('validation', 'Add no more than 200 blocks at once.');
     return this.transaction(() => {
@@ -546,10 +567,16 @@ export class Vault {
         sourceId = typeof sourceData.syncSourceId === 'string' && sourceData.syncSourceId ? sourceData.syncSourceId : source.id;
       }
       const rootId = root.id;
-      const rootData: Record<string, unknown> = {
-        ...jsonObject(root.data_json),
-        ...(patch.data ?? {}),
-      };
+      const hasDataPatch = patch.data !== undefined;
+      // When patch.data is provided (full block data from the editor or an explicit
+      // data write), treat it as authoritative so keys reset back to default (such
+      // as textColor, backgroundColor, textAlignment, textDirection, align, caption,
+      // indent, or column placement) are actually cleared instead of resurrected.
+      // When patch.data is omitted (content-only or kind-only updates), preserve
+      // existing root data_json.
+      const rootData: Record<string, unknown> = hasDataPatch
+        ? { ...patch.data }
+        : { ...jsonObject(root.data_json) };
       if (kind === 'syncedBlock') {
         rootData.syncOriginal = true;
         rootData.syncSourceId = '';
@@ -577,13 +604,14 @@ export class Vault {
         if (!rowPage || rowPage.trashed_at !== null) throw new VaultError('validation', 'A synced block belongs to a page in Trash.');
         if (rowPage.locked === 1) throw new VaultError('validation', 'A synced block belongs to a locked page.');
         const isRoot = row.id === rootId;
+        const isEditedRow = row.id === id;
         const placement = jsonObject(row.data_json);
-        const requestedPlacement = isRoot ? patch.data ?? {} : {};
+        const placementSource = isEditedRow && hasDataPatch ? (patch.data ?? {}) : placement;
         const nextData = normalizeBlockData(kind, {
           ...normalizedRootData,
-          ...(typeof requestedPlacement.columnListId === 'string' ? { columnListId: requestedPlacement.columnListId } : typeof placement.columnListId === 'string' ? { columnListId: placement.columnListId } : {}),
-          ...(typeof requestedPlacement.columnId === 'string' ? { columnId: requestedPlacement.columnId } : typeof placement.columnId === 'string' ? { columnId: placement.columnId } : {}),
-          ...(Number.isInteger(requestedPlacement.indent) ? { indent: requestedPlacement.indent } : Number.isInteger(placement.indent) ? { indent: placement.indent } : {}),
+          ...(typeof placementSource.columnListId === 'string' && placementSource.columnListId ? { columnListId: placementSource.columnListId } : {}),
+          ...(typeof placementSource.columnId === 'string' && placementSource.columnId ? { columnId: placementSource.columnId } : {}),
+          ...(Number.isInteger(placementSource.indent) && Number(placementSource.indent) > 0 ? { indent: placementSource.indent } : {}),
           ...(isRoot ? {} : { syncOriginal: false, syncSourceId: rootId }),
         });
         this.db.prepare(

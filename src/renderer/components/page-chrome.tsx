@@ -110,7 +110,9 @@ export interface EditorProps {
   onCommentCountChange: (count: number) => void;
   onOpenPage: (id: string) => void;
   onOpenDatabase?: (id: string) => void;
-  onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[]) => void;
+  onOpenPeek?: (id: string, mode: 'side' | 'center', nav?: string[], databaseId?: string) => void;
+  /** Currently previewed peek page id (used to highlight the active row in embedded databases). */
+  activePeekPageId?: string | null;
   /** Refresh the page list after the editor mutates a linked page. */
   onRefreshPages?: () => Promise<void> | void;
   /** Duplicate a page without navigating to it (page-block menu). */
