@@ -34,6 +34,13 @@ async function seedEmbeddedDatabase(page: Page): Promise<Seeded> {
 }
 
 async function openTitleMenu(page: Page): Promise<void> {
+  const grip = page.locator('.database-embedded-grip').first();
+  await page.locator('.database-embedded-title').first().hover();
+  await grip.click();
+  await expect(page.getByRole('menu', { name: 'Database title menu' })).toBeVisible();
+}
+
+async function openCompactTitleMenu(page: Page): Promise<void> {
   await page.locator('.database-title-menu-button').click();
   await expect(page.getByRole('menu', { name: 'Database title menu' })).toBeVisible();
 }
@@ -53,8 +60,20 @@ test('database title menu: Notion structure, search, favorite/lock, duplicate, m
     await page.setViewportSize({ width: 1440, height: 950 });
     const seeded = await seedEmbeddedDatabase(page);
 
+    // Inline ••• title button opens the compact 4-item title menu WITHOUT blue-selecting the entire database.
+    await openCompactTitleMenu(page);
+    const compactMenu = titleMenu(page);
+    await expect(page.locator('.database-view')).not.toHaveClass(/is-menu-selected/);
+    const compactLabels = await compactMenu.getByRole('menuitem').evaluateAll((items) => items.map((item) => (item.textContent ?? '').trim()));
+    expect(compactLabels).toEqual(['View database', 'Edit title', 'Edit icon', 'Hide title']);
+    await expect(compactMenu.getByRole('menuitem', { name: /Edit layout/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(compactMenu).toHaveCount(0);
+
+    // Left ⋮⋮ block grip opens the full database block menu WITH blue target highlight.
     await openTitleMenu(page);
     const menu = titleMenu(page);
+    await expect(page.locator('.database-view')).toHaveClass(/is-menu-selected/);
     await expect(menu).toContainText('Database ·');
     // Clean menu: no Search actions input, no Edit layout, no shortcut badges.
     await expect(menu.locator('input')).toHaveCount(0);

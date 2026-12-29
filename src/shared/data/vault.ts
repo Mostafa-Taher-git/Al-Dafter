@@ -949,6 +949,87 @@ export class Vault {
     return this.transaction(() => this.createDatabaseRowInside(databaseId, cells, appearance));
   }
 
+  /**
+   * Attach an existing workspace page into a database as a row, preserving all
+   * of the page's blocks, comments, cover, icon, and nested subpages.
+   * If the page is already attached to this database, merges the provided cells.
+   */
+  attachPageToDatabase(
+    databaseId: string,
+    pageId: string,
+    cells: Record<string, CellValue> = {},
+  ): DatabaseRowRecord {
+    return this.transaction(() => {
+      const databaseRow = this.db.prepare('SELECT * FROM databases WHERE id = ?').get(databaseId);
+      if (!databaseRow) throw new VaultError('not_found', `Database ${databaseId} was not found.`);
+      const database = mapDatabase(asRow<DatabaseRow>(databaseRow));
+
+      const pageRow = this.db.prepare('SELECT * FROM pages WHERE id = ?').get(pageId);
+      if (!pageRow) throw new VaultError('not_found', `Page ${pageId} was not found.`);
+      const page = mapPage(asRow<PageRow>(pageRow));
+      if (page.trashedAt !== null) throw new VaultError('validation', 'Cannot attach a trashed page to a database.');
+
+      if (database.pageId) {
+        if (database.pageId === pageId) {
+          throw new VaultError('validation', 'Cannot attach a database host page to itself.');
+        }
+        // Prevent hierarchy cycles (attaching an ancestor of the database's host page).
+        let cursor: string | null = database.pageId;
+        const visited = new Set<string>();
+        while (cursor && !visited.has(cursor)) {
+          visited.add(cursor);
+          if (cursor === pageId) {
+            throw new VaultError('validation', 'Cannot move a parent page into a database inside one of its subpages.');
+          }
+          const parentRow = this.db.prepare('SELECT parent_id FROM pages WHERE id = ?').get(cursor) as { parent_id: string | null } | undefined;
+          cursor = parentRow?.parent_id ?? null;
+        }
+      }
+
+      const now = Date.now();
+      const existingRaw = asRow<DataRow | undefined>(
+        this.db.prepare('SELECT * FROM database_rows WHERE database_id = ? AND page_id = ?').get(databaseId, pageId),
+      );
+      if (existingRaw) {
+        const existing = mapDataRow(existingRaw);
+        const merged = normalizeDatabaseCells(database.columns, { ...existing.cells, ...cells });
+        const nextRevision = existing.revision + 1;
+        this.db.prepare(
+          'UPDATE database_rows SET cells_json = ?, revision = ?, updated_at = ? WHERE id = ?',
+        ).run(JSON.stringify(merged), nextRevision, now, existing.id);
+        return mapDataRow(asRow<DataRow>(this.db.prepare('SELECT * FROM database_rows WHERE id = ?').get(existing.id)));
+      }
+
+      // If this page was previously a row in another database, detach that old row link cleanly
+      // without deleting the page itself.
+      this.db.prepare('DELETE FROM database_rows WHERE page_id = ?').run(pageId);
+
+      const titleCol = database.columns.find((col) => col.id === 'title') ?? database.columns[0];
+      const mergedCells: Record<string, CellValue> = {
+        ...cells,
+        ...(titleCol && cells[titleCol.id] === undefined ? { [titleCol.id]: page.title || 'Untitled' } : {}),
+      };
+      const normalizedCells = normalizeDatabaseCells(database.columns, mergedCells);
+      const id = randomUUID();
+      const position = asRow<{ next: number }>(this.db.prepare(
+        'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM database_rows WHERE database_id = ?',
+      ).get(databaseId)).next;
+      const safeIcon = page.icon ? (sanitizeIconValue(page.icon) || null) : null;
+
+      this.db.prepare(
+        'UPDATE pages SET parent_id = ?, hidden_in_tree = 1, revision = revision + 1, updated_at = ? WHERE id = ?',
+      ).run(database.pageId, now, pageId);
+
+      this.db.prepare(
+        `INSERT INTO database_rows
+         (id, database_id, page_id, cells_json, cover, icon, position, revision, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      ).run(id, databaseId, pageId, JSON.stringify(normalizedCells), optionalText(page.cover), safeIcon, position, now, now);
+
+      return mapDataRow(asRow<DataRow>(this.db.prepare('SELECT * FROM database_rows WHERE id = ?').get(id)));
+    });
+  }
+
   updateDatabaseRow(
     id: string,
     cells: Record<string, CellValue>,
@@ -1197,7 +1278,18 @@ export class Vault {
           full_width = excluded.full_width, locked = excluded.locked,
           page_discussions = excluded.page_discussions, show_backlinks = excluded.show_backlinks,
           layout_json = excluded.layout_json,
-          revision = MAX(pages.revision, excluded.revision),
+          revision = CASE
+            WHEN pages.title IS NOT excluded.title
+              OR pages.icon IS NOT excluded.icon
+              OR pages.cover IS NOT excluded.cover
+              OR pages.cover_position IS NOT excluded.cover_position
+              OR pages.layout_json IS NOT excluded.layout_json
+              OR pages.favorite IS NOT excluded.favorite
+              OR pages.locked IS NOT excluded.locked
+              OR pages.trashed_at IS NOT excluded.trashed_at
+            THEN MAX(pages.revision, excluded.revision) + 1
+            ELSE MAX(pages.revision, excluded.revision)
+          END,
           created_at = excluded.created_at, updated_at = MAX(pages.updated_at, excluded.updated_at),
           trashed_at = excluded.trashed_at, hidden_in_tree = excluded.hidden_in_tree
       `);
@@ -1218,7 +1310,16 @@ export class Vault {
         ON CONFLICT(id) DO UPDATE SET
           page_id = excluded.page_id, kind = excluded.kind, content = excluded.content, content_text = excluded.content_text,
           content_search = excluded.content_search, checked = excluded.checked, data_json = excluded.data_json,
-          position = excluded.position, revision = MAX(blocks.revision, excluded.revision),
+          position = excluded.position,
+          revision = CASE
+            WHEN blocks.page_id IS NOT excluded.page_id
+              OR blocks.kind IS NOT excluded.kind
+              OR blocks.content IS NOT excluded.content
+              OR blocks.checked IS NOT excluded.checked
+              OR blocks.data_json IS NOT excluded.data_json
+            THEN MAX(blocks.revision, excluded.revision) + 1
+            ELSE MAX(blocks.revision, excluded.revision)
+          END,
           created_at = excluded.created_at, updated_at = MAX(blocks.updated_at, excluded.updated_at)
       `);
       for (const block of snapshot.blocks) {
@@ -1252,7 +1353,14 @@ export class Vault {
         ON CONFLICT(id) DO UPDATE SET
           database_id = excluded.database_id, page_id = excluded.page_id, cells_json = excluded.cells_json,
           cover = excluded.cover, icon = excluded.icon, position = excluded.position,
-          revision = MAX(database_rows.revision, excluded.revision), created_at = excluded.created_at,
+          revision = CASE
+            WHEN database_rows.cells_json IS NOT excluded.cells_json
+              OR database_rows.cover IS NOT excluded.cover
+              OR database_rows.icon IS NOT excluded.icon
+            THEN MAX(database_rows.revision, excluded.revision) + 1
+            ELSE MAX(database_rows.revision, excluded.revision)
+          END,
+          created_at = excluded.created_at,
           updated_at = MAX(database_rows.updated_at, excluded.updated_at)
       `);
       for (const row of snapshot.databaseRows) {

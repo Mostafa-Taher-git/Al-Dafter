@@ -16,6 +16,7 @@ interface ContextMenuState {
   savedRange: Range | null;
   blockId: string | null;
   blockDirMode: TextDirection | null;
+  linkDisplay: { blockId: string; url: string; currentMode: 'url' | 'mention' | 'bookmark' | 'embed' } | null;
 }
 
 const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'url', 'email', 'tel', 'password']);
@@ -94,7 +95,14 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
       }
 
       const linkEl = target.closest<HTMLAnchorElement>('a[href]');
-      const rawHref = linkEl?.getAttribute('href') ?? '';
+      const mentionEl = target.closest<HTMLElement>('.web-mention-token[data-url]');
+      const bookmarkEl = target.closest<HTMLElement>('.bookmark-card[data-url]');
+      const embedEl = target.closest<HTMLElement>('.embed-block[data-url]');
+      const rawHref = linkEl?.getAttribute('href')
+        ?? mentionEl?.getAttribute('data-url')
+        ?? bookmarkEl?.getAttribute('data-url')
+        ?? embedEl?.getAttribute('data-url')
+        ?? '';
       const linkHref = /^(https?:|mailto:)/i.test(rawHref) ? rawHref : null;
 
       // Only open inside editable fields/editors, link text, or content areas where Copy/Select All makes sense.
@@ -106,10 +114,25 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
       );
       if (!inPageSurface) return;
 
+      const outerBlock = target.closest<HTMLElement>('.bn-block-outer[data-id]');
+      const outerBlockId = outerBlock?.getAttribute('data-id') ?? null;
+      const isPageLocked = Boolean(target.closest('.is-locked'));
+      let linkDisplay: ContextMenuState['linkDisplay'] = null;
+      if (outerBlockId && !isPageLocked && linkHref && /^https?:\/\//i.test(linkHref)) {
+        const currentMode: 'url' | 'mention' | 'bookmark' | 'embed' = bookmarkEl
+          ? 'bookmark'
+          : embedEl
+            ? 'embed'
+            : mentionEl
+              ? 'mention'
+              : 'url';
+        linkDisplay = { blockId: outerBlockId, url: linkHref, currentMode };
+      }
+
       let blockId: string | null = null;
       let blockDirMode: TextDirection | null = null;
       if (editable && editorEl) {
-        const outer = target.closest<HTMLElement>('.bn-block-outer[data-id]');
+        const outer = outerBlock;
         const contentEl = outer
           ? Array.from(outer.querySelectorAll<HTMLElement>('.bn-block-content[data-content-type]')).find((el) => el.closest('.bn-block-outer[data-id]') === outer)
           : null;
@@ -133,6 +156,7 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
         savedRange,
         blockId,
         blockDirMode,
+        linkDisplay,
       });
       setPosition({ left: event.clientX, top: event.clientY });
       setActiveIndex(-1);
@@ -362,6 +386,40 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
           </button>
         );
       })}
+      {menu.linkDisplay && (
+        <>
+          <div className="editor-context-sep" role="separator" />
+          <div className="editor-context-dir-row" role="group" aria-label="Display link as">
+            <span className="editor-context-dir-label">Display as</span>
+            <div className="editor-context-dir-pills">
+              {([
+                { mode: 'url' as const, label: 'URL' },
+                { mode: 'mention' as const, label: 'Mention' },
+                { mode: 'bookmark' as const, label: 'Bookmark' },
+                { mode: 'embed' as const, label: 'Embed' },
+              ]).map((opt) => (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  className={`editor-context-dir-btn${menu.linkDisplay?.currentMode === opt.mode ? ' is-selected' : ''}`}
+                  aria-pressed={menu.linkDisplay?.currentMode === opt.mode}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    const target = menu.linkDisplay;
+                    close();
+                    if (!target) return;
+                    document.dispatchEvent(new CustomEvent('al-dafter:convert-link-display', {
+                      detail: { blockId: target.blockId, url: target.url, mode: opt.mode },
+                    }));
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
       {menu.editable && menu.blockId && menu.blockDirMode && (
         <>
           <div className="editor-context-sep" role="separator" />

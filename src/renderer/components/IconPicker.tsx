@@ -71,17 +71,29 @@ function remember(icon: string): void {
   }
 }
 
-export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError, ariaLabel = 'Choose page icon' }: {
+export function IconPicker({
+  value,
+  anchor,
+  onSelect,
+  onRemove,
+  onClose,
+  onError,
+  ariaLabel = 'Choose page icon',
+  initialTab = 'emoji',
+  showRemove = true,
+}: {
   value: string;
-  anchor?: Element | null;
+  anchor?: Element | { getBoundingClientRect: () => DOMRect } | null;
   onSelect: (icon: string) => void;
   onRemove: () => void;
   onClose: () => void;
   onError: (message: string) => void;
   ariaLabel?: string;
+  initialTab?: 'emoji' | 'icons' | 'custom';
+  showRemove?: boolean;
 }): React.ReactElement {
   const { customEmojis, addCustomEmoji } = useCustomEmoji();
-  const [tab, setTab] = useState<'emoji' | 'icons' | 'custom'>('emoji');
+  const [tab, setTab] = useState<'emoji' | 'icons' | 'custom'>(initialTab);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('recent');
   const [skinTone, setSkinTone] = useState('');
@@ -288,6 +300,9 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
       side="bottom"
       align="start"
       mobileSheet
+      onOpenAutoFocus={(event) => {
+        if (!shouldAutoFocusInput()) event.preventDefault();
+      }}
     >
       <div className="icon-picker-tabs">
         <div className="icon-picker-tab-list" role="tablist" aria-label="Icon source">
@@ -304,7 +319,7 @@ export function IconPicker({ value, anchor, onSelect, onRemove, onClose, onError
             </button>
           ))}
         </div>
-        <button type="button" className="icon-picker-remove" onClick={onRemove}>Remove</button>
+        {showRemove && <button type="button" className="icon-picker-remove" onClick={onRemove}>Remove</button>}
       </div>
       {tab !== 'custom' && !addingCustom && (
         <label className="icon-picker-search">

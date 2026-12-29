@@ -6,7 +6,7 @@ import {
 } from './blocks.js';
 import { htmlEmbedSpec, mermaidSpec, tabsSpec } from './extra-blocks.js';
 import { exTableSpec } from './ExTableBlock.js';
-import { dateReminderSpec, inlineEquationSpec, mentionSpec, pageLinkSpec, webMentionSpec } from './inline-content.js';
+import { dateReminderSpec, inlineEquationSpec, inlineIconSpec, mentionSpec, pageLinkSpec, webMentionSpec } from './inline-content.js';
 import { whiteboardSpec } from './WhiteboardBlock.js';
 import { codeBlockSpec } from './code-block.js';
 import { documentFileSpec } from './DocumentFileBlock.js';
@@ -48,6 +48,7 @@ export const alDafterSchema = BlockNoteSchema.create({
     pageLink: pageLinkSpec,
     dateReminder: dateReminderSpec,
     inlineEquation: inlineEquationSpec,
+    inlineIcon: inlineIconSpec,
     webMention: webMentionSpec,
   },
 });

@@ -10,10 +10,10 @@ export { pageToMarkdown } from '../page-format';
 import type { BlockRecord, DatabaseDetail, DatabaseRecord, PageDetail, PageRecord, SearchResult, SidebarGroup } from '../../shared/types.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
 import { ProfileAvatar } from './ProfileAvatar';
-import { WorkspaceDialog, WorkspacePopover } from './RadixUI';
+import { WorkspaceDialog, WorkspacePopover, WorkspaceTooltip } from './RadixUI';
 import { sanitizeContent } from '../../shared/content.js';
 import { pageInParent } from '../workspace-helpers.js';
-import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
+import { getLockedSectionForDatabase, getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
 
 export function downloadFile(name: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -106,12 +106,11 @@ export function SearchDialog({
     const pageEntries: SearchEntry[] = results
       .filter((result) => {
         const page = result.page;
-        const lockedSection = getLockedSectionForPage(page.id, pages, groups, unlockedMap);
-        // Never leak database row pages or body text matches inside locked sections.
-        if (lockedSection && page.hiddenInTree) return false;
-        if (lockedSection && needle && !(page.title || 'Untitled').toLowerCase().includes(needle)) return false;
+        // Zero-leak guarantee: pages inside any password-locked section are completely
+        // hidden from Search (recents, titles, snippets, filters) until unlocked.
+        if (getLockedSectionForPage(page.id, pages, groups, unlockedMap)) return false;
         if (titleOnly && needle && !(page.title || 'Untitled').toLowerCase().includes(needle)) return false;
-        if (favoritesOnly && (!page.favorite || lockedSection)) return false;
+        if (favoritesOnly && !page.favorite) return false;
         if (dateFilter !== 'any' && page.updatedAt < thresholds[dateFilter]) return false;
         if (kindFilter === 'databases') return false;
         if (inFilter.startsWith('page:') && !pageInParent(page, inFilter.slice(5), pages) && page.id !== inFilter.slice(5)) return false;
@@ -121,20 +120,16 @@ export function SearchDialog({
         }
         return true;
       })
-      .map((result) => {
-        const lockedSection = getLockedSectionForPage(result.page.id, pages, groups, unlockedMap);
-        return {
-          key: `page:${result.page.id}`, kind: 'page' as const, title: result.page.title || 'Untitled', icon: lockedSection ? 'lock' : (result.page.icon || 'file-text'),
-          updatedAt: result.page.updatedAt, createdAt: result.page.createdAt,
-          snippet: lockedSection ? `Locked in ${lockedSection.name} — enter password to open` : result.snippet,
-          page: result.page,
-        };
-      });
+      .map((result) => ({
+        key: `page:${result.page.id}`, kind: 'page' as const, title: result.page.title || 'Untitled', icon: result.page.icon || 'file-text',
+        updatedAt: result.page.updatedAt, createdAt: result.page.createdAt,
+        snippet: result.snippet,
+        page: result.page,
+      }));
     const databaseEntries: SearchEntry[] = kindFilter === 'pages' || favoritesOnly ? [] : databases
       .filter((database) => {
-        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
+        if (getLockedSectionForDatabase(database, pages, groups, unlockedMap)) return false;
         if (!needle) return true;
-        if (lockedSection) return database.name.toLowerCase().includes(needle);
         return database.name.toLowerCase().includes(needle) || (database.description ?? '').toLowerCase().includes(needle);
       })
       .filter((database) => dateFilter === 'any' || database.updatedAt >= thresholds[dateFilter])
@@ -149,15 +144,12 @@ export function SearchDialog({
         }
         return true;
       })
-      .map((database) => {
-        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
-        return {
-          key: `database:${database.id}`, kind: 'database' as const, title: database.name || 'Untitled database', icon: lockedSection ? 'lock' : (database.icon || 'table-2'),
-          updatedAt: database.updatedAt, createdAt: database.createdAt,
-          snippet: lockedSection ? `Locked in ${lockedSection.name} — enter password to open` : database.description,
-          database,
-        };
-      });
+      .map((database) => ({
+        key: `database:${database.id}`, kind: 'database' as const, title: database.name || 'Untitled database', icon: database.icon || 'table-2',
+        updatedAt: database.updatedAt, createdAt: database.createdAt,
+        snippet: database.description,
+        database,
+      }));
     const all = [...pageEntries, ...databaseEntries];
     if (sortMode === 'lastEdited') all.sort((left, right) => right.updatedAt - left.updatedAt);
     else if (sortMode === 'created') all.sort((left, right) => right.createdAt - left.createdAt);
@@ -195,7 +187,14 @@ export function SearchDialog({
     const cached = previewCache.current.get(id);
     if (cached) { setPreview(cached); return; }
     let cancelled = false;
-    void api.pages.get(id).then((detail) => { previewCache.current.set(id, detail); if (!cancelled) setPreview(detail); }).catch(() => { if (!cancelled) setPreview(null); });
+    void api.pages.get(id).then((detail) => {
+      if (previewCache.current.size >= 24) {
+        const oldest = previewCache.current.keys().next().value;
+        if (oldest) previewCache.current.delete(oldest);
+      }
+      previewCache.current.set(id, detail);
+      if (!cancelled) setPreview(detail);
+    }).catch(() => { if (!cancelled) setPreview(null); });
     return () => { cancelled = true; };
   }, [selectedEntry?.kind, selectedEntry?.page?.id, selectedLockedSection]);
 
@@ -246,11 +245,17 @@ export function SearchDialog({
   const sectionName = (entry: SearchEntry): string => entry.page ? groupOf(entry.page)?.name ?? 'Private' : 'Databases';
   const sortLabel = sortMode === 'best' ? 'Best match' : sortMode === 'lastEdited' ? 'Last edited' : 'Created';
 
+  const unlockedGroups = useMemo(
+    () => groups.filter((group) => !group.passwordLock || isSectionUnlocked(group, unlockedMap)),
+    [groups, unlockedMap],
+  );
+  const previewToggleLabel = previewOpen ? 'Hide highlight pane' : 'Show highlight pane';
+
   return (
     <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
-      className="search-dialog"
+      className={`search-dialog${previewOpen ? '' : ' is-compact'}`}
       overlayClassName="modal-backdrop search-backdrop"
       ariaLabel="Search workspace"
       title="Search workspace"
@@ -271,8 +276,28 @@ export function SearchDialog({
           aria-controls="workspace-search-results"
           aria-activedescendant={selectedKey ? `workspace-search-result-${selectedKey.replace(/[^a-zA-Z0-9_-]/g, '-')}` : undefined}
         />
-        <button type="button" className={`search-toggle ${previewOpen ? 'is-active' : ''}`} aria-label="Toggle preview pane" aria-pressed={previewOpen} title="Toggle preview" onClick={() => setPreviewOpen((value) => !value)}><PanelRight size={16} /></button>
-        <button type="button" className={`search-toggle ${filterBarOpen ? 'is-active' : ''}`} aria-label="Toggle filters" aria-pressed={filterBarOpen} title="Toggle filters" onClick={() => setFilterBarOpen((value) => !value)}><ListFilter size={16} /></button>
+        <WorkspaceTooltip label={previewToggleLabel} side="bottom">
+          <button
+            type="button"
+            className={`search-toggle search-toggle-preview ${previewOpen ? 'is-active' : ''}`}
+            aria-label={previewToggleLabel}
+            aria-pressed={previewOpen}
+            onClick={() => setPreviewOpen((value) => !value)}
+          >
+            <PanelRight size={16} />
+          </button>
+        </WorkspaceTooltip>
+        <WorkspaceTooltip label={filterBarOpen ? 'Hide filters' : 'Show filters'} side="bottom">
+          <button
+            type="button"
+            className={`search-toggle search-toggle-filters ${filterBarOpen ? 'is-active' : ''}`}
+            aria-label="Toggle filters"
+            aria-pressed={filterBarOpen}
+            onClick={() => setFilterBarOpen((value) => !value)}
+          >
+            <ListFilter size={16} />
+          </button>
+        </WorkspaceTooltip>
         <button type="button" className="icon-button small" onClick={onClose} aria-label="Close search"><X size={16} /></button>
       </div>
       {filterBarOpen && (
@@ -283,7 +308,7 @@ export function SearchDialog({
             trigger={<button type="button" className={inFilter ? 'is-active' : ''} aria-expanded={inOpen}>In <ChevronDown size={12} /></button>}
           >
             <button type="button" role="menuitem" onClick={() => { setInFilter(''); setInOpen(false); }}>All locations</button>
-            {groups.map((group) => <button type="button" role="menuitem" key={group.id} onClick={() => { setInFilter(`group:${group.id}`); setInOpen(false); }}>{group.name}</button>)}
+            {unlockedGroups.map((group) => <button type="button" role="menuitem" key={group.id} onClick={() => { setInFilter(`group:${group.id}`); setInOpen(false); }}>{group.name}</button>)}
             <div className="search-filter-heading">Pages</div>
             {pages.filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedMap)).slice(0, 20).map((page) => (
               <button type="button" role="menuitem" key={page.id} onClick={() => { setInFilter(`page:${page.id}`); setInOpen(false); }}><PageIcon name={page.icon} size={13} />{page.title || 'Untitled'}</button>
@@ -342,7 +367,7 @@ export function SearchDialog({
           ))}
         </div>
         {previewOpen && (
-          <aside className="search-preview">
+          <aside className="search-preview" aria-label="Highlight preview">
             {selectedEntry && selectedLockedSection ? (
               <div className="search-preview-locked">
                 <LockIcon />
@@ -351,34 +376,48 @@ export function SearchDialog({
                 <button type="button" className="secondary-button small" onClick={() => open()}>Unlock &amp; open</button>
               </div>
             ) : selectedEntry?.kind === 'page' && preview ? (
-              <>
+              <div className="search-preview-card">
+                <div className="search-preview-float">
+                  <WorkspaceTooltip label="Copy link" side="bottom">
+                    <button type="button" aria-label="Copy link from preview" onClick={() => copyLink()}><LinkIcon /></button>
+                  </WorkspaceTooltip>
+                  <WorkspaceTooltip label="Open page" side="bottom">
+                    <button type="button" aria-label="Open from preview" onClick={() => open()}><ArrowUpRight size={13} /></button>
+                  </WorkspaceTooltip>
+                </div>
                 {preview.page.cover && (
                   <div className="search-preview-cover">
                     <PageCoverSurface cover={preview.page.cover} coverPosition={preview.page.coverPosition} />
-                    <div className="search-preview-float">
-                      <button type="button" aria-label="Copy link from preview" onClick={() => copyLink()}><LinkIcon /></button>
-                      <button type="button" aria-label="Open from preview" onClick={() => open()}><ArrowUpRight size={13} /></button>
-                    </div>
                   </div>
                 )}
-                <div className="search-preview-body">
-                  <span className="search-preview-icon"><PageIcon name={preview.page.icon || 'file-text'} size={38} /></span>
+                <div className={`search-preview-body${preview.page.cover ? ' has-cover' : ''}`}>
+                  <span className="search-preview-icon"><PageIcon name={preview.page.icon || 'file-text'} size={34} /></span>
                   <div className="search-preview-crumb"><span>{sectionName(selectedEntry)}</span>{parentPath(preview.page) && <><span>/</span><span>{parentPath(preview.page)}</span></>}</div>
                   <h2 dir="auto">{preview.page.title || 'Untitled'}</h2>
                   <MiniBlocks detail={preview} />
                 </div>
-              </>
+              </div>
             ) : selectedEntry?.kind === 'database' && databasePreview ? (
-              <div className="search-preview-body">
-                <span className="search-preview-icon"><PageIcon name={databasePreview.database.icon || 'table-2'} size={38} /></span>
-                <div className="search-preview-crumb"><span>Databases</span></div>
-                <h2 dir="auto">{databasePreview.database.name || 'Untitled database'}</h2>
-                {databasePreview.database.description && <p className="search-preview-description" dir="auto">{databasePreview.database.description}</p>}
-                <div className="mini-table" aria-hidden="true">
-                  <div className="mini-table-head">{databasePreview.database.columns.slice(0, 4).map((column) => <span key={column.id}>{column.name}</span>)}</div>
-                  {Array.from({ length: Math.min(4, Math.max(1, databasePreview.rows.length)) }, (_, index) => (
-                    <div className="mini-table-row" key={index}>{databasePreview.database.columns.slice(0, 4).map((column) => <span key={column.id} />)}</div>
-                  ))}
+              <div className="search-preview-card">
+                <div className="search-preview-float">
+                  <WorkspaceTooltip label="Copy link" side="bottom">
+                    <button type="button" aria-label="Copy link from preview" onClick={() => copyLink()}><LinkIcon /></button>
+                  </WorkspaceTooltip>
+                  <WorkspaceTooltip label="Open database" side="bottom">
+                    <button type="button" aria-label="Open from preview" onClick={() => open()}><ArrowUpRight size={13} /></button>
+                  </WorkspaceTooltip>
+                </div>
+                <div className="search-preview-body">
+                  <span className="search-preview-icon"><PageIcon name={databasePreview.database.icon || 'table-2'} size={34} /></span>
+                  <div className="search-preview-crumb"><span>Databases</span></div>
+                  <h2 dir="auto">{databasePreview.database.name || 'Untitled database'}</h2>
+                  {databasePreview.database.description && <p className="search-preview-description" dir="auto">{databasePreview.database.description}</p>}
+                  <div className="mini-table" aria-hidden="true">
+                    <div className="mini-table-head">{databasePreview.database.columns.slice(0, 4).map((column) => <span key={column.id}>{column.name}</span>)}</div>
+                    {Array.from({ length: Math.min(4, Math.max(1, databasePreview.rows.length)) }, (_, index) => (
+                      <div className="mini-table-row" key={index}>{databasePreview.database.columns.slice(0, 4).map((column) => <span key={column.id} />)}</div>
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : <div className="search-preview-empty">Select a page to preview it.</div>}
@@ -539,9 +578,10 @@ export function ShareDialog({
 }
 
 export function PageListView({
-  kind, pages, onOpenPage, onRestore, onDelete, onEmptyTrash, onClose,
+  kind, pages, isPageLocked, onOpenPage, onRestore, onDelete, onEmptyTrash, onClose,
 }: {
   kind: 'favorites' | 'trash';
+  isPageLocked?: (pageId: string) => boolean;
   pages: PageRecord[];
   onOpenPage: (id: string) => void;
   onRestore: (id: string) => Promise<void>;
@@ -556,10 +596,11 @@ export function PageListView({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const roots = useMemo(() => {
-    if (kind !== 'trash') return pages;
-    const trashedIds = new Set(pages.map((page) => page.id));
-    return pages.filter((page) => !page.parentId || !trashedIds.has(page.parentId));
-  }, [kind, pages]);
+    const visible = pages.filter((page) => !isPageLocked?.(page.id));
+    if (kind !== 'trash') return visible;
+    const trashedIds = new Set(visible.map((page) => page.id));
+    return visible.filter((page) => !page.parentId || !trashedIds.has(page.parentId));
+  }, [isPageLocked, kind, pages]);
   const rows = searchResults ?? roots;
 
   useEffect(() => {
@@ -568,11 +609,11 @@ export function PageListView({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void api.search(query, 50, true).then((results) => {
-        if (!cancelled) setSearchResults(results.map((result) => result.page));
+        if (!cancelled) setSearchResults(results.map((result) => result.page).filter((page) => !isPageLocked?.(page.id)));
       }).catch(() => { if (!cancelled) setSearchResults([]); });
     }, 120);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [kind, query, pages]);
+  }, [isPageLocked, kind, query, pages]);
 
   useEffect(() => {
     setSelectedId((current) => current && rows.some((page) => page.id === current) ? current : rows[0]?.id ?? null);

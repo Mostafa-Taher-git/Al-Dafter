@@ -139,6 +139,31 @@ export function normalizeAssetReference(reference: string): string {
   try { return new URL(normalized.slice(1), document.baseURI).toString(); } catch { return normalized; }
 }
 
+/** Decode a `data:` URI inline without calling `fetch()` (which CSP `connect-src` blocks). */
+export function decodeDataUrlBytes(reference: string): { mime: string; size: number; bytes: Uint8Array } | null {
+  if (!reference.startsWith('data:')) return null;
+  const comma = reference.indexOf(',');
+  if (comma < 5) return null;
+  const header = reference.slice(5, comma);
+  const payload = reference.slice(comma + 1);
+  const isBase64 = /;base64$/i.test(header);
+  const mimeRaw = header.replace(/;base64$/i, '').split(';')[0]?.trim() || 'application/octet-stream';
+  try {
+    if (isBase64) {
+      const cleaned = payload.replace(/\s+/g, '');
+      const binary = atob(cleaned);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return { mime: mimeRaw, size: bytes.byteLength, bytes };
+    }
+    const decoded = decodeURIComponent(payload);
+    const bytes = new TextEncoder().encode(decoded);
+    return { mime: mimeRaw, size: bytes.byteLength, bytes };
+  } catch {
+    return null;
+  }
+}
+
 export async function loadAssetBytes(reference: string): Promise<{ mime: string; size: number; bytes: Uint8Array; partial?: boolean } | null> {
   if (!reference) return null;
   if (reference.startsWith('local:')) {
@@ -155,11 +180,16 @@ export async function loadAssetBytes(reference: string): Promise<{ mime: string;
       if (result) return result;
     }
     const dataUrl = await api.assets.resolve(id);
+    const inlineDecoded = decodeDataUrlBytes(dataUrl);
+    if (inlineDecoded) return inlineDecoded;
     const response = await fetch(dataUrl);
     const buffer = await response.arrayBuffer();
     return { mime: response.headers.get('content-type') || 'application/octet-stream', size: buffer.byteLength, bytes: new Uint8Array(buffer) };
   }
-  if (reference.startsWith('data:') || reference.startsWith('blob:')) {
+  if (reference.startsWith('data:')) {
+    return decodeDataUrlBytes(reference);
+  }
+  if (reference.startsWith('blob:')) {
     const response = await fetch(reference);
     const buffer = await response.arrayBuffer();
     return { mime: response.headers.get('content-type') || 'application/octet-stream', size: buffer.byteLength, bytes: new Uint8Array(buffer) };

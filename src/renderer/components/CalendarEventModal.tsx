@@ -8,7 +8,7 @@ import {
   ALERT_PRESETS, ALERT_STYLE_OPTIONS, BUILTIN_RINGTONES, CALENDAR_COLORS,
   SILENT_RINGTONE_ID, calendarColorHex, createDefaultCalendarDraft, formatAlertLabel,
   formatAlertStyleLabel, formatDateChip, formatFileSizeShort, formatRepeatLabel,
-  formatTimeDisplay, formatTimezoneSummary, getTimezoneOptions, localTimeZone,
+  formatTimezoneSummary, getTimezoneOptions, localTimeZone,
   resolveRingtoneName,
 } from '../../shared/calendar.js';
 import type {
@@ -129,7 +129,7 @@ export function CalendarEventModal({
       allDay: nextKind === 'reminder' ? false : current.allDay,
       endDate: nextKind === 'reminder' ? current.startDate : (current.endDate < current.startDate ? current.startDate : current.endDate),
       endTime: nextKind === 'reminder' ? undefined : (current.endTime || '09:00'),
-      alertStyle: nextKind === 'reminder' && current.alertStyle === 'notification' ? 'fullscreen_short' : current.alertStyle,
+      alertStyle: nextKind === 'reminder' && current.alertStyle === 'notification' ? 'fullscreen_long' : current.alertStyle,
       updatedAt: Date.now(),
     }));
   };
@@ -477,7 +477,6 @@ export function CalendarEventModal({
                         value={draft.startTime}
                         onChange={(event) => patch({ startTime: event.target.value || undefined })}
                       />
-                      <span className="cal-time-hint">{formatTimeDisplay(draft.startTime)}</span>
                       <button
                         type="button"
                         className="cal-clear-time-btn"

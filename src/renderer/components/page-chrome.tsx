@@ -133,9 +133,10 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export function Backlinks({ pageId, revision, onOpenPage, onError, isPageLocked }: {
+export function Backlinks({ pageId, revision, mode = 'popover', onOpenPage, onError, isPageLocked }: {
   pageId: string;
   revision: number;
+  mode?: 'popover' | 'expanded';
   onOpenPage: (id: string) => void;
   onError: (message: string) => void;
   isPageLocked?: (pageId: string) => boolean;
@@ -152,7 +153,23 @@ export function Backlinks({ pageId, revision, onOpenPage, onError, isPageLocked 
     }, 700);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [pageId, revision, onError]);
-  if (links.length === 0) return null;
+  const visibleLinks = links.filter((link) => !isPageLocked?.(link.page.id));
+  if (visibleLinks.length === 0) return null;
+  if (mode === 'expanded') {
+    return (
+      <div className="backlinks-expanded" aria-label="Backlinks">
+        <strong className="backlinks-expanded-title">{visibleLinks.length} backlink{visibleLinks.length === 1 ? '' : 's'}</strong>
+        <div className="backlinks-expanded-list">
+          {visibleLinks.map((link) => (
+            <button type="button" key={`${link.page.id}:${link.blockId}`} onClick={() => onOpenPage(link.page.id)}>
+              <PageIcon name={link.page.icon} size={15} />
+              <span><b dir="auto">{link.page.title || 'Untitled'}</b>{link.snippet && <small dir="auto">{link.snippet}</small>}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="backlinks-wrap">
       <WorkspacePopover
@@ -163,13 +180,13 @@ export function Backlinks({ pageId, revision, onOpenPage, onError, isPageLocked 
         ariaLabel="Backlinks"
         side="bottom"
         align="start"
-        trigger={<button type="button" className="backlinks-button" aria-expanded={open}>{links.length} backlink{links.length === 1 ? '' : 's'}</button>}
+        trigger={<button type="button" className="backlinks-button" aria-expanded={open}>{visibleLinks.length} backlink{visibleLinks.length === 1 ? '' : 's'}</button>}
       >
         <strong>Linked to this page</strong>
-        {links.map((link) => (
+        {visibleLinks.map((link) => (
           <button type="button" key={`${link.page.id}:${link.blockId}`} onClick={() => { setOpen(false); onOpenPage(link.page.id); }}>
             <PageIcon name={link.page.icon} size={16} />
-            <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{isPageLocked?.(link.page.id) ? 'Locked section — enter password to open' : link.snippet}</small></span>
+            <span><b dir="auto">{link.page.title || 'Untitled'}</b><small dir="auto">{link.snippet}</small></span>
           </button>
         ))}
       </WorkspacePopover>

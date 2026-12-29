@@ -866,8 +866,8 @@ export const documentFileSpec = createReactBlockSpec(
                       {isRemoteLink ? <ExternalLink size={13} /> : <Download size={13} />}
                       <span>{isRemoteLink ? 'Open link' : 'Download'}</span>
                     </button>
-                    <button type="button" className="icon-button" aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={closeFullscreen}>
-                      {isMobile ? <X size={18} /> : <Minimize2 size={17} />}
+                    <button type="button" className={isMobile ? 'icon-button doc-fullscreen-exit-btn' : 'doc-pill-btn doc-fullscreen-exit-btn'} aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={closeFullscreen}>
+                      {isMobile ? <X size={18} /> : <><Minimize2 size={14} /><span>Exit full screen</span></>}
                     </button>
                   </div>
                 </header>

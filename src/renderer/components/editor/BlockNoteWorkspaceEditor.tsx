@@ -25,6 +25,7 @@ import { EditorUIContext, useEditorUI } from './editor-context.js';
 import { WorkspaceDialog, WorkspacePopover } from '../RadixUI';
 import { useSubmenuIntent } from '../submenu-intent';
 import { IconPicker } from '../IconPicker';
+import { isUnicodeEmoji } from '../emoji-search';
 import { WorkspaceMoveToContent, WorkspaceMoveToPopover } from '../WorkspaceMoveToPopover';
 import { WorkspaceRenamePopover } from '../WorkspaceRenamePopover';
 import { PageIcon } from '../PageIcon';
@@ -33,7 +34,7 @@ import { CODE_BLOCK_LANGUAGE_LIST, codeLanguageLabel, normalizeCodeLanguage } fr
 import { loomEmbedUrl, videoEmbedUrl } from './embed-urls.js';
 import { PageOutlineRail } from './PageOutlineRail';
 import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
-import { useMobileViewport } from '../../viewport';
+import { shouldAutoFocusInput, useMobileViewport } from '../../viewport';
 import {
   AlignLeft, ArrowLeftRight, ArrowUpRight, Baseline, Bookmark, ChevronRight, Columns2, Columns3, Columns4, Copy,
   CornerUpRight, Download, FileCode2, FilePlus, Globe, Heading4, Link, Link2, List, ListTree, Maximize2,
@@ -44,7 +45,9 @@ import { EditorSlashMenu, type EditorSlashItem } from './SlashMenu';
 import { EditorFormattingToolbar } from './EditorFormattingToolbar';
 import { MobileEditorToolbar } from '../mobile/MobileEditorToolbar.js';
 import {
+  parseRichHtmlToBlocks,
   parseRichMarkdownToBlocks,
+  shouldUseRichHtmlPaste,
   shouldUseRichMarkdownPaste,
   type ParsedPasteBlock,
 } from './markdown-paste.js';
@@ -269,6 +272,13 @@ function useBlockNotePersistence(options: {
     for (const [index, entry] of entries.entries()) {
       let recordId = idMapRef.current.get(entry.id);
       if (!recordId && baselineRef.current.has(entry.id)) recordId = entry.id;
+      // If ProseMirror undo resurrects a block whose old vault record was already
+      // deleted, drop the stale mapping and treat it as a fresh insert so Ctrl+Z
+      // cleanly restores deleted blocks without throwing a missing-block error.
+      if (recordId && (deletedRef.current.has(recordId) || !baselineRef.current.has(recordId))) {
+        if (idMapRef.current.get(entry.id) === recordId) idMapRef.current.delete(entry.id);
+        recordId = undefined;
+      }
       const overrideDir = blockDirOverridesRef.current.get(entry.id)
         ?? (recordId ? blockDirOverridesRef.current.get(recordId) : undefined);
       if (!recordId) {
@@ -520,6 +530,9 @@ function useBlockNotePersistence(options: {
         for (const id of deletes) {
           deletedRef.current.add(id);
           baselineRef.current.delete(id);
+          for (const [bnId, mappedId] of idMapRef.current) {
+            if (mappedId === id) idMapRef.current.delete(bnId);
+          }
           await remove(id);
         }
         let insertFailed = false;
@@ -898,12 +911,14 @@ function CodeLanguageMenu({ editor }: { editor: AlDafterEditor }): React.ReactEl
  * generic BlockNote menu plumbing stays out of the way.
  */
 function BlockHandleMenu({
-  editor, blocks, pages, profileName, onDuplicate, onDelete, onComment, onListFormat, onError, onRefreshPages, onOpenPeek, onDuplicatePage,
+  editor, blocks, pages, profileName, marqueeSelectedIds = [], onClearMarquee, onDuplicate, onDelete, onComment, onListFormat, onError, onRefreshPages, onOpenPeek, onDuplicatePage,
 }: {
   editor: AlDafterEditor;
   blocks: BlockRecord[];
   pages: PageRecord[];
   profileName: string;
+  marqueeSelectedIds?: string[];
+  onClearMarquee?: () => void;
   onDuplicate?: (id: string) => Promise<void>;
   /** Duplicate the page linked by a page block; returns the new page id. */
   onDuplicatePage?: (id: string) => Promise<string | null>;
@@ -918,7 +933,7 @@ function BlockHandleMenu({
   const [open, setOpen] = useState(false);
   const [blockId, setBlockId] = useState<string | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'callout' | 'align' | 'listformat'; rect: DOMRect } | null>(null);
+  const [flyout, setFlyout] = useState<{ id: 'turn' | 'color' | 'callout' | 'align' | 'listformat' | 'displayas'; rect: DOMRect } | null>(null);
   // Standalone click-to-open "Move page to..." card (never opened on hover).
   const [moveDialog, setMoveDialog] = useState<{ anchor: DOMRect; targetIds: string[]; blockId: string | null; pageTargetId: string | null } | null>(null);
   const pendingMoveRef = useRef(false);
@@ -927,7 +942,18 @@ function BlockHandleMenu({
   const ui = useEditorUI();
   const [menuSide, setMenuSide] = useState<'left' | 'right'>('left');
   const selectedBlocks = (() => { try { return editor.getSelection()?.blocks ?? []; } catch { return []; } })();
-  const multiBlocks = selectedBlocks.length > 1 ? selectedBlocks : [];
+  const marqueeBlocks = useMemo(() => {
+    if (!blockId || marqueeSelectedIds.length < 2 || !marqueeSelectedIds.includes(blockId)) return [];
+    const found: AlDafterEditor['document'] = [];
+    for (const id of marqueeSelectedIds) {
+      try {
+        const b = editor.getBlock(id);
+        if (b) found.push(b);
+      } catch { /* ignore stale id */ }
+    }
+    return found.length > 1 ? found : [];
+  }, [blockId, editor, marqueeSelectedIds]);
+  const multiBlocks = marqueeBlocks.length > 1 ? marqueeBlocks : selectedBlocks.length > 1 ? selectedBlocks : [];
   const targetIds = multiBlocks.length > 1 ? multiBlocks.map((item) => item.id) : blockId ? [blockId] : [];
   const isMulti = multiBlocks.length > 1;
   const homogeneous = isMulti && multiBlocks.every((item) => item.type === multiBlocks[0]!.type);
@@ -971,14 +997,28 @@ function BlockHandleMenu({
   }, [editor]);
 
   // Highlight target block(s) while grip menu or standalone Move-to card is open.
+  // Opaque custom blocks (EX Table, Whiteboard, File, Embed, Bookmark, Callout)
+  // get a crisp ::after translucent overlay so the ENTIRE block highlights like Databases.
   const highlightIds = moveDialog ? moveDialog.targetIds : open ? targetIds : [];
   useEffect(() => {
     if (highlightIds.length === 0) return;
     const ids = highlightIds.map((id) => CSS.escape(id));
     const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
+    const overlaySelector = ids
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block`)
+      .join(', ');
+    const overlayAfter = ids
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block::after`)
+      .join(', ');
     const style = document.createElement('style');
     style.setAttribute('data-handle-highlight', 'true');
-    style.textContent = `${selector} { background: color-mix(in srgb, var(--blue) 14%, transparent); border-radius: 6px; }\n:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 9%); }`;
+    style.textContent = [
+      `${selector} { background: color-mix(in srgb, var(--blue) 14%, transparent); border-radius: 6px; }`,
+      `:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 9%); }`,
+      `${overlaySelector} { position: relative; }`,
+      `${overlayAfter} { content: ''; position: absolute; inset: 0; z-index: 20; border-radius: 6px; background: color-mix(in srgb, var(--blue) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 45%, transparent); pointer-events: none; }`,
+      `:root[data-theme='light'] ${overlayAfter} { background: rgb(35 131 226 / 10%); box-shadow: inset 0 0 0 1.5px rgb(35 131 226 / 38%); }`,
+    ].join('\n');
     document.head.appendChild(style);
     return () => style.remove();
   }, [highlightIds.join(',')]);
@@ -1069,18 +1109,46 @@ function BlockHandleMenu({
   };
   useEffect(() => {
     if (!mediaFullscreen) return;
-    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setMediaFullscreen(null); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setMediaFullscreen(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [mediaFullscreen]);
   const embedUrlValue = isEmbed && block ? String((block.props as Record<string, unknown>).url ?? '') : '';
+  // Extract an HTTP(S) URL for any link-bearing block (bookmark, embed, webMention, or link text)
+  // so users can freely convert display mode (URL <-> Mention <-> Bookmark <-> Embed) after pasting.
+  const linkDisplayTarget = useMemo<{ url: string; currentMode: 'url' | 'mention' | 'bookmark' | 'embed' } | null>(() => {
+    if (!block || isMulti) return null;
+    if (block.type === 'bookmark' && /^https?:\/\//i.test(bookmarkUrl)) return { url: bookmarkUrl, currentMode: 'bookmark' };
+    if (block.type === 'embed' && /^https?:\/\//i.test(embedUrlValue)) return { url: embedUrlValue, currentMode: 'embed' };
+    if (Array.isArray(block.content)) {
+      for (const item of block.content as Array<Record<string, unknown>>) {
+        if (item.type === 'webMention') {
+          const url = String(((item.props ?? {}) as Record<string, unknown>).url ?? '').trim();
+          if (/^https?:\/\//i.test(url)) return { url, currentMode: 'mention' };
+        }
+        if (item.type === 'link') {
+          const href = String(item.href ?? '').trim();
+          if (/^https?:\/\//i.test(href)) return { url: href, currentMode: 'url' };
+        }
+      }
+      const trimmedPlain = text.trim();
+      if (/^https?:\/\/\S+$/i.test(trimmedPlain)) return { url: trimmedPlain, currentMode: 'url' };
+    }
+    return null;
+  }, [block, bookmarkUrl, embedUrlValue, isMulti, text]);
   // Owner's Notion reference: video embeds expose Align, web embeds Full screen.
   const isVideoEmbed = isEmbed && Boolean(embedUrlValue) && (Boolean(parseYouTubeId(embedUrlValue)) || /vimeo\.com|loom\.com/i.test(embedUrlValue));
   const embedEvent = (name: string): void => { if (block) document.dispatchEvent(new CustomEvent(name, { detail: { blockId: block.id } })); };
   const flyoutNodesRef = useRef(new Map<string, HTMLDivElement | null>());
   const pageInNodeRef = useRef<HTMLDivElement | null>(null);
   const flyoutRefCallbacks = useMemo(() => {
-    const ids = ['turn', 'color', 'callout', 'align', 'listformat'] as const;
+    const ids = ['turn', 'color', 'callout', 'align', 'listformat', 'displayas'] as const;
     return Object.fromEntries(ids.map((id) => [
       id,
       (node: HTMLDivElement | null) => {
@@ -1097,9 +1165,10 @@ function BlockHandleMenu({
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
     }
+    onClearMarquee?.();
     close();
   };
-  const flyoutIntent = useSubmenuIntent<'turn' | 'color' | 'callout' | 'align' | 'listformat'>({
+  const flyoutIntent = useSubmenuIntent<'turn' | 'color' | 'callout' | 'align' | 'listformat' | 'displayas'>({
     activeId: flyout?.id ?? null,
     getSubmenuElement: () => (flyout ? flyoutNodesRef.current.get(flyout.id) ?? null : null),
     onOpen: (id, triggerEl) => {
@@ -1350,9 +1419,14 @@ function BlockHandleMenu({
           </button>
         )}
         {caps.canRenameExTable && (
-          <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { embedEvent('al-dafter:ex-table-rename'); close(); }}>
-            <span className="ws-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span>
-          </button>
+          <>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { embedEvent('al-dafter:ex-table-rename'); close(); }}>
+              <span className="ws-block-menu-glyph" aria-hidden="true"><Pencil size={13} /></span><span>Rename</span>
+            </button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { embedEvent('al-dafter:ex-table-edit-icon'); close(); }}>
+              <span className="ws-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span>
+            </button>
+          </>
         )}
         {caps.canToggleSourcePreview && block && (
           <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => {
@@ -1443,6 +1517,11 @@ function BlockHandleMenu({
         )}
         {isEmbed && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { if (embedUrlValue) void api.openExternal(embedUrlValue); close(); }}><span className="ws-block-menu-glyph" aria-hidden="true"><ArrowUpRight size={13} /></span><span>Open in browser</span></button>}
         {isEmbed && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { if (embedUrlValue) void navigator.clipboard.writeText(embedUrlValue); close(); }}><span className="ws-block-menu-glyph" aria-hidden="true"><Link2 size={13} /></span><span>Copy link to original</span></button>}
+        {linkDisplayTarget && (
+          <button type="button" role="menuitem" className="ws-block-menu-item" data-submenu-trigger="displayas" aria-expanded={flyout?.id === 'displayas'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('displayas', event)} onClick={(event) => flyoutIntent.openImmediately('displayas', event.currentTarget)}>
+            <span className="ws-block-menu-glyph" aria-hidden="true"><Globe size={13} /></span><span>Display as</span><ChevronRight size={13} className="ws-block-menu-chevron" />
+          </button>
+        )}
         {listFormatOptions.length > 0 && (!isMulti || homogeneous) && (
           <button type="button" role="menuitem" className="ws-block-menu-item" data-submenu-trigger="listformat" aria-expanded={flyout?.id === 'listformat'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('listformat', event)} onClick={(event) => flyoutIntent.openImmediately('listformat', event.currentTarget)}>
             <span className="ws-block-menu-glyph" aria-hidden="true"><List size={13} /></span><span>List format</span><ChevronRight size={13} className="ws-block-menu-chevron" />
@@ -1515,7 +1594,7 @@ function BlockHandleMenu({
         {mediaField && (
           <div className="ws-media-field">
             <input
-              autoFocus
+              autoFocus={shouldAutoFocusInput()}
               value={mediaField.value}
               aria-label={mediaField.field === 'caption' ? 'Media caption' : 'Media name'}
               onChange={(event) => setMediaField({ ...mediaField, value: event.target.value })}
@@ -1816,6 +1895,47 @@ function BlockHandleMenu({
         ))}
       </WorkspacePopover>
 
+      <WorkspacePopover
+        open={flyout?.id === 'displayas'}
+        onOpenChange={(next) => { if (!next) setFlyout((current) => current?.id === 'displayas' ? null : current); }}
+        anchor={flyout?.id === 'displayas' ? rectAnchor(flyout.rect) : null}
+        contentRef={flyoutRefCallbacks.displayas}
+        className="bn-drag-handle-submenu ws-block-flyout ws-displayas-flyout"
+        role="group"
+        ariaLabel="Display link as"
+        side="right"
+        align="start"
+        avoidCollisions={false}
+        onMouseEnter={flyoutIntent.onSubmenuMouseEnter}
+        onMouseLeave={flyoutIntent.onSubmenuMouseLeave}
+        onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        {linkDisplayTarget && block && ([
+          { mode: 'url' as const, label: 'URL' },
+          { mode: 'mention' as const, label: 'Mention' },
+          { mode: 'bookmark' as const, label: 'Bookmark' },
+          { mode: 'embed' as const, label: 'Embed' },
+        ]).map((opt) => (
+          <button
+            type="button"
+            role="menuitem"
+            key={opt.mode}
+            className="ws-block-menu-item"
+            aria-current={linkDisplayTarget.currentMode === opt.mode ? 'true' : undefined}
+            onClick={() => {
+              document.dispatchEvent(new CustomEvent('al-dafter:convert-link-display', {
+                detail: { blockId: block.id, url: linkDisplayTarget.url, mode: opt.mode },
+              }));
+              close();
+            }}
+          >
+            <span className="ws-turn-check" aria-hidden="true">{linkDisplayTarget.currentMode === opt.mode ? '✓' : ''}</span>
+            <span>{opt.label}</span>
+          </button>
+        ))}
+      </WorkspacePopover>
+
       <WorkspaceMoveToPopover
         open={Boolean(moveDialog)}
         onOpenChange={(next) => { if (!next) setMoveDialog(null); }}
@@ -1889,8 +2009,8 @@ function BlockHandleMenu({
         }}
       />
       {mediaFullscreen && (
-        <div className="embed-fullscreen-overlay" role="dialog" aria-label="Media full screen" onClick={() => setMediaFullscreen(null)}>
-          <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" onClick={() => setMediaFullscreen(null)}>✕</button>
+        <div className="embed-fullscreen-overlay" role="dialog" aria-modal="true" aria-label="Media full screen" onClick={() => setMediaFullscreen(null)}>
+          <button type="button" className="embed-fullscreen-close" aria-label="Exit full screen" onClick={(event) => { event.stopPropagation(); setMediaFullscreen(null); }}>✕ Exit</button>
           {mediaFullscreen.kind === 'image'
             ? <img className="media-fullscreen-content" src={mediaFullscreen.url} alt="" onClick={(event) => event.stopPropagation()} />
             : <video className="media-fullscreen-content" controls autoPlay src={mediaFullscreen.url} onClick={(event) => event.stopPropagation()} />}
@@ -2035,6 +2155,18 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         return true;
       }
 
+      // Route explicit Notion clipboard HTML through our faithful Notion/rich HTML
+      // block parser so headings, callouts, toggles, checklists, tables, and nested
+      // lists never flatten into plain text or lose structure.
+      const isExplicitNotionHtml = /data-block-id|notion-page-content|notion-selectable/i.test(htmlText);
+      if (isExplicitNotionHtml) {
+        const parsedHtml = parseRichHtmlToBlocks(htmlText);
+        if (parsedHtml.blocks.length > 0) {
+          insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsedHtml.blocks);
+          return true;
+        }
+      }
+
       // Route Obsidian / multi-line Markdown through our crash-proof Obsidian parser
       // (supports frontmatter, callouts, ==highlight==, [[wikilinks]], mermaid, math, tables, and any code fence language).
       const candidateMarkdown = markdownText || plainText;
@@ -2047,6 +2179,17 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           }
         } catch {
           // Fall back cleanly below rather than silently swallowing the paste.
+        }
+      }
+
+      // Route structured multi-block HTML (headings, callouts, toggles, lists, tables,
+      // blockquotes, code blocks) so pasting H1/lists into a non-empty paragraph creates
+      // real structured blocks instead of flattening into inline text.
+      if (shouldUseRichHtmlPaste(htmlText)) {
+        const parsedHtml = parseRichHtmlToBlocks(htmlText);
+        if (parsedHtml.blocks.length > 0) {
+          insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsedHtml.blocks);
+          return true;
         }
       }
 
@@ -2076,6 +2219,55 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     editor, pageId, blocks, locked, blockDirOverridesRef,
     onDirtyChange, onSaveBlock, onInsert, onInsertBatch, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+
+  // Delegate Topbar Undo/Redo buttons directly to BlockNote's native ProseMirror
+  // history stack and keep Topbar disabled states in sync with ProseMirror depth.
+  const emitHistoryState = useCallback((): void => {
+    let canUndo = false;
+    let canRedo = false;
+    try {
+      const state = editor.prosemirrorState ?? editor.prosemirrorView?.state;
+      const yUndoExt = editor.getExtension('yUndo' as never) as {
+        undoCommand?: (s: unknown) => boolean;
+        redoCommand?: (s: unknown) => boolean;
+      } | undefined;
+      const histExt = editor.getExtension('history' as never) as {
+        undoCommand?: (s: unknown) => boolean;
+        redoCommand?: (s: unknown) => boolean;
+      } | undefined;
+      const activeHist = yUndoExt ?? histExt;
+      if (state && activeHist?.undoCommand && activeHist?.redoCommand) {
+        canUndo = Boolean(activeHist.undoCommand(state));
+        canRedo = Boolean(activeHist.redoCommand(state));
+      }
+    } catch { /* editor unmounting */ }
+    document.dispatchEvent(new CustomEvent('al-dafter:editor-history-state', { detail: { canUndo, canRedo } }));
+  }, [editor]);
+
+  useEffect(() => {
+    emitHistoryState();
+    const unsubscribe = editor.onChange(() => { emitHistoryState(); });
+    const onUndo = (): void => {
+      if (locked) return;
+      editor.undo();
+      scheduleSave();
+      emitHistoryState();
+    };
+    const onRedo = (): void => {
+      if (locked) return;
+      editor.redo();
+      scheduleSave();
+      emitHistoryState();
+    };
+    document.addEventListener('al-dafter:editor-undo', onUndo);
+    document.addEventListener('al-dafter:editor-redo', onRedo);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('al-dafter:editor-undo', onUndo);
+      document.removeEventListener('al-dafter:editor-redo', onRedo);
+      document.dispatchEvent(new CustomEvent('al-dafter:editor-history-state', { detail: { canUndo: false, canRedo: false } }));
+    };
+  }, [editor, emitHistoryState, locked, pageId, scheduleSave]);
 
   // Receive multi-line Obsidian Markdown pasted while focus was on an empty page title.
   useEffect(() => {
@@ -2501,30 +2693,36 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     return () => document.removeEventListener('paste', onPaste, true);
   }, [editor]);
 
-  const applyPasteAs = useCallback((option: 'mention' | 'embed' | 'bookmark' | 'url'): void => {
-    if (!pasteMenu) return;
-    const menu = pasteMenu;
-    setPasteMenu(null);
+  const convertLinkBlockDisplay = useCallback((
+    targetBlockId: string,
+    url: string,
+    option: 'mention' | 'embed' | 'bookmark' | 'url',
+    cachedPreview: LinkPreview | null = null,
+  ): void => {
+    if (!targetBlockId || !/^https?:\/\//i.test(url)) return;
     void (async () => {
-      const preview = pastePreview ?? await api.linkPreview(menu.url).catch(() => null);
+      const target = editor.getBlock(targetBlockId);
+      if (!target) return;
+      const preview = cachedPreview ?? await api.linkPreview(url).catch(() => null);
       let site = preview?.site ?? '';
       if (!site) {
-        try { site = new URL(menu.url).hostname.replace(/^www\./, ''); } catch { site = menu.url; }
+        try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { site = url; }
       }
-      const replaceBlock = (block: Record<string, unknown>): void => {
-        try { editor.updateBlock(menu.blockId, block as never); }
+      const replaceBlock = (nextBlock: Record<string, unknown>): void => {
+        try { editor.updateBlock(targetBlockId, nextBlock as never); }
         catch {
-          editor.insertBlocks([block] as never, menu.blockId, 'after');
-          editor.removeBlocks([menu.blockId]);
+          editor.insertBlocks([nextBlock] as never, targetBlockId, 'after');
+          editor.removeBlocks([targetBlockId]);
         }
       };
       if (option === 'mention') {
-        editor.updateBlock(menu.blockId, {
+        replaceBlock({
+          type: 'paragraph',
           content: [{
             type: 'webMention',
             props: {
-              url: menu.url,
-              title: preview?.title ?? menu.url,
+              url,
+              title: preview?.title ?? url,
               site,
               author: preview?.author ?? '',
               icon: preview?.icon ?? '',
@@ -2532,18 +2730,151 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
               provider: preview?.provider ?? 'web',
             },
           }],
-        } as never);
+        });
       } else if (option === 'embed') {
-        replaceBlock({ type: 'embed', props: { url: menu.url } });
+        replaceBlock({ type: 'embed', props: { url } });
       } else if (option === 'bookmark') {
-        replaceBlock({ type: 'bookmark', props: { url: menu.url, title: preview?.title ?? '', description: preview?.description ?? '', image: preview?.image ?? '' } });
+        replaceBlock({
+          type: 'bookmark',
+          props: {
+            url,
+            title: preview?.title ?? '',
+            description: preview?.description ?? '',
+            image: preview?.image ?? '',
+          },
+        });
       } else {
-        editor.updateBlock(menu.blockId, {
-          content: [{ type: 'link', href: menu.url, content: [{ type: 'text', text: menu.url, styles: {} }] }],
-        } as never);
+        replaceBlock({
+          type: 'paragraph',
+          content: [{ type: 'link', href: url, content: [{ type: 'text', text: url, styles: {} }] }],
+        });
       }
     })();
-  }, [editor, pasteMenu, pastePreview]);
+  }, [editor]);
+
+  const applyPasteAs = useCallback((option: 'mention' | 'embed' | 'bookmark' | 'url'): void => {
+    if (!pasteMenu) return;
+    const menu = pasteMenu;
+    setPasteMenu(null);
+    convertLinkBlockDisplay(menu.blockId, menu.url, option, pastePreview);
+  }, [convertLinkBlockDisplay, pasteMenu, pastePreview]);
+
+  // Listen for post-paste "Display as" conversions (from grip menu, context menu,
+  // bookmark/embed hover controls) and live inlinePage removals on database drop.
+  useEffect(() => {
+    const onConvertLink = (event: Event): void => {
+      const detail = (event as CustomEvent<{ blockId?: string; url?: string; mode?: 'mention' | 'embed' | 'bookmark' | 'url' }>).detail;
+      if (!detail?.blockId || !detail.url || !detail.mode || locked) return;
+      convertLinkBlockDisplay(detail.blockId, detail.url, detail.mode);
+    };
+    const onRemoveBlock = (event: Event): void => {
+      const detail = (event as CustomEvent<{ blockId?: string }>).detail;
+      if (!detail?.blockId || locked) return;
+      try {
+        if (editor.getBlock(detail.blockId)) editor.removeBlocks([detail.blockId]);
+      } catch { /* block not on this page */ }
+    };
+    document.addEventListener('al-dafter:convert-link-display', onConvertLink);
+    document.addEventListener('al-dafter:remove-editor-block', onRemoveBlock);
+    return () => {
+      document.removeEventListener('al-dafter:convert-link-display', onConvertLink);
+      document.removeEventListener('al-dafter:remove-editor-block', onRemoveBlock);
+    };
+  }, [convertLinkBlockDisplay, editor, locked]);
+
+  // Notion-style marquee / rubber-band multi-block selection state, highlight, and keyboard actions.
+  const [marqueeSelectedIds, setMarqueeSelectedIds] = useState<string[]>([]);
+  useEffect(() => { setMarqueeSelectedIds([]); }, [pageId]);
+
+  useEffect(() => {
+    const onMarquee = (event: Event): void => {
+      const detail = (event as CustomEvent<{ pageId?: string; blockIds?: string[] }>).detail;
+      if (!detail || detail.pageId !== pageId) return;
+      setMarqueeSelectedIds(Array.isArray(detail.blockIds) ? detail.blockIds : []);
+    };
+    document.addEventListener('al-dafter:marquee-select', onMarquee);
+    return () => document.removeEventListener('al-dafter:marquee-select', onMarquee);
+  }, [pageId]);
+
+  useEffect(() => {
+    if (marqueeSelectedIds.length === 0) return;
+    const ids = marqueeSelectedIds.map((id) => CSS.escape(id));
+    const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
+    const overlaySelector = ids
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block`)
+      .join(', ');
+    const overlayAfter = ids
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block::after`)
+      .join(', ');
+    const style = document.createElement('style');
+    style.setAttribute('data-marquee-highlight', 'true');
+    style.textContent = [
+      `${selector} { background: color-mix(in srgb, var(--blue) 14%, transparent); border-radius: 6px; }`,
+      `:root[data-theme='light'] ${selector} { background: rgb(35 131 226 / 9%); }`,
+      `${overlaySelector} { position: relative; }`,
+      `${overlayAfter} { content: ''; position: absolute; inset: 0; z-index: 20; border-radius: 6px; background: color-mix(in srgb, var(--blue) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 45%, transparent); pointer-events: none; }`,
+      `:root[data-theme='light'] ${overlayAfter} { background: rgb(35 131 226 / 10%); box-shadow: inset 0 0 0 1.5px rgb(35 131 226 / 38%); }`,
+    ].join('\n');
+    document.head.appendChild(style);
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select')) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMarqueeSelectedIds([]);
+        return;
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && !locked) {
+        event.preventDefault();
+        event.stopPropagation();
+        const valid = marqueeSelectedIds.filter((id) => { try { return Boolean(editor.getBlock(id)); } catch { return false; } });
+        if (valid.length > 0) editor.removeBlocks(valid);
+        setMarqueeSelectedIds([]);
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+        const lines: string[] = [];
+        for (const id of marqueeSelectedIds) {
+          try {
+            const b = editor.getBlock(id);
+            if (b) lines.push(inlinePlainText(b.content));
+          } catch { /* ignore */ }
+        }
+        const joined = lines.filter(Boolean).join('\n');
+        if (joined) {
+          event.preventDefault();
+          void navigator.clipboard.writeText(joined).catch(() => undefined);
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd' && !locked) {
+        event.preventDefault();
+        event.stopPropagation();
+        const copies = marqueeSelectedIds
+          .map((id) => { try { return editor.getBlock(id); } catch { return null; } })
+          .filter((b): b is NonNullable<typeof b> => Boolean(b))
+          .map((b) => ({ type: b.type, props: { ...b.props }, content: b.content, children: b.children }));
+        const lastId = marqueeSelectedIds[marqueeSelectedIds.length - 1];
+        if (copies.length > 0 && lastId) {
+          editor.insertBlocks(copies as never, lastId, 'after');
+        }
+        setMarqueeSelectedIds([]);
+      }
+    };
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-test="dragHandle"], .bn-side-menu, .ws-block-menu, .ws-block-flyout, .ws-move-popover')) return;
+      setMarqueeSelectedIds([]);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      style.remove();
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [editor, locked, marqueeSelectedIds]);
 
   const pasteIndexRef = useRef(pasteIndex);
   pasteIndexRef.current = pasteIndex;
@@ -2580,7 +2911,23 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const [linkRequest, setLinkRequest] = useState<{ range: Range; text: string } | null>(null);
   const [pagePicker, setPagePicker] = useState<null | { mode: 'link' | 'mention' }>(null);
   const [pagePickerQuery, setPagePickerQuery] = useState('');
-  const [emojiPicker, setEmojiPicker] = useState(false);
+  const [inlineIconPicker, setInlineIconPicker] = useState<{ tab: 'emoji' | 'icons'; anchor: { getBoundingClientRect: () => DOMRect } | null } | null>(null);
+  const openInlineIconPicker = useCallback((tab: 'emoji' | 'icons'): void => {
+    let rect: DOMRect | null = null;
+    try {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const candidate = sel.getRangeAt(0).getBoundingClientRect();
+        if (candidate.width > 0 || candidate.height > 0 || candidate.top > 0 || candidate.left > 0) rect = candidate;
+      }
+    } catch { /* fall back to workspace rect */ }
+    if (!rect && workspaceRef.current) {
+      const box = workspaceRef.current.getBoundingClientRect();
+      rect = new DOMRect(box.left + 24, Math.max(90, Math.min(box.top + 48, window.innerHeight * 0.4)), 1, 20);
+    }
+    const anchor = rect ? { getBoundingClientRect: () => rect! } : null;
+    setInlineIconPicker({ tab, anchor });
+  }, []);
   const pagePickerInputRef = useRef<HTMLInputElement>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const linkInputRef = useRef<HTMLInputElement>(null);
@@ -2845,9 +3192,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       item('Whiteboard', 'Advanced blocks', <PenTool size={16} />, () => insert({ type: 'whiteboard', props: { data: '{"elements":[]}' } }), { aliases: ['canvas', 'draw', 'sketch'], caption: 'Draw on a transparent, resizable canvas.' }),
       item('Breadcrumb', 'Advanced blocks', <Milestone size={16} />, () => insert({ type: 'breadcrumb' }), { aliases: ['path', 'parents'], caption: 'Show this page’s place in the hierarchy.' }),
       item('Synced block', 'Advanced blocks', <RefreshCw size={16} />, () => {
-        insert({ type: 'syncedBlock', props: { syncOriginal: true } });
-        const created = editor.getTextCursorPosition().block;
-        if (created.type === 'syncedBlock' && !created.props.syncSourceId) editor.updateBlock(created, { props: { syncSourceId: created.id } });
+        insert({ type: 'syncedBlock', props: { syncOriginal: true, syncSourceId: '' } });
       }, { aliases: ['synced', 'mirror', 'reuse'], caption: 'Reuse the same content in many places.' }),
       ...[1, 2, 3, 4].map((level) => item(`Toggle heading ${level}`, 'Advanced blocks', glyph(`H${level}›`), () => replace({ type: 'toggle', props: { headingLevel: level } }), { aliases: [`toggle heading ${level}`, `collapsible heading ${level}`], shortcut: `${'#'.repeat(level)} >`, caption: `A collapsible heading, level ${level}.` })),
       ...[2, 3, 4, 5].map((count) => item(`${count} columns`, 'Advanced blocks', <Columns3 size={16} />, () => insert(columnBlock(count)), { aliases: [`${count} column`, 'columns', 'layout'], ...(count === 2 ? { shortcut: 'Alt+Shift+L' } : {}), caption: `Arrange content in ${count} side-by-side columns.` })),
@@ -2858,7 +3203,8 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     const inline: EditorSlashItem[] = [
       item('Mention a page', 'Inline', glyph('@'), () => setPagePicker({ mode: 'mention' }), { aliases: ['mention', 'person', 'user', 'tag'], caption: 'Mention an existing page inline.' }),
       item('Date or reminder', 'Inline', glyph('📅'), () => { editor.insertInlineContent([{ type: 'dateReminder', props: { date: today, label: '', reminder: '' } }] as never); close(); }, { aliases: ['date', 'reminder', 'calendar'], caption: 'Insert a date chip with an optional reminder.' }),
-      item('Emoji', 'Inline', glyph('🙂'), () => setEmojiPicker(true), { aliases: ['smiley', 'icon'], caption: 'Insert an emoji at the cursor.' }),
+      item('Emoji', 'Inline', glyph('🙂'), () => openInlineIconPicker('emoji'), { aliases: ['smiley', 'reaction'], caption: 'Insert an emoji or custom emoji at the cursor.' }),
+      item('Icon', 'Inline', <Smile size={16} />, () => openInlineIconPicker('icons'), { aliases: ['icon', 'symbol', 'vector', 'emoji', 'custom icon'], caption: 'Insert a workspace icon, emoji, or uploaded image inline.' }),
       item('Inline equation', 'Inline', glyph('∑'), () => { editor.insertInlineContent([{ type: 'inlineEquation', props: { expression: 'x^2' } }] as never); close(); }, { aliases: ['math', 'latex', 'formula'], caption: 'Insert an inline KaTeX formula.' }),
     ];
 
@@ -3033,7 +3379,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           <FormattingToolbarController formattingToolbar={EditorFormattingToolbar} />
           <SideMenuController sideMenu={sideMenu} floatingUIOptions={sideMenuFloatingOptions as never} />
           {!mobileViewport && (
-            <BlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
+            <BlockHandleMenu editor={editor} blocks={blocks} pages={pages} profileName={profileName ?? 'Local user'} marqueeSelectedIds={marqueeSelectedIds} onClearMarquee={() => setMarqueeSelectedIds([])} onDuplicate={onDuplicateBlock} onDelete={onDeleteBlock} onComment={onComment} onListFormat={applyListFormatOptimistic} onError={onError} onRefreshPages={onRefreshPages} onOpenPeek={onOpenPeek} onDuplicatePage={onDuplicatePage} />
           )}
           <CodeLanguageMenu editor={editor} />
           {!mobileViewport && (
@@ -3087,7 +3433,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           className="link-dialog"
           ariaLabel="Add link"
           title="Add link"
-          initialFocusRef={linkInputRef}
+          initialFocusRef={shouldAutoFocusInput() ? linkInputRef : undefined}
         >
           <div className="link-dialog-body">
             <label htmlFor="blocknote-link-url">Page link URL</label>
@@ -3114,7 +3460,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
           className="page-picker-dialog"
           ariaLabel={pagePicker?.mode === 'mention' ? 'Mention a page' : 'Link to page'}
           title={pagePicker?.mode === 'mention' ? 'Mention a page' : 'Link to page'}
-          initialFocusRef={pagePickerInputRef}
+          initialFocusRef={shouldAutoFocusInput() ? pagePickerInputRef : undefined}
         >
           <div className="page-picker-body">
             <input
@@ -3126,7 +3472,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
             />
             <div className="page-picker-list" role="listbox" aria-label="Pages">
               {pages
-                .filter((page) => !page.trashedAt && (page.title || 'Untitled').toLowerCase().includes(pagePickerQuery.trim().toLowerCase()))
+                .filter((page) => !page.trashedAt && !page.hiddenInTree && !isPageLocked?.(page.id) && (page.title || 'Untitled').toLowerCase().includes(pagePickerQuery.trim().toLowerCase()))
                 .slice(0, 50)
                 .map((page) => (
                   <button
@@ -3147,22 +3493,26 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
             </div>
           </div>
         </WorkspaceDialog>
-        <WorkspaceDialog
-          open={emojiPicker}
-          onOpenChange={setEmojiPicker}
-          className="emoji-picker-dialog"
-          ariaLabel="Insert an emoji"
-          title="Insert an emoji"
-        >
-          <div className="emoji-picker-grid" role="listbox" aria-label="Emoji">
-            {['😀', '😄', '😉', '😍', '🤔', '🎉', '🔥', '✨', '💡', '✅', '⚠️', '❌', '❤️', '👍', '👎', '🙌', '🚀', '📌', '📚', '🎯', '⏰', '📝', '💬', '🌟', '☕', '🎨', '🧠', '💾', '🔗', '📅'].map((emoji) => (
-              <button type="button" key={emoji} role="option" aria-selected={false} onClick={() => {
-                editor.insertInlineContent([{ type: 'text', text: emoji, styles: {} }] as never);
-                setEmojiPicker(false);
-              }}>{emoji}</button>
-            ))}
-          </div>
-        </WorkspaceDialog>
+        {inlineIconPicker && (
+          <IconPicker
+            value=""
+            anchor={inlineIconPicker.anchor}
+            initialTab={inlineIconPicker.tab}
+            showRemove={false}
+            ariaLabel={inlineIconPicker.tab === 'icons' ? 'Insert an icon' : 'Insert an emoji'}
+            onSelect={(picked) => {
+              if (isUnicodeEmoji(picked)) {
+                editor.insertInlineContent([{ type: 'text', text: picked, styles: {} }] as never);
+              } else {
+                editor.insertInlineContent([{ type: 'inlineIcon', props: { icon: picked } }] as never);
+              }
+              setInlineIconPicker(null);
+            }}
+            onRemove={() => setInlineIconPicker(null)}
+            onClose={() => setInlineIconPicker(null)}
+            onError={onError}
+          />
+        )}
       </div>
     </EditorUIContext.Provider>
   );

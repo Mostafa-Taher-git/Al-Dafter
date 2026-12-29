@@ -400,7 +400,7 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
         }
         const element = item as Record<string, unknown>;
         const type = element.type;
-        const validType = type === 'pen' || type === 'rect' || type === 'ellipse' || type === 'arrow' || type === 'text' || type === 'sticky';
+        const validType = type === 'pen' || type === 'rect' || type === 'ellipse' || type === 'line' || type === 'arrow' || type === 'text' || type === 'sticky';
         const validNumbers = [element.x, element.y, element.width, element.height].every((number) => typeof number === 'number' && Number.isFinite(number));
         if (!validType || !validNumbers || typeof element.id !== 'string' || !element.id) {
           if (strict) throw new VaultError('validation', 'Whiteboard element shape is invalid.');

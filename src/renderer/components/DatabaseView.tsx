@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, ArrowLeft, Check, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
+  ArrowDownUp, ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Copy, CornerDownRight, Eye, EyeOff, FileText, Filter, GripVertical, Link2, List,
   Download, Lock, LockOpen, Maximize2, MoreHorizontal, PanelRightOpen, Pencil, Plus, Search, SlidersHorizontal, Smile, Star, Trash2, Upload, X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -40,6 +40,7 @@ import { ViewSettingsPanel } from './database/ViewSettingsPanel';
 import { applyCardOrder, buildBoardColumns, groupAssignmentFor, reorderDatabaseColumns } from './database/database-dnd';
 import { csvRowToCells, parseCsvRows, resolveCsvMergePlan } from './database/database-csv';
 import { galleryPreviewLines, type GalleryPreviewLine } from './database/gallery-preview';
+import { endPageDrag, hasPageDrag, readPageDrag, type PageDragPayload } from '../page-drag';
 
 interface Props {
   databaseId: string;
@@ -111,6 +112,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [viewMenuFor, setViewMenuFor] = useState<string | null>(null);
   const [viewMenuAnchor, setViewMenuAnchor] = useState<HTMLElement | null>(null);
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [pageDropActive, setPageDropActive] = useState(false);
   const [viewDisplayOpen, setViewDisplayOpen] = useState(false);
   const [cardMenuAnchor, setCardMenuAnchor] = useState<HTMLElement | null>(null);
   const [dependencyMenuAnchor, setDependencyMenuAnchor] = useState<HTMLElement | null>(null);
@@ -254,6 +256,29 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         ...(titleColumn ? { [titleColumn.id]: extraCells?.[titleColumn.id] ?? template?.cells[titleColumn.id] ?? 'Untitled' } : {}),
         ...(statusColumn && status ? { [statusColumn.id]: status } : {}),
       }, { icon: '📄' });
+      await load(true);
+      await onChanged();
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const attachDroppedPage = async (payload: PageDragPayload, extraCells?: Record<string, CellValue>): Promise<void> => {
+    if (!detail) return;
+    if (payload.pageId === detail.database.pageId) return;
+    if (onRequireUnlockPage?.(
+      payload.pageId,
+      () => { void attachDroppedPage(payload, extraCells); },
+      'Enter the section password before moving this page into a database.',
+    )) {
+      return;
+    }
+    try {
+      await api.databaseRows.attachPage(databaseId, payload.pageId, extraCells);
+      if (payload.source === 'editor' && payload.sourceBlockId) {
+        document.dispatchEvent(new CustomEvent('al-dafter:remove-editor-block', { detail: { blockId: payload.sourceBlockId } }));
+        await api.blocks.delete(payload.sourceBlockId).catch(() => undefined);
+      }
       await load(true);
       await onChanged();
     } catch (error) {
@@ -897,7 +922,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     setDuplicateMenuOpen(false);
     if (detail?.database.pageId) {
       void api.pages.list(false)
-        .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId)))
+        .then((pages) => setMoveTargets(pages.filter((page) => !page.trashedAt && page.id !== detail.database.pageId && !isPageLocked?.(page.id))))
         .catch(() => setMoveTargets([]));
     }
     window.requestAnimationFrame(() => setMoveMenuOpen(true));
@@ -1481,6 +1506,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const viewTypeLabels: Record<string, string> = { table: 'Table', board: 'Board', gallery: 'Gallery', list: 'List', calendar: 'Calendar', timeline: 'Timeline', feed: 'Feed' };
   const activeViewLabel = activeViewForMenu?.name || viewTypeLabels[activeViewForMenu?.type ?? database.viewType] || 'Table';
   const titleMenuFromGutter = titleMenuAnchorEl === gutterGripRef.current;
+  const isCompactTitleMenu = embedded && !titleMenuFromGutter;
   const titleMenuSide = (() => {
     if (!titleMenuFromGutter || !titleMenuAnchorEl) return 'bottom' as const;
     const rect = titleMenuAnchorEl.getBoundingClientRect();
@@ -1488,6 +1514,11 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     if (isRtl) return window.innerWidth - rect.right >= 265 ? 'right' as const : 'left' as const;
     return rect.left >= 260 ? 'left' as const : 'right' as const;
   })();
+  const openIconPickerFromTitleMenu = (): void => {
+    pendingMoveRef.current = true;
+    closeTitleMenu();
+    window.requestAnimationFrame(() => setIconMenuOpen(true));
+  };
   const titleMenu = (
     <div className="database-title-menu-wrap">
       <button
@@ -1505,7 +1536,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       <WorkspacePopover
         open={titleMenuOpen}
         onOpenChange={handleTitleMenuOpen}
-        className="ws-block-menu database-popover database-title-menu"
+        className={`ws-block-menu database-popover database-title-menu${isCompactTitleMenu ? ' is-compact-title-menu' : ''}`}
         role="menu"
         ariaLabel="Database title menu"
         anchor={titleMenuAnchorEl ?? titleMenuButtonRef.current ?? undefined}
@@ -1513,8 +1544,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         align="start"
         sideOffset={6}
         mobileSheet
-        onMouseMove={titleFlyoutIntent.onMenuMouseMove}
-        onMouseLeave={titleFlyoutIntent.onMenuMouseLeave}
+        onMouseMove={isCompactTitleMenu ? undefined : titleFlyoutIntent.onMenuMouseMove}
+        onMouseLeave={isCompactTitleMenu ? undefined : titleFlyoutIntent.onMenuMouseLeave}
         onCloseAutoFocus={(event) => {
           if (pendingMoveRef.current) {
             event.preventDefault();
@@ -1527,62 +1558,74 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         }}
         onFocusOutside={(event) => { if (duplicateMenuOpen) event.preventDefault(); }}
       >
-        <div className="ws-block-menu-type database-title-menu-type">Database · {activeViewLabel}</div>
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={turnDatabaseIntoPage}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Turn into page</span></button>
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); setIconMenuOpen(true); }}><span className="ws-block-menu-glyph"><Smile size={14} /></span><span>Edit icon</span></button>
-        {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleHostFavorite}><span className="ws-block-menu-glyph"><Star size={14} /></span><span>{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>}
-        {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleHostLock}><span className="ws-block-menu-glyph">{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}</span><span>{hostPageState?.locked ? 'Unlock' : 'Lock'}</span></button>}
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><Pencil size={14} /></span><span>Rename</span></button>
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><span className="ws-block-menu-glyph"><Upload size={14} /></span><span>Merge with CSV</span></button>
-        <div className="prop-menu-divider" />
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><span className="ws-block-menu-glyph"><Maximize2 size={14} /></span><span>View database</span></button>
-        {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Open as page</span></button>}
-        {onOpenDatabase && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><span className="ws-block-menu-glyph"><Plus size={14} /></span><span>Open in new tab</span></button>}
-        {database.pageId && onOpenPeek && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><span className="ws-block-menu-glyph"><PanelRightOpen size={14} /></span><span>Open in side peek</span></button>}
-        <div className="prop-menu-divider" />
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={copyDatabaseLink}><span className="ws-block-menu-glyph"><Link2 size={14} /></span><span>Copy link</span></button>
-        <button
-          ref={duplicateMenuButtonRef}
-          type="button"
-          role="menuitem"
-          className="ws-block-menu-item"
-          data-submenu-trigger="duplicate"
-          aria-expanded={duplicateMenuOpen}
-          onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('duplicate', event)}
-          onClick={(event) => {
-            if (isMobile) {
-              setMoveMenuOpen(false);
-              setDuplicateMenuOpen((open) => !open);
-            } else {
-              titleFlyoutIntent.openImmediately('duplicate', event.currentTarget);
-            }
-          }}
-        >
-          <span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate</span>{isMobile && duplicateMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
-        </button>
-        {isMobile && duplicateMenuOpen && (
-          <div className="database-title-inline-submenu" role="group" aria-label="Duplicate database">
-            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
-            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
-          </div>
+        {isCompactTitleMenu ? (
+          <>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><span className="ws-block-menu-glyph"><ArrowUpRight size={14} /></span><span>View database</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><Pencil size={14} /></span><span>Edit title</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={openIconPickerFromTitleMenu}><span className="ws-block-menu-glyph"><Smile size={14} /></span><span>Edit icon</span></button>
+            <div className="prop-menu-divider" />
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><span className="ws-block-menu-glyph">{config.hideTitle ? <Eye size={14} /> : <EyeOff size={14} />}</span><span>{config.hideTitle ? 'Show title' : 'Hide title'}</span></button>
+          </>
+        ) : (
+          <>
+            <div className="ws-block-menu-type database-title-menu-type">Database · {activeViewLabel}</div>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={turnDatabaseIntoPage}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Turn into page</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={openIconPickerFromTitleMenu}><span className="ws-block-menu-glyph"><Smile size={14} /></span><span>Edit icon</span></button>
+            {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleHostFavorite}><span className="ws-block-menu-glyph"><Star size={14} /></span><span>{hostPageState?.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</span></button>}
+            {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={toggleHostLock}><span className="ws-block-menu-glyph">{hostPageState?.locked ? <LockOpen size={14} /> : <Lock size={14} />}</span><span>{hostPageState?.locked ? 'Unlock' : 'Lock'}</span></button>}
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><Pencil size={14} /></span><span>Rename</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); csvMergeInputRef.current?.click(); }}><span className="ws-block-menu-glyph"><Upload size={14} /></span><span>Merge with CSV</span></button>
+            <div className="prop-menu-divider" />
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenDatabase) onOpenDatabase(database.id); else if (database.pageId && onOpenPage) onOpenPage(database.pageId); }}><span className="ws-block-menu-glyph"><Maximize2 size={14} /></span><span>View database</span></button>
+            {database.pageId && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); if (onOpenPage) onOpenPage(database.pageId!); }}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Open as page</span></button>}
+            {onOpenDatabase && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); onOpenDatabase(database.id); }}><span className="ws-block-menu-glyph"><Plus size={14} /></span><span>Open in new tab</span></button>}
+            {database.pageId && onOpenPeek && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); onOpenPeek(database.pageId!, 'side'); }}><span className="ws-block-menu-glyph"><PanelRightOpen size={14} /></span><span>Open in side peek</span></button>}
+            <div className="prop-menu-divider" />
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={copyDatabaseLink}><span className="ws-block-menu-glyph"><Link2 size={14} /></span><span>Copy link</span></button>
+            <button
+              ref={duplicateMenuButtonRef}
+              type="button"
+              role="menuitem"
+              className="ws-block-menu-item"
+              data-submenu-trigger="duplicate"
+              aria-expanded={duplicateMenuOpen}
+              onMouseEnter={isMobile ? undefined : (event) => titleFlyoutIntent.handleTriggerEnter('duplicate', event)}
+              onClick={(event) => {
+                if (isMobile) {
+                  setMoveMenuOpen(false);
+                  setDuplicateMenuOpen((open) => !open);
+                } else {
+                  titleFlyoutIntent.openImmediately('duplicate', event.currentTarget);
+                }
+              }}
+            >
+              <span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate</span>{isMobile && duplicateMenuOpen ? <ChevronDown size={13} className="menu-chevron" /> : <ChevronRight size={13} className="menu-chevron" />}
+            </button>
+            {isMobile && duplicateMenuOpen && (
+              <div className="database-title-inline-submenu" role="group" aria-label="Duplicate database">
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(true)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate with rows</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => duplicateDatabase(false)}><span className="ws-block-menu-glyph"><Copy size={14} /></span><span>Duplicate structure only</span></button>
+              </div>
+            )}
+            {database.pageId && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ws-block-menu-item"
+                onClick={openMoveDialog}
+              >
+                <span className="ws-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>
+              </button>
+            )}
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Edit title</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item is-danger" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><span className="ws-block-menu-glyph"><Trash2 size={14} /></span><span>Delete</span></button>
+            <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><span className="ws-block-menu-glyph"><Columns3 size={14} /></span><span>{config.hideTitle ? 'Show title' : 'Hide title'}</span></button>
+            <div className="ws-block-menu-footer database-title-menu-footer">
+              <span className="ws-block-menu-footer-label">Last edited</span>
+              <span className="ws-block-menu-footer-meta">{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+            </div>
+          </>
         )}
-        {database.pageId && (
-          <button
-            type="button"
-            role="menuitem"
-            className="ws-block-menu-item"
-            onClick={openMoveDialog}
-          >
-            <span className="ws-block-menu-glyph"><CornerDownRight size={14} /></span><span>Move to</span>
-          </button>
-        )}
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={startTitleRename}><span className="ws-block-menu-glyph"><FileText size={14} /></span><span>Edit title</span></button>
-        <button type="button" role="menuitem" className="ws-block-menu-item danger-menu-item is-danger" onClick={() => { closeTitleMenu(); setTrashConfirmOpen(true); }}><span className="ws-block-menu-glyph"><Trash2 size={14} /></span><span>Delete</span></button>
-        <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { closeTitleMenu(); void updateConfig({ hideTitle: !config.hideTitle }); }}><span className="ws-block-menu-glyph"><Columns3 size={14} /></span><span>{config.hideTitle ? 'Show title' : 'Hide title'}</span></button>
-        <div className="ws-block-menu-footer database-title-menu-footer">
-          <span className="ws-block-menu-footer-label">Last edited</span>
-          <span className="ws-block-menu-footer-meta">{profileName || 'Local user'} · {new Date(database.updatedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-        </div>
       </WorkspacePopover>
       {!isMobile && (
         <WorkspacePopover
@@ -1669,7 +1712,33 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   );
 
   return (
-    <section className={`database-view ${embedded ? 'is-embedded' : ''} ${titleMenuOpen || moveMenuOpen ? 'is-menu-selected' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`} aria-label={database.name}>
+    <section
+      className={`database-view ${embedded ? 'is-embedded' : ''} ${(titleMenuOpen && !isCompactTitleMenu) || moveMenuOpen ? 'is-menu-selected' : ''} ${pageDropActive ? 'is-page-drop-target' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`}
+      aria-label={database.name}
+      onDragOver={(event) => {
+        if (!hasPageDrag(event)) return;
+        const payload = readPageDrag(event);
+        if (payload?.pageId === database.pageId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        if (!pageDropActive) setPageDropActive(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setPageDropActive(false);
+      }}
+      onDrop={(event) => {
+        if (!hasPageDrag(event)) return;
+        const payload = readPageDrag(event);
+        setPageDropActive(false);
+        if (!payload || payload.pageId === database.pageId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        endPageDrag();
+        void attachDroppedPage(payload);
+      }}
+    >
       {embedded ? (
         <div className="database-embedded-title">
           <div className="database-embedded-gutter">
@@ -2178,6 +2247,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           onEditGroups={() => setToolbarPopover('group')}
           onCreateGroup={(value) => createBoardGroup(value)}
           onDeleteGroup={(key) => deleteBoardGroup(key)}
+          onDropPage={(payload, extraCells) => {
+            setPageDropActive(false);
+            void attachDroppedPage(payload, extraCells);
+          }}
         />
       )}
 

@@ -266,22 +266,23 @@ function BreadcrumbSegment({ page, pages, groups, childrenByParent, isCurrent, o
   );
 }
 
-function PageBreadcrumbs({ page, pages, groups, onOpenPage }: {
+function PageBreadcrumbs({ page, pages, groups, isPageLocked, onOpenPage }: {
   page: PageRecord;
   pages: PageRecord[];
   groups: SidebarGroup[];
+  isPageLocked?: (pageId: string) => boolean;
   onOpenPage: (id: string) => void;
 }): React.ReactElement {
   const pageById = useMemo(() => new Map(pages.map((item) => [item.id, item])), [pages]);
   const childrenByParent = useMemo(() => {
     const map = new Map<string | null, PageRecord[]>();
     for (const item of pages) {
-      if (item.trashedAt) continue;
+      if (item.trashedAt || isPageLocked?.(item.id)) continue;
       const bucket = map.get(item.parentId);
       if (bucket) bucket.push(item); else map.set(item.parentId, [item]);
     }
     return map;
-  }, [pages]);
+  }, [isPageLocked, pages]);
   const chain = useMemo(() => pageAncestors(page, pages, pageById), [page, pageById, pages]);
   const section = resolveSectionName(page, pages, groups);
   return (
@@ -399,7 +400,7 @@ function TopbarBase({
         </span>
         <div className="breadcrumbs">
           {isPage ? (
-            <PageBreadcrumbs page={page} pages={pages} groups={groups} onOpenPage={onOpenPage} />
+            <PageBreadcrumbs page={page} pages={pages} groups={groups} isPageLocked={isPageLocked} onOpenPage={onOpenPage} />
           ) : (
             <>
               <PageIcon name={specialIcon} size={16} />

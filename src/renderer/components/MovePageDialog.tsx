@@ -44,8 +44,8 @@ export function MovePageDialog({ page, pages, isPageLocked, onRequireUnlockPage,
   }, [page.id, pages]);
 
   const visiblePages = useMemo(
-    () => pages.filter((item) => !item.trashedAt && !item.hiddenInTree && !excluded.has(item.id)),
-    [excluded, pages],
+    () => pages.filter((item) => !item.trashedAt && !item.hiddenInTree && !excluded.has(item.id) && !isPageLocked?.(item.id)),
+    [excluded, isPageLocked, pages],
   );
   const byId = useMemo(() => new Map(visiblePages.map((item) => [item.id, item])), [visiblePages]);
 

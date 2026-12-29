@@ -758,6 +758,7 @@ function registerIpc(): void {
   handleTrusted('databases:update-columns', (_event, payload: { id: string; columns: Parameters<Vault['updateDatabaseColumns']>[1]; expectedUpdatedAt?: number }) => requireVault().updateDatabaseColumns(payload.id, payload.columns, payload.expectedUpdatedAt));
   handleTrusted('databases:delete', (_event, id: string) => requireVault().deleteDatabase(id));
   handleTrusted('databaseRows:add', (_event, payload: { databaseId: string; cells?: Record<string, string | number | boolean | null>; appearance?: { cover?: string | null; icon?: string | null } }) => requireVault().addDatabaseRow(payload.databaseId, payload.cells, payload.appearance));
+  handleTrusted('databaseRows:attach-page', (_event, payload: { databaseId: string; pageId: string; cells?: Record<string, string | number | boolean | null> }) => requireVault().attachPageToDatabase(payload.databaseId, payload.pageId, payload.cells));
   handleTrusted('databaseRows:update', (_event, payload: { id: string; cells: Record<string, string | number | boolean | null>; expectedRevision?: number; appearance?: { cover?: string | null; icon?: string | null } }) => {
     if (process.env.AL_DAFTER_TEST_FAIL_ROW_UPDATE_ONCE === '1' && !testRowUpdateFailed && payload.cells.status === 'Ideas') {
       testRowUpdateFailed = true;

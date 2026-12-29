@@ -63,6 +63,7 @@ export interface ExTableRow {
 export interface ExTableSheet {
   id: string;
   name: string;
+  icon?: string;
   columns: ExTableColumn[];
   rows: ExTableRow[];
   hidden?: string[];
@@ -251,9 +252,11 @@ function sanitizeSheet(raw: Partial<ExTableSheet>, fallbackId: string, fallbackN
       if (typeof val === 'string' && VALID_AGGREGATES.has(val)) aggregate[key] = val as ExTableAggregate;
     }
   }
+  const sheetIcon = typeof raw.icon === 'string' ? sanitizeIconValue(raw.icon.trim()).slice(0, 80) : '';
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : fallbackId,
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : fallbackName,
+    ...(sheetIcon ? { icon: sheetIcon } : {}),
     columns,
     rows,
     hidden: Array.isArray(raw.hidden) ? raw.hidden.filter((id): id is string => typeof id === 'string') : [],

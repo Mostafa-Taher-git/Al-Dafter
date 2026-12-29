@@ -144,7 +144,7 @@ html[data-mobile='true'] .search-mobile-header { display: flex; order: 0; align-
 html[data-mobile='true'] .search-filterbar { order: 1; }
 html[data-mobile='true'] .search-content { order: 2; flex: 1 1 auto; min-height: 0; }
 html[data-mobile='true'] .search-input-wrap { order: 3; flex: 0 0 54px; border-top: 1px solid var(--line); border-bottom: 0; padding: 0 10px; }
-html[data-mobile='true'] .search-input-wrap .search-toggle[aria-label='Toggle preview pane'] { display: none; }
+html[data-mobile='true'] .search-input-wrap .search-toggle-preview { display: none; }
 html[data-mobile='true'] .search-footer { order: 4; }
 html[data-mobile='true'] .search-results { min-height: 0; overflow-y: auto; }
 html[data-mobile='true'] .search-results button { min-height: 48px; }
@@ -192,7 +192,7 @@ html[data-mobile='true'] .sidebar-section-heading { min-height: 44px; }
 html[data-mobile='true'] .more-popover kbd { display: none; }
 
 /* ---------- Mobile NewTabDialog, Database bulk pill, Timeline & tab strips ---------- */
-html[data-mobile='true'] .new-tab-header .new-tab-icon[aria-label='Toggle preview pane'],
+html[data-mobile='true'] .new-tab-header .new-tab-icon-preview,
 html[data-mobile='true'] .new-tab-preview { display: none; }
 html[data-mobile='true'] .new-tab-body.has-preview { grid-template-columns: minmax(0, 1fr); }
 html[data-mobile='true'] .database-selection-pill { max-width: calc(100vw - 16px); min-height: 46px; padding: 6px 10px; }
@@ -359,7 +359,7 @@ html[data-mobile='true'] .text-table tfoot td:nth-child(2) { background: var(--b
 
 /* ---------- Native Mobile Calendar Event/Reminder Composer & Meetings Polish ---------- */
 html[data-mobile='true'] .meetings-view { padding: 14px 12px 92px; }
-html[data-mobile='true'] .meetings-header { gap: 10px; margin-bottom: 14px; }
+html[data-mobile='true'] .meetings-header { flex-direction: column; align-items: stretch; gap: 10px; margin-bottom: 14px; }
 html[data-mobile='true'] .meetings-eyebrow { display: none; }
 html[data-mobile='true'] .meetings-header h1 { margin: 0; font-size: 24px; line-height: 28px; }
 html[data-mobile='true'] .meetings-header p { display: none; }
@@ -372,7 +372,11 @@ html[data-mobile='true'] .meetings-today-btn { min-height: 40px; padding: 0 12px
 html[data-mobile='true'] .meetings-filter-chip { min-height: 40px; padding: 0 12px; font-size: 12.5px; }
 html[data-mobile='true'] .meetings-agenda { min-height: 180px; padding: 12px; }
 html[data-mobile='true'] .meetings-agenda-actions > button { min-height: 44px; }
-html[data-mobile='true'] .meetings-reminder-check { flex: 0 0 28px; width: 28px; height: 28px; }
+html[data-mobile='true'] .meetings-reminder-check { position: relative; flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; }
+html[data-mobile='true'] .meetings-reminder-check::before { content: ''; position: absolute; width: 22px; height: 22px; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+html[data-mobile='true'] .meetings-reminder-check.is-checked::before { border-color: var(--blue); background: var(--blue); }
+html[data-mobile='true'] .meetings-reminder-check svg { position: relative; z-index: 1; color: #fff; }
+html[data-mobile='true'] .meetings-event-page-btn { min-width: 40px; min-height: 40px; width: 40px; height: 40px; }
 html[data-mobile='true'] .calendar-composer-dialog { top: var(--vv-top, 0px); right: 0; bottom: auto; left: 0; width: 100%; max-width: none; height: min(100dvh, var(--vvh, 100dvh)); max-height: 100dvh; border: 0; border-radius: 0; transform: none; }
 html[data-mobile='true'] .cal-composer-head { padding-top: max(12px, env(safe-area-inset-top)); }
 html[data-mobile='true'] .cal-subview-head { padding-top: max(8px, env(safe-area-inset-top)); }

@@ -1160,6 +1160,55 @@ export const localApi: ALDafterApi = {
       markPut('databaseRows', row.id, row);
       return clone(row);
     }),
+    attachPage: async (databaseId, pageId, cells = {}) => mutateFull((draft) => {
+      const database = draft.snapshot.databases.find((item) => item.id === databaseId);
+      if (!database) throw new Error('Database not found.');
+      const page = draft.snapshot.pages.find((item) => item.id === pageId);
+      if (!page) throw new Error('Page not found.');
+      if (page.trashedAt !== null) throw new Error('Cannot attach a trashed page to a database.');
+      if (database.pageId) {
+        if (database.pageId === pageId) throw new Error('Cannot attach a database host page to itself.');
+        let cursor: string | null = database.pageId;
+        const visited = new Set<string>();
+        while (cursor && !visited.has(cursor)) {
+          visited.add(cursor);
+          if (cursor === pageId) throw new Error('Cannot move a parent page into a database inside one of its subpages.');
+          cursor = draft.snapshot.pages.find((p) => p.id === cursor)?.parentId ?? null;
+        }
+      }
+      const timestamp = now();
+      const existing = draft.snapshot.databaseRows.find((r) => r.databaseId === databaseId && r.pageId === pageId);
+      if (existing) {
+        existing.cells = clone({ ...existing.cells, ...cells });
+        existing.revision += 1;
+        existing.updatedAt = timestamp;
+        return clone(existing);
+      }
+      draft.snapshot.databaseRows = draft.snapshot.databaseRows.filter((r) => r.pageId !== pageId);
+      page.parentId = database.pageId;
+      page.hiddenInTree = true;
+      page.revision += 1;
+      page.updatedAt = timestamp;
+      const titleCol = database.columns.find((col) => col.id === 'title') ?? database.columns[0];
+      const mergedCells: Record<string, CellValue> = {
+        ...clone(cells),
+        ...(titleCol && cells[titleCol.id] === undefined ? { [titleCol.id]: page.title || 'Untitled' } : {}),
+      };
+      const row: DatabaseRowRecord = {
+        id: id(),
+        databaseId,
+        pageId: page.id,
+        cells: mergedCells,
+        cover: page.cover ?? null,
+        icon: page.icon ? (sanitizeIconValue(page.icon) || null) : null,
+        position: nextPosition(draft.snapshot.databaseRows.filter((item) => item.databaseId === databaseId)),
+        revision: 1,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      draft.snapshot.databaseRows.push(row);
+      return clone(row);
+    }, ['pages', 'databaseRows']),
     update: async (rowId, cells, expectedRevision?: number, appearance?) => mutateFast(() => {
       const row = state.snapshot.databaseRows.find((item) => item.id === rowId);
       if (!row) throw new Error('Database row not found.');
@@ -1425,7 +1474,37 @@ export const localApi: ALDafterApi = {
         const normalized = normalizeWorkspaceSnapshot(snapshot);
         for (const asset of normalized.assets ?? []) await assertAssetHash(asset);
         await writeSyncedAssetsToIdb(normalized.assets ?? []);
-        draft.snapshot = { ...normalized, assets: [] };
+        const prevPages = new Map(draft.snapshot.pages.map((p) => [p.id, p]));
+        const prevBlocks = new Map(draft.snapshot.blocks.map((b) => [b.id, b]));
+        const prevRows = new Map(draft.snapshot.databaseRows.map((r) => [r.id, r]));
+        const mergedPages = normalized.pages.map((page) => {
+          const prev = prevPages.get(page.id);
+          if (!prev) return page;
+          const changed = prev.title !== page.title || prev.icon !== page.icon || prev.cover !== page.cover
+            || prev.coverPosition !== page.coverPosition || prev.favorite !== page.favorite
+            || prev.locked !== page.locked || prev.trashedAt !== page.trashedAt
+            || JSON.stringify(prev.layout) !== JSON.stringify(page.layout);
+          const rev = Math.max(prev.revision, page.revision);
+          return { ...page, revision: changed ? rev + 1 : rev, updatedAt: Math.max(prev.updatedAt, page.updatedAt) };
+        });
+        const mergedBlocks = normalized.blocks.map((block) => {
+          const prev = prevBlocks.get(block.id);
+          if (!prev) return block;
+          const changed = prev.pageId !== block.pageId || prev.kind !== block.kind
+            || prev.content !== block.content || prev.checked !== block.checked
+            || JSON.stringify(prev.data) !== JSON.stringify(block.data);
+          const rev = Math.max(prev.revision, block.revision);
+          return { ...block, revision: changed ? rev + 1 : rev, updatedAt: Math.max(prev.updatedAt, block.updatedAt) };
+        });
+        const mergedRows = normalized.databaseRows.map((row) => {
+          const prev = prevRows.get(row.id);
+          if (!prev) return row;
+          const changed = prev.cover !== row.cover || prev.icon !== row.icon
+            || JSON.stringify(prev.cells) !== JSON.stringify(row.cells);
+          const rev = Math.max(prev.revision, row.revision);
+          return { ...row, revision: changed ? rev + 1 : rev, updatedAt: Math.max(prev.updatedAt, row.updatedAt) };
+        });
+        draft.snapshot = { ...normalized, pages: mergedPages, blocks: mergedBlocks, databaseRows: mergedRows, assets: [] };
         if (
           normalized.home
           || normalized.customEmoji !== undefined

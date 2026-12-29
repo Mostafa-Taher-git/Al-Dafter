@@ -144,11 +144,14 @@ function parseInlineTokens(tokens: Token[], start: number, end: number, base: In
       const className = token.attributes.class ?? '';
       // Accept legacy `notion-inline-date` from pre-v0.23.0 vaults alongside `ws-inline-date`.
       const selfContained = className.includes('inline-equation')
+        || className.includes('ws-inline-icon')
         || className.includes('ws-inline-date')
         || className.includes('notion-inline-date');
       if (selfContained) {
         if (className.includes('inline-equation')) {
           output.push({ type: 'inlineEquation', props: { expression: token.attributes['data-equation'] ?? '' } });
+        } else if (className.includes('ws-inline-icon')) {
+          output.push({ type: 'inlineIcon', props: { icon: token.attributes['data-icon'] ?? '' } });
         } else {
           output.push({
             type: 'dateReminder',
@@ -299,6 +302,11 @@ export function inlineToHtml(content: unknown): string {
     if (raw.type === 'inlineEquation') {
       const expression = String(((raw.props ?? {}) as Record<string, unknown>).expression ?? '');
       parts.push(`<span class="inline-equation" data-equation="${escapeHtml(expression)}">${escapeHtml(expression)}</span>`);
+      continue;
+    }
+    if (raw.type === 'inlineIcon') {
+      const icon = String(((raw.props ?? {}) as Record<string, unknown>).icon ?? '');
+      parts.push(`<span class="ws-inline-icon" data-icon="${escapeHtml(icon)}"></span>`);
       continue;
     }
     if (raw.type === 'dateReminder') {
@@ -575,7 +583,7 @@ function recordData(block: AnyBlock, depth: number): Json {
     // omit the empty value: a `syncSourceId: ''` key would make the source look
     // changed on every pass and fight the vault's sync-group propagation.
     case 'syncedBlock':
-      if (props.syncSourceId) data.syncSourceId = String(props.syncSourceId);
+      if (props.syncSourceId && props.syncOriginal === false) data.syncSourceId = String(props.syncSourceId);
       data.syncOriginal = props.syncOriginal !== false;
       break;
     case 'inlinePage': data.pageId = String(props.pageId ?? ''); break;

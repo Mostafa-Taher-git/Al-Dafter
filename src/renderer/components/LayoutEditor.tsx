@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Plus, Search } from 'lucide-react';
+import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import type { DatabaseColumn, DatabaseColumnType, DatabaseRecord, DatabaseRowRecord, PageLayout, PagePatch, PagePropertyLayout, PageRecord } from '../../shared/types.js';
 import { normalizePageLayout } from '../../shared/types.js';
 import { api } from '../api';
 import { WorkspaceSelect } from './WorkspaceSelect';
 import { WorkspacePopover } from './RadixUI';
-import { PageIcon } from './PageIcon';
+import { PageCoverSurface, PageIcon } from './PageIcon';
 import { shouldAutoFocusInput } from '../viewport';
 
 type Section = PageLayout['sections'][number];
@@ -61,7 +61,7 @@ function cellText(value: unknown): string {
 
 /** Notion-style full-page layout editor. Draft changes stay local until Apply. */
 export function LayoutEditor({ page, database, pages, onCancel, onApply, onError }: Props): React.ReactElement {
-  const base = normalizePageLayout((database?.viewConfig as Record<string, unknown> | undefined)?.layout ?? page.layout);
+  const base = normalizePageLayout(page.layout ?? (database?.viewConfig as Record<string, unknown> | undefined)?.layout);
   const [draft, setDraft] = useState<PageLayout>(base);
   const [fullWidth, setFullWidth] = useState(page.fullWidth);
   const [smallText, setSmallText] = useState(page.smallText);
@@ -69,7 +69,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
   const [previewId, setPreviewId] = useState(page.id);
   const [rows, setRows] = useState<DatabaseRowRecord[]>([]);
   const [backlinkCount, setBacklinkCount] = useState<number | null>(null);
-  const [applyMode, setApplyMode] = useState<'all' | 'page'>('all');
+  const [applyMode, setApplyMode] = useState<'all' | 'page'>('page');
   const [applyOpen, setApplyOpen] = useState(false);
   const [selected, setSelected] = useState<Section | null>(null);
   const [dragging, setDragging] = useState<Section | null>(null);
@@ -321,7 +321,12 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
         <div className="layout-section-body">
           {section === 'heading' && (
             <>
-              <span className="layout-muted">{backlinkCount === null ? 'Counting backlinks…' : backlinkCount === 0 ? 'No backlinks' : `${backlinkCount} backlink${backlinkCount === 1 ? '' : 's'}`}</span>
+              {draft.showIcon && previewPage.icon && (
+                <div className="layout-heading-icon"><PageIcon name={previewPage.icon} size={32} /></div>
+              )}
+              {draft.backlinks !== 'off' && (
+                <span className="layout-muted">{backlinkCount === null ? 'Counting backlinks…' : backlinkCount === 0 ? 'No backlinks' : `${backlinkCount} backlink${backlinkCount === 1 ? '' : 's'}`}</span>
+              )}
               <span className="layout-page-title">{previewTitle || 'New page'}</span>
               {draft.structure === 'tabbed' && (
                 <div className="layout-wireframe-tabs" aria-hidden="true">
@@ -500,7 +505,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
           <button type="button" onClick={onCancel}>× Cancel</button>
           <div className="layout-apply-wrap">
             <button type="button" className="layout-apply" disabled={saving} onClick={() => void apply()}>
-              ✓ {saving ? 'Applying…' : `Apply to ${applyMode === 'all' ? 'all pages' : 'this page'}`}
+              ✓ {saving ? 'Applying…' : applyMode === 'page' ? 'Apply to this page only' : 'Apply to all pages'}
             </button>
             <WorkspacePopover
               open={applyOpen}
@@ -510,35 +515,54 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
               ariaLabel="Apply options"
               trigger={<button type="button" className="layout-apply-caret" aria-label="Apply options" aria-expanded={applyOpen}>▾</button>}
             >
-              <button type="button" role="menuitem" onClick={() => { setApplyMode('all'); setApplyOpen(false); }}>Apply to all pages</button>
-              <button type="button" role="menuitem" onClick={() => { setApplyMode('page'); setApplyOpen(false); }}>Apply to this page</button>
+              <button type="button" role="menuitem" className={applyMode === 'page' ? 'is-selected' : ''} onClick={() => { setApplyMode('page'); setApplyOpen(false); }}>
+                <span>Apply to this page only</span>
+                {applyMode === 'page' && <Check size={13} aria-hidden="true" />}
+              </button>
+              <button type="button" role="menuitem" className={applyMode === 'all' ? 'is-selected' : ''} onClick={() => { setApplyMode('all'); setApplyOpen(false); }}>
+                <span>Apply to all pages</span>
+                {applyMode === 'all' && <Check size={13} aria-hidden="true" />}
+              </button>
             </WorkspacePopover>
           </div>
         </div>
       </header>
       <div className="layout-editor-workspace">
-        <div className={`layout-editor-canvas ${addMenuOpen ? 'is-drop-preview' : ''}`}>
+        <div className={`layout-editor-canvas${addMenuOpen ? ' is-drop-preview' : ''}${fullWidth ? ' is-full-width-canvas' : ''}`}>
+          {previewPage.cover && draft.showCover && (
+            <div className="layout-cover-banner" aria-hidden="true">
+              <PageCoverSurface cover={previewPage.cover} coverPosition={previewPage.coverPosition} />
+            </div>
+          )}
           <div className={`layout-wireframe ${fullWidth ? 'is-full-width' : ''}`}>
             <p className="layout-editor-hint">Drag sections with ⋮⋮ to reorder. Select a section to edit its module.</p>
             {canvasSections.map(renderSection)}
+            {addMenuOpen && <div className="layout-drop-slot" aria-hidden="true" />}
             <div className="layout-add-wrap">
               <WorkspacePopover
                 open={addMenuOpen}
                 onOpenChange={(open) => { setAddMenuOpen(open); if (!open) setAddQuery(''); }}
-                className="layout-add-menu"
+                className="layout-add-menu layout-panel-menu"
                 role="menu"
                 ariaLabel="Add a module"
                 trigger={<button type="button" className="layout-add-module" aria-label="Add module" aria-haspopup="menu" aria-expanded={addMenuOpen}>+</button>}
               >
+                <div className="layout-picker-title">Add to page</div>
                 <div className="layout-panel-search">
                   <Search size={13} aria-hidden="true" />
-                  <input value={addQuery} onChange={(event) => setAddQuery(event.target.value)} placeholder="Add to page…" aria-label="Search page items" />
+                  <input value={addQuery} onChange={(event) => setAddQuery(event.target.value)} placeholder="Search..." aria-label="Search page items" />
                 </div>
                 {addSections.length > 0 && (
                   <div className="layout-panel-group" role="group" aria-label="Page modules">
                     <span className="layout-panel-group-label">Page modules</span>
                     {addSections.map((section) => (
-                      <button type="button" role="menuitem" key={section} onClick={() => { addSection(section); setAddMenuOpen(false); }}>{SECTION_LABELS[section]}</button>
+                      <button type="button" role="menuitem" key={section} onClick={() => { addSection(section); setAddMenuOpen(false); }}>
+                        <span className="layout-property-glyph" aria-hidden="true">{section === 'discussions' ? '💬' : '▤'}</span>
+                        <span className="layout-panel-item-stack">
+                          <span className="layout-panel-item-name">{SECTION_LABELS[section]}</span>
+                          <small>Page module</small>
+                        </span>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -548,8 +572,10 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
                     {addColumns.map((column) => (
                       <button type="button" role="menuitem" key={column.id} onClick={() => useExistingProperty(column, 'page')}>
                         <span className="layout-property-glyph" aria-hidden="true">{PROPERTY_GLYPHS[column.type] ?? '◆'}</span>
-                        <span className="layout-panel-item-name">{column.name}</span>
-                        <small>{column.type}</small>
+                        <span className="layout-panel-item-stack">
+                          <span className="layout-panel-item-name">{column.name}</span>
+                          <small>{column.type}</small>
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -561,7 +587,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
                       <button type="button" role="menuitem" key={entry.type} onClick={() => void createProperty(entry.type, entry.label, 'page')}>
                         <span className="layout-property-glyph" aria-hidden="true">{PROPERTY_GLYPHS[entry.type] ?? '◆'}</span>
                         <span className="layout-panel-item-name">{entry.label}</span>
-                        <Plus size={12} aria-hidden="true" />
+                        <Plus size={12} aria-hidden="true" className="layout-panel-item-plus" />
                       </button>
                     ))}
                   </div>
@@ -581,12 +607,13 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
             aria-expanded={!panelCollapsed} onClick={() => setPanelCollapsed((value) => !value)}>{panelCollapsed ? '«' : '»'}</button>
           <WorkspacePopover
             open={panelPickerOpen}
-            onOpenChange={setPanelPickerOpen}
+            onOpenChange={(open) => { setPanelPickerOpen(open); if (!open) setPanelQuery(''); }}
             className="layout-panel-menu"
             role="menu"
             ariaLabel="Add to side panel"
             trigger={<button type="button" className="layout-panel-add" aria-expanded={panelPickerOpen}>+ Add to panel</button>}
           >
+            <div className="layout-picker-title">Add to panel</div>
             <div className="layout-panel-search">
               <Search size={13} aria-hidden="true" />
               <input value={panelQuery} onChange={(event) => setPanelQuery(event.target.value)} placeholder="Search..." aria-label="Search panel items" />
@@ -600,7 +627,11 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
                   return (
                     <button type="button" role="menuitem" key={section} disabled={inPanel || !available}
                       onClick={() => { moveSectionToPanel(section); setPanelPickerOpen(false); }}>
-                      {SECTION_LABELS[section]}{inPanel ? ' · already in panel' : !available ? ' · not on page' : ''}
+                      <span className="layout-property-glyph" aria-hidden="true">{section === 'discussions' ? '💬' : '▤'}</span>
+                      <span className="layout-panel-item-stack">
+                        <span className="layout-panel-item-name">{SECTION_LABELS[section]}</span>
+                        <small>{inPanel ? 'Already in panel' : !available ? 'Not on page' : 'Move to side panel'}</small>
+                      </span>
                     </button>
                   );
                 })}
@@ -612,8 +643,10 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
                 {matchingColumns.map((column) => (
                   <button type="button" role="menuitem" key={column.id} onClick={() => useExistingProperty(column)}>
                     <span className="layout-property-glyph" aria-hidden="true">{PROPERTY_GLYPHS[column.type] ?? '◆'}</span>
-                    <span className="layout-panel-item-name">{column.name}</span>
-                    <small>{column.type}</small>
+                    <span className="layout-panel-item-stack">
+                      <span className="layout-panel-item-name">{column.name}</span>
+                      <small>{column.type}</small>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -625,7 +658,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
                   <button type="button" role="menuitem" key={entry.type} onClick={() => void createProperty(entry.type, entry.label)}>
                     <span className="layout-property-glyph" aria-hidden="true">{PROPERTY_GLYPHS[entry.type] ?? '◆'}</span>
                     <span className="layout-panel-item-name">{entry.label}</span>
-                    <Plus size={12} aria-hidden="true" />
+                    <Plus size={12} aria-hidden="true" className="layout-panel-item-plus" />
                   </button>
                 ))}
               </div>
@@ -634,6 +667,7 @@ export function LayoutEditor({ page, database, pages, onCancel, onApply, onError
               <span className="layout-muted" role="status">No matching properties.</span>
             )}
           </WorkspacePopover>
+          {panelPickerOpen && <div className="layout-panel-drop-slot" aria-hidden="true" />}
           <p className="layout-muted">Drop a property group or discussion section here to place it in the side panel.</p>
           {draft.panelSections.map((section) => (
             <div className="layout-panel-item" key={section}>

@@ -13,6 +13,7 @@ import { useEditorUI } from './editor-context';
 import { mediaEmbedUrl, safeHttpUrl } from './embed-urls';
 import { parseYouTubeId } from '../../../shared/link-preview.js';
 import { endPageDrag, startPageDrag } from '../../page-drag';
+import { shouldAutoFocusInput } from '../../viewport';
 
 type AnyEditor = BlockNoteEditor<any, any, any>;
 
@@ -243,7 +244,7 @@ export const bookmarkSpec = createReactBlockSpec(
         );
       }
       return (
-        <div className="bookmark-card">
+        <div className="bookmark-card" data-url={url}>
           {resolvedImage && !imageFailed
             ? <div className="bookmark-preview-wrap">
                 <img className="bookmark-preview" src={resolvedImage} alt="" onError={() => setImageFailed(true)} />
@@ -258,6 +259,20 @@ export const bookmarkSpec = createReactBlockSpec(
             <div className="bookmark-source">
               <Globe2 size={13} /><span dir="ltr">{url}</span>
               <button type="button" aria-label="Open bookmark" onClick={() => void api.openExternal(url)}><ExternalLink size={14} /></button>
+            </div>
+            <div className="bookmark-display-switch" contentEditable={false} role="group" aria-label="Switch bookmark view">
+              {(['url', 'mention', 'embed'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className="link-display-chip"
+                  onClick={() => document.dispatchEvent(new CustomEvent('al-dafter:convert-link-display', {
+                    detail: { blockId: block.id, url, mode },
+                  }))}
+                >
+                  {mode === 'url' ? 'URL' : mode === 'mention' ? 'Mention' : 'Embed'}
+                </button>
+              ))}
             </div>
             <details className="bookmark-edit">
               <summary>Edit link</summary>
@@ -309,9 +324,14 @@ export const embedSpec = createReactBlockSpec(
       }, [block.id]);
       useEffect(() => {
         if (!fullscreen) return;
-        const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') setFullscreen(false); };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
+        const onKey = (event: KeyboardEvent): void => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setFullscreen(false);
+          }
+        };
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
       }, [fullscreen]);
       const [liveWidth, setLiveWidth] = useState<number | null>(null);
       const liveWidthRef = useRef<number | null>(null);
@@ -357,11 +377,11 @@ export const embedSpec = createReactBlockSpec(
         window.addEventListener('pointerup', finish, true);
       };
       return (
-        <div className={`embed-block align-${align}${shownWidth ? ' has-width' : ''}`} style={shownWidth ? { width: `${shownWidth}px`, maxWidth: '100%' } : undefined}>
+        <div className={`embed-block align-${align}${shownWidth ? ' has-width' : ''}`} data-url={valid ? draft : undefined} style={shownWidth ? { width: `${shownWidth}px`, maxWidth: '100%' } : undefined}>
           {(!valid || editingUrl) && (
             <div className="embed-block-input">
               <Globe2 size={17} />
-              <input autoFocus={Boolean(url)} value={draft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setDraft(event.target.value); updateProps(editor, block.id, { url: event.target.value }); }} onKeyDown={(event) => { if (event.key === 'Enter' && valid) { event.preventDefault(); setEditingUrl(false); } }} onBlur={() => { if (valid) setEditingUrl(false); }} />
+              <input autoFocus={Boolean(url) && shouldAutoFocusInput()} value={draft} placeholder="Paste a web link…" aria-label="Web embed URL" dir="ltr" onChange={(event) => { setDraft(event.target.value); updateProps(editor, block.id, { url: event.target.value }); }} onKeyDown={(event) => { if (event.key === 'Enter' && valid) { event.preventDefault(); setEditingUrl(false); } }} onBlur={() => { if (valid) setEditingUrl(false); }} />
             </div>
           )}
           {valid && (embedUrl ? (
@@ -390,8 +410,8 @@ export const embedSpec = createReactBlockSpec(
             />
           )}
           {fullscreen && (
-            <div className="embed-fullscreen-overlay" role="dialog" aria-label="Embed full screen">
-              <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" onClick={() => setFullscreen(false)}>✕</button>
+            <div className="embed-fullscreen-overlay" role="dialog" aria-modal="true" aria-label="Embed full screen" onClick={(event) => { if (event.target === event.currentTarget) setFullscreen(false); }}>
+              <button type="button" className="embed-fullscreen-close" aria-label="Close full screen" title="Exit full screen (Esc)" onClick={() => setFullscreen(false)}>✕ <span>Exit</span></button>
               {embedUrl ? <iframe className="embed-fullscreen-frame" src={embedUrl} title="Embed full screen" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; clipboard-write; encrypted-media; picture-in-picture; fullscreen" allowFullScreen /> : null}
             </div>
           )}
@@ -400,6 +420,9 @@ export const embedSpec = createReactBlockSpec(
               <span className="embed-resize-handle is-left" onPointerDown={(event) => startResize(event, 1)} aria-hidden="true" />
               <span className="embed-resize-handle is-right" onPointerDown={(event) => startResize(event, -1)} aria-hidden="true" />
               <div className="embed-hover-actions" contentEditable={false}>
+                <button type="button" className="embed-display-chip" aria-label="Display as bookmark" title="Switch to Bookmark" onClick={() => document.dispatchEvent(new CustomEvent('al-dafter:convert-link-display', { detail: { blockId: block.id, url: draft, mode: 'bookmark' } }))}>Bookmark</button>
+                <button type="button" className="embed-display-chip" aria-label="Display as mention" title="Switch to Mention" onClick={() => document.dispatchEvent(new CustomEvent('al-dafter:convert-link-display', { detail: { blockId: block.id, url: draft, mode: 'mention' } }))}>Mention</button>
+                <button type="button" className="embed-display-chip" aria-label="Display as URL" title="Switch to URL" onClick={() => document.dispatchEvent(new CustomEvent('al-dafter:convert-link-display', { detail: { blockId: block.id, url: draft, mode: 'url' } }))}>URL</button>
                 <button type="button" aria-label="Open original" title="Open original" onClick={() => void api.openExternal(draft)}><ExternalLink size={13} /></button>
                 <button type="button" aria-label="Edit embed URL" title="Edit URL" onClick={() => setEditingUrl(true)}><Pencil size={13} /></button>
                 <button type="button" aria-label="Copy embed link" title="Copy link" onClick={() => void navigator.clipboard.writeText(draft).catch(() => undefined)}><Link size={13} /></button>

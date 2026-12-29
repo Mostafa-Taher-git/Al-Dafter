@@ -113,11 +113,12 @@ describe('PeerJS room transport', () => {
       await vi.waitFor(() => {
         expect(mock.peers.size).toBe(3);
         expect(hostConnected.size).toBe(2);
-        expect(firstConnected.size).toBe(1);
-        expect(secondConnected.size).toBe(1);
+        // Full-mesh discovery connects clients directly to each other as well as to the host.
+        expect(firstConnected.size).toBe(2);
+        expect(secondConnected.size).toBe(2);
       });
 
-      // Multi-chunk (> 40 KB) binary payload from first client -> host + second client, NOT echoed back to first!
+      // Multi-chunk (> 40 KB) binary payload from first client -> host + second client (deduplicated to 1 delivery), NOT echoed back to first!
       const largePayload = new Uint8Array(48_000);
       for (let i = 0; i < largePayload.length; i += 1) largePayload[i] = i & 0xff;
       first.broadcast(largePayload);
@@ -139,6 +140,15 @@ describe('PeerJS room transport', () => {
       });
       expect(firstMessages[0]).toEqual(hostPayload);
       expect(secondMessages[1]).toEqual(hostPayload);
+
+      // Even after the host leaves (e.g. phone closes), Desktop & Laptop keep syncing directly over their mesh link!
+      host.stop();
+      const directPayload = new Uint8Array([9, 8, 7, 6]);
+      first.broadcast(directPayload);
+      await vi.waitFor(() => {
+        expect(secondMessages).toHaveLength(3);
+      });
+      expect(secondMessages[2]).toEqual(directPayload);
       expect(errors).toEqual([]);
     } finally {
       host.stop();

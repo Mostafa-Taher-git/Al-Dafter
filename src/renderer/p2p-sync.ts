@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import * as Y from 'yjs';
 import { PeerJsRoomTransport } from './peerjs-transport.js';
 import { WebRtcRoomTransport } from './webrtc-transport.js';
-import type { SyncPeerTransport } from './p2p-framing.js';
+import { randomPeerToken, type SyncPeerTransport } from './p2p-framing.js';
 import { applySnapshotToDoc, normalizeWorkspaceSettings, snapshotFromDoc } from '../shared/crdt.js';
 import { decryptP2PPacket, deriveP2PRoomKey, encryptP2PPacket } from '../shared/p2p-crypto.js';
 import { p2pRoomName } from '../shared/p2p.js';
@@ -27,8 +27,13 @@ export const DEFAULT_STUN_SERVERS = ['stun:stun.l.google.com:19302', 'stun:globa
 const MSG_HELLO_SV = 0x01;
 const MSG_DELTA = 0x02;
 const MSG_PEER_INFO = 0x03;
-const DEFAULT_CONNECTED_DEBOUNCE_MS = 900;
-const DEFAULT_OFFLINE_DEBOUNCE_MS = 5_000;
+const MSG_PING = 0x04;
+const MSG_PONG = 0x05;
+const DEFAULT_CONNECTED_DEBOUNCE_MS = 450;
+const DEFAULT_OFFLINE_DEBOUNCE_MS = 4_000;
+const HEARTBEAT_INTERVAL_MS = 10_000;
+const PEER_STALE_TIMEOUT_MS = 26_000;
+const PEER_TAG_RE = /^[a-z0-9]{8,32}$/i;
 
 const ALLOWED_PEER_KINDS = new Set<P2PDeviceKind>(['desktop', 'mobile', 'web']);
 const ALLOWED_PEER_PLATFORMS = new Set([
@@ -61,22 +66,31 @@ export function detectLocalDeviceInfo(): { kind: P2PDeviceKind; platform: string
   return { kind: 'web', platform: 'Web browser' };
 }
 
-export function encodePeerInfoPayload(info: { kind: P2PDeviceKind; platform: string }): Uint8Array {
-  const kind: P2PDeviceKind = ALLOWED_PEER_KINDS.has(info.kind) ? info.kind : 'unknown';
-  const platform = ALLOWED_PEER_PLATFORMS.has(info.platform) ? info.platform : 'Paired device';
-  return new TextEncoder().encode(JSON.stringify({ kind, platform }));
+export interface PeerDeviceMeta {
+  kind: P2PDeviceKind;
+  platform: string;
+  /** Optional anonymous per-session random token (never hardware ID/IP/hostname) for multi-transport deduplication. */
+  tag?: string;
 }
 
-export function decodePeerInfoPayload(bytes: Uint8Array): { kind: P2PDeviceKind; platform: string } | null {
+export function encodePeerInfoPayload(info: PeerDeviceMeta): Uint8Array {
+  const kind: P2PDeviceKind = ALLOWED_PEER_KINDS.has(info.kind) ? info.kind : 'unknown';
+  const platform = ALLOWED_PEER_PLATFORMS.has(info.platform) ? info.platform : 'Paired device';
+  const tag = typeof info.tag === 'string' && PEER_TAG_RE.test(info.tag) ? info.tag : undefined;
+  return new TextEncoder().encode(JSON.stringify(tag ? { kind, platform, tag } : { kind, platform }));
+}
+
+export function decodePeerInfoPayload(bytes: Uint8Array): PeerDeviceMeta | null {
   if (bytes.byteLength === 0 || bytes.byteLength > 256) return null;
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { kind?: unknown; platform?: unknown };
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { kind?: unknown; platform?: unknown; tag?: unknown };
     if (typeof parsed?.kind !== 'string' || !ALLOWED_PEER_KINDS.has(parsed.kind as P2PDeviceKind)) return null;
     const kind = parsed.kind as P2PDeviceKind;
     const platform = typeof parsed.platform === 'string' && ALLOWED_PEER_PLATFORMS.has(parsed.platform)
       ? parsed.platform
       : (kind === 'desktop' ? 'Desktop' : kind === 'mobile' ? 'Mobile' : 'Web browser');
-    return { kind, platform };
+    const tag = typeof parsed.tag === 'string' && PEER_TAG_RE.test(parsed.tag) ? parsed.tag : undefined;
+    return tag ? { kind, platform, tag } : { kind, platform };
   } catch {
     return null;
   }
@@ -197,10 +211,14 @@ export class P2PSyncEngine {
   private webrtc: SyncPeerTransport | null = null;
   private peerJs: SyncPeerTransport | null = null;
   private peerJsTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly localDeviceTag = randomPeerToken(8);
   private readonly webrtcPeers = new Set<string>();
   private readonly peerJsPeers = new Set<string>();
   private readonly greetedPeers = new Set<string>();
-  private readonly peerInfoById = new Map<string, { kind: P2PDeviceKind; platform: string }>();
+  private readonly peerInfoById = new Map<string, PeerDeviceMeta>();
+  /** Tracks remote devices announced via encrypted MSG_PEER_INFO (including relayed peers) keyed by anonymous session tag. */
+  private readonly relayedDevicesByTag = new Map<string, { kind: P2PDeviceKind; platform: string; viaPeerId: string; lastSeen: number }>();
+  private readonly peerLastSeen = new Map<string, number>();
   private roomKey: CryptoKey | null = null;
   private credentials: P2PRoomCredentials | null = null;
   private configSignature = '';
@@ -208,6 +226,7 @@ export class P2PSyncEngine {
   private readonly store: P2PSyncStore;
   private status: P2PSyncStatus = { state: 'offline', peers: 0, lastSyncedAt: null, message: null, peerDevices: [] };
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private localDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -248,21 +267,37 @@ export class P2PSyncEngine {
   }
 
   private totalPeers(): number {
-    return new Set([...this.webrtcPeers, ...this.peerJsPeers]).size;
+    return this.buildPeerDevices().length;
   }
 
   private buildPeerDevices(): P2PPeerDevice[] {
     const order: Record<P2PDeviceKind, number> = { desktop: 0, mobile: 1, web: 2, unknown: 3 };
     const ids = Array.from(new Set([...this.webrtcPeers, ...this.peerJsPeers]));
-    return ids
-      .map((peerId): P2PPeerDevice => {
-        const info = this.peerInfoById.get(peerId);
-        return {
-          peerId,
+    const byKey = new Map<string, P2PPeerDevice>();
+    for (const peerId of ids) {
+      const info = this.peerInfoById.get(peerId);
+      const dedupKey = info?.tag ? `tag:${info.tag}` : `peer:${peerId}`;
+      const existing = byKey.get(dedupKey);
+      // Prefer direct WebRTC peer entry or known metadata when the same device is connected on both transports.
+      if (!existing || (existing.kind === 'unknown' && info && info.kind !== 'unknown')) {
+        byKey.set(dedupKey, {
+          peerId: info?.tag ?? peerId,
           kind: info?.kind ?? 'unknown',
           platform: info?.platform ?? 'Paired device',
-        };
-      })
+        });
+      }
+    }
+    const now = Date.now();
+    for (const [tag, relayed] of this.relayedDevicesByTag) {
+      if (tag === this.localDeviceTag) continue;
+      if (now - relayed.lastSeen > PEER_STALE_TIMEOUT_MS * 2) continue;
+      if (!this.webrtcPeers.has(relayed.viaPeerId) && !this.peerJsPeers.has(relayed.viaPeerId)) continue;
+      const dedupKey = `tag:${tag}`;
+      if (!byKey.has(dedupKey)) {
+        byKey.set(dedupKey, { peerId: tag, kind: relayed.kind, platform: relayed.platform });
+      }
+    }
+    return Array.from(byKey.values())
       .sort((a, b) => (order[a.kind] - order[b.kind]) || a.platform.localeCompare(b.platform) || a.peerId.localeCompare(b.peerId));
   }
 
@@ -317,6 +352,8 @@ export class P2PSyncEngine {
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
     this.peerInfoById.clear();
+    this.relayedDevicesByTag.clear();
+    this.peerLastSeen.clear();
     this.processingIncoming = Promise.resolve();
     this.localPollQueue = Promise.resolve();
     this.localSyncQueued = false;
@@ -353,6 +390,31 @@ export class P2PSyncEngine {
       if (this.localDebounceTimer) return;
       void this.pollLocal(false);
     }, 1000);
+    // Encrypted liveness heartbeat: detects silent/backgrounded mobile sockets
+    // promptly so stale half-open connections never accumulate as phantom duplicates.
+    this.heartbeatTimer = setInterval(() => {
+      if (this.disposed || !this.credentials || !this.roomKey) return;
+      const now = Date.now();
+      const allPeers = Array.from(new Set([...this.webrtcPeers, ...this.peerJsPeers]));
+      for (const peerId of allPeers) {
+        const lastSeen = this.peerLastSeen.get(peerId) ?? now;
+        if (now - lastSeen > PEER_STALE_TIMEOUT_MS) {
+          this.evictPeer(peerId);
+          continue;
+        }
+        void this.sendPingToPeer(peerId);
+      }
+      // Re-announce our encrypted device metadata periodically so relayed peers stay fresh.
+      if (allPeers.length > 0) void this.broadcastPeerInfo();
+      let prunedRelayed = false;
+      for (const [tag, entry] of Array.from(this.relayedDevicesByTag)) {
+        if (now - entry.lastSeen > PEER_STALE_TIMEOUT_MS * 2) {
+          this.relayedDevicesByTag.delete(tag);
+          prunedRelayed = true;
+        }
+      }
+      if (prunedRelayed) this.setStatus({ peers: this.totalPeers() });
+    }, HEARTBEAT_INTERVAL_MS);
     // Background tray resilience: if a paired desktop instance sits hidden with
     // zero peers for a long stretch and a public signaling socket silently drops,
     // periodically heal the signaling connection so mobile edits arrive immediately.
@@ -395,10 +457,59 @@ export class P2PSyncEngine {
     const key = this.roomKey;
     const transport = this.transportForPeer(peerId);
     if (!key || !transport || this.disposed) return;
-    const infoBytes = encodePeerInfoPayload(detectLocalDeviceInfo());
+    const infoBytes = encodePeerInfoPayload({ ...detectLocalDeviceInfo(), tag: this.localDeviceTag });
     const packet = await encryptP2PPacket(encodeTypedPayload(MSG_PEER_INFO, infoBytes), key);
     if (this.disposed || this.roomKey !== key) return;
     transport.sendToPeer(peerId, packet);
+  }
+
+  private async broadcastPeerInfo(): Promise<void> {
+    const key = this.roomKey;
+    const transports = this.activeTransports();
+    if (!key || transports.length === 0 || this.disposed) return;
+    const infoBytes = encodePeerInfoPayload({ ...detectLocalDeviceInfo(), tag: this.localDeviceTag });
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_PEER_INFO, infoBytes), key);
+    if (this.disposed || this.roomKey !== key) return;
+    for (const transport of transports) transport.broadcast(packet);
+  }
+
+  private async sendPingToPeer(peerId: string): Promise<void> {
+    const key = this.roomKey;
+    const transport = this.transportForPeer(peerId);
+    if (!key || !transport || this.disposed) return;
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_PING, new Uint8Array(0)), key);
+    if (this.disposed || this.roomKey !== key) return;
+    transport.sendToPeer(peerId, packet);
+  }
+
+  private async sendPongToPeer(peerId: string): Promise<void> {
+    const key = this.roomKey;
+    const transport = this.transportForPeer(peerId);
+    if (!key || !transport || this.disposed) return;
+    const packet = await encryptP2PPacket(encodeTypedPayload(MSG_PONG, new Uint8Array(0)), key);
+    if (this.disposed || this.roomKey !== key) return;
+    transport.sendToPeer(peerId, packet);
+  }
+
+  private evictPeer(peerId: string): void {
+    const wasWebrtc = this.webrtcPeers.has(peerId);
+    const wasPeerJs = this.peerJsPeers.has(peerId);
+    if (wasWebrtc) this.webrtc?.closePeer?.(peerId);
+    if (wasPeerJs) this.peerJs?.closePeer?.(peerId);
+    if (this.webrtcPeers.has(peerId)) this.handlePeerLeft('webrtc', peerId);
+    if (this.peerJsPeers.has(peerId)) this.handlePeerLeft('peerjs', peerId);
+  }
+
+  private evictSupersededConnections(currentPeerId: string, tag: string): void {
+    const inWebrtc = this.webrtcPeers.has(currentPeerId);
+    const inPeerJs = this.peerJsPeers.has(currentPeerId);
+    for (const [otherId, meta] of Array.from(this.peerInfoById)) {
+      if (otherId === currentPeerId || meta.tag !== tag) continue;
+      // Only close an older socket on the SAME transport (e.g. a phone reconnected with a fresh clientId).
+      if ((inWebrtc && this.webrtcPeers.has(otherId)) || (inPeerJs && this.peerJsPeers.has(otherId))) {
+        this.evictPeer(otherId);
+      }
+    }
   }
 
   private async sendDeltaToPeer(peerId: string, update: Uint8Array): Promise<void> {
@@ -424,14 +535,62 @@ export class P2PSyncEngine {
     const key = this.roomKey;
     const credentials = this.credentials;
     if (!key || !credentials || this.disposed) return;
+    this.peerLastSeen.set(peerId, Date.now());
 
     this.processingIncoming = this.processingIncoming.then(async () => {
       if (this.disposed || this.credentials !== credentials || this.roomKey !== key) return;
       await this.localPollQueue;
       if (this.disposed || this.credentials !== credentials || this.roomKey !== key) return;
 
-      // Capture pre-remote baseline and mutation version BEFORE awaiting async decryption so
-      // any local mutation that completes while decrypting is rebased cleanly against pre-remote state.
+      let plaintext: Uint8Array;
+      try {
+        plaintext = await decryptP2PPacket(packet, key);
+      } catch {
+        this.decryptionError = true;
+        this.setStatus({ state: 'error', message: 'A peer sent an update that could not be decrypted.' });
+        return;
+      }
+      if (this.disposed || this.credentials !== credentials || plaintext.byteLength === 0) return;
+
+      const msgType = plaintext[0];
+      const body = plaintext.subarray(1);
+
+      if (msgType === MSG_PING) {
+        void this.sendPongToPeer(peerId);
+        return;
+      }
+      if (msgType === MSG_PONG) {
+        return;
+      }
+      if (msgType === MSG_PEER_INFO) {
+        const info = decodePeerInfoPayload(body);
+        if (info) {
+          // Ignore our own peer info if relayed back by a host.
+          if (info.tag && info.tag === this.localDeviceTag) return;
+          const existing = this.peerInfoById.get(peerId);
+          // If this transport peerId already belongs to a DIFFERENT tag (e.g. a PeerJS host relaying
+          // another client's MSG_PEER_INFO), record the relayed device separately instead of overwriting the host!
+          if (existing?.tag && info.tag && existing.tag !== info.tag) {
+            this.relayedDevicesByTag.set(info.tag, {
+              kind: info.kind,
+              platform: info.platform,
+              viaPeerId: peerId,
+              lastSeen: Date.now(),
+            });
+          } else {
+            this.peerInfoById.set(peerId, info);
+            if (info.tag) {
+              this.relayedDevicesByTag.delete(info.tag);
+              this.evictSupersededConnections(peerId, info.tag);
+            }
+          }
+          this.setStatus({ peers: this.totalPeers() });
+        }
+        return;
+      }
+
+      // Capture pre-remote baseline and mutation version BEFORE awaiting async work so
+      // any local mutation that completes during sync is rebased cleanly against pre-remote state.
       this.applyingRemote = true;
       const mutationVersion = this.localMutationVersion;
       let localBaseline: Y.Doc | null = null;
@@ -443,28 +602,6 @@ export class P2PSyncEngine {
         localBaseline = new Y.Doc();
         Y.applyUpdate(localBaseline, Y.encodeStateAsUpdate(this.doc));
         baselineVector = Y.encodeStateVector(this.doc);
-
-        let plaintext: Uint8Array;
-        try {
-          plaintext = await decryptP2PPacket(packet, key);
-        } catch {
-          this.decryptionError = true;
-          this.setStatus({ state: 'error', message: 'A peer sent an update that could not be decrypted.' });
-          return;
-        }
-        if (this.disposed || this.credentials !== credentials || plaintext.byteLength === 0) return;
-
-        const msgType = plaintext[0];
-        const body = plaintext.subarray(1);
-
-        if (msgType === MSG_PEER_INFO) {
-          const info = decodePeerInfoPayload(body);
-          if (info) {
-            this.peerInfoById.set(peerId, info);
-            this.setStatus({ peers: this.totalPeers() });
-          }
-          return;
-        }
 
         if (msgType === MSG_HELLO_SV) {
           let diff: Uint8Array;
@@ -508,8 +645,15 @@ export class P2PSyncEngine {
           localBaseline = null;
         }
       }
-      if (this.localSyncQueued && localBaseline) await this.flushQueuedLocal(localBaseline, baselineVector);
-      else localBaseline?.destroy();
+      if (this.localSyncQueued && localBaseline) {
+        await this.flushQueuedLocal(localBaseline, baselineVector);
+      } else {
+        localBaseline?.destroy();
+        if (this.localSyncQueued && !this.disposed && this.credentials === credentials) {
+          this.localSyncQueued = false;
+          void this.pollLocal(false);
+        }
+      }
     }).catch((error: unknown) => {
       if (!this.disposed && this.credentials === credentials) {
         this.setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) });
@@ -559,6 +703,7 @@ export class P2PSyncEngine {
     } else {
       this.peerJsPeers.add(peerId);
     }
+    this.peerLastSeen.set(peerId, Date.now());
     this.greetedPeers.delete(peerId);
     const peers = this.totalPeers();
     this.setStatus({
@@ -577,6 +722,10 @@ export class P2PSyncEngine {
     this.greetedPeers.delete(peerId);
     if (!this.webrtcPeers.has(peerId) && !this.peerJsPeers.has(peerId)) {
       this.peerInfoById.delete(peerId);
+      this.peerLastSeen.delete(peerId);
+      for (const [tag, entry] of Array.from(this.relayedDevicesByTag)) {
+        if (entry.viaPeerId === peerId) this.relayedDevicesByTag.delete(tag);
+      }
     }
     const peers = this.totalPeers();
     this.setStatus({
@@ -647,6 +796,7 @@ export class P2PSyncEngine {
 
   private stopTransports(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
     if (this.persistTimer) clearTimeout(this.persistTimer);
     if (this.localDebounceTimer) clearTimeout(this.localDebounceTimer);
@@ -661,7 +811,10 @@ export class P2PSyncEngine {
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
     this.peerInfoById.clear();
+    this.relayedDevicesByTag.clear();
+    this.peerLastSeen.clear();
     this.pollTimer = null;
+    this.heartbeatTimer = null;
     this.keepaliveTimer = null;
     this.persistTimer = null;
     this.doc.off('update', this.handleDocUpdate);
@@ -800,6 +953,8 @@ export class P2PSyncEngine {
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
     this.peerInfoById.clear();
+    this.relayedDevicesByTag.clear();
+    this.peerLastSeen.clear();
     this.startTransports();
     this.setStatus({ state: navigator.onLine ? 'waiting' : 'offline', peers: 0, message: null });
   }
@@ -817,6 +972,8 @@ export class P2PSyncEngine {
     this.peerJsPeers.clear();
     this.greetedPeers.clear();
     this.peerInfoById.clear();
+    this.relayedDevicesByTag.clear();
+    this.peerLastSeen.clear();
     this.setStatus({ state: 'offline', peers: 0, message: null });
   };
 

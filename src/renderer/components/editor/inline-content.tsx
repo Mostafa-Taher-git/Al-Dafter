@@ -153,6 +153,28 @@ export const dateReminderSpec = createReactInlineContentSpec(
   },
 );
 
+/** Inline vector icon or custom uploaded emoji rendered crisply inside text. */
+export const inlineIconSpec = createReactInlineContentSpec(
+  {
+    type: 'inlineIcon',
+    content: 'none',
+    propSchema: {
+      icon: { default: '' },
+    },
+  },
+  {
+    render: ({ inlineContent }) => (
+      <span
+        className="ws-inline-icon-token"
+        data-icon={inlineContent.props.icon}
+        contentEditable={false}
+      >
+        <PageIcon name={inlineContent.props.icon} size={16} />
+      </span>
+    ),
+  },
+);
+
 /** Rich inline chip for a pasted web URL with a Notion-style hover preview. */
 export const webMentionSpec = createReactInlineContentSpec(
   {

@@ -22,6 +22,8 @@ export interface SyncPeerTransport {
   sendToPeer(peerId: string, payload: Uint8Array): void;
   broadcast(payload: Uint8Array): void;
   peerCount(): number;
+  /** Optional proactive eviction for half-open/superseded transport sockets. */
+  closePeer?(peerId: string): void;
 }
 
 export async function toUint8Array(data: unknown): Promise<Uint8Array | null> {

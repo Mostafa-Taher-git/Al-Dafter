@@ -65,7 +65,7 @@ test('Layout Editor actions stay clear of the titlebar overlay zone', async () =
     expect(await topbar.evaluate((element) => getComputedStyle(element).paddingRight)).toBe('16px');
     const viewportWidth = await page.evaluate(() => window.innerWidth);
     const overlay = overlayRect(viewportWidth);
-    for (const name of [/Cancel/, /Apply to all pages/]) {
+    for (const name of [/Cancel/, /Apply to this page only/]) {
       const box = await page.getByRole('button', { name }).first().boundingBox();
       expect(box).toBeTruthy();
       expect(overlaps(box!, overlay)).toBe(false);

@@ -19,6 +19,7 @@ import {
   resolveColumnColor, splitHiddenBoardColumns,
 } from './database-dnd';
 import type { BoardColorName } from './database-dnd';
+import { endPageDrag, hasPageDrag, readPageDrag, type PageDragPayload } from '../../page-drag';
 
 export interface BoardCardPill {
   id: string;
@@ -59,6 +60,7 @@ export interface DatabaseBoardViewProps {
   onEditGroups: () => void;
   onCreateGroup: (value: string) => Promise<boolean>;
   onDeleteGroup: (key: string) => Promise<void>;
+  onDropPage?: (payload: PageDragPayload, extraCells?: Record<string, CellValue>) => void;
 }
 
 interface DragCardData {
@@ -149,7 +151,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
     rows, groupColumn, optionOrder, viewType, titleColumn, subitems, childrenByParentRows, conditionalRowColors,
     renderTitle, cardActions, cardPropertyPills, openRow, onCardContextMenu, onAddRow, onMoveRow, onReorderCards, onSortByName,
     columnColors, colorColumns = true, hiddenGroups, hideBoardCount = false, showPageIcon = true, cardPreview, cardSize,
-    onUpdateConfig, onEditGroups, onCreateGroup, onDeleteGroup,
+    onUpdateConfig, onEditGroups, onCreateGroup, onDeleteGroup, onDropPage,
   } = props;
 
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -312,6 +314,12 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                 onSetColor={(next) => setColumnColor(column.key, next)}
                 showPageIcon={showPageIcon}
                 cardPreview={cardPreview}
+                onDropPage={onDropPage ? (payload) => {
+                  const cells: Record<string, CellValue> = { ...(extraCells ?? {}) };
+                  if (status !== undefined && groupColumn) cells[groupColumn.id] = status;
+                  else if (groupColumn && column.key !== BOARD_ALL_COLUMN) cells[groupColumn.id] = column.key;
+                  onDropPage(payload, Object.keys(cells).length > 0 ? cells : undefined);
+                } : undefined}
               />
             );
           })}
@@ -395,7 +403,7 @@ function BoardColumn({
   columnKey, label, count, color, highlighted, columnRows, titleColumn, subitems, viewType, childrenByParentRows,
   conditionalRowColors, renderTitle, cardActions, cardPropertyPills, openRow, onCardContextMenu, onAddRow,
   menuOpen, menuAnchor, onMenuOpenChange, onOpenMenu, onSortByName, onEditGroups, hideCount, onToggleCount,
-  onHideGroup, canDeleteGroup, canDeleteOption, onDeleteGroup, columnColor, onSetColor, showPageIcon, cardPreview,
+  onHideGroup, canDeleteGroup, canDeleteOption, onDeleteGroup, columnColor, onSetColor, showPageIcon, cardPreview, onDropPage,
 }: {
   columnKey: string;
   label: string;
@@ -430,18 +438,41 @@ function BoardColumn({
   onSetColor: (color: BoardColorName) => void;
   showPageIcon: boolean;
   cardPreview?: string;
+  onDropPage?: (payload: PageDragPayload) => void;
 }): React.ReactElement {
   const { setNodeRef, isOver } = useDroppable({
     id: boardColumnDroppableId(columnKey),
     data: { columnKey },
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pageOver, setPageOver] = useState(false);
   return (
     <section
       ref={setNodeRef}
-      className={`board-column board-color-${columnColor}${isOver || highlighted ? ' is-drop-target' : ''}`}
+      className={`board-column board-color-${columnColor}${isOver || highlighted || pageOver ? ' is-drop-target' : ''}`}
       aria-label={label}
       data-color={columnColor}
+      onDragOver={(event) => {
+        if (!onDropPage || !hasPageDrag(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        if (!pageOver) setPageOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setPageOver(false);
+      }}
+      onDrop={(event) => {
+        if (!onDropPage || !hasPageDrag(event)) return;
+        const payload = readPageDrag(event);
+        setPageOver(false);
+        if (!payload) return;
+        event.preventDefault();
+        event.stopPropagation();
+        endPageDrag();
+        onDropPage(payload);
+      }}
     >
       <header className="board-column-header">
         <span className={`board-column-pill board-color-${color}`}>

@@ -197,7 +197,9 @@ export function isSectionUnlocked(
   unlockedSections: ReadonlyMap<string, number>,
 ): boolean {
   if (!group.passwordLock) return true;
-  return unlockedSections.get(group.id) === group.passwordLock.updatedAt;
+  const expectedVersion = group.passwordLock.updatedAt;
+  if (typeof expectedVersion !== 'number' || !Number.isFinite(expectedVersion)) return false;
+  return unlockedSections.get(group.id) === expectedVersion;
 }
 
 /** Returns the locking section if `pageId` belongs to a currently-locked section, else `null`. */

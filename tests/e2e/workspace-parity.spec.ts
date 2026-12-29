@@ -59,13 +59,14 @@ test('database title edits inline and persists across reload', async () => {
     await expect(page.locator('.database-embedded-title h2')).toHaveText('Courses 2026');
     expect(await page.evaluate(async (id) => (await window.alDafter.databases.get(id)).database.name, databaseId)).toBe('Courses 2026');
 
-    // The title ••• menu is real: icon edits use full IconPicker and Hide title hides the heading.
+    // The inline title ••• menu is compact (View database, Edit title, Edit icon, Hide title — no Edit layout or Delete).
     await page.locator('.database-title-menu-button').click();
     const titleMenu = page.getByRole('menu', { name: 'Database title menu' });
-    for (const item of ['View database', 'Edit title', 'Edit icon', 'Delete', 'Hide title']) {
+    for (const item of ['View database', 'Edit title', 'Edit icon', 'Hide title']) {
       await expect(titleMenu.getByRole('menuitem', { name: item, exact: true })).toBeVisible();
     }
     await expect(titleMenu.getByRole('menuitem', { name: 'Edit layout', exact: true })).toHaveCount(0);
+    await expect(page.locator('.database-view')).not.toHaveClass(/is-menu-selected/);
     await titleMenu.getByRole('menuitem', { name: 'Edit icon', exact: true }).click();
     const iconDialog = page.getByRole('dialog', { name: 'Choose database icon' });
     await expect(iconDialog).toBeVisible();
@@ -190,7 +191,7 @@ test('Customize layout loads real properties; Cancel discards and Apply persists
     await second.getByLabel('Full width').check();
     await second.getByLabel('Property icons').uncheck();
     await second.getByLabel('Database templates').uncheck();
-    await second.getByRole('button', { name: /Apply to all pages/ }).click();
+    await second.getByRole('button', { name: /Apply to this page only/ }).click();
     await expect(second).toHaveCount(0);
     expect(await page.evaluate(async (id) => {
       const detail = await window.alDafter.pages.get(id);
@@ -360,7 +361,7 @@ test('Layout Editor inspector edits real properties and moves modules to the pan
     // Structure + apply.
     await editor.getByRole('button', { name: '← Page settings', exact: true }).click();
     await editor.getByRole('button', { name: 'Tabbed', exact: true }).click();
-    await editor.getByRole('button', { name: /Apply to all pages/ }).click();
+    await editor.getByRole('button', { name: /Apply to this page only/ }).click();
     await expect(editor).toHaveCount(0);
 
     await expect.poll(() => page.evaluate(async (id) => {

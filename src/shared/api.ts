@@ -109,6 +109,7 @@ export interface ALDafterApi {
   };
   databaseRows: {
     add(databaseId: string, cells?: Record<string, CellValue>, appearance?: { cover?: string | null; icon?: string | null }): Promise<DatabaseRowRecord>;
+    attachPage(databaseId: string, pageId: string, cells?: Record<string, CellValue>): Promise<DatabaseRowRecord>;
     update(id: string, cells: Record<string, CellValue>, expectedRevision?: number, appearance?: { cover?: string | null; icon?: string | null }): Promise<DatabaseRowRecord>;
     reorder(databaseId: string, orderedRowIds: string[]): Promise<void>;
     delete(id: string): Promise<void>;

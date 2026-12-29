@@ -84,9 +84,13 @@ test('Search has the Notion split preview, filter toggles and compact mode', asy
     await expect(search.locator('.search-filterbar')).toBeVisible();
     await expect(search.locator('.search-preview')).toBeVisible();
 
-    await search.getByRole('button', { name: 'Toggle preview pane' }).click();
+    const expandedBox = (await search.boundingBox())!;
+    await search.getByRole('button', { name: 'Hide highlight pane' }).click();
     await expect(search.locator('.search-preview')).toHaveCount(0);
-    await search.getByRole('button', { name: 'Toggle preview pane' }).click();
+    await expect(search).toHaveClass(/is-compact/);
+    const compactBox = (await search.boundingBox())!;
+    expect(compactBox.width).toBeLessThan(expandedBox.width - 100);
+    await search.getByRole('button', { name: 'Show highlight pane' }).click();
     await expect(search.locator('.search-preview')).toBeVisible();
 
     await search.getByRole('button', { name: 'Toggle filters' }).click();

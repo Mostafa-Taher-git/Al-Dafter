@@ -193,9 +193,10 @@ test('embedded database gutter opens the title menu and adds a block below on de
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
 
-    // The classic ••• button still opens the same menu.
+    // The inline ••• button opens the compact title-only menu without selecting the full database.
     await titleRow.locator('.database-title-menu-button').click();
-    await expect(page.locator('.database-title-menu')).toBeVisible();
+    await expect(page.locator('.database-title-menu.is-compact-title-menu')).toBeVisible();
+    await expect(page.locator('.database-view')).not.toHaveClass(/is-menu-selected/);
     await page.keyboard.press('Escape');
 
     // + inserts a paragraph in the host editor and focuses it.

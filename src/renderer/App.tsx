@@ -153,7 +153,18 @@ export default function App(): React.ReactElement {
   const peekRequestRef = useRef(0);
   const operationHistoryRef = useRef(new OperationHistory());
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [editorHistory, setEditorHistory] = useState({ canUndo: false, canRedo: false });
   const historyApplyingRef = useRef(false);
+
+  useEffect(() => {
+    const onHistoryState = (event: Event): void => {
+      const detail = (event as CustomEvent<{ canUndo?: boolean; canRedo?: boolean }>).detail;
+      if (!detail) return;
+      setEditorHistory({ canUndo: Boolean(detail.canUndo), canRedo: Boolean(detail.canRedo) });
+    };
+    document.addEventListener('al-dafter:editor-history-state', onHistoryState);
+    return () => document.removeEventListener('al-dafter:editor-history-state', onHistoryState);
+  }, []);
 
   const showError = useCallback((message: string): void => {
     const cleaned = message
@@ -321,22 +332,16 @@ export default function App(): React.ReactElement {
     });
   }, []);
 
-  const recordBlockEdit = useCallback((id: string, before: BlockRecord, after: BlockRecord): void => {
-    const pageId = before.pageId;
-    recordOperation({
-      key: `edit:${id}`,
-      undo: async () => {
-        await restoreBlockSnapshot(id, before);
-        await refreshActiveDetail(pageId);
-      },
-      redo: async () => {
-        await restoreBlockSnapshot(id, after);
-        await refreshActiveDetail(pageId);
-      },
-    });
-  }, [recordOperation, refreshActiveDetail, restoreBlockSnapshot]);
+  const recordBlockEdit = useCallback((_id: string, _before: BlockRecord, _after: BlockRecord): void => {
+    // Text/block editing undo is owned natively by BlockNote/ProseMirror so Ctrl+Z never
+    // runs two competing undo stacks or races on block expectedRevision.
+  }, []);
 
   const undoOperation = useCallback(async (): Promise<void> => {
+    if (view?.kind === 'page' && editorHistory.canUndo) {
+      document.dispatchEvent(new Event('al-dafter:editor-undo'));
+      return;
+    }
     if (historyApplyingRef.current) return;
     historyApplyingRef.current = true;
     try {
@@ -353,9 +358,13 @@ export default function App(): React.ReactElement {
       historyApplyingRef.current = false;
       bumpOperationHistory();
     }
-  }, [bumpOperationHistory, refreshActiveDetail, refreshPages, showError]);
+  }, [bumpOperationHistory, editorHistory.canUndo, refreshActiveDetail, refreshPages, showError, view?.kind]);
 
   const redoOperation = useCallback(async (): Promise<void> => {
+    if (view?.kind === 'page' && editorHistory.canRedo) {
+      document.dispatchEvent(new Event('al-dafter:editor-redo'));
+      return;
+    }
     if (historyApplyingRef.current) return;
     historyApplyingRef.current = true;
     try {
@@ -372,13 +381,15 @@ export default function App(): React.ReactElement {
       historyApplyingRef.current = false;
       bumpOperationHistory();
     }
-  }, [bumpOperationHistory, refreshActiveDetail, refreshPages, showError]);
+  }, [bumpOperationHistory, editorHistory.canRedo, refreshActiveDetail, refreshPages, showError, view?.kind]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey)) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (!target?.closest('[contenteditable="true"]') && target?.closest('input, textarea, select')) return;
+      // BlockNote/ProseMirror natively owns Ctrl+Z / Ctrl+Y inside the editor, and native
+      // form inputs own their own undo stack. Never run OperationHistory on top of them.
+      if (target?.closest('.blocknote-workspace, [contenteditable="true"], input, textarea, select')) return;
       const key = event.key.toLowerCase();
       if (key === 'z' && !event.shiftKey && operationHistoryRef.current.canUndo) {
         event.preventDefault(); void undoOperation();
@@ -561,6 +572,30 @@ export default function App(): React.ReactElement {
     }, 0);
   }, []);
 
+  const mainScrollRef = useRef<HTMLDivElement>(null);
+  const tabScrollRef = useRef<Map<string, number>>(new Map());
+  const activeViewKeyRef = useRef<string>('');
+  const isViewReadyRef = useRef<boolean>(false);
+  const restoringScrollRef = useRef<boolean>(false);
+
+  const rememberTabScroll = useCallback((key: string, top: number): void => {
+    if (!key) return;
+    if (tabScrollRef.current.size >= 32 && !tabScrollRef.current.has(key)) {
+      const oldest = tabScrollRef.current.keys().next().value;
+      if (oldest) tabScrollRef.current.delete(oldest);
+    }
+    tabScrollRef.current.delete(key);
+    tabScrollRef.current.set(key, Math.max(0, Math.round(top)));
+  }, []);
+
+  const captureCurrentTabScroll = useCallback((): void => {
+    const scroller = mainScrollRef.current;
+    if (scroller && isViewReadyRef.current && !restoringScrollRef.current && activeViewKeyRef.current) {
+      rememberTabScroll(activeViewKeyRef.current, scroller.scrollTop);
+    }
+    isViewReadyRef.current = false;
+  }, [rememberTabScroll]);
+
   const addTab = useCallback((kind: TabKind, id: string): void => {
     setTabs((current) => current.some((tab) => tab.kind === kind && tab.id === id) ? current : [...current, { kind, id }]);
   }, []);
@@ -578,8 +613,9 @@ export default function App(): React.ReactElement {
   }, []);
 
   // Recent-page order is tracked locally for other features; the sidebar no
-  // longer renders a Recents section (owner ruling).
+  // longer renders a Recents section (owner ruling). Never record locked pages.
   const noteRecent = useCallback((id: string): void => {
+    if (getLockedSectionForPage(id, pagesRef.current, settingsRef.current.sidebarGroups, unlockedSectionsRef.current)) return;
     try {
       const current = JSON.parse(localStorage.getItem('al-dafter-recents') ?? '[]') as string[];
       localStorage.setItem('al-dafter-recents', JSON.stringify([id, ...current.filter((item) => item !== id)].slice(0, 8)));
@@ -591,6 +627,7 @@ export default function App(): React.ReactElement {
   }, []);
 
   const lockSection = useCallback((sectionId: string): void => {
+    tabScrollRef.current.clear();
     setUnlockedSections((current) => {
       if (!current.has(sectionId)) return current;
       const next = new Map(current);
@@ -694,6 +731,7 @@ export default function App(): React.ReactElement {
       );
       return;
     }
+    captureCurrentTabScroll();
     noteRecent(id);
     setPeek(null);
     setPeekDetail(null);
@@ -820,6 +858,7 @@ export default function App(): React.ReactElement {
       );
       return;
     }
+    captureCurrentTabScroll();
     setPeek(null);
     setPeekDetail(null);
     peekRequestRef.current += 1;
@@ -836,6 +875,7 @@ export default function App(): React.ReactElement {
   const openSpecial = useCallback((kind: SpecialView): void => {
     // Belt and braces: the Trash view always re-reads trashed pages on open.
     if (kind === 'trash') void refreshPages(true);
+    captureCurrentTabScroll();
     setPeek(null);
     setPeekDetail(null);
     peekRequestRef.current += 1;
@@ -953,6 +993,7 @@ export default function App(): React.ReactElement {
     const index = tabs.findIndex((item) => `${item.kind}:${item.id}` === key);
     if (index < 0) return;
     const closing = tabs[index]!;
+    tabScrollRef.current.delete(key);
     closedTabsRef.current = [...closedTabsRef.current.filter((tab) => `${tab.kind}:${tab.id}` !== key), closing].slice(-20);
     const remaining = tabs.filter((_, tabIndex) => tabIndex !== index);
     const isActive = viewMatchesTab(view, closing);
@@ -1760,9 +1801,10 @@ export default function App(): React.ReactElement {
         return;
       }
 
-      const loop = event.alertStyle === 'fullscreen_long';
+      const isFullscreenAlert = event.alertStyle === 'fullscreen_short' || event.alertStyle === 'fullscreen_long';
+      const loop = isFullscreenAlert || event.kind === 'reminder';
       void playRingtone(event.ringtoneId, customRings, { loop });
-      if (event.alertStyle === 'fullscreen_short' || event.alertStyle === 'fullscreen_long') {
+      if (isFullscreenAlert) {
         enqueueOverlayAlert({ key, event, occurrenceDate, scheduledAt, triggerAt, missed: false });
         // Also deliver a native Desktop OS notification if the window is minimized/hidden in tray.
         if (document.visibilityState === 'hidden') {
@@ -2171,17 +2213,6 @@ export default function App(): React.ReactElement {
       const emptyDraft = !content.replace(/<[^>]*>/g, '').trim();
       const revision = emptyDraft ? before.revision : expectedRevision;
       const updated = await api.blocks.update(id, { content, kind, checked, data, expectedRevision: revision });
-      recordOperation({
-        key: `edit:${id}`,
-        undo: async () => {
-          await restoreBlockSnapshot(id, before);
-          await refreshActiveDetail(pageId);
-        },
-        redo: async () => {
-          await restoreBlockSnapshot(id, updated);
-          await refreshActiveDetail(pageId);
-        },
-      });
       try {
         const fresh = await api.pages.get(pageId);
         applyFreshDetail(fresh);
@@ -2668,6 +2699,85 @@ export default function App(): React.ReactElement {
     () => databases.filter((database) => !getLockedSectionForDatabase(database, pages, settings.sidebarGroups, unlockedSections)),
     [databases, pages, settings.sidebarGroups, unlockedSections],
   );
+  const unlockedGroups = useMemo(
+    () => settings.sidebarGroups.filter((group) => !group.passwordLock || isSectionUnlocked(group, unlockedSections)),
+    [settings.sidebarGroups, unlockedSections],
+  );
+  const unlockedTrashedPages = useMemo(() => {
+    const combined = [...pages, ...trashedPages];
+    return trashedPages.filter((page) => !getLockedSectionForPage(page.id, combined, settings.sidebarGroups, unlockedSections));
+  }, [pages, settings.sidebarGroups, trashedPages, unlockedSections]);
+  // Multi-tab scroll memory (bounded LRU, max 32 tabs). Inactive tabs never mount
+  // editors/DOM trees (automatic background tab hibernation), while returning to
+  // an open tab restores its exact scroll position smoothly once content lays out.
+  const activeViewKey = view
+    ? (view.kind === 'page' || view.kind === 'database' ? `${view.kind}:${view.id}` : `${view.kind}:${view.kind}`)
+    : '';
+  const isViewReady = Boolean(activeViewKey) && (view?.kind !== 'page' || detail?.page.id === view.id);
+  activeViewKeyRef.current = activeViewKey;
+  isViewReadyRef.current = isViewReady;
+
+  useEffect(() => {
+    const scroller = mainScrollRef.current;
+    if (!scroller) return;
+    const onScroll = (): void => {
+      if (!isViewReadyRef.current || restoringScrollRef.current) return;
+      rememberTabScroll(activeViewKeyRef.current, scroller.scrollTop);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [rememberTabScroll, loading]);
+
+  useEffect(() => {
+    const scroller = mainScrollRef.current;
+    if (!scroller || !isViewReady || !activeViewKey) return;
+    const savedTop = tabScrollRef.current.get(activeViewKey) ?? 0;
+    if (savedTop <= 0) {
+      restoringScrollRef.current = true;
+      scroller.scrollTop = 0;
+      const frame = window.requestAnimationFrame(() => { restoringScrollRef.current = false; });
+      return () => { window.cancelAnimationFrame(frame); restoringScrollRef.current = false; };
+    }
+    restoringScrollRef.current = true;
+    let done = false;
+    let observer: ResizeObserver | null = null;
+    const stop = (): void => {
+      if (done) return;
+      done = true;
+      restoringScrollRef.current = false;
+      observer?.disconnect();
+      observer = null;
+      scroller.removeEventListener('wheel', stop);
+      scroller.removeEventListener('pointerdown', stop);
+      scroller.removeEventListener('touchstart', stop);
+    };
+    const applyScroll = (): void => {
+      if (done) return;
+      scroller.scrollTop = savedTop;
+      const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      if (maxTop >= savedTop - 2 && Math.abs(scroller.scrollTop - savedTop) <= 2) {
+        stop();
+      }
+    };
+    scroller.addEventListener('wheel', stop, { passive: true });
+    scroller.addEventListener('pointerdown', stop, { passive: true });
+    scroller.addEventListener('touchstart', stop, { passive: true });
+    const frame1 = window.requestAnimationFrame(() => {
+      applyScroll();
+      if (!done && typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(applyScroll);
+        const child = scroller.firstElementChild;
+        if (child) observer.observe(child);
+        observer.observe(scroller);
+      }
+    });
+    const timer = window.setTimeout(() => { applyScroll(); stop(); }, 450);
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [activeViewKey, isViewReady, editorEpoch]);
   const favoritePages = useMemo(() => unlockedPages.filter((page) => page.favorite), [unlockedPages]);
   const currentDatabase = view?.kind === 'database'
     ? databases.find((database) => database.id === view.id) ?? null
@@ -2749,9 +2859,19 @@ export default function App(): React.ReactElement {
       );
     }
     if (view?.kind === 'graph') {
+      const unlockedGraphSections = settings.sidebarGroups.filter((group) => !group.passwordLock || isSectionUnlocked(group, unlockedSections));
       return (
         <Suspense fallback={<div className="view-loading">Loading graph…</div>}>
-          <GraphView pages={unlockedPages.filter((page) => !page.hiddenInTree)} onOpenPage={(id) => void openPage(id)} onError={showError} />
+          <GraphView
+            pages={unlockedPages.filter((page) => !page.hiddenInTree)}
+            sections={unlockedGraphSections}
+            graphSettings={settings.graphSettings}
+            onGraphSettingsChange={(patch) => void updateSettings({
+              graphSettings: { ...(settings.graphSettings ?? DEFAULT_SETTINGS.graphSettings!), ...patch },
+            })}
+            onOpenPage={(id) => void openPage(id)}
+            onError={showError}
+          />
         </Suspense>
       );
     }
@@ -2776,7 +2896,7 @@ export default function App(): React.ReactElement {
       return (
         <Suspense fallback={<div className="view-loading">Loading library…</div>}>
           <LibraryView
-            pages={unlockedPages} databases={unlockedDatabases} groups={settings.sidebarGroups}
+            pages={unlockedPages} databases={unlockedDatabases} groups={unlockedGroups}
             onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase}
             onCreatePage={() => void createPage('', null)}
             onTrashPages={trashPages} onToggleFavorite={toggleFavoritePage}
@@ -2788,7 +2908,8 @@ export default function App(): React.ReactElement {
     if (view?.kind === 'favorites' || view?.kind === 'trash') {
       return (
         <PageListView
-          kind={view.kind} pages={view.kind === 'trash' ? trashedPages : favoritePages}
+          kind={view.kind} pages={view.kind === 'trash' ? unlockedTrashedPages : favoritePages}
+          isPageLocked={isPageLocked}
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
           onDelete={deletePage} onEmptyTrash={emptyTrash}
           onClose={() => { if (unlockedPages[0]) void openPage(unlockedPages[0].id); else setView({ kind: 'home' }); }}
@@ -2860,7 +2981,7 @@ export default function App(): React.ReactElement {
               sideOffset={4}
             >
               <button type="button" role="menuitem" onClick={() => void movePeekPage(null)}>Workspace (no parent)</button>
-              {pages.filter((item) => item.id !== peek.pageId && !item.hiddenInTree).slice(0, 60).map((item) => (
+              {unlockedPages.filter((item) => item.id !== peek.pageId && !item.hiddenInTree).slice(0, 60).map((item) => (
                 <button type="button" role="menuitem" key={item.id} onClick={() => void movePeekPage(item.id)}>
                   <span aria-hidden="true">{item.icon || '▤'}</span>{item.title || 'Untitled'}
                 </button>
@@ -2953,7 +3074,8 @@ export default function App(): React.ReactElement {
     viewKind: view?.kind ?? 'home', saving, editedAt: detail?.page.updatedAt ?? currentDatabase?.updatedAt ?? 0,
     favorite: detail?.page.favorite ?? false, commentCount, profileName: settings.profileName, discussionsOpen: discussionsSidebarOpen, wordCount: currentWordCount,
     canGoBack: navigationHistory.index > 0, canGoForward: navigationHistory.index >= 0 && navigationHistory.index < navigationHistory.entries.length - 1,
-    canUndo: historyVersion >= 0 && operationHistoryRef.current.canUndo, canRedo: historyVersion >= 0 && operationHistoryRef.current.canRedo,
+    canUndo: (view?.kind === 'page' && editorHistory.canUndo) || (historyVersion >= 0 && operationHistoryRef.current.canUndo),
+    canRedo: (view?.kind === 'page' && editorHistory.canRedo) || (historyVersion >= 0 && operationHistoryRef.current.canRedo),
     sidebarCollapsed, mobileSidebarOpen,
     tabs: tabItems, onSelectTab: selectTab, onCloseTab: closeTab, onNewTab: () => setNewTabOpen(true),
     onSidebarPeekOpen: openSidebarPeek, onSidebarPeekClose: closeSidebarPeek,
@@ -3024,7 +3146,7 @@ export default function App(): React.ReactElement {
         <div className="workspace-body">
           <main className="main-pane">
             <Topbar row="page" {...topbarProps} />
-            <div className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
+            <div ref={mainScrollRef} className="main-scroll" id="workspace-tabpanel" role="tabpanel" aria-labelledby={activeTabId ? workspaceTabId(activeTabId) : undefined}>{content}</div>
           </main>
 
           {discussionsSidebarOpen && view?.kind === 'page' && detail && (
@@ -3061,7 +3183,7 @@ export default function App(): React.ReactElement {
         return (
           <Suspense fallback={null}>
             <LayoutEditor
-              page={target.page} database={targetDatabase} pages={pages}
+              page={target.page} database={targetDatabase} pages={unlockedPages}
               onCancel={() => setCustomizeLayoutFor(null)}
               onApply={async (patch, viewConfig) => {
                 await applyLayoutPatch(target.page.id, patch);

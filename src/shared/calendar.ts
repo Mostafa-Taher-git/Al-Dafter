@@ -11,11 +11,11 @@ export interface BuiltinRingtone {
 
 /** 5 ultra-compact built-in alert rings synthesized locally via Web Audio API (zero binary bloat). */
 export const BUILTIN_RINGTONES: readonly BuiltinRingtone[] = [
-  { id: 'builtin:chime', name: 'Soft Chime', description: 'Warm rising triad chime', durationSec: 1.2 },
-  { id: 'builtin:crystal', name: 'Crystal Drops', description: 'Airy sparkling bells', durationSec: 1.4 },
-  { id: 'builtin:marimba', name: 'Warm Marimba', description: 'Gentle wooden marimba motif', durationSec: 1.3 },
-  { id: 'builtin:pulse', name: 'Calm Pulse', description: 'Soft double harmonic pulse', durationSec: 1.1 },
-  { id: 'builtin:classic', name: 'Classic Bell', description: 'Crisp twin calendar bell', durationSec: 1.5 },
+  { id: 'builtin:chime', name: 'Soft Chime', description: 'Warm rising triad alarm chime', durationSec: 2.3 },
+  { id: 'builtin:crystal', name: 'Crystal Drops', description: 'Bright sparkling alarm bells', durationSec: 2.4 },
+  { id: 'builtin:marimba', name: 'Warm Marimba', description: 'Full rhythmic marimba alarm', durationSec: 2.3 },
+  { id: 'builtin:pulse', name: 'Calm Pulse', description: 'Resonant dual-chord wake pulse', durationSec: 2.2 },
+  { id: 'builtin:classic', name: 'Classic Bell', description: 'Loud classic twin alarm bell', durationSec: 2.4 },
 ] as const;
 
 export const DEFAULT_RINGTONE_ID = BUILTIN_RINGTONES[0]!.id;
@@ -473,7 +473,7 @@ export function createDefaultCalendarDraft(
     alertMinutes: kind === 'event' ? 10 : null,
     repeatUnit: 'none',
     repeatInterval: 1,
-    alertStyle: kind === 'event' ? 'notification' : 'fullscreen_short',
+    alertStyle: kind === 'event' ? 'notification' : 'fullscreen_long',
     ringtoneId: defaultRingtoneId || DEFAULT_RINGTONE_ID,
     notes: '',
     linkedPageId: null,

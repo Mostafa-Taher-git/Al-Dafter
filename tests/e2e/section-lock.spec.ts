@@ -132,25 +132,33 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(page.locator('.graph-view')).toBeVisible();
     await expect(page.locator('.graph-view')).not.toContainText('Secret Dossier');
 
-    // 6. Search (Ctrl+K) MUST block secret body oracle, redact DB description, hide locked DB rows, and prompt on open (P1-3)!
+    // 6. Search (Ctrl+K) MUST completely hide locked pages & databases everywhere (empty query, body query, title query, and In filter)!
     await page.keyboard.press('Control+k');
     const searchInput = page.locator('#workspace-search-input');
     await expect(searchInput).toBeVisible();
+    await page.waitForTimeout(250);
+    await expect(page.locator('.search-dialog')).not.toContainText('Secret Dossier');
+    await expect(page.locator('.search-dialog')).not.toContainText('Secret Subnote');
+    await expect(page.locator('.search-dialog')).not.toContainText('Secret Tracker');
+
     await searchInput.fill('TOP_SECRET_MARKER_ALPHA');
     await page.waitForTimeout(300);
     await expect(page.locator('.search-results')).not.toContainText('Secret Dossier');
 
     await searchInput.fill('Secret Tracker');
     await page.waitForTimeout(300);
+    await expect(page.locator('.search-dialog')).not.toContainText('Secret Tracker');
     await expect(page.locator('.search-dialog')).not.toContainText('SECRET_DB_DESCRIPTION_OMEGA');
     await expect(page.locator('.search-dialog')).not.toContainText('SECRET_TASK_ROW_GAMMA');
 
     await searchInput.fill('Secret Subnote');
-    await expect(page.locator('.search-preview-locked')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(300);
+    await expect(page.locator('.search-dialog')).not.toContainText('Secret Subnote');
     await expect(page.locator('.search-dialog')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
-    await page.locator('.search-preview-locked').getByRole('button', { name: 'Unlock & open' }).click();
+    await page.keyboard.press('Escape');
 
-    // Unlock prompt appears; wrong password is rejected and page stays closed!
+    // Unlocking Vault from the Sidebar rejects wrong password, then unlocks and reveals Secret Subnote!
+    await vaultRegion.locator('.sidebar-locked-row').click();
     const unlockDialog = page.locator('.section-lock-dialog');
     await expect(unlockDialog).toBeVisible();
     await expect(unlockDialog).toContainText('Hint: Four nines');
@@ -159,10 +167,14 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(unlockDialog.getByRole('alert')).toContainText(/Incorrect password/i);
     await expect(page.locator('body')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
 
-    // Correct password unlocks the section AND immediately opens the nested subpage!
+    // Correct password unlocks the section, making Secret Subnote findable in Search & openable!
     await unlockDialog.getByLabel('Section password').fill('vault-9999');
     await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click();
     await expect(unlockDialog).toHaveCount(0);
+    await page.keyboard.press('Control+k');
+    await page.locator('#workspace-search-input').fill('Secret Subnote');
+    await expect(page.locator('.search-results')).toContainText('Secret Subnote', { timeout: 5000 });
+    await page.locator('.search-results button').filter({ hasText: 'Secret Subnote' }).first().click();
     await expect(page.locator('.blocknote-workspace')).toContainText('TOP_SECRET_SUBPAGE_BETA', { timeout: 5000 });
 
     // 7. Clicking "Lock Vault" immediately re-locks, hides the page, AND removes its stale tab from the tab strip (P2-3)!
@@ -171,7 +183,7 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(page.locator('body')).not.toContainText('TOP_SECRET_SUBPAGE_BETA');
     await expect(page.locator('.workspace-tab-list')).not.toContainText('Secret Subnote');
 
-    // 8. New Tab switcher (Ctrl+T) hides locked items from unfiltered default Recents, hides locked DB rows, and redacts parentPath (P1-4 / P2-4)!
+    // 8. New Tab switcher (Ctrl+T) completely hides locked pages & locked databases in BOTH unfiltered Recents AND title queries!
     await page.keyboard.press('Control+t');
     const newTabInput = page.getByRole('combobox', { name: 'Open in new tab' });
     await expect(newTabInput).toBeVisible();
@@ -182,10 +194,8 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await page.waitForTimeout(200);
     await expect(page.locator('.new-tab-results')).not.toContainText('SECRET_TASK_ROW_GAMMA');
     await newTabInput.fill('Secret Dossier');
-    const secretItem = page.locator('.new-tab-item').filter({ hasText: 'Secret Dossier' }).first();
-    await expect(secretItem).toContainText('Locked in Vault');
-    await secretItem.hover();
-    await expect(page.locator('.new-tab-preview-card.is-locked')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(200);
+    await expect(page.locator('.new-tab-results')).not.toContainText('Secret Dossier');
     await expect(page.locator('.new-tab-dialog')).not.toContainText('TOP_SECRET_MARKER_ALPHA');
     await page.keyboard.press('Escape');
 
@@ -202,7 +212,16 @@ test('dedicated Sections tab & password-locked section blocks opening from every
     await expect(page.locator('.section-lock-dialog')).toHaveCount(0);
 
     // 9. Inline page block to locked Secret Dossier on Public Landing: not draggable, grip menu prompts instead of mutating (P0-1)!
+    // Also verify Topbar ••• -> Move to (MovePageDialog) hides locked pages completely (zero title/caret leak)!
     await page.locator('.tree-page-link').filter({ hasText: 'Public Landing' }).first().click();
+    await page.locator('[aria-label="More page actions"]').last().click();
+    await page.getByRole('menuitem', { name: 'Move to', exact: true }).click();
+    const moveDialog = page.locator('.move-page-dialog');
+    await expect(moveDialog).toBeVisible();
+    await expect(moveDialog).not.toContainText('Secret Dossier');
+    await expect(moveDialog).not.toContainText('Secret Subnote');
+    await page.keyboard.press('Escape');
+    await expect(moveDialog).toHaveCount(0);
     const inlineLink = page.locator('.inline-page-block').filter({ hasText: 'Secret Dossier' }).first();
     await expect(inlineLink).toBeVisible();
     await expect(inlineLink).toHaveAttribute('draggable', 'false');

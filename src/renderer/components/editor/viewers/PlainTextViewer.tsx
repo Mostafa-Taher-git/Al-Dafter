@@ -7,6 +7,7 @@ import type { DocumentViewerProps } from './types';
 export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, onError }: DocumentViewerProps): React.ReactElement {
   const [text, setText] = useState('');
   const [partialNote, setPartialNote] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [copied, setCopied] = useState(false);
@@ -17,8 +18,13 @@ export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, 
     let cancelled = false;
     setLoading(true);
     setPartialNote(null);
+    setLoadError(null);
     void loadAssetBytes(assetUrl).then((result) => {
-      if (cancelled || !result) return;
+      if (cancelled) return;
+      if (!result) {
+        setLoadError('Could not read this text file.');
+        return;
+      }
       if (result.partial) {
         setPartialNote(`Large linked file (${formatFileSize(result.size)}) — showing first 4 MB preview.`);
       }
@@ -27,7 +33,11 @@ export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, 
       const lines = decoded.split(/\r?\n/).length;
       callbacksRef.current.onMeta({ summary: `${lines} line${lines === 1 ? '' : 's'}${result.partial ? ' (preview)' : ''}` });
     }).catch((err) => {
-      if (!cancelled) callbacksRef.current.onError(err instanceof Error ? err.message : String(err));
+      if (!cancelled) {
+        const message = err instanceof Error ? err.message : String(err);
+        setLoadError(message || 'Could not load this text file.');
+        callbacksRef.current.onError(message);
+      }
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -65,9 +75,13 @@ export default function PlainTextViewer({ assetUrl, height, fullscreen, onMeta, 
         </button>
       </div>
       {partialNote && <div className="doc-psd-guard-banner" role="status">{partialNote}</div>}
-      <pre className="doc-text-stage" dir="auto" style={fullscreen ? undefined : { height: `${Math.max(200, height - 42)}px` }}>
-        {loading ? 'Loading text…' : text || '(Empty file)'}
-      </pre>
+      {!loading && loadError ? (
+        <div className="doc-viewer-status is-error" role="alert">{loadError}</div>
+      ) : (
+        <pre className="doc-text-stage" dir="auto" style={fullscreen ? undefined : { height: `${Math.max(200, height - 42)}px` }}>
+          {loading ? 'Loading text…' : text || '(Empty file)'}
+        </pre>
+      )}
     </div>
   );
 }

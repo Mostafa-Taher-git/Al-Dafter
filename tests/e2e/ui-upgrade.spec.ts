@@ -161,7 +161,7 @@ test('full-page Layout Editor persists structure and options', async () => {
     await editor.getByRole('button', { name: 'Tabbed' }).click();
     await editor.getByLabel('Full width').check();
     await editor.getByRole('checkbox', { name: 'Page discussions' }).uncheck();
-    await editor.getByRole('button', { name: /Apply to all pages/ }).click();
+    await editor.getByRole('button', { name: /Apply to this page only/ }).click();
     await expect(editor).toHaveCount(0);
 
     const state = await page.evaluate(async (id) => {

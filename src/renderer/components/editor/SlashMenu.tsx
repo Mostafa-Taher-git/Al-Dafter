@@ -109,6 +109,7 @@ function SlashPreview({ title }: { title: string }): React.ReactElement {
     case 'Date or reminder':
       return <div className="slash-preview-date"><span>📅</span><b>May 29, 2026</b><em>Reminder</em></div>;
     case 'Emoji':
+    case 'Icon':
       return <div className="slash-preview-emoji">😀 🎉 🌟 💡 🚀 ❤️</div>;
     case 'Mention a page':
       return <div className="slash-preview-page"><span>@</span><b>Mentioned page</b></div>;

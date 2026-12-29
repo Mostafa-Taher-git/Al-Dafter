@@ -54,8 +54,8 @@ export function WorkspaceMoveToContent({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const visiblePages = useMemo(
-    () => pages.filter((p) => !p.trashedAt && !p.hiddenInTree && !excludeIds?.has(p.id)),
-    [pages, excludeIds],
+    () => pages.filter((p) => !p.trashedAt && !p.hiddenInTree && !excludeIds?.has(p.id) && !isPageLocked?.(p.id)),
+    [pages, excludeIds, isPageLocked],
   );
 
   const byId = useMemo(() => new Map(visiblePages.map((p) => [p.id, p])), [visiblePages]);

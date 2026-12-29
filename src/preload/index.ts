@@ -114,6 +114,7 @@ const api: ALDafterApi = {
   },
   databaseRows: {
     add: (databaseId, cells, appearance) => ipcRenderer.invoke('databaseRows:add', { databaseId, cells, appearance }),
+    attachPage: (databaseId, pageId, cells) => ipcRenderer.invoke('databaseRows:attach-page', { databaseId, pageId, cells }),
     update: (id, cells, expectedRevision, appearance) => ipcRenderer.invoke('databaseRows:update', { id, cells, expectedRevision, appearance }),
     reorder: (databaseId, orderedRowIds) => ipcRenderer.invoke('databaseRows:reorder', { databaseId, orderedRowIds }),
     delete: (id) => ipcRenderer.invoke('databaseRows:delete', id),

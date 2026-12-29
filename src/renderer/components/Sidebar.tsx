@@ -171,6 +171,10 @@ function PageTreeBase({
                 event.stopPropagation();
                 drag?.drop(page.id, dropZone(event), sectionKey ?? '');
               }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onPageMenu(page, event.currentTarget);
+              }}
             >
               <button
                 type="button" className="tree-chevron"

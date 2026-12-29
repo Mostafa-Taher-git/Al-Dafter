@@ -6,9 +6,9 @@ import {
 import { api } from '../api';
 import type { DatabaseRecord, PageDetail, PageRecord, SidebarGroup } from '../../shared/types.js';
 import { sanitizeContent } from '../../shared/content.js';
-import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
+import { getLockedSectionForDatabase, getLockedSectionForPage, isSectionUnlocked } from '../../shared/section-lock.js';
 import { PageCoverSurface, PageIcon } from './PageIcon';
-import { WorkspaceDialog, WorkspacePopover } from './RadixUI';
+import { WorkspaceDialog, WorkspacePopover, WorkspaceTooltip } from './RadixUI';
 import { pageAncestors, pageMatchesGroup, pageInParent, recencyBucket } from '../workspace-helpers.js';
 
 export interface NewTabDialogProps {
@@ -81,16 +81,14 @@ export function NewTabDialog({
   const needle = deferredQuery.trim().toLowerCase();
 
   const pageMatches = useCallback((page: PageRecord): boolean => {
-    const lockedSection = getLockedSectionForPage(page.id, pages, groups, unlockedMap);
-    // Never expose hidden database row pages from locked sections, and omit locked
-    // pages from the unfiltered default Recents list (still findable by explicit title search).
-    if (lockedSection && (page.hiddenInTree || !needle)) return false;
+    // Zero-leak guarantee: never show pages inside a locked section until unlocked.
+    if (getLockedSectionForPage(page.id, pages, groups, unlockedMap)) return false;
     if (needle) {
       const inTitle = (page.title || 'Untitled').toLowerCase().includes(needle);
-      const inPath = !titleOnly && !lockedSection && pageAncestors(page, pages).some((ancestor) => (ancestor.title || 'Untitled').toLowerCase().includes(needle));
+      const inPath = !titleOnly && pageAncestors(page, pages).some((ancestor) => (ancestor.title || 'Untitled').toLowerCase().includes(needle));
       if (!inTitle && !inPath) return false;
     }
-    if (typeFilter === 'favorites' && (!page.favorite || lockedSection)) return false;
+    if (typeFilter === 'favorites' && !page.favorite) return false;
     if (typeFilter === 'databases') return false;
     if (inFilter?.type === 'section') {
       const group = groups.find((item) => item.id === inFilter.id || item.name === inFilter.id);
@@ -104,23 +102,19 @@ export function NewTabDialog({
     if (typeFilter === 'pages' || typeFilter === 'favorites') return [];
     return databases
       .filter((database) => {
-        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
-        if (lockedSection && !needle) return false;
+        if (getLockedSectionForDatabase(database, pages, groups, unlockedMap)) return false;
         return !needle || database.name.toLowerCase().includes(needle);
       })
-      .map((database) => {
-        const lockedSection = getLockedSectionForDatabase(database, pages, groups, unlockedMap);
-        return {
-          key: `database:${database.id}`,
-          kind: 'database' as const,
-          id: database.id,
-          title: database.name || 'Untitled database',
-          icon: lockedSection ? 'lock' : (database.icon || 'table-2'),
-          updatedAt: database.updatedAt,
-          parentPath: lockedSection ? `Locked in ${lockedSection.name}` : (database.pageId ? 'Page database' : 'Workspace'),
-          database,
-        };
-      });
+      .map((database) => ({
+        key: `database:${database.id}`,
+        kind: 'database' as const,
+        id: database.id,
+        title: database.name || 'Untitled database',
+        icon: database.icon || 'table-2',
+        updatedAt: database.updatedAt,
+        parentPath: database.pageId ? 'Page database' : 'Workspace',
+        database,
+      }));
   }, [databases, groups, needle, pages, typeFilter, unlockedMap]);
 
   // One O(N·depth) pass instead of pageAncestors per page (O(N²) at 16k).
@@ -199,7 +193,14 @@ export function NewTabDialog({
     setPreview(null);
     setPreviewLoading(true);
     void api.pages.get(id)
-      .then((detail) => { previewCache.current.set(id, detail); if (!cancelled) setPreview(detail); })
+      .then((detail) => {
+        if (previewCache.current.size >= 24) {
+          const oldest = previewCache.current.keys().next().value;
+          if (oldest) previewCache.current.delete(oldest);
+        }
+        previewCache.current.set(id, detail);
+        if (!cancelled) setPreview(detail);
+      })
       .catch((error) => { if (!cancelled) onError?.(error instanceof Error ? error.message : String(error)); })
       .finally(() => { if (!cancelled) setPreviewLoading(false); });
     return () => { cancelled = true; };
@@ -326,7 +327,7 @@ export function NewTabDialog({
     <WorkspaceDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
-      className="new-tab-dialog"
+      className={`new-tab-dialog${previewOpen ? '' : ' is-compact'}`}
       ariaLabel="Open in new tab"
       title="Open in new tab"
       initialFocusRef={inputRef}
@@ -344,7 +345,9 @@ export function NewTabDialog({
           aria-controls="new-tab-results"
           aria-activedescendant={`new-tab-item-${selectedKey.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
         />
-        <button type="button" className={`new-tab-icon ${previewOpen ? 'is-active' : ''}`} onClick={() => setPreviewOpen((open) => !open)} aria-label="Toggle preview pane" aria-pressed={previewOpen} title="Toggle preview"><PanelRight size={16} /></button>
+        <WorkspaceTooltip label={previewOpen ? 'Hide highlight pane' : 'Show highlight pane'} side="bottom">
+          <button type="button" className={`new-tab-icon new-tab-icon-preview ${previewOpen ? 'is-active' : ''}`} onClick={() => setPreviewOpen((open) => !open)} aria-label={previewOpen ? 'Hide highlight pane' : 'Show highlight pane'} aria-pressed={previewOpen}><PanelRight size={16} /></button>
+        </WorkspaceTooltip>
         <button type="button" className="new-tab-icon" onClick={onClose} aria-label="Close new tab switcher" title="Close"><X size={17} /></button>
       </div>
 
@@ -359,7 +362,7 @@ export function NewTabDialog({
           trigger={<button type="button" className={`new-tab-filter ${inFilter ? 'is-active' : ''}`} aria-expanded={inOpen}>In <ChevronDown size={12} /></button>}
         >
           <button type="button" role="menuitem" onClick={() => { setInFilter(null); setInOpen(false); }}>All locations</button>
-          {groups.map((group) => (
+          {groups.filter((group) => !group.passwordLock || isSectionUnlocked(group, unlockedMap)).map((group) => (
             <button type="button" role="menuitem" key={group.id} onClick={() => { setInFilter({ type: 'section', id: group.id }); setInOpen(false); }}>{group.name}</button>
           ))}
           <div className="new-tab-filter-heading">Pages</div>

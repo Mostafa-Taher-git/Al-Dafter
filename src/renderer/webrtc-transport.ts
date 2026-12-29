@@ -119,6 +119,24 @@ export class WebRtcRoomTransport implements SyncPeerTransport {
     return count;
   }
 
+  closePeer(remoteId: string, notify = true): void {
+    if (this.bcPeers.has(remoteId)) {
+      this.bcPeers.delete(remoteId);
+      this.bcReassemblers.delete(remoteId);
+      if (notify) this.options.onPeerDisconnected(remoteId);
+      return;
+    }
+    const entry = this.peers.get(remoteId);
+    if (!entry) return;
+    this.peers.delete(remoteId);
+    const wasConnected = entry.connected;
+    entry.connected = false;
+    entry.reassembler.clear();
+    try { entry.channel?.close(); } catch { /* ignore */ }
+    try { entry.pc.close(); } catch { /* ignore */ }
+    if (notify && wasConnected) this.options.onPeerDisconnected(remoteId);
+  }
+
   sendToPeer(peerId: string, payload: Uint8Array): void {
     if (this.stopped) return;
     if (this.bc && this.bcPeers.has(peerId)) {
@@ -450,17 +468,5 @@ export class WebRtcRoomTransport implements SyncPeerTransport {
     for (const candidate of queued) {
       try { await entry.pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch { /* ignore */ }
     }
-  }
-
-  private closePeer(remoteId: string, notify: boolean): void {
-    const entry = this.peers.get(remoteId);
-    if (!entry) return;
-    this.peers.delete(remoteId);
-    const wasConnected = entry.connected;
-    entry.connected = false;
-    entry.reassembler.clear();
-    try { entry.channel?.close(); } catch { /* ignore */ }
-    try { entry.pc.close(); } catch { /* ignore */ }
-    if (notify && wasConnected) this.options.onPeerDisconnected(remoteId);
   }
 }

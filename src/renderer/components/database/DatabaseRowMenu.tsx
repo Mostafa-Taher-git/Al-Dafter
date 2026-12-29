@@ -268,7 +268,7 @@ export function DatabaseRowMenu({
               onClick={(event) => triggerSub('editProp', event.currentTarget)}
             >
               <span className="ws-block-menu-glyph" aria-hidden="true"><SlidersHorizontal size={13} /></span>
-              <span>Edit property</span>
+              <span>Edit properties</span>
               {isMobile && mobileSection === 'editProp'
                 ? <ChevronDown size={13} className="ws-block-menu-chevron" />
                 : <ChevronRight size={13} className="ws-block-menu-chevron" />}

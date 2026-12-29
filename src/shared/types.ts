@@ -554,6 +554,16 @@ export interface CalendarEventEntry {
   updatedAt: number;
 }
 
+export interface GraphSettings {
+  showSections: boolean;
+  showLinks: boolean;
+  showLabels: boolean;
+  orphansOnly: boolean;
+  physicsEnabled: boolean;
+  linkDistance: number;
+  repelStrength: number;
+}
+
 export interface AppSettings {
   language: 'ar' | 'en';
   theme: 'light' | 'dark' | 'system';
@@ -586,6 +596,8 @@ export interface AppSettings {
   /** A→Z Inbox feed: local notices persisted for the sidebar Inbox popover. */
   inboxItems?: InboxItem[];
   home?: HomeSettings;
+  /** Persisted Graph View preferences (display toggles & physics parameters). */
+  graphSettings?: GraphSettings;
   /** Desktop-only: closing the window hides to the system tray so P2P sync stays live (defaults to true). */
   keepInBackground?: boolean;
   /** Desktop-only: launch AL-Dafter automatically when the OS starts. */
@@ -625,6 +637,8 @@ export interface WorkspaceSnapshot {
   comments: PageComment[];
   assets?: WorkspaceAsset[];
   home?: HomeSettings;
+  /** Persisted Graph View preferences (display toggles & physics parameters). */
+  graphSettings?: GraphSettings;
   customEmoji?: CustomEmojiEntry[];
   coverAlbum?: CoverAlbumEntry[];
   customRingtones?: CustomRingtoneEntry[];

@@ -1,4 +1,14 @@
-import type { AppSettings } from '../shared/types.js';
+import type { AppSettings, GraphSettings } from '../shared/types.js';
+
+export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
+  showSections: true,
+  showLinks: true,
+  showLabels: true,
+  orphansOnly: false,
+  physicsEnabled: true,
+  linkDistance: 112,
+  repelStrength: 1,
+};
 
 export type SpecialView = 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'library' | 'settings';
 export type View = { kind: 'page'; id: string } | { kind: 'database'; id: string } | { kind: SpecialView } | null;
@@ -36,6 +46,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keepInBackground: true,
   launchAtLogin: false,
   inboxItems: [],
+  graphSettings: DEFAULT_GRAPH_SETTINGS,
   home: {
     greeting: 'Welcome back, {name}',
     quickNote: '',

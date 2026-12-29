@@ -171,7 +171,7 @@ test('matches Notion page icons, covers, title focus, typography, and lock behav
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'More page actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Lock page', exact: true }).click();
-    await expect(page.locator('input.editor-title')).toBeEditable();
+    await expect(page.locator('textarea.editor-title')).toBeEditable();
 
     await expect.poll(() => page.evaluate(async () => {
       const pages = await window.alDafter.pages.list(false);

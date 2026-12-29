@@ -105,8 +105,8 @@ function normalizeBox(start: Point, end: Point, minimum = MIN_SIZE): { x: number
 }
 function makeElement(tool: WhiteboardElement['type'], point: Point, color: string): WhiteboardElement {
   const base = { id: createId(), x: point.x, y: point.y, width: 0, height: 0, color };
-  if (tool === 'text') return { ...base, type: 'text', width: 260, height: 112, text: '' };
-  if (tool === 'sticky') return { ...base, type: 'sticky', width: 190, height: 150, text: '' };
+  if (tool === 'text') return { ...base, type: 'text', x: point.x, y: point.y - 10, width: 260, height: 96, text: '' };
+  if (tool === 'sticky') return { ...base, type: 'sticky', x: point.x - 95, y: point.y - 28, width: 190, height: 150, text: '' };
   if (tool === 'pen') return { ...base, type: 'pen', points: [{ ...point }, { ...point }] };
   return { ...base, type: tool, points: tool === 'arrow' || tool === 'line' ? [{ ...point }, { ...point }] : undefined };
 }
@@ -129,18 +129,39 @@ function updateDrawn(element: WhiteboardElement, rawPoint: Point, shift: boolean
   if (shift && (element.type === 'rect' || element.type === 'ellipse')) {
     const size = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
     end = { x: start.x + Math.sign(end.x - start.x || 1) * size, y: start.y + Math.sign(end.y - start.y || 1) * size };
+  } else if (shift && (element.type === 'line' || element.type === 'arrow')) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 0) {
+      const snapped = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+      end = { x: start.x + Math.cos(snapped) * distance, y: start.y + Math.sin(snapped) * distance };
+    }
   }
   return {
     ...element, ...normalizeBox(start, end, element.type === 'arrow' || element.type === 'line' ? 12 : MIN_SIZE),
     points: element.type === 'arrow' || element.type === 'line' ? [{ ...start }, { ...end }] : element.points,
   };
 }
-function readableTextColor(color: string): string {
-  const match = /^#([\da-f]{6})$/i.exec(color);
-  if (!match) return '#1f2937';
-  const value = Number.parseInt(match[1]!, 16);
-  const luminance = (0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255)) / 255;
-  return luminance < 0.48 ? '#ffffff' : '#1f2937';
+function srgbToLinear(channel: number): number {
+  const normalized = channel / 255;
+  return normalized <= 0.03928 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
+}
+export function readableTextColor(color: string): string {
+  const normalized = color.trim();
+  const shortMatch = /^#([\da-f]{3})$/i.exec(normalized);
+  const fullMatch = /^#([\da-f]{6})$/i.exec(normalized);
+  const hex = fullMatch?.[1] ?? (shortMatch ? shortMatch[1]!.split('').map((c) => `${c}${c}`).join('') : null);
+  if (!hex) return '#191919';
+  const value = Number.parseInt(hex, 16);
+  const r = srgbToLinear((value >> 16) & 255);
+  const g = srgbToLinear((value >> 8) & 255);
+  const b = srgbToLinear(value & 255);
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const contrastWhite = 1.05 / (luminance + 0.05);
+  const darkLum = 0.0097; // #191919 relative luminance
+  const contrastDark = (luminance + 0.05) / (darkLum + 0.05);
+  return contrastWhite >= contrastDark ? '#ffffff' : '#191919';
 }
 function wrapText(text: string, width: number, fontSize: number): string[] {
   const limit = Math.max(8, Math.floor((width - 24) / (fontSize * 0.58)));
@@ -157,32 +178,42 @@ function wrapText(text: string, width: number, fontSize: number): string[] {
   }
   return lines.length ? lines : [''];
 }
-function ElementShape({ element }: { element: WhiteboardElement }): React.ReactElement {
+function ElementShape({ element, isEditing = false }: { element: WhiteboardElement; isEditing?: boolean }): React.ReactElement {
   const box = boxOf(element), color = element.color ?? DEFAULT_COLOR;
-  const stroke = { fill: 'none', stroke: color, strokeWidth: element.type === 'pen' ? 2.5 : 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, vectorEffect: 'non-scaling-stroke' as const };
+  const inkColor = element.type !== 'sticky' && color.toLowerCase() === DEFAULT_COLOR ? 'var(--text, #37352f)' : color;
+  const stroke = { fill: 'none', stroke: inkColor, strokeWidth: element.type === 'pen' ? 2.5 : 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, vectorEffect: 'non-scaling-stroke' as const };
   if (element.type === 'pen') {
     const path = (element.points ?? []).map((point, index) => `${index ? 'L' : 'M'} ${finite(point.x)} ${finite(point.y)}`).join(' ');
     return <><path d={path} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" data-whiteboard-ui="true" /><path d={path} {...stroke} pointerEvents="none" /></>;
   }
-  const inset = element.type === 'sticky' ? 12 : 0;
-  const line = element.points?.[0] && element.points.at(-1);
+  const inset = element.type === 'sticky' ? 12 : 2;
+  const lineStart = element.points?.[0];
+  const lineEnd = element.points?.at(-1);
   return <>
-    <rect {...box} fill="transparent" pointerEvents="all" data-whiteboard-ui="true" />
+    {element.type !== 'line' && element.type !== 'arrow' && (
+      <rect {...box} fill="transparent" pointerEvents="all" data-whiteboard-ui="true" />
+    )}
     {element.type === 'rect' && <rect {...box} rx={6} {...stroke} pointerEvents="none" />}
     {element.type === 'ellipse' && <ellipse cx={box.x + box.width / 2} cy={box.y + box.height / 2} rx={box.width / 2} ry={box.height / 2} {...stroke} pointerEvents="none" />}
-    {element.type === 'line' && line && <line x1={line.x} y1={line.y} x2={element.points?.at(-1)?.x} y2={element.points?.at(-1)?.y} {...stroke} pointerEvents="none" />}
-    {element.type === 'arrow' && line && <>
-      <line x1={line.x} y1={line.y} x2={element.points?.at(-1)?.x} y2={element.points?.at(-1)?.y} {...stroke} pointerEvents="none" />
-      <path d={arrowHead(element)} {...stroke} pointerEvents="none" />
+    {element.type === 'line' && lineStart && lineEnd && <>
+      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" data-whiteboard-ui="true" />
+      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} {...stroke} pointerEvents="none" />
+    </>}
+    {element.type === 'arrow' && lineStart && lineEnd && <>
+      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" data-whiteboard-ui="true" />
+      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} {...stroke} pointerEvents="none" />
+      {Math.hypot(lineEnd.x - lineStart.x, lineEnd.y - lineStart.y) >= 3 && (
+        <path d={arrowHead(element)} {...stroke} pointerEvents="none" />
+      )}
     </>}
     {element.type === 'sticky' && <>
-      <rect {...box} rx={4} fill={color} pointerEvents="none" />
-      <path d={`M ${box.x + box.width - 18} ${box.y} H ${box.x + box.width} V ${box.y + 18} Z`} fill="#ffffff" fillOpacity={0.32} pointerEvents="none" />
+      <rect {...box} rx={6} fill={color} pointerEvents="none" />
+      <path d={`M ${box.x + box.width - 18} ${box.y} H ${box.x + box.width} V ${box.y + 18} Z`} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />
     </>}
-    {(element.type === 'text' || element.type === 'sticky') && <text
-      x={box.x + inset} y={box.y + (element.type === 'sticky' ? 14 : 2)}
+    {(element.type === 'text' || element.type === 'sticky') && !isEditing && <text
+      x={box.x + inset} y={box.y + (element.type === 'sticky' ? 12 : 2)}
       fontSize={element.type === 'sticky' ? 15 : 18} fontWeight={element.type === 'sticky' ? 500 : 400}
-      fontFamily="var(--font-ui, system-ui), sans-serif" fill={element.type === 'sticky' ? readableTextColor(color) : color}
+      fontFamily="var(--font-ui, system-ui), sans-serif" fill={element.type === 'sticky' ? readableTextColor(color) : inkColor}
       dominantBaseline="text-before-edge" pointerEvents="none"
     >
       {wrapText(element.text ?? '', box.width, element.type === 'sticky' ? 15 : 18).map((lineText, index) => (
@@ -259,14 +290,13 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
   }, [data, updateHistory]);
 
   const toWorld = useCallback((clientX: number, clientY: number): Point => {
-    const svg = svgRef.current, matrix = worldRef.current?.getScreenCTM();
-    if (svg && matrix) {
-      const point = svg.createSVGPoint(); point.x = clientX; point.y = clientY;
-      const transformed = point.matrixTransform(matrix.inverse());
-      return { x: transformed.x, y: transformed.y };
-    }
-    const bounds = svg?.getBoundingClientRect(), current = viewRef.current;
-    return { x: ((clientX - (bounds?.left ?? 0)) - current.x) / current.scale, y: ((clientY - (bounds?.top ?? 0)) - current.y) / current.scale };
+    const bounds = svgRef.current?.getBoundingClientRect();
+    const current = viewRef.current;
+    if (!bounds) return { x: 0, y: 0 };
+    return {
+      x: (clientX - bounds.left - current.x) / current.scale,
+      y: (clientY - bounds.top - current.y) / current.scale,
+    };
   }, []);
   const zoomAt = useCallback((factor: number): void => {
     const bounds = svgRef.current?.getBoundingClientRect();
@@ -289,17 +319,30 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
       setSelectedId(null);
       return;
     }
-    if (!current.original) commit({ ...boardRef.current, elements: [...boardRef.current.elements, current.draft] });
-    else if (text !== (current.original.text ?? '')) commit({ ...boardRef.current, elements: boardRef.current.elements.map((element) => element.id === current.id ? { ...current.draft, text } : element) });
+    if (!current.original) {
+      commit({ ...boardRef.current, elements: [...boardRef.current.elements, current.draft] });
+    } else if (text !== (current.original.text ?? '') || current.draft.color !== current.original.color) {
+      commit({ ...boardRef.current, elements: boardRef.current.elements.map((element) => element.id === current.id ? { ...current.draft, text } : element) });
+    }
   }, [clearPreview, commit]);
   const startEditing = useCallback((element: WhiteboardElement): void => {
     const original = boardRef.current.elements.find((item) => item.id === element.id) ?? null;
     const next = { id: element.id, draft: { ...element, text: element.text ?? '' }, original };
-    editingRef.current = next; setEditing(next); setSelectedId(element.id);
+    editingRef.current = next;
+    setEditing(next);
+    setSelectedId(element.id);
+    if (element.color) setColor(element.color);
   }, []);
   useEffect(() => {
     if (!editing) return;
-    const frame = requestAnimationFrame(() => { editorRef.current?.focus(); editorRef.current?.select(); });
+    const frame = requestAnimationFrame(() => {
+      const node = editorRef.current;
+      if (!node) return;
+      node.focus({ preventScroll: true });
+      if (editing.original && (editing.draft.text ?? '').length > 0) {
+        node.select();
+      }
+    });
     return () => cancelAnimationFrame(frame);
   }, [editing?.id]);
 
@@ -322,10 +365,28 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     commit({ ...boardRef.current, elements: boardRef.current.elements.filter((element) => element.id !== selectedId) });
     setSelectedId(null);
   }, [commit, selectedId]);
-  const changeColor = (next: string): void => {
+  const changeColor = useCallback((next: string): void => {
     setColor(next);
-    if (selectedId) commit({ ...boardRef.current, elements: boardRef.current.elements.map((element) => element.id === selectedId ? { ...element, color: next } : element) });
-  };
+    const activeEdit = editingRef.current;
+    if (activeEdit) {
+      const updatedDraft = { ...activeEdit.draft, color: next };
+      const nextEdit = { ...activeEdit, draft: updatedDraft };
+      editingRef.current = nextEdit;
+      setEditing(nextEdit);
+      const baseElements = previewRef.current?.elements ?? boardRef.current.elements;
+      const exists = baseElements.some((element) => element.id === updatedDraft.id);
+      showPreview({
+        ...boardRef.current,
+        elements: exists
+          ? baseElements.map((element) => element.id === updatedDraft.id ? updatedDraft : element)
+          : [...baseElements, updatedDraft],
+      });
+      return;
+    }
+    if (selectedId) {
+      commit({ ...boardRef.current, elements: boardRef.current.elements.map((element) => element.id === selectedId ? { ...element, color: next } : element) });
+    }
+  }, [commit, selectedId, showPreview]);
 
   const handleElementPointerDown = (event: React.PointerEvent<SVGGElement>, element: WhiteboardElement): void => {
     if (tool !== 'select' && tool !== 'eraser' && tool !== 'pan') return;
@@ -342,6 +403,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     svgRef.current?.setPointerCapture(event.pointerId);
     gestureRef.current = { kind: 'move', pointerId: event.pointerId, start: toWorld(event.clientX, event.clientY), original: element, moved: false };
     setSelectedId(element.id);
+    if (element.color) setColor(element.color);
   };
   const handlePointerDown = (event: React.PointerEvent<SVGSVGElement>): void => {
     if (event.button !== 0 && event.button !== 1) return;
@@ -522,14 +584,16 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     <button key={item.label} type="button" className={`whiteboard-color-swatch${color === item.value ? ' is-active' : ''}`}
       aria-label={`${item.label} color`} title={item.label} style={{ backgroundColor: item.value }}
       {...pointerAction(() => changeColor(item.value))} />
-  )), [color, selectedId]);
+  )), [changeColor, color]);
 
   return (
     <div
       className={`whiteboard${spaceHeld ? ' whiteboard-is-panning' : ''}`}
       ref={containerRef}
+      contentEditable={false}
       style={{ width: frameWidth ? `${frameWidth}px` : undefined }}
       onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={handleKeyDown}
       onKeyUp={(event) => { if (event.key === ' ') { spaceRef.current = false; setSpaceHeld(false); } }}
       onBlur={() => { spaceRef.current = false; setSpaceHeld(false); }}
@@ -563,10 +627,10 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
             {displayed.elements.map((element) => (
               <g key={element.id} data-element-id={element.id} className={`whiteboard-element${element.id === selectedId ? ' whiteboard-is-selected' : ''}`}
                 role="button" tabIndex={0} aria-label={`${element.type} whiteboard element`}
-                onFocus={() => setSelectedId(element.id)}
+                onFocus={() => { setSelectedId(element.id); if (element.color) setColor(element.color); }}
                 onPointerDown={(event) => handleElementPointerDown(event, element)}
                 onDoubleClick={(event) => { if (tool === 'select' && (element.type === 'text' || element.type === 'sticky')) { event.stopPropagation(); startEditing(element); } }}>
-                <ElementShape element={element} />
+                <ElementShape element={element} isEditing={editing?.id === element.id} />
               </g>
             ))}
             {selected && selectedBox && (
@@ -580,19 +644,40 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
         {!displayed.elements.length && !editing && <div className="whiteboard-empty" aria-hidden="true">Choose a tool and start drawing.</div>}
         {editing && (
           <textarea ref={editorRef} className={`whiteboard-text-editor${editing.draft.type === 'sticky' ? ' whiteboard-is-sticky' : ''}`}
+            dir="auto"
             aria-label={editing.draft.type === 'sticky' ? 'Sticky note text' : 'Text content'} value={editing.draft.text ?? ''}
             placeholder={editing.draft.type === 'sticky' ? 'Write a note…' : 'Type text…'}
             style={{
-              left: view.x + editing.draft.x * view.scale, top: view.y + editing.draft.y * view.scale,
-              width: Math.max(100, editing.draft.width * view.scale), height: Math.max(70, editing.draft.height * view.scale),
-              color: editing.draft.type === 'sticky' ? readableTextColor(editing.draft.color ?? DEFAULT_COLOR) : editing.draft.color ?? DEFAULT_COLOR,
+              left: view.x + editing.draft.x * view.scale,
+              top: view.y + editing.draft.y * view.scale,
+              width: Math.max(100, editing.draft.width * view.scale),
+              height: Math.max(70, editing.draft.height * view.scale),
+              padding: `${(editing.draft.type === 'sticky' ? 12 : 2) * view.scale}px`,
+              fontSize: `${(editing.draft.type === 'sticky' ? 15 : 18) * view.scale}px`,
+              lineHeight: `${(editing.draft.type === 'sticky' ? 20 : 24) * view.scale}px`,
+              fontWeight: editing.draft.type === 'sticky' ? 500 : 400,
+              color: editing.draft.type === 'sticky'
+                ? readableTextColor(editing.draft.color ?? DEFAULT_COLOR)
+                : ((editing.draft.color ?? DEFAULT_COLOR).toLowerCase() === DEFAULT_COLOR ? 'var(--text, #37352f)' : (editing.draft.color ?? DEFAULT_COLOR)),
+              caretColor: editing.draft.type === 'sticky'
+                ? readableTextColor(editing.draft.color ?? DEFAULT_COLOR)
+                : ((editing.draft.color ?? DEFAULT_COLOR).toLowerCase() === DEFAULT_COLOR ? 'var(--text, #37352f)' : (editing.draft.color ?? DEFAULT_COLOR)),
             }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
             onChange={(event) => {
               const current = editingRef.current;
               if (!current) return;
               const draft = { ...current.draft, text: event.target.value }, next = { ...current, draft };
               editingRef.current = next; setEditing(next);
-              showPreview({ ...boardRef.current, elements: (previewRef.current?.elements ?? boardRef.current.elements).map((element) => element.id === draft.id ? draft : element) });
+              const baseElements = previewRef.current?.elements ?? boardRef.current.elements;
+              const exists = baseElements.some((element) => element.id === draft.id);
+              showPreview({
+                ...boardRef.current,
+                elements: exists
+                  ? baseElements.map((element) => element.id === draft.id ? draft : element)
+                  : [...baseElements, draft],
+              });
             }}
             onBlur={() => finishEditing()}
             onKeyDown={(event) => {

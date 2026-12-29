@@ -1326,3 +1326,333 @@ export function shouldUseRichMarkdownPaste(plainText: string, htmlText = ''): bo
   // handle any Markdown OR multi-line document cleanly through our parser.
   return hasMarkdownSignals || trimmed.includes('\n');
 }
+
+/**
+ * Detect structured Notion / rich multi-block HTML clipboard payloads that should
+ * be converted through our faithful HTML → BlockNote parser instead of ProseMirror's
+ * generic HTML fallback (which flattens headings into inline text or drops callouts/toggles).
+ */
+export function shouldUseRichHtmlPaste(htmlText: string): boolean {
+  const html = htmlText.trim();
+  if (!html) return false;
+  if (/data-block-id|notion-page-content|notion-selectable|to-do-list|class=["'][^"']*callout/i.test(html)) {
+    return true;
+  }
+  return /<(?:h[1-6]|details|aside|blockquote|pre|table|hr|ul|ol)\b/i.test(html);
+}
+
+const HTML_BLOCK_TAGS = new Set([
+  'address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset', 'figcaption',
+  'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main',
+  'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'ul',
+]);
+
+function pushHtmlText(output: InlineNode[], text: string, style: InlineStyle): void {
+  if (!text) return;
+  const clean: Record<string, string | boolean> = {};
+  if (style.bold) clean.bold = true;
+  if (style.italic) clean.italic = true;
+  if (style.underline) clean.underline = true;
+  if (style.strike) clean.strike = true;
+  if (style.code) clean.code = true;
+  if (style.backgroundColor) clean.backgroundColor = style.backgroundColor;
+  output.push({ type: 'text', text, styles: clean });
+}
+
+function parseDomInlineNodes(nodes: Node[], baseStyle: InlineStyle = {}): InlineNode[] {
+  const out: InlineNode[] = [];
+  for (const node of nodes) {
+    if (node.nodeType === 3) {
+      const raw = (node.textContent ?? '').replace(/\r\n?/g, '\n');
+      // Collapse pure formatting whitespace between block HTML tags while keeping real spaces.
+      const normalized = raw.replace(/\s*\n\s*/g, ' ');
+      if (normalized) pushHtmlText(out, normalized, baseStyle);
+      continue;
+    }
+    if (node.nodeType !== 1) continue;
+    const el = node as Element;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'meta' || tag === 'title') continue;
+    if (tag === 'input' && (el.getAttribute('type') ?? '').toLowerCase() === 'checkbox') continue;
+    if (tag === 'br') {
+      pushHtmlText(out, '\n', baseStyle);
+      continue;
+    }
+    if (tag === 'a') {
+      const href = safeHref(el.getAttribute('href') ?? '');
+      const inner = parseDomInlineNodes(Array.from(el.childNodes), baseStyle);
+      if (href && inner.length > 0) {
+        out.push({ type: 'link', href, content: inner });
+      } else {
+        out.push(...inner);
+      }
+      continue;
+    }
+    const nextStyle: InlineStyle = { ...baseStyle };
+    if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
+    else if (tag === 'em' || tag === 'i') nextStyle.italic = true;
+    else if (tag === 'u') nextStyle.underline = true;
+    else if (tag === 's' || tag === 'del' || tag === 'strike') nextStyle.strike = true;
+    else if (tag === 'code') nextStyle.code = true;
+    else if (tag === 'mark') nextStyle.backgroundColor = 'yellow';
+    const inlineStyleAttr = el.getAttribute('style') ?? '';
+    if (/font-weight\s*:\s*(?:bold|[6-9]00)/i.test(inlineStyleAttr)) nextStyle.bold = true;
+    if (/font-style\s*:\s*italic/i.test(inlineStyleAttr)) nextStyle.italic = true;
+    if (/text-decoration[^;]*line-through/i.test(inlineStyleAttr)) nextStyle.strike = true;
+    if (/text-decoration[^;]*underline/i.test(inlineStyleAttr)) nextStyle.underline = true;
+    out.push(...parseDomInlineNodes(Array.from(el.childNodes), nextStyle));
+  }
+  return out;
+}
+
+function hasVisibleInline(items: InlineNode[]): boolean {
+  return items.some((item) => {
+    if (typeof item.text === 'string') return item.text.trim().length > 0;
+    if (item.type === 'link' && Array.isArray(item.content)) return hasVisibleInline(item.content as InlineNode[]);
+    return true;
+  });
+}
+
+function trimInlineEdges(items: InlineNode[]): InlineNode[] {
+  const result = items.map((item) => ({ ...item }));
+  while (result.length > 0 && typeof result[0]?.text === 'string') {
+    const trimmed = (result[0].text as string).replace(/^\s+/, '');
+    if (trimmed) { result[0].text = trimmed; break; }
+    result.shift();
+  }
+  while (result.length > 0 && typeof result[result.length - 1]?.text === 'string') {
+    const trimmed = (result[result.length - 1]!.text as string).replace(/\s+$/, '');
+    if (trimmed) { result[result.length - 1]!.text = trimmed; break; }
+    result.pop();
+  }
+  return result;
+}
+
+function parseDomListItems(listEl: Element, kind: 'bulletListItem' | 'numberedListItem'): ParsedPasteBlock[] {
+  const blocks: ParsedPasteBlock[] = [];
+  for (const child of Array.from(listEl.children)) {
+    if (child.tagName.toLowerCase() !== 'li') {
+      blocks.push(...parseDomElement(child));
+      continue;
+    }
+    const checkbox = child.querySelector(':scope > input[type="checkbox"], :scope > label > input[type="checkbox"], :scope > div > input[type="checkbox"]');
+    const isTodo = Boolean(checkbox) || /to-do/i.test(listEl.className || '') || /to-do/i.test(child.className || '');
+    const checked = Boolean(checkbox && (checkbox.hasAttribute('checked') || (checkbox as HTMLInputElement).checked));
+
+    const inlineNodes: Node[] = [];
+    const nestedBlocks: ParsedPasteBlock[] = [];
+    for (const part of Array.from(child.childNodes)) {
+      if (part.nodeType === 1) {
+        const pTag = (part as Element).tagName.toLowerCase();
+        if (pTag === 'ul' || pTag === 'ol') {
+          nestedBlocks.push(...parseDomListItems(part as Element, pTag === 'ol' ? 'numberedListItem' : 'bulletListItem'));
+          continue;
+        }
+        if (pTag === 'div' || pTag === 'p') {
+          const innerBlocks = parseDomElement(part as Element);
+          if (inlineNodes.length === 0 && innerBlocks.length === 1 && innerBlocks[0]?.type === 'paragraph' && Array.isArray(innerBlocks[0].content)) {
+            inlineNodes.push(...Array.from(part.childNodes));
+          } else {
+            nestedBlocks.push(...innerBlocks);
+          }
+          continue;
+        }
+      }
+      inlineNodes.push(part);
+    }
+
+    const content = trimInlineEdges(parseDomInlineNodes(inlineNodes));
+    if (isTodo) {
+      blocks.push({
+        type: 'checkListItem',
+        props: { checked },
+        content,
+        ...(nestedBlocks.length > 0 ? { children: nestedBlocks } : {}),
+      });
+    } else {
+      blocks.push({
+        type: kind,
+        content,
+        ...(nestedBlocks.length > 0 ? { children: nestedBlocks } : {}),
+      });
+    }
+  }
+  return blocks;
+}
+
+function parseDomTable(tableEl: Element): ParsedPasteBlock | null {
+  const rowEls = Array.from(tableEl.querySelectorAll('tr'));
+  if (rowEls.length === 0) return null;
+  const maxCols = rowEls.reduce((max, row) => Math.max(max, row.querySelectorAll(':scope > th, :scope > td').length), 0);
+  if (maxCols === 0) return null;
+  const rows = rowEls.map((rowEl) => {
+    const cellEls = Array.from(rowEl.querySelectorAll(':scope > th, :scope > td'));
+    const cells = Array.from({ length: maxCols }, (_, idx) => {
+      const cellEl = cellEls[idx];
+      const isHeader = cellEl?.tagName.toLowerCase() === 'th';
+      const content = cellEl ? trimInlineEdges(parseDomInlineNodes(Array.from(cellEl.childNodes), isHeader ? { bold: true } : {})) : [];
+      return {
+        type: 'tableCell',
+        content,
+        props: { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' },
+      };
+    });
+    return { cells };
+  });
+  return { type: 'table', content: { type: 'tableContent', rows } };
+}
+
+function parseDomChildren(parent: Element): ParsedPasteBlock[] {
+  const blocks: ParsedPasteBlock[] = [];
+  let inlineBuf: Node[] = [];
+  const flushInline = (): void => {
+    if (inlineBuf.length === 0) return;
+    const content = trimInlineEdges(parseDomInlineNodes(inlineBuf));
+    inlineBuf = [];
+    if (hasVisibleInline(content)) blocks.push({ type: 'paragraph', content });
+  };
+  for (const child of Array.from(parent.childNodes)) {
+    if (child.nodeType === 1 && HTML_BLOCK_TAGS.has((child as Element).tagName.toLowerCase())) {
+      flushInline();
+      blocks.push(...parseDomElement(child as Element));
+    } else {
+      inlineBuf.push(child);
+    }
+  }
+  flushInline();
+  return blocks;
+}
+
+function parseDomElement(el: Element): ParsedPasteBlock[] {
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'meta' || tag === 'head' || tag === 'title') {
+    return [];
+  }
+  if (/^h[1-6]$/.test(tag)) {
+    const level = Math.min(4, Math.max(1, Number(tag.slice(1))));
+    const content = trimInlineEdges(parseDomInlineNodes(Array.from(el.childNodes)));
+    return hasVisibleInline(content) ? [{ type: 'heading', props: { level }, content }] : [];
+  }
+  if (tag === 'hr') {
+    return [{ type: 'divider' }];
+  }
+  if (tag === 'pre') {
+    const codeEl = el.querySelector('code');
+    const langClass = `${codeEl?.className ?? ''} ${el.className ?? ''}`;
+    const langMatch = /language-([a-z0-9_+#-]+)/i.exec(langClass);
+    const rawCode = (codeEl?.textContent ?? el.textContent ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
+    return [{
+      type: 'codeBlock',
+      props: { language: safeCodeLanguage(langMatch?.[1] ?? 'text') },
+      content: rawCode ? [{ type: 'text', text: rawCode, styles: {} }] : [],
+    }];
+  }
+  if (tag === 'ul' || tag === 'ol') {
+    return parseDomListItems(el, tag === 'ol' ? 'numberedListItem' : 'bulletListItem');
+  }
+  if (tag === 'blockquote') {
+    const inner = parseDomChildren(el);
+    if (inner.length === 0) return [];
+    const first = inner[0]!;
+    if (first.type === 'paragraph') {
+      return [{
+        type: 'quote',
+        content: first.content ?? [],
+        ...(inner.length > 1 ? { children: inner.slice(1) } : {}),
+      }];
+    }
+    return [{ type: 'quote', content: [], children: inner }];
+  }
+  if (tag === 'details') {
+    const summaryEl = el.querySelector(':scope > summary');
+    const summaryContent = summaryEl ? trimInlineEdges(parseDomInlineNodes(Array.from(summaryEl.childNodes))) : [{ type: 'text', text: 'Toggle', styles: {} }];
+    const childNodes = Array.from(el.children).filter((child) => child !== summaryEl);
+    const children = childNodes.flatMap((child) => parseDomElement(child));
+    return [{
+      type: 'toggle',
+      content: summaryContent,
+      ...(children.length > 0 ? { children } : {}),
+    }];
+  }
+  if (tag === 'aside' || /callout/i.test(el.className || '')) {
+    const text = (el.textContent ?? '').trim();
+    const emojiMatch = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s*/u.exec(text);
+    const icon = safeCalloutIcon(emojiMatch?.[1] ?? '💡');
+    const inner = parseDomChildren(el);
+    const firstContent = inner[0]?.type === 'paragraph' && Array.isArray(inner[0].content)
+      ? inner[0].content as InlineNode[]
+      : trimInlineEdges(parseDomInlineNodes(Array.from(el.childNodes)));
+    // Strip duplicated leading emoji from text when extracted as the callout icon.
+    if (emojiMatch?.[1] && firstContent[0] && typeof firstContent[0].text === 'string' && firstContent[0].text.startsWith(emojiMatch[1])) {
+      firstContent[0] = { ...firstContent[0], text: firstContent[0].text.slice(emojiMatch[1].length).replace(/^\s+/, '') };
+    }
+    return [{
+      type: 'callout',
+      props: { icon, color: 'gray' },
+      content: firstContent,
+      ...(inner.length > 1 ? { children: inner.slice(1) } : {}),
+    }];
+  }
+  if (tag === 'table') {
+    const tableBlock = parseDomTable(el);
+    return tableBlock ? [tableBlock] : [];
+  }
+  if (tag === 'figure') {
+    const img = el.querySelector('img');
+    const src = safeHref(img?.getAttribute('src') ?? '');
+    if (src) {
+      const caption = el.querySelector('figcaption')?.textContent?.trim() ?? img?.getAttribute('alt') ?? '';
+      return [{ type: 'image', props: { url: src, caption } }];
+    }
+    return parseDomChildren(el);
+  }
+  if (tag === 'p') {
+    const img = el.children.length === 1 && el.children[0]?.tagName.toLowerCase() === 'img' ? el.children[0] : null;
+    if (img) {
+      const src = safeHref(img.getAttribute('src') ?? '');
+      if (src) return [{ type: 'image', props: { url: src, caption: img.getAttribute('alt') ?? '' } }];
+    }
+    const content = trimInlineEdges(parseDomInlineNodes(Array.from(el.childNodes)));
+    return hasVisibleInline(content) ? [{ type: 'paragraph', content }] : [];
+  }
+  // Notion to-do block div wrapper
+  if (tag === 'div' && el.querySelector(':scope > input[type="checkbox"], :scope > div > input[type="checkbox"]')) {
+    const cb = el.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    const checked = Boolean(cb && (cb.hasAttribute('checked') || cb.checked));
+    const content = trimInlineEdges(parseDomInlineNodes(Array.from(el.childNodes)));
+    if (hasVisibleInline(content)) {
+      return [{ type: 'checkListItem', props: { checked }, content }];
+    }
+  }
+  // Generic containers (`div`, `section`, `article`, `main`, etc.): recurse cleanly.
+  return parseDomChildren(el);
+}
+
+/**
+ * Convert structured Notion / web HTML clipboard markup into clean BlockNote blocks.
+ * Runs offline via DOMParser without executing scripts or fetching external resources.
+ */
+export function parseRichHtmlToBlocks(htmlText: string): RichMarkdownParseResult {
+  const empty: RichMarkdownParseResult = {
+    title: null,
+    blocks: [],
+    hadFrontmatter: false,
+    frontmatter: { title: null, aliases: [], tags: [], properties: {} },
+  };
+  if (!htmlText.trim() || typeof DOMParser === 'undefined') return empty;
+  try {
+    const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+    const blocks = parseDomChildren(doc.body);
+    let derivedTitle: string | null = null;
+    if (blocks[0]?.type === 'heading' && blocks[0].props?.level === 1 && Array.isArray(blocks[0].content)) {
+      const h1Text = (blocks[0].content as InlineNode[])
+        .map((item) => (typeof item.text === 'string' ? item.text : ''))
+        .join('')
+        .trim();
+      if (h1Text) derivedTitle = h1Text.slice(0, 500);
+    }
+    return { ...empty, title: derivedTitle, blocks };
+  } catch {
+    return empty;
+  }
+}

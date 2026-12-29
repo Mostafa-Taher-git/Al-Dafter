@@ -3,12 +3,14 @@ import { createReactBlockSpec } from '@blocknote/react';
 import {
   AlignLeft, ArrowDown, ArrowUp, Calendar, Check, ChevronDown, ChevronsLeft, ChevronsRight, CircleChevronDown, CircleDot,
   Copy, DollarSign, Eye, Filter, GripVertical, Hash, Link, List, MoreHorizontal,
-  Pencil, Percent, Plus, Search, Sigma, SortAsc, SquareCheck, Table2, Trash2, X,
+  Pencil, Percent, Plus, Search, Sigma, Smile, SortAsc, SquareCheck, Table2, Trash2, X,
 } from 'lucide-react';
 import { WorkspaceSelect } from '../WorkspaceSelect';
 import { PageIcon } from '../PageIcon';
+import { IconPicker } from '../IconPicker';
 import { WorkspacePopover, WorkspaceTooltip } from '../RadixUI';
 import { WorkspaceRenamePopover } from '../WorkspaceRenamePopover';
+import { useEditorUI } from './editor-context';
 import { PropertyMenu, type PropertyCalculateChoice, type PropertyTypeChoice, type UnifiedPropertyColumn } from '../database/PropertyMenu';
 import { PropertyIconGlyph } from '../database/PropertyIconPicker';
 import {
@@ -440,6 +442,8 @@ export const exTableSpec = createReactBlockSpec(
       dataRef.current = data;
 
       const isMobile = useMobilePlatform();
+      const ui = useEditorUI();
+      const blockRootRef = useRef<HTMLDivElement>(null);
       const [search, setSearch] = useState('');
       const [searchOpen, setSearchOpen] = useState(false);
       const [formulaMenuOpen, setFormulaMenuOpen] = useState(false);
@@ -455,10 +459,13 @@ export const exTableSpec = createReactBlockSpec(
       const [titleEditing, setTitleEditing] = useState(false);
       const [titleDraft, setTitleDraft] = useState('');
       const [renamePopoverOpen, setRenamePopoverOpen] = useState(false);
+      const [titleIconPickerOpen, setTitleIconPickerOpen] = useState(false);
       const pendingRenameRef = useRef(false);
+      const pendingSheetIconRef = useRef(false);
       const titleGroupRef = useRef<HTMLDivElement>(null);
       const [sheetMenuId, setSheetMenuId] = useState<string | null>(null);
       const [sheetMenuAnchor, setSheetMenuAnchor] = useState<HTMLElement | null>(null);
+      const [sheetIconTarget, setSheetIconTarget] = useState<{ sheetId: string; anchor: HTMLElement } | null>(null);
       const [sheetRenameId, setSheetRenameId] = useState<string | null>(null);
       const [sheetRenameDraft, setSheetRenameDraft] = useState('');
       const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
@@ -542,15 +549,27 @@ export const exTableSpec = createReactBlockSpec(
         return result;
       }, [columnById, evaluator, search, sheet.columns, sheet.filter, sheet.id, sheet.rows, sheet.sort]);
 
-      // Keep activeCell valid when switching sheets or deleting rows/columns
+      // Keep activeCell strictly null until the user clicks or focuses a cell so
+      // opening a page never leaves A2 pre-highlighted; clear if the active row/column is removed.
       const resolvedActiveCell = useMemo(() => {
         if (activeCell && rowIndexById.has(activeCell.rowId) && colIndexById.has(activeCell.columnId)) {
           return activeCell;
         }
-        const firstRow = rows[0] ?? sheet.rows[0];
-        const firstCol = visibleColumns[0] ?? sheet.columns[0];
-        return firstRow && firstCol ? { rowId: firstRow.id, columnId: firstCol.id } : null;
-      }, [activeCell, colIndexById, rowIndexById, rows, sheet.columns, sheet.rows, visibleColumns]);
+        return null;
+      }, [activeCell, colIndexById, rowIndexById]);
+
+      useEffect(() => {
+        if (!activeCell) return;
+        const onPointerDown = (event: PointerEvent): void => {
+          const target = event.target as HTMLElement | null;
+          if (!target) return;
+          if (blockRootRef.current?.contains(target)) return;
+          if (target.closest('.status-select-popover, .ws-popover-content, .ws-block-menu, .text-table-popover, .icon-picker')) return;
+          setActiveCell(null);
+        };
+        document.addEventListener('pointerdown', onPointerDown, true);
+        return () => document.removeEventListener('pointerdown', onPointerDown, true);
+      }, [activeCell]);
 
       const activeCoord = useMemo(() => {
         if (!resolvedActiveCell) return '—';
@@ -971,9 +990,20 @@ export const exTableSpec = createReactBlockSpec(
           const detail = (event as CustomEvent<{ blockId?: string }>).detail;
           if (detail?.blockId === block.id) openRenamePopover();
         };
+        const onEditIcon = (event: Event): void => {
+          const detail = (event as CustomEvent<{ blockId?: string }>).detail;
+          if (detail?.blockId === block.id) {
+            if (dataRef.current.hideTitle) commit({ ...dataRef.current, hideTitle: false });
+            window.requestAnimationFrame(() => setTitleIconPickerOpen(true));
+          }
+        };
         document.addEventListener('al-dafter:ex-table-rename', onRename);
-        return () => document.removeEventListener('al-dafter:ex-table-rename', onRename);
-      }, [block.id]);
+        document.addEventListener('al-dafter:ex-table-edit-icon', onEditIcon);
+        return () => {
+          document.removeEventListener('al-dafter:ex-table-rename', onRename);
+          document.removeEventListener('al-dafter:ex-table-edit-icon', onEditIcon);
+        };
+      }, [block.id, commit]);
 
       const applyBulkEdit = (): void => {
         const column = sheet.columns.find((item) => item.id === bulkColumnId);
@@ -1187,31 +1217,36 @@ export const exTableSpec = createReactBlockSpec(
 
       return (
         <div
+          ref={blockRootRef}
           className="text-table-block ex-table-block"
           data-block-id={block.id}
+          contentEditable={false}
           onMouseDown={(event) => {
-            if ((event.target as HTMLElement | null)?.closest('input, button, select, textarea, a, label')) event.stopPropagation();
+            // Isolate clicks inside EX Table chrome from ProseMirror so non-input
+            // clicks (headers, row numbers, padding) never trigger NodeSelection
+            // that swallows subsequent typing or overwrites the block.
+            event.stopPropagation();
           }}
           onTouchStart={(event) => {
             if ((event.target as HTMLElement | null)?.closest('input, button, select, textarea, a, label')) event.stopPropagation();
           }}
           onKeyDown={(event) => {
             // Let global modifier shortcuts (Ctrl+K workspace search, Ctrl+Z/Y, Ctrl+P/T/N, etc.)
-            // bubble to window/document; only isolate plain editing/navigation keys from BlockNote.
+            // bubble to window/document; isolate plain editing/navigation keys from BlockNote.
             if (event.ctrlKey || event.metaKey || event.altKey) return;
-            if ((event.target as HTMLElement | null)?.closest('input, textarea, select')) event.stopPropagation();
+            event.stopPropagation();
           }}
         >
           {/* Single Consolidated EX Table Toolbar: Title + Compact Inline Formula Bar + Actions */}
           <div className={`text-table-toolbar ex-table-toolbar${toolbarMinimized ? ' is-minimized' : ''}`}>
             <div ref={titleGroupRef} className="ex-table-title-group">
-              {!data.hideTitle && data.icon && data.icon !== 'table-2' && (
+              {!data.hideTitle && data.icon && (
                 <button
                   type="button"
                   className="ex-table-icon-btn"
                   aria-label="Change EX table icon"
                   title="Change icon"
-                  onClick={() => openRenamePopover()}
+                  onClick={() => setTitleIconPickerOpen(true)}
                 >
                   <PageIcon name={data.icon} size={18} />
                 </button>
@@ -1269,6 +1304,7 @@ export const exTableSpec = createReactBlockSpec(
               >
                 <div className="ws-block-menu-type">EX Table</div>
                 <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { pendingRenameRef.current = true; setTableMenuOpen(false); openRenamePopover(true); }}><span className="ws-block-menu-glyph"><Pencil size={13} /></span><span>Rename</span></button>
+                <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { pendingRenameRef.current = true; setTableMenuOpen(false); if (dataRef.current.hideTitle) commit({ ...dataRef.current, hideTitle: false }); window.requestAnimationFrame(() => setTitleIconPickerOpen(true)); }}><span className="ws-block-menu-glyph"><Smile size={13} /></span><span>Edit icon</span></button>
                 <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); addRow(); }}><span className="ws-block-menu-glyph"><Plus size={13} /></span><span>Add row</span></button>
                 <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); addColumn(); }}><span className="ws-block-menu-glyph"><Plus size={13} /></span><span>Add column</span></button>
                 <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { setTableMenuOpen(false); addSheet(); }}><span className="ws-block-menu-glyph"><Table2 size={13} /></span><span>Add sheet</span></button>
@@ -1291,6 +1327,17 @@ export const exTableSpec = createReactBlockSpec(
                 onSelectIcon={(nextIcon) => commit({ ...dataRef.current, icon: nextIcon, hideTitle: false })}
                 onRemoveIcon={() => commit({ ...dataRef.current, icon: undefined })}
               />
+              {titleIconPickerOpen && (
+                <IconPicker
+                  value={data.icon ?? ''}
+                  anchor={titleGroupRef.current}
+                  ariaLabel="Choose EX table icon"
+                  onSelect={(nextIcon) => commit({ ...dataRef.current, icon: nextIcon, hideTitle: false })}
+                  onRemove={() => commit({ ...dataRef.current, icon: undefined })}
+                  onClose={() => setTitleIconPickerOpen(false)}
+                  onError={ui.onError}
+                />
+              )}
             </div>
 
             {!toolbarMinimized && (
@@ -1308,16 +1355,24 @@ export const exTableSpec = createReactBlockSpec(
                   className={`ex-formula-input${isFormulaBarExpression ? ' is-formula-active' : ''}`}
                   aria-label="Formula bar"
                   placeholder={isActiveColNumeric || isFormulaBarExpression ? '=B2*C2' : 'Value or =formula'}
-                  disabled={!resolvedActiveCell}
+                  disabled={rows.length === 0 || visibleColumns.length === 0}
                   value={formulaBarDraft}
                   onFocus={() => {
-                    if (resolvedActiveCell) {
+                    let targetCell = resolvedActiveCell;
+                    if (!targetCell && rows[0] && visibleColumns[0]) {
+                      targetCell = { rowId: rows[0].id, columnId: visibleColumns[0].id };
+                      setActiveCell(targetCell);
+                    }
+                    if (targetCell) {
+                      const col = columnById.get(targetCell.columnId);
+                      const rawVal = sheet.rows.find((item) => item.id === targetCell!.rowId)?.cells[targetCell.columnId] ?? '';
                       formulaTargetRef.current = {
-                        rowId: resolvedActiveCell.rowId,
-                        columnId: resolvedActiveCell.columnId,
-                        wasFormula: isFormulaValue(activeRawValue),
-                        isNumericCol: isActiveColNumeric,
+                        rowId: targetCell.rowId,
+                        columnId: targetCell.columnId,
+                        wasFormula: isFormulaValue(rawVal),
+                        isNumericCol: Boolean(col && (col.type === 'number' || col.type === 'currency' || col.type === 'percent')),
                       };
+                      setFormulaBarDraft(rawVal);
                     }
                     setFormulaBarFocused(true);
                   }}
@@ -1395,7 +1450,7 @@ export const exTableSpec = createReactBlockSpec(
                         type="button"
                         role="menuitem"
                         className="ws-block-menu-item ex-formula-menu-item"
-                        disabled={!resolvedActiveCell}
+                        disabled={rows.length === 0}
                         onClick={() => {
                           setFormulaMenuOpen(false);
                           insertQuickFormula(entry.fn);
@@ -1848,7 +1903,7 @@ export const exTableSpec = createReactBlockSpec(
                     }}
                     title={isActive ? `${item.name} (click for sheet options, double-click to rename)` : `Switch to ${item.name} (double-click to rename)`}
                   >
-                    <Table2 size={12} aria-hidden="true" />
+                    <PageIcon name={item.icon || 'table-2'} size={13} />
                     <span dir="auto">{item.name}</span>
                   </button>
                 );
@@ -1863,6 +1918,12 @@ export const exTableSpec = createReactBlockSpec(
                   <WorkspacePopover
                     open
                     onOpenChange={(open) => { if (!open) setSheetMenuId(null); }}
+                    onCloseAutoFocus={(event) => {
+                      if (pendingSheetIconRef.current) {
+                        event.preventDefault();
+                        pendingSheetIconRef.current = false;
+                      }
+                    }}
                     anchor={sheetMenuAnchor}
                     className="text-table-popover text-table-menu-popover ex-sheet-menu"
                     role="menu"
@@ -1872,6 +1933,9 @@ export const exTableSpec = createReactBlockSpec(
                   >
                     <button type="button" role="menuitem" onClick={() => { setSheetMenuId(null); setSheetRenameDraft(target.name); setSheetRenameId(target.id); }}>
                       <Pencil size={13} />Rename sheet
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { const anchor = sheetMenuAnchor; pendingSheetIconRef.current = true; setSheetMenuId(null); if (anchor) window.requestAnimationFrame(() => setSheetIconTarget({ sheetId: target.id, anchor })); }}>
+                      <Smile size={13} />Change icon
                     </button>
                     <button type="button" role="menuitem" onClick={() => duplicateSheet(target.id)}>
                       <Copy size={13} />Duplicate sheet
@@ -1886,6 +1950,38 @@ export const exTableSpec = createReactBlockSpec(
                       <Trash2 size={13} />Delete sheet
                     </button>
                   </WorkspacePopover>
+                );
+              })()}
+              {sheetIconTarget && (() => {
+                const targetSheet = data.sheets.find((s) => s.id === sheetIconTarget.sheetId);
+                if (!targetSheet) return null;
+                return (
+                  <IconPicker
+                    value={targetSheet.icon ?? ''}
+                    anchor={sheetIconTarget.anchor}
+                    ariaLabel={`Choose icon for ${targetSheet.name}`}
+                    onSelect={(nextIcon) => {
+                      const current = dataRef.current;
+                      commit({
+                        ...current,
+                        sheets: current.sheets.map((s) => (s.id === targetSheet.id ? { ...s, icon: nextIcon } : s)),
+                      });
+                    }}
+                    onRemove={() => {
+                      const current = dataRef.current;
+                      commit({
+                        ...current,
+                        sheets: current.sheets.map((s) => {
+                          if (s.id !== targetSheet.id) return s;
+                          const next = { ...s };
+                          delete next.icon;
+                          return next;
+                        }),
+                      });
+                    }}
+                    onClose={() => setSheetIconTarget(null)}
+                    onError={ui.onError}
+                  />
                 );
               })()}
             </div>

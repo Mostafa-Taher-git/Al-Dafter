@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarCheck2, CalendarDays, ChevronDown, ClipboardList, Database as DatabaseIcon, Download, Image, ListChecks, MessageSquare, PenTool, Smile, Upload } from 'lucide-react';
 import { api } from '../api';
 import type { BlockKind, NewBlockInput, PageRecord } from '../../shared/types.js';
@@ -103,7 +103,10 @@ export function Editor({
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked, onRequireUnlockPage,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
-  const databaseLayout = database ? normalizePageLayout((database.viewConfig as Record<string, unknown>).layout) : layout;
+  const rawDbLayout = (database?.viewConfig as Record<string, unknown> | undefined)?.layout;
+  const databaseLayout = database && database.pageId === detail.page.id
+    ? layout
+    : (rawDbLayout ? normalizePageLayout(rawDbLayout) : layout);
   const [title, setTitle] = useState(detail.page.title);
   const [icon, setIcon] = useState(detail.page.icon);
   const [iconMenu, setIconMenu] = useState(false);
@@ -128,7 +131,8 @@ export function Editor({
   const [panelTab, setPanelTab] = useState<'properties' | 'discussions'>('properties');
   const [pendingCommentAnchor, setPendingCommentAnchor] = useState<{ blockId: string; text: string } | null>(null);
   const [localText, setLocalText] = useState<string | null>(null);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const [marqueeBox, setMarqueeBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const blocksRef = useRef<HTMLDivElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const repositionRef = useRef<{ startY: number; startPosition: number; height: number } | null>(null);
@@ -167,6 +171,22 @@ export function Editor({
     titleRef.current?.focus();
     titleRef.current?.select();
   }, [focusTitle, detail.page.id]);
+
+  // Auto-size the unlocked multi-line page title so long English/Arabic titles
+  // wrap cleanly instead of clipping horizontally on mobile or narrow desktop.
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    const resize = (): void => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    resize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [title, detail.page.id, detail.page.locked]);
 
   useEffect(() => {
     if (!commentsRequest || commentsRequest.pageId !== detail.page.id) return;
@@ -487,12 +507,73 @@ export function Editor({
     }
     if (target.closest('button, a, input, textarea, select, label, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], .bn-side-menu, .bn-drag-handle-menu, .bn-formatting-toolbar, .bn-suggestion-menu, .editor-header, .page-cover, .database-view, .page-comments, .subpages, .editor-save-indicator, .image-crop-stage, .whiteboard, .text-table-block, .code-block-wrap, .embed-block, .mermaid-block, .html-embed-block, .tabs-block, .equation-block, .callout-block, .toc-block, .breadcrumb-block, .inline-page-wrap, .page-outline-rail, .find-in-page-bar')) return;
     event.preventDefault();
-    focusBlocks('end');
+
+    // Touch devices keep immediate click-to-focus; Desktop/pointer devices support
+    // Notion-style rubber-band marquee multi-block selection when dragging > 6px.
+    if (event.pointerType === 'touch') {
+      focusBlocks('end');
+      return;
+    }
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const activePageId = detail.page.id;
+    let dragging = false;
+
+    const computeSelection = (left: number, top: number, right: number, bottom: number): string[] => {
+      const container = blocksRef.current;
+      if (!container) return [];
+      const ids: string[] = [];
+      for (const el of Array.from(container.querySelectorAll<HTMLElement>('.bn-block-outer[data-id]'))) {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom) {
+          const id = el.getAttribute('data-id');
+          if (id) ids.push(id);
+        }
+      }
+      return ids;
+    };
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!dragging && Math.hypot(dx, dy) < 6) return;
+      dragging = true;
+      const left = Math.min(startX, moveEvent.clientX);
+      const top = Math.min(startY, moveEvent.clientY);
+      const right = Math.max(startX, moveEvent.clientX);
+      const bottom = Math.max(startY, moveEvent.clientY);
+      setMarqueeBox({ left, top, width: right - left, height: bottom - top });
+      const blockIds = computeSelection(left, top, right, bottom);
+      document.dispatchEvent(new CustomEvent('al-dafter:marquee-select', { detail: { pageId: activePageId, blockIds } }));
+    };
+
+    const onUp = (): void => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      setMarqueeBox(null);
+      if (!dragging) {
+        document.dispatchEvent(new CustomEvent('al-dafter:marquee-select', { detail: { pageId: activePageId, blockIds: [] } }));
+        focusBlocks('end');
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
   };
 
   return (
     <article className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'} ${icon ? 'has-icon' : ''} ${database ? 'has-database' : ''}`} onPointerDown={handleCanvasPointerDown}>
       <FindInPageBar />
+      {marqueeBox && (
+        <div
+          className="ws-marquee-box"
+          aria-hidden="true"
+          style={{ left: marqueeBox.left, top: marqueeBox.top, width: marqueeBox.width, height: marqueeBox.height }}
+        />
+      )}
       {detail.page.cover && layout.showCover && (
         <section className={`page-cover ${repositioning ? 'is-repositioning' : ''}`} aria-label="Page cover">
           <div
@@ -557,16 +638,16 @@ export function Editor({
           <div className="page-header-actions">
             {!detail.page.locked && (!icon || !layout.showIcon) && <button type="button" className="add-icon-button" onClick={(event) => { setIconAnchor(event.currentTarget); setIconMenu(true); }}><Smile size={15} aria-hidden="true" />Add icon</button>}
             {!detail.page.locked && !detail.page.cover && <button type="button" className="add-cover-button" onClick={(event) => { setCoverAnchor(event.currentTarget); setCoverMenu((open) => !open); }}><Image size={15} aria-hidden="true" />Add cover</button>}
-            {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} onOpenPage={onOpenPage} onError={onError} isPageLocked={isPageLocked} />}
+            {detail.page.showBacklinks && layout.backlinks !== 'off' && <Backlinks pageId={detail.page.id} revision={detail.page.revision} mode={layout.backlinks === 'expanded' ? 'expanded' : 'popover'} onOpenPage={onOpenPage} onError={onError} isPageLocked={isPageLocked} />}
             {!database && <button type="button" className="add-comment-button" onClick={focusComments}><MessageSquare size={15} aria-hidden="true" />Add comment</button>}
           </div>
           {detail.page.locked ? (
             <h1 className="editor-title locked-title" dir="auto">{title || 'Untitled'}</h1>
           ) : (
-            <input
-              ref={titleRef} className="editor-title" value={title}
+            <textarea
+              ref={titleRef} rows={1} className="editor-title" value={title}
               onChange={(event) => {
-                const nextTitle = event.target.value;
+                const nextTitle = event.target.value.replace(/\r?\n/g, ' ');
                 titleGenerationRef.current += 1;
                 titleSnapshotRef.current = { ...titleSnapshotRef.current, title: nextTitle };
                 setTitle(nextTitle);
@@ -781,7 +862,7 @@ export function Editor({
               ? <iframe src={fullscreenUrl} title="Full-screen embed" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" allow="fullscreen; encrypted-media" />
               : <img src={fullscreenUrl} alt="" />}
           </div>
-          <button type="button" className="image-lightbox-close" aria-label="Close full-screen" onClick={() => setFullscreenBlock(null)}>✕</button>
+          <button type="button" className="image-lightbox-close" aria-label="Close full-screen" onClick={() => setFullscreenBlock(null)}>✕ Exit</button>
         </WorkspaceDialog>
       )}
     </article>

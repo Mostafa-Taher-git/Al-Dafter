@@ -5,7 +5,7 @@ const NOTIFIED_MUTATIONS = new Set([
   'pages.create', 'pages.import', 'pages.update', 'pages.move', 'pages.trash', 'pages.restore', 'pages.delete', 'pages.emptyTrash',
   'blocks.flush', 'blocks.insert', 'blocks.update', 'blocks.move', 'blocks.delete',
   'databases.create', 'databases.update', 'databases.setView', 'databases.updateColumns', 'databases.delete',
-  'databaseRows.add', 'databaseRows.update', 'databaseRows.reorder', 'databaseRows.delete',
+  'databaseRows.add', 'databaseRows.attachPage', 'databaseRows.update', 'databaseRows.reorder', 'databaseRows.delete',
   'comments.add', 'comments.update', 'comments.resolve', 'comments.delete', 'comments.toggleReaction',
   'settings.set', 'settings.merge',
   'assets.putChunk', 'assets.delete',

@@ -1,5 +1,31 @@
 # AL-Dafter Changelog
 
+## [0.26.0] - 2026-12-29
+
+### Deep Reliability, Power Features, Whiteboard Precision, Layout & Search Polish, and Strict Zero-Leak Locked Sections
+
+- **Whiteboard Precision, Live Typing, Arrows/Lines & Auto-Contrast (`WhiteboardBlock.tsx`, `vault-helpers.ts`, `styles.css`):**
+  - Fixed coordinate alignment (`toWorld()` now projects directly from `svg.getBoundingClientRect()` instead of `getScreenCTM()`, eliminating placement shifts across zoom levels, DPI scaling, and RTL).
+  - Eliminated doubled/mirrored text while editing text boxes and sticky notes by suppressing SVG `<text>` during active `<textarea>` editing and matching live font size, line height, and padding (`0px` visual jump on commit).
+  - Fixed a critical Line/Arrow rendering bug where shafts rendered with zero length, added `line` to strict `normalizeBlockData` validation (eliminating false `"Whiteboard element shape is invalid"` toasts), added 14px transparent hit targets + Shift 45° angle snapping, enabled live color recoloring mid-edit without resetting text, upgraded sticky-note ink to exact WCAG 2.1 sRGB auto-contrast (`#191919` on Yellow/Orange/light colors, `#ffffff` on Red/Blue/Dark), added adaptive default ink for Dark theme, and cleared the mobile `"Reset"` button from the `24×24` corner resize handle.
+- **Database Inline `•••` Title Menu vs Block Grip `⋮⋮` Menu & Drag-and-Drop Page Attachment (`DatabaseView.tsx`, `DatabaseBoardView.tsx`, `vault.ts`, `local-api.ts`):**
+  - Split embedded database menus cleanly: clicking the inline `•••` button beside an embedded database title now opens a compact 4-item menu (`View database`, `Edit title`, `Edit icon`, `Hide title` — zero `Edit layout` or block clutter) without blue-highlighting the entire database; the left `⋮⋮` block grip retains the full database block menu and full-block blue selection highlight.
+  - Added `databaseRows.attachPage` so dragging any Sidebar page onto a Database (or directly into any Board column) converts/attaches it as a row while preserving 100% of its blocks and subpages (updating properties in place on re-drops without duplicating rows).
+- **Layout Editor (`Customize layout`) Overhaul (`LayoutEditor.tsx`, `Editor.tsx`, `page-chrome.tsx`, `styles.css`):**
+  - Changed default apply scope from `Apply to all pages` to **`Apply to this page only`** (listed first in the apply dropdown) and fixed `Editor.tsx` / `LayoutEditor.tsx` layout precedence so page-only changes (including `Property icons` and `Database templates` on database host pages) take immediate effect and persist.
+  - Fixed the `Full width` left-shift bug: `.layout-section` cards now span `100%` of `.layout-wireframe` and expand symmetrically across the canvas (`540px` → full width) when toggled.
+  - Added preview cover banner, page icon preview, glowing blue drop-preview slots for `Add to page` / `Add to panel` popovers, expanded inline `Backlinks` mode, and tightened mobile topbar spacing.
+- **Search (`Ctrl+K`) & New Tab (`Ctrl+T`) Highlight Preview Pane Polish (`Overlays.tsx`, `NewTabDialog.tsx`, `styles.css`, `mobile.css`):**
+  - Highlight pane toggle now turns signature Notion blue when active with a `WorkspaceTooltip` (`Hide highlight pane` ↔ `Show highlight pane`), shrinks the dialog smoothly to compact single-column width (`.is-compact`) when closed, renders a sleek rounded preview card with top-right Copy link & Open actions (with or without a cover), and enforces zero horizontal scrollbars across long unbroken content and Arabic RTL.
+- **100% Zero-Leak Locked Private Sections (`Overlays.tsx`, `NewTabDialog.tsx`, `MovePageDialog.tsx`, `WorkspaceMoveToPopover.tsx`, `BlockNoteWorkspaceEditor.tsx`, `Topbar.tsx`, `page-chrome.tsx`, `App.tsx`, `section-lock.ts`):**
+  - Hardened `isSectionUnlocked` to fail closed and enforced strict zero-leak filtering across all 11 surfaces while a section is locked: Search (`Ctrl+K`), New Tab (`Ctrl+T`), Home, Library, Graph, Meetings, Trash & Trash Search, Backlinks, `Move to` (`MovePageDialog` & `WorkspaceMoveToPopover`), `/Link to page` & `/Mention a page` pickers, `@`/`[[` menus, Breadcrumb popovers, `LayoutEditor` preview picker, and Peek `Add to` menu — until unlocked with the section password from the Sidebar.
+- **Editor Reliability, `EX Table`, Graph View, Synced Blocks, P2P Sync & Multi-Tab Memory (`BlockNoteWorkspaceEditor.tsx`, `ExTableBlock.tsx`, `GraphView.tsx`, `p2p-sync.ts`, `peerjs-transport.ts`, `ringtone-audio.ts`, `App.tsx`):**
+  - Fixed `/synced` block creation on fresh pages so new synced blocks persist immediately to SQLite without sending transient BlockNote IDs as `syncSourceId`.
+  - Switched editor `Ctrl+Z`/`Ctrl+Y` and Topbar Undo/Redo buttons to ProseMirror-native history with zero false `"changed in another window"` conflict toasts, fixed fullscreen viewer/embed close-button titlebar clearance + layered `Escape`, added marquee multi-block selection, `/icon` & `/emoji` full `IconPicker` with `inlineIcon` chips, URL Link Display Switcher (`URL` / `Mention` / `Bookmark` / `Embed`), structured Notion HTML paste, auto-resizing multi-line page titles, and Sidebar right-click menus.
+  - Fixed `EX Table` invisible text carets/selections, eliminated auto-selecting `A2` on page open, highlighted the entire `EX Table` block on grip menu open, and added title & per-sheet icon support.
+  - Overhauled Graph View with persisted settings (`graphSettings`), unlocked Section hub nodes, hover neighbor dimming, and auto-sleeping physics; upgraded Calendar alarms to continuous looping Web Audio chimes (`fullscreen_long` default); hardened PeerJS full-mesh P2P sync with deduplication, ephemeral anonymous peer tags, heartbeat liveness, and strict revision bumps for single-character edits.
+  - Verified automatic background tab hibernation (only the active tab mounts an editor) and added race-free bounded LRU per-tab scroll position restoration (max 32 tabs).
+
 ## [0.25.1] - 2026-12-28
 
 ### Straight-Line Outdented Table Gutters (Database Table, `EX Table` & `Library`)

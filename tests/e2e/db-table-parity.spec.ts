@@ -236,7 +236,7 @@ test('Notion 1:1 Database, Table, EX Table & Unified Menu Parity (left-anchored 
     await expect(firstRow).toHaveClass(/is-menu-selected/);
     const rowMenuRect = (await rowMenu.boundingBox())!;
     expect(rowMenuRect.x + rowMenuRect.width).toBeLessThanOrEqual(rowGripRect.x + 8);
-    await expect(rowMenu.getByRole('menuitem', { name: /Edit property/ })).toBeVisible();
+    await expect(rowMenu.getByRole('menuitem', { name: /Edit properties/ })).toBeVisible();
     await expect(rowMenu.getByRole('menuitem', { name: /Open in/ })).toBeVisible();
     await expect(rowMenu.getByRole('menuitem', { name: /Move to$/ })).toBeVisible();
     await page.keyboard.press('Escape');
