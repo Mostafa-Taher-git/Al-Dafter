@@ -452,7 +452,7 @@ function BoardColumn({
       className={`board-column board-color-${columnColor}${isOver || highlighted || pageOver ? ' is-drop-target' : ''}`}
       aria-label={label}
       data-color={columnColor}
-      onDragOver={(event) => {
+      onDragOverCapture={(event) => {
         if (!onDropPage || !hasPageDrag(event)) return;
         event.preventDefault();
         event.stopPropagation();
@@ -463,7 +463,7 @@ function BoardColumn({
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
         setPageOver(false);
       }}
-      onDrop={(event) => {
+      onDropCapture={(event) => {
         if (!onDropPage || !hasPageDrag(event)) return;
         const payload = readPageDrag(event);
         setPageOver(false);

@@ -542,6 +542,7 @@ export const inlinePageSpec = createReactBlockSpec(
       return (
         <div
           className="inline-page-wrap"
+          contentEditable={false}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
         >
@@ -551,10 +552,14 @@ export const inlinePageSpec = createReactBlockSpec(
             data-page-id={pageId}
             draggable={!lockedBySection}
             onDragStart={(event) => {
+              event.stopPropagation();
               if (!pageId || lockedBySection) { event.preventDefault(); return; }
               startPageDrag(event, { pageId, source: 'editor', sourcePageId: ui.pageId, sourceBlockId: block.id });
             }}
-            onDragEnd={endPageDrag}
+            onDragEnd={(event) => {
+              event.stopPropagation();
+              endPageDrag();
+            }}
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();

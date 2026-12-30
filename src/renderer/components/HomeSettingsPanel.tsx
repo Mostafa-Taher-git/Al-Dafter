@@ -17,6 +17,7 @@ import type {
 import { DEFAULT_HOME_SETTINGS, resolveHomePreferences } from '../../shared/home-settings.js';
 import { getLockedSectionForDatabase, getLockedSectionForPage } from '../../shared/section-lock.js';
 import { WorkspaceSelect } from './WorkspaceSelect';
+import { WorkspacePagePicker } from './WorkspacePagePicker';
 import { isUnicodeEmoji } from './emoji-search';
 
 interface Props {
@@ -48,10 +49,6 @@ function HomeToggle({ checked, onChange, label }: {
   );
 }
 
-function pageOptionLabel(page: PageRecord): string {
-  return `${isUnicodeEmoji(page.icon) ? `${page.icon} ` : ''}${page.title || 'Untitled'}`;
-}
-
 export function HomeSettingsPanel({
   settings,
   pages,
@@ -70,6 +67,8 @@ export function HomeSettingsPanel({
     () => pages.filter((page) => !page.trashedAt && !page.hiddenInTree && !getLockedSectionForPage(page.id, pages, groups, unlockedSections)),
     [groups, pages, unlockedSections],
   );
+
+  const isPageLocked = (pageId: string): boolean => Boolean(getLockedSectionForPage(pageId, pages, groups, unlockedSections));
 
   const unlockedDatabases = useMemo(
     () => databases.filter((db) => !getLockedSectionForDatabase(db, pages, groups, unlockedSections)),
@@ -361,16 +360,17 @@ export function HomeSettingsPanel({
               <span>Archived quick notes will be appended to this page.</span>
             </div>
             <div className="setting-row-control">
-              <WorkspaceSelect
-                aria-label="Quick notes target page"
-                value={prefs.quickNotes.targetPageId ?? ''}
-                onChange={(event) => updateQuickNotes({ targetPageId: event.target.value || null })}
-              >
-                <option value="">Choose a page…</option>
-                {unlockedPages.map((page) => (
-                  <option key={page.id} value={page.id}>{pageOptionLabel(page)}</option>
-                ))}
-              </WorkspaceSelect>
+              <WorkspacePagePicker
+                ariaLabel="Quick notes target page"
+                value={prefs.quickNotes.targetPageId ?? null}
+                pages={pages}
+                isPageLocked={isPageLocked}
+                emptyLabel="Choose a page…"
+                allowClear={Boolean(prefs.quickNotes.targetPageId)}
+                clearLabel="Clear selection"
+                placeholder="Search pages…"
+                onChange={(pageId) => updateQuickNotes({ targetPageId: pageId })}
+              />
             </div>
           </div>
         )}
@@ -439,16 +439,17 @@ export function HomeSettingsPanel({
               <span>Show to-do checkboxes and any embedded database tasks from this page.</span>
             </div>
             <div className="setting-row-control">
-              <WorkspaceSelect
-                aria-label="My tasks source page"
-                value={prefs.tasks.sourcePageId ?? ''}
-                onChange={(event) => updateTasks({ sourcePageId: event.target.value || null })}
-              >
-                <option value="">Choose a page…</option>
-                {unlockedPages.map((page) => (
-                  <option key={page.id} value={page.id}>{pageOptionLabel(page)}</option>
-                ))}
-              </WorkspaceSelect>
+              <WorkspacePagePicker
+                ariaLabel="My tasks source page"
+                value={prefs.tasks.sourcePageId ?? null}
+                pages={pages}
+                isPageLocked={isPageLocked}
+                emptyLabel="Choose a page…"
+                allowClear={Boolean(prefs.tasks.sourcePageId)}
+                clearLabel="Clear selection"
+                placeholder="Search pages…"
+                onChange={(pageId) => updateTasks({ sourcePageId: pageId })}
+              />
             </div>
           </div>
         )}

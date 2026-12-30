@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Lock, Search } from 'lucide-react';
 import type { PageRecord } from '../../shared/types.js';
 import { PageIcon } from './PageIcon';
@@ -11,8 +11,16 @@ export interface WorkspaceMoveToContentProps {
   excludeIds?: ReadonlySet<string>;
   /** Optional current parent/host page id to mark or deprioritize. */
   currentParentId?: string | null;
-  /** Whether to show a "Private pages" root destination option. */
+  /** Whether to show a top-level root/default destination option (selecting passes `null`). */
   allowRoot?: boolean;
+  /** Custom label for the root/default option (defaults to "Private pages"). */
+  rootLabel?: string;
+  /** Optional custom icon for the root/default option. */
+  rootIcon?: ReactNode;
+  /** Optional label for the current/selected badge (defaults to "Current"). */
+  currentTagLabel?: string;
+  /** Optional accessible label for the tree listbox. */
+  listAriaLabel?: string;
   /** Optional lock check for showing the lock badge & guarding locked-section pages. */
   isPageLocked?: (pageId: string) => boolean;
   /** Optional password unlock gate invoked before expanding or moving into a locked-section page. */
@@ -42,6 +50,10 @@ export function WorkspaceMoveToContent({
   excludeIds,
   currentParentId,
   allowRoot = false,
+  rootLabel = 'Private pages',
+  rootIcon,
+  currentTagLabel = 'Current',
+  listAriaLabel = 'Move destinations',
   isPageLocked,
   onRequireUnlockPage,
   placeholder = 'Move page to...',
@@ -122,7 +134,8 @@ export function WorkspaceMoveToContent({
     return out;
   }, [trimmedQuery, visiblePages, childrenByParent, expanded, isPageLocked]);
 
-  const totalItems = (allowRoot && !trimmedQuery ? 1 : 0) + entries.length;
+  const showRootRow = allowRoot && (!trimmedQuery || rootLabel.toLowerCase().includes(trimmedQuery));
+  const totalItems = (showRootRow ? 1 : 0) + entries.length;
 
   useEffect(() => {
     setActiveIndex(0);
@@ -175,22 +188,22 @@ export function WorkspaceMoveToContent({
       setActiveIndex((idx) => (idx - 1 + totalItems) % totalItems);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (allowRoot && !trimmedQuery && activeIndex === 0) {
+      if (showRootRow && activeIndex === 0) {
         requestSelect(null);
         return;
       }
-      const entryIdx = allowRoot && !trimmedQuery ? activeIndex - 1 : activeIndex;
+      const entryIdx = showRootRow ? activeIndex - 1 : activeIndex;
       const entry = entries[entryIdx];
       if (entry) requestSelect(entry.page.id);
     } else if (event.key === 'ArrowRight' && !trimmedQuery) {
-      const entryIdx = allowRoot ? activeIndex - 1 : activeIndex;
+      const entryIdx = showRootRow ? activeIndex - 1 : activeIndex;
       const entry = entries[entryIdx];
       if (entry?.hasChildren && !expanded.has(entry.page.id)) {
         event.preventDefault();
         requestToggleExpand(entry.page.id);
       }
     } else if (event.key === 'ArrowLeft' && !trimmedQuery) {
-      const entryIdx = allowRoot ? activeIndex - 1 : activeIndex;
+      const entryIdx = showRootRow ? activeIndex - 1 : activeIndex;
       const entry = entries[entryIdx];
       if (entry && expanded.has(entry.page.id)) {
         event.preventDefault();
@@ -199,7 +212,7 @@ export function WorkspaceMoveToContent({
     }
   };
 
-  const rootOffset = allowRoot && !trimmedQuery ? 1 : 0;
+  const rootOffset = showRootRow ? 1 : 0;
 
   return (
     <div className="ws-move-card" onKeyDown={handleKeyDown}>
@@ -216,8 +229,8 @@ export function WorkspaceMoveToContent({
         />
       </div>
       <div className="ws-move-section-label">{trimmedQuery ? 'Results' : 'Pages'}</div>
-      <div className="ws-move-tree" role="listbox" aria-label="Move destinations">
-        {allowRoot && !trimmedQuery && (
+      <div className="ws-move-tree" role="listbox" aria-label={listAriaLabel}>
+        {showRootRow && (
           <div
             className={`ws-move-row${activeIndex === 0 ? ' is-highlighted' : ''}`}
             onMouseEnter={() => setActiveIndex(0)}
@@ -229,9 +242,9 @@ export function WorkspaceMoveToContent({
               className="ws-move-row-btn"
               onClick={() => requestSelect(null)}
             >
-              <FolderOpen size={15} className="ws-move-root-icon" aria-hidden="true" />
-              <span className="ws-move-row-title">Private pages</span>
-              {currentParentId === null && <span className="ws-move-current-tag">Current</span>}
+              {rootIcon ?? <FolderOpen size={15} className="ws-move-root-icon" aria-hidden="true" />}
+              <span className="ws-move-row-title">{rootLabel}</span>
+              {currentParentId === null && <span className="ws-move-current-tag">{currentTagLabel}</span>}
             </button>
           </div>
         )}
@@ -275,12 +288,12 @@ export function WorkspaceMoveToContent({
                   {entry.parentPath && <span className="ws-move-row-path" dir="auto">{entry.parentPath}</span>}
                 </span>
                 {locked && <Lock size={12} className="ws-move-lock-icon" aria-label="Locked" />}
-                {currentParentId === entry.page.id && <span className="ws-move-current-tag">Current</span>}
+                {currentParentId === entry.page.id && <span className="ws-move-current-tag">{currentTagLabel}</span>}
               </button>
             </div>
           );
         })}
-        {entries.length === 0 && !(allowRoot && !trimmedQuery) && (
+        {entries.length === 0 && !showRootRow && (
           <div className="ws-move-empty">No matching pages.</div>
         )}
       </div>

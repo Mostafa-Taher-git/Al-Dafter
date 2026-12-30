@@ -6,6 +6,7 @@ import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotoc
 import { afterEach, describe, expect, it } from 'vitest';
 import { Vault } from '../src/shared/data/vault.js';
 import { hashSectionPassword } from '../src/shared/section-lock.js';
+import { parseExTableData } from '../src/renderer/components/editor/ex-table-engine.js';
 
 const dirs: string[] = [];
 const bin = join(process.cwd(), 'bin', 'al-dafter-mcp.js');
@@ -79,10 +80,39 @@ for (const era of ['legacy', 'modern'] as const) {
           arguments: {
             pageId: page.id,
             kind: 'textTable',
-            data: { columns: [{ id: 'c1', name: 'Item', type: 'text' }], rows: [{ id: 'r1', cells: { c1: 'Plain row' } }] },
+            data: {
+              name: 'Consoles EX',
+              activeSheetId: 'ps',
+              sheets: [
+                {
+                  id: 'ps',
+                  name: 'PS',
+                  columns: [
+                    { id: 'c1', name: 'Name', type: 'text' },
+                    { id: 'c2', name: 'Count', type: 'number' },
+                  ],
+                  rows: [{ id: 'r1', cells: { c1: 'PS5', c2: '2' } }],
+                },
+                {
+                  id: 'xb',
+                  name: 'Xbox',
+                  columns: [
+                    { id: 'c1', name: 'Name', type: 'text' },
+                    { id: 'c2', name: 'Total', type: 'number' },
+                  ],
+                  rows: [{ id: 'r1', cells: { c1: 'Total', c2: '=PS!B2+1' } }],
+                },
+              ],
+            },
           },
         }));
-        expect((textTable.block as { kind: string }).kind).toBe('textTable');
+        const exBlock = textTable.block as { kind: string; data: { table?: string } };
+        expect(exBlock.kind).toBe('textTable');
+        expect(typeof exBlock.data.table).toBe('string');
+        const parsedEx = parseExTableData(exBlock.data.table!);
+        expect(parsedEx.name).toBe('Consoles EX');
+        expect(parsedEx.sheets.map((s) => s.name)).toEqual(['PS', 'Xbox']);
+        expect(parsedEx.sheets[1]!.rows[0]!.cells.c2).toBe('=PS!B2+1');
 
         await client.callTool({
           name: 'al_dafter_update_block',
@@ -118,9 +148,21 @@ for (const era of ['legacy', 'modern'] as const) {
         expect((databases.databases as unknown[]).length).toBeGreaterThan(0);
         const createdDatabase = data(await client.callTool({
           name: 'al_dafter_create_database',
-          arguments: { name: 'Agent board', pageId: page.id, viewType: 'board', viewConfig: { boardColumns: ['Todo', 'Done'] }, columns: [{ id: 'title', name: 'Title', type: 'text' }, { id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Done'] }] },
+          arguments: {
+            name: 'Agent board',
+            pageId: page.id,
+            viewType: 'board',
+            viewConfig: { boardColumns: ['Todo', 'Done'] },
+            columns: [
+              { id: 'title', name: 'Title', type: 'text', icon: 'file-text', wrap: true },
+              { id: 'status', name: 'Status', type: 'status', options: ['Todo', 'Done'], optionColors: { Todo: 'blue', Done: 'green' } },
+              { id: 'progress', name: 'Progress', type: 'number', format: 'percent', showAs: 'bar', barColor: 'green', barDivideBy: 100 },
+            ],
+          },
         }));
-        const database = createdDatabase.database as { id: string };
+        const database = createdDatabase.database as { id: string; columns: Array<{ id: string; showAs?: string; optionColors?: Record<string, string> }> };
+        expect(database.columns.find((c) => c.id === 'progress')?.showAs).toBe('bar');
+        expect(database.columns.find((c) => c.id === 'status')?.optionColors?.Done).toBe('green');
         const row = data(await client.callTool({
           name: 'al_dafter_add_database_row',
           arguments: { databaseId: database.id, cells: { title: 'صف الوكيل', status: 'جديد' }, appearance: { icon: '🤖', cover: '/covers/course-calculus.jpg' } },
@@ -244,6 +286,50 @@ describe('MCP section password lock enforcement', () => {
 
       const dbs = data(await client.callTool({ name: 'al_dafter_list_databases', arguments: {} }));
       expect((dbs.databases as Array<{ id: string }>).map((d) => d.id)).not.toContain(secretDbId);
+    } finally {
+      await client.close();
+    }
+  }, 30000);
+});
+
+describe('MCP local access pause toggle', () => {
+  it('immediately blocks tool calls when mcpEnabled is false and resumes when re-enabled', async () => {
+    const dir = tempDir();
+    const vault = Vault.open(dir);
+    try {
+      vault.setSetting('app-settings', { mcpEnabled: false });
+    } finally {
+      vault.close();
+    }
+
+    const client = new Client({ name: 'al-dafter-pause-test', version: '1.0.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [bin],
+      cwd: process.cwd(),
+      env: { ...getDefaultEnvironment(), AL_DAFTER_DATA_DIR: dir },
+      stderr: 'pipe',
+    });
+
+    try {
+      await client.connect(transport);
+      const blockedStatus = await client.callTool({ name: 'al_dafter_status', arguments: {} });
+      expect(blockedStatus.isError).toBe(true);
+      const blockedText = ((blockedStatus.content as Array<{ text?: string }>)[0]?.text ?? '').toLowerCase();
+      expect(blockedText).toContain('paused');
+
+      const blockedList = await client.callTool({ name: 'al_dafter_list_pages', arguments: {} });
+      expect(blockedList.isError).toBe(true);
+
+      // Re-enable in local SQLite settings and verify immediate resumption with zero restart.
+      const v2 = Vault.open(dir);
+      try {
+        v2.setSetting('app-settings', { mcpEnabled: true });
+      } finally {
+        v2.close();
+      }
+      const resumed = data(await client.callTool({ name: 'al_dafter_status', arguments: {} }));
+      expect(resumed.integrity).toBe('ok');
     } finally {
       await client.close();
     }

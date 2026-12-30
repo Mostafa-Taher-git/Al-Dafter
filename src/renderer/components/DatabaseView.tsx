@@ -264,8 +264,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     }
   };
 
+  const attachingDropRef = useRef(false);
   const attachDroppedPage = async (payload: PageDragPayload, extraCells?: Record<string, CellValue>): Promise<void> => {
-    if (!detail) return;
+    if (!detail || attachingDropRef.current) return;
     if (payload.pageId === detail.database.pageId) return;
     if (onRequireUnlockPage?.(
       payload.pageId,
@@ -274,16 +275,36 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     )) {
       return;
     }
+    attachingDropRef.current = true;
     try {
       await api.databaseRows.attachPage(databaseId, payload.pageId, extraCells);
-      if (payload.source === 'editor' && payload.sourceBlockId) {
-        document.dispatchEvent(new CustomEvent('al-dafter:remove-editor-block', { detail: { blockId: payload.sourceBlockId } }));
-        await api.blocks.delete(payload.sourceBlockId).catch(() => undefined);
+      if (payload.source === 'editor') {
+        const removeDetail = {
+          blockId: payload.sourceBlockId,
+          pageId: payload.pageId,
+          sourcePageId: payload.sourcePageId,
+          handled: false,
+        };
+        document.dispatchEvent(new CustomEvent('al-dafter:remove-editor-block', { detail: removeDetail }));
+        // If no live editor handled and flushed the removal (e.g. dragged from another view),
+        // clean up the stored inline page block directly by id or matching pageId.
+        if (!removeDetail.handled && payload.sourcePageId) {
+          try {
+            const sourcePage = await api.pages.get(payload.sourcePageId);
+            const stale = sourcePage.blocks.filter((b) => b.kind === 'page'
+              && (b.id === payload.sourceBlockId || b.data.pageId === payload.pageId));
+            for (const item of stale) {
+              await api.blocks.delete(item.id).catch(() => undefined);
+            }
+          } catch { /* source page no longer available */ }
+        }
       }
       await load(true);
       await onChanged();
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      attachingDropRef.current = false;
     }
   };
 
@@ -1716,8 +1737,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     <section
       className={`database-view ${embedded ? 'is-embedded' : ''} ${(titleMenuOpen && !isCompactTitleMenu) || moveMenuOpen ? 'is-menu-selected' : ''} ${pageDropActive ? 'is-page-drop-target' : ''} ${layoutConfig?.mode === 'pinned' ? 'properties-pinned' : ''}${config.wrapContent ? ' wrap-content' : ''}`}
       aria-label={database.name}
-      onDragOver={(event) => {
+      onDragOverCapture={(event) => {
         if (!hasPageDrag(event)) return;
+        // Let Board columns handle column-specific status assignment in their own capture handler.
+        if ((event.target as HTMLElement | null)?.closest('.board-column')) return;
         const payload = readPageDrag(event);
         if (payload?.pageId === database.pageId) return;
         event.preventDefault();
@@ -1729,8 +1752,9 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
         setPageDropActive(false);
       }}
-      onDrop={(event) => {
+      onDropCapture={(event) => {
         if (!hasPageDrag(event)) return;
+        if ((event.target as HTMLElement | null)?.closest('.board-column')) return;
         const payload = readPageDrag(event);
         setPageDropActive(false);
         if (!payload || payload.pageId === database.pageId) return;

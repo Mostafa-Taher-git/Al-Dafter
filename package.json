@@ -1,6 +1,6 @@
 {
   "name": "al-dafter",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "private": true,
   "description": "AL-Dafter — a private, local-first writing workspace with MCP agent access.",
   "author": "Mostafa Taher",
@@ -108,8 +108,9 @@
     "node": ">=24"
   },
   "overrides": {
+    "@radix-ui/react-dismissable-layer": "^1.2.3",
     "domutils": "^4.1.2",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "plist": "^5.0.1",
     "semver": "^7.8.6",
     "tar": "^8.2.3"

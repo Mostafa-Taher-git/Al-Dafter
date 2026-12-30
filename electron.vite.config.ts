@@ -37,6 +37,7 @@ export default defineConfig({
   renderer: {
     root: pathFromRoot('src/renderer'),
     resolve: {
+      dedupe: ['@radix-ui/react-dismissable-layer', '@radix-ui/react-focus-scope'],
       alias: {
         '@renderer': pathFromRoot('src/renderer'),
         '@shared': pathFromRoot('src/shared'),

@@ -1,4 +1,4 @@
-import { test, expect, mkdtempSync, tmpdir, join, launch, openSettings, removeTestDir, selectOption } from './helpers.js';
+import { test, expect, mkdtempSync, tmpdir, join, launch, openSettings, removeTestDir } from './helpers.js';
 import type { ElectronApplication } from './helpers.js';
 
 test('Desktop strict Landing Page startup (Home default, custom page, reset to Home) and Background Tray settings', async () => {
@@ -28,13 +28,12 @@ test('Desktop strict Landing Page startup (Home default, custom page, reset to H
     // 2) Configure Landing page = Focus Dashboard in Settings -> General, reload, verify Focus Dashboard opens.
     await openSettings(page);
     await page.getByRole('button', { name: 'General', exact: true }).click();
-    const landingSelect = page.locator('#landing-page');
-    const customPageId = await page.evaluate(async () => {
-      const list = await window.alDafter.pages.list(false);
-      return list.find((p) => p.title === 'Focus Dashboard')?.id ?? '';
-    });
-    expect(customPageId).toBeTruthy();
-    await selectOption(landingSelect, customPageId);
+    const landingPicker = page.locator('#landing-page');
+    await landingPicker.click();
+    const landingPopover = page.locator('.ws-page-picker-popover');
+    await expect(landingPopover).toBeVisible();
+    await landingPopover.getByRole('menuitem', { name: 'Focus Dashboard' }).click();
+    await expect(landingPicker).toContainText('Focus Dashboard');
 
     // 3) Verify Desktop Background & startup controls exist and persist cleanly.
     const keepBgToggle = page.getByRole('switch', { name: 'Keep running in background' });
@@ -57,7 +56,9 @@ test('Desktop strict Landing Page startup (Home default, custom page, reset to H
     // 4) Reset Landing page back to Home ("") and reload -> opens Home again.
     await openSettings(page);
     await page.getByRole('button', { name: 'General', exact: true }).click();
-    await selectOption(page.locator('#landing-page'), '');
+    await page.locator('#landing-page').click();
+    await page.locator('.ws-page-picker-popover').getByRole('menuitem', { name: 'Home' }).click();
+    await expect(page.locator('#landing-page')).toContainText('Home');
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await page.reload();
     await page.waitForSelector('.app-shell');

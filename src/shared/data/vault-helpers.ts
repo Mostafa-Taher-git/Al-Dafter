@@ -430,11 +430,11 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
       }
     }
   }
-  if (source.rows !== undefined || kind === 'table') {
+  if ((source.rows !== undefined && kind !== 'textTable') || kind === 'table') {
     if (source.rows !== undefined && !Array.isArray(source.rows)) {
       if (strict) throw new VaultError('validation', 'Table rows must be an array.');
     } else {
-      const rows = (source.rows ?? []).slice(0, 100).map((row) => Array.isArray(row) ? row.slice(0, 50).map((cell) => String(cell ?? '').slice(0, 10_000)) : []);
+      const rows = (source.rows ?? []).slice(0, 1000).map((row) => Array.isArray(row) ? row.slice(0, 50).map((cell) => String(cell ?? '').slice(0, 10_000)) : []);
       result.rows = rows.length > 0 ? rows : [['']];
     }
   }
@@ -494,7 +494,24 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
     result.expression = typeof source.expression === 'string' ? source.expression.slice(0, 2000) : '';
   }
   if (kind === 'table' && typeof source.tableJson === 'string') result.tableJson = source.tableJson.slice(0, 5_000_000);
-  if (kind === 'textTable' && typeof source.table === 'string') result.table = source.table.slice(0, 5_000_000);
+  if (kind === 'textTable') {
+    if (typeof source.table === 'string') {
+      result.table = source.table.slice(0, 5_000_000);
+    } else if (source.table && typeof source.table === 'object' && !Array.isArray(source.table)) {
+      result.table = JSON.stringify(source.table).slice(0, 5_000_000);
+    } else if (
+      Array.isArray(source.sheets) ||
+      Array.isArray(source.columns) ||
+      Array.isArray(source.rows) ||
+      typeof source.name === 'string'
+    ) {
+      const payload: Record<string, unknown> = {};
+      for (const key of ['name', 'icon', 'hideTitle', 'toolbarMinimized', 'activeSheetId', 'sheets', 'columns', 'rows', 'sort', 'filter', 'aggregate', 'hidden', 'frozenUpTo'] as const) {
+        if (source[key] !== undefined) payload[key] = source[key];
+      }
+      result.table = JSON.stringify(payload).slice(0, 5_000_000);
+    }
+  }
   if (kind === 'htmlEmbed') {
     if (typeof source.html === 'string') result.html = source.html.slice(0, 2_000_000);
     if (typeof source.preview === 'boolean') result.preview = source.preview;

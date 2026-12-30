@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import {
-  AlignLeft, ArrowDown, ArrowUp, Calendar, Check, ChevronDown, ChevronsLeft, ChevronsRight, CircleChevronDown, CircleDot,
+  AlignLeft, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Calendar, Check, ChevronDown, ChevronsLeft, ChevronsRight, CircleChevronDown, CircleDot,
   Copy, DollarSign, Eye, Filter, GripVertical, Hash, Link, List, MoreHorizontal,
   Pencil, Percent, Plus, Search, Sigma, Smile, SortAsc, SquareCheck, Table2, Trash2, X,
 } from 'lucide-react';
@@ -468,6 +468,8 @@ export const exTableSpec = createReactBlockSpec(
       const [sheetIconTarget, setSheetIconTarget] = useState<{ sheetId: string; anchor: HTMLElement } | null>(null);
       const [sheetRenameId, setSheetRenameId] = useState<string | null>(null);
       const [sheetRenameDraft, setSheetRenameDraft] = useState('');
+      const [dragSheetId, setDragSheetId] = useState<string | null>(null);
+      const [sheetDropTarget, setSheetDropTarget] = useState<{ sheetId: string; place: 'before' | 'after' } | null>(null);
       const [activeCell, setActiveCell] = useState<{ rowId: string; columnId: string } | null>(null);
       const [formulaBarDraft, setFormulaBarDraft] = useState('');
       const [formulaBarFocused, setFormulaBarFocused] = useState(false);
@@ -943,6 +945,32 @@ export const exTableSpec = createReactBlockSpec(
         setActiveCell(null);
         setSheetMenuId(null);
         commit({ ...current, activeSheetId: nextActive, sheets: remaining });
+      };
+
+      const reorderSheets = (fromSheetId: string, toSheetId: string, place: 'before' | 'after'): void => {
+        if (fromSheetId === toSheetId) return;
+        const current = dataRef.current;
+        const fromIdx = current.sheets.findIndex((s) => s.id === fromSheetId);
+        if (fromIdx < 0) return;
+        const nextSheets = current.sheets.slice();
+        const [moved] = nextSheets.splice(fromIdx, 1);
+        const targetIdx = nextSheets.findIndex((s) => s.id === toSheetId);
+        if (targetIdx < 0 || !moved) return;
+        nextSheets.splice(place === 'before' ? targetIdx : targetIdx + 1, 0, moved);
+        commit({ ...current, sheets: nextSheets });
+      };
+
+      const moveSheetBy = (sheetId: string, delta: -1 | 1): void => {
+        const current = dataRef.current;
+        const idx = current.sheets.findIndex((s) => s.id === sheetId);
+        const nextIdx = idx + delta;
+        if (idx < 0 || nextIdx < 0 || nextIdx >= current.sheets.length) return;
+        const nextSheets = current.sheets.slice();
+        const [moved] = nextSheets.splice(idx, 1);
+        if (!moved) return;
+        nextSheets.splice(nextIdx, 0, moved);
+        commit({ ...current, sheets: nextSheets });
+        setSheetMenuId(null);
       };
 
       const commitSheetRename = (sheetId: string): void => {
@@ -1874,13 +1902,64 @@ export const exTableSpec = createReactBlockSpec(
                     />
                   );
                 }
+                const isSheetDragging = dragSheetId === item.id;
+                const isSheetDropBefore = sheetDropTarget?.sheetId === item.id && sheetDropTarget.place === 'before';
+                const isSheetDropAfter = sheetDropTarget?.sheetId === item.id && sheetDropTarget.place === 'after';
                 return (
                   <button
                     key={item.id}
                     type="button"
                     role="tab"
                     aria-selected={isActive}
-                    className={`ex-sheet-tab${isActive ? ' is-active' : ''}`}
+                    data-sheet-id={item.id}
+                    draggable={data.sheets.length > 1}
+                    className={`ex-sheet-tab${isActive ? ' is-active' : ''}${isSheetDragging ? ' is-sheet-dragging' : ''}${isSheetDropBefore ? ' is-sheet-drop-before' : ''}${isSheetDropAfter ? ' is-sheet-drop-after' : ''}`}
+                    onDragStart={(event) => {
+                      if (data.sheets.length <= 1) return;
+                      event.stopPropagation();
+                      setSheetMenuId(null);
+                      setDragSheetId(item.id);
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('application/x-al-dafter-ex-sheet', item.id);
+                      event.dataTransfer.setData('text/plain', item.id);
+                    }}
+                    onDragOver={(event) => {
+                      const sourceId = dragSheetId || event.dataTransfer.getData('application/x-al-dafter-ex-sheet');
+                      if (!sourceId || sourceId === item.id) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.dataTransfer.dropEffect = 'move';
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const isRtl = document.documentElement.dir === 'rtl';
+                      const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+                      const before = isRtl ? ratio > 0.5 : ratio < 0.5;
+                      const place: 'before' | 'after' = before ? 'before' : 'after';
+                      setSheetDropTarget((prev) => (prev?.sheetId === item.id && prev.place === place ? prev : { sheetId: item.id, place }));
+                    }}
+                    onDragLeave={(event) => {
+                      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                      setSheetDropTarget((prev) => (prev?.sheetId === item.id ? null : prev));
+                    }}
+                    onDrop={(event) => {
+                      const sourceId = dragSheetId || event.dataTransfer.getData('application/x-al-dafter-ex-sheet');
+                      if (!sourceId || sourceId === item.id) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const isRtl = document.documentElement.dir === 'rtl';
+                      const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+                      const place: 'before' | 'after' = sheetDropTarget?.sheetId === item.id
+                        ? sheetDropTarget.place
+                        : ((isRtl ? ratio > 0.5 : ratio < 0.5) ? 'before' : 'after');
+                      reorderSheets(sourceId, item.id, place);
+                      setDragSheetId(null);
+                      setSheetDropTarget(null);
+                    }}
+                    onDragEnd={(event) => {
+                      event.stopPropagation();
+                      setDragSheetId(null);
+                      setSheetDropTarget(null);
+                    }}
                     onClick={(event) => {
                       if (isActive) {
                         setSheetMenuAnchor(event.currentTarget);
@@ -1901,7 +1980,9 @@ export const exTableSpec = createReactBlockSpec(
                       setSheetMenuAnchor(event.currentTarget);
                       setSheetMenuId(item.id);
                     }}
-                    title={isActive ? `${item.name} (click for sheet options, double-click to rename)` : `Switch to ${item.name} (double-click to rename)`}
+                    title={isActive
+                      ? `${item.name} (click for sheet options, double-click to rename${data.sheets.length > 1 ? ', drag to reorder' : ''})`
+                      : `Switch to ${item.name} (double-click to rename${data.sheets.length > 1 ? ', drag to reorder' : ''})`}
                   >
                     <PageIcon name={item.icon || 'table-2'} size={13} />
                     <span dir="auto">{item.name}</span>
@@ -1930,6 +2011,7 @@ export const exTableSpec = createReactBlockSpec(
                     ariaLabel="Sheet options"
                     side="top"
                     align="start"
+                    mobileSheet
                   >
                     <button type="button" role="menuitem" onClick={() => { setSheetMenuId(null); setSheetRenameDraft(target.name); setSheetRenameId(target.id); }}>
                       <Pencil size={13} />Rename sheet
@@ -1940,6 +2022,19 @@ export const exTableSpec = createReactBlockSpec(
                     <button type="button" role="menuitem" onClick={() => duplicateSheet(target.id)}>
                       <Copy size={13} />Duplicate sheet
                     </button>
+                    {data.sheets.length > 1 && (() => {
+                      const idx = data.sheets.findIndex((s) => s.id === target.id);
+                      return (
+                        <>
+                          <button type="button" role="menuitem" disabled={idx <= 0} onClick={() => moveSheetBy(target.id, -1)}>
+                            <ArrowLeft size={13} />Move left
+                          </button>
+                          <button type="button" role="menuitem" disabled={idx < 0 || idx >= data.sheets.length - 1} onClick={() => moveSheetBy(target.id, 1)}>
+                            <ArrowRight size={13} />Move right
+                          </button>
+                        </>
+                      );
+                    })()}
                     <button
                       type="button"
                       role="menuitem"

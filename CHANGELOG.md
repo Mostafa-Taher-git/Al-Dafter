@@ -1,5 +1,31 @@
 # AL-Dafter Changelog
 
+## [0.28.0] - 2026-12-30
+
+### Scroll-Safe Marquee Selection, Inline Subpage → Database Drag-and-Drop, Hierarchical Settings Page Pickers, EX Table Sheet Reordering, Link Color Preservation & MCP Upgrades
+
+- **Scroll-Safe Marquee Multi-Block Selection (`Editor.tsx`, `BlockNoteWorkspaceEditor.tsx`):**
+  - Anchored rubber-band marquee coordinates in scroll-container (`.main-scroll` / `.peek-content`) content space instead of viewport `clientY`, recomputed selection on both `pointermove` and `scroll` events, added smooth `requestAnimationFrame` edge auto-scrolling, clamped the visual marquee rectangle inside scroll bounds, and extended marquee initiation to widescreen `.main-scroll` outer margins. Top blocks scrolled above the viewport stay 100% selected for `Delete`, `Ctrl+C`, and `Ctrl+D`.
+- **Direct Inline Subpage Drag-and-Drop into Embedded Databases (`blocks.tsx`, `BlockNoteWorkspaceEditor.tsx`, `DatabaseView.tsx`, `DatabaseBoardView.tsx`):**
+  - Isolated `.inline-page-wrap` (`contentEditable={false}`) and stopped drag propagation so ProseMirror never hijacks or freezes when dragging an inline subpage card.
+  - Switched Table & Board page-drop handlers to capture phase (`onDragOverCapture` / `onDropCapture`) with re-entrancy guards so cell `<input>` elements never swallow page drops as pasted UUID text, and wired race-free live block removal (`al-dafter:remove-editor-block` matching by `blockId` or `pageId`) with immediate flush and zero ghosts.
+- **Trash / Delete / Back Navigation Discipline (`App.tsx`):**
+  - Trashing or deleting the active page now switches strictly to the **immediately preceding open tab** (never opening an arbitrary unopened page), or falls back to the configured **Landing Page** (`Home` by default) when no open tabs remain.
+  - Clicking `Back` in `Trash` / `Favorites` and closing the last open tab now return cleanly to the configured Landing Page.
+- **Link Text Color Preservation (`styles.css`):**
+  - Fixed `.bn-editor a` CSS rules that previously forced `var(--muted)` / `var(--text)` over user-selected inline (`[data-style-type='textColor']`) and block (`[data-text-color]`) colors; custom colors now paint cleanly on both link text and underlines (rest & hover, Dark & Light) and reset cleanly back to `Auto`/`Default`.
+- **`EX Table` Sheet Tab Drag-and-Drop Reordering (`ExTableBlock.tsx`, `styles.css`, `mobile.css`):**
+  - Added HTML5 drag-and-drop sheet tab reordering (with RTL-aware drop indicator line) plus `Move left` / `Move right` actions inside a native `.is-mobile-sheet`-enabled sheet menu (`44px` touch buttons on mobile), preserving all cross-sheet formulas and persisting order across reloads.
+- **Hierarchical Searchable Settings Page Pickers & Reliable Overlay Dismissal (`WorkspacePagePicker.tsx`, `WorkspaceMoveToPopover.tsx`, `WorkspaceSelect.tsx`, `RadixUI.tsx`, `SettingsView.tsx`, `HomeSettingsPanel.tsx`, `electron.vite.config.ts`, `package.json`):**
+  - Replaced flat page dropdowns in `Settings → General → Landing page`, `Settings → Home → Quick notes → Target page`, and `Settings → Home → My tasks → Source page` with a compact `280px` searchable, collapsed-by-default hierarchical **`Pages`** tree card (with caret expansion, instant search, and zero-leak locked-section filtering).
+  - Deduplicated `@radix-ui/react-dismissable-layer` (`^1.2.3`) across all Radix primitives, portaled `WorkspaceSelect` into `ModalLayerContext`, and fixed `.mobile-sheet-backdrop` direct tap dismissal inside full-bleed mobile `WorkspaceDialog`s so clicking/tapping empty space or pressing `Escape` dismisses ONLY the open dropdown/picker without trapping the user or closing Settings.
+- **Cover Picker `Album` & `Settings → General` Tray Spacing Polish (`Editor.tsx`, `SettingsView.tsx`, `styles.css`):**
+  - Removed the redundant `.cover-album-remove` `×` button from Cover Picker's `Album` tab (rename/delete live in `Settings → Album`).
+  - Separated `Minimize to tray` and `Quit AL-Dafter` into `.settings-tray-actions` so they sit cleanly below `Launch on system startup` without overlapping the divider border.
+- **Local MCP Server Upgrades, Pause Toggle & UI Cleanup (`src/mcp/server.ts`, `src/shared/data/vault-helpers.ts`, `src/shared/types.ts`, `SettingsView.tsx`, `tests/mcp.test.ts`):**
+  - Fixed `normalizeBlockData` so `textTable` (EX Table) blocks preserve structured multi-sheet payloads (JSON string, object, or top-level `{ name, activeSheetId, sheets, columns, rows }`) instead of silently stripping them, raised plain `table` row limits to 1,000, and expanded `al_dafter_create_database` / `al_dafter_update_database_columns` schemas to support all rich column metadata (`icon`, `optionColors`, `format`, `showAs`, `barColor`, `wrap`, etc.).
+  - Added a local-only **`Allow local MCP access`** toggle (`app-settings.mcpEnabled`, default `true`) in `Settings → AL-Dafter MCP` that immediately pauses/resumes all external stdio MCP tool calls without editing client configs, and removed the hardcoded `Supported clients` grid in favor of universal stdio MCP guidance.
+
 ## [0.27.0] - 2026-12-29
 
 ### Home Customization Settings, Peek Chrome Overhaul, Graph Monograms, Color-Reset & Link/Turn-into Fixes

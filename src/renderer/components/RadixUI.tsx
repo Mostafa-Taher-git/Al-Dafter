@@ -70,6 +70,10 @@ export interface WorkspaceDialogProps {
  */
 const ModalLayerContext = createContext<HTMLElement | null>(null);
 
+export function useModalLayer(): HTMLElement | null {
+  return useContext(ModalLayerContext);
+}
+
 export function WorkspaceDialog({
   open, onOpenChange, children, className, overlayClassName, ariaLabel, ariaLabelledBy,
   title, titleClassName = 'visually-hidden', description, contentStyle, initialFocusRef, onEscapeKeyDown,
@@ -257,7 +261,16 @@ export function WorkspacePopover({
       <Dialog.Root open={open} onOpenChange={(next) => { setDragY(0); onOpenChange(next); }}>
         {trigger ? <Dialog.Trigger asChild>{trigger}</Dialog.Trigger> : null}
         <Dialog.Portal container={portalContainer ?? modalHost ?? undefined}>
-          <Dialog.Overlay className="mobile-sheet-backdrop" />
+          <Dialog.Overlay
+            className="mobile-sheet-backdrop"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                event.stopPropagation();
+                setDragY(0);
+                onOpenChange(false);
+              }
+            }}
+          />
           <Dialog.Content
             ref={(node) => {
               setSheetElement(node);

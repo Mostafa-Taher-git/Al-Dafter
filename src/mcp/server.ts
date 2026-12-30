@@ -5,7 +5,34 @@ import { htmlToPlainText, markdownToHtml } from '../shared/content.js';
 import { normalizeWorkspaceSettings } from '../shared/crdt.js';
 import { Vault } from '../shared/data/vault.js';
 import { dedupeSidebarGroups, getLockedSectionForDatabase, getLockedSectionForPage } from '../shared/section-lock.js';
-import type { BlockKind, CellValue, DatabaseRecord, PageRecord, SidebarGroup } from '../shared/types.js';
+import type { BlockKind, CellValue, DatabaseColumn, DatabaseRecord, PageRecord, SidebarGroup } from '../shared/types.js';
+
+const optionColorSchema = z.enum(['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red']);
+const numberFormatSchema = z.enum([
+  'number', 'numberWithCommas', 'percent', 'currency',
+  'usd', 'eur', 'gbp', 'egp', 'sar', 'aed',
+  'jpy', 'cny', 'inr', 'cad', 'aud', 'chf', 'brl', 'krw',
+]);
+const databaseColumnSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  type: z.enum(['text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email', 'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']),
+  icon: z.string().max(80).optional(),
+  description: z.string().max(500).optional(),
+  options: z.array(z.string()).optional(),
+  optionColors: z.record(z.string(), optionColorSchema).optional(),
+  optionSort: z.enum(['manual', 'asc', 'desc']).optional(),
+  width: z.number().min(80).max(600).optional(),
+  format: numberFormatSchema.optional(),
+  decimalPlaces: z.number().int().min(0).max(6).optional(),
+  showAs: z.enum(['number', 'bar', 'ring']).optional(),
+  barColor: optionColorSchema.optional(),
+  barDivideBy: z.number().positive().optional(),
+  barShowNumber: z.boolean().optional(),
+  dateFormat: z.enum(['full', 'mdy', 'dmy', 'ymd', 'relative']).optional(),
+  timeFormat: z.enum(['12h', '24h']).optional(),
+  wrap: z.boolean().optional(),
+}) satisfies z.ZodType<DatabaseColumn>;
 
 const blockKind = z.enum([
   'paragraph', 'heading1', 'heading2', 'heading3', 'heading4', 'toggle', 'toggleHeading1', 'toggleHeading2', 'toggleHeading3', 'toggleHeading4', 'table',
@@ -33,6 +60,10 @@ function failure(error: unknown) {
 function withVault<T>(operation: (vault: Vault) => T): T {
   const vault = Vault.open();
   try {
+    const settings = vault.getSetting<Record<string, unknown>>('app-settings', {});
+    if (settings && settings.mcpEnabled === false) {
+      throw new Error('Local MCP access is currently paused in AL-Dafter Settings → AL-Dafter MCP.');
+    }
     return operation(vault);
   } finally {
     vault.close();
@@ -89,7 +120,7 @@ function pageView(vault: Vault, pageId: string) {
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: 'al-dafter', version: '0.20.0' });
+  const server = new McpServer({ name: 'al-dafter', version: '0.28.0' });
 
   server.registerTool('al_dafter_status', {
     title: 'Vault status',
@@ -248,7 +279,7 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_append_block', {
     title: 'Append block',
-    description: 'Append a block to a page, or insert it after a block. Content accepts Markdown or safe HTML.',
+    description: 'Append a block to a page, or insert it after a block. Content accepts Markdown or safe HTML. For plain tables use kind="table" with data.rows (string[][]). For EX Tables (multi-sheet formulas/typed columns) use kind="textTable" with data.table (JSON string or object) or top-level { name, icon, activeSheetId, sheets: [{ id, name, icon, columns, rows }] }.',
     inputSchema: z.object({
       pageId: z.string().min(1),
       kind: blockKind.default('paragraph'),
@@ -270,7 +301,7 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_update_block', {
     title: 'Update block',
-    description: 'Update block content, kind, checklist state, or structured block data. Content accepts Markdown or safe HTML.',
+    description: 'Update block content, kind, checklist state, or structured block data (including table data.rows and EX Table textTable data.table / sheets). Content accepts Markdown or safe HTML.',
     inputSchema: z.object({
       blockId: z.string().min(1),
       content: z.string().max(1_000_000).optional(),
@@ -357,13 +388,7 @@ export function createServer(): McpServer {
       pageId: z.string().nullable().optional(),
       viewType: z.enum(['table', 'board', 'gallery', 'list', 'calendar', 'timeline', 'feed']).default('table'),
       viewConfig: z.record(z.string(), z.unknown()).default({}),
-      columns: z.array(z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        type: z.enum(['text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email', 'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']),
-        options: z.array(z.string()).optional(),
-        width: z.number().min(80).max(600).optional(),
-      })).optional(),
+      columns: z.array(databaseColumnSchema).optional(),
     }),
     annotations: write,
   }, async (input) => {
@@ -419,13 +444,7 @@ export function createServer(): McpServer {
     description: 'Replace a database property schema, including names, types, options, and widths. Use expectedUpdatedAt to avoid overwriting external edits.',
     inputSchema: z.object({
       databaseId: z.string().min(1),
-      columns: z.array(z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        type: z.enum(['text', 'status', 'date', 'number', 'checkbox', 'select', 'multiSelect', 'person', 'phone', 'url', 'email', 'filesMedia', 'relation', 'rollup', 'formula', 'button', 'id', 'place', 'createdTime', 'lastEditedTime', 'createdBy', 'lastEditedBy']),
-        options: z.array(z.string()).optional(),
-        width: z.number().min(80).max(600).optional(),
-      })).min(1),
+      columns: z.array(databaseColumnSchema).min(1),
       expectedUpdatedAt: z.number().int().nonnegative().optional(),
     }),
     annotations: write,

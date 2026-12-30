@@ -648,6 +648,8 @@ export interface AppSettings {
   keepInBackground?: boolean;
   /** Desktop-only: launch AL-Dafter automatically when the OS starts. */
   launchAtLogin?: boolean;
+  /** Local-only toggle to pause or resume external stdio MCP access without changing client configs (defaults to true). */
+  mcpEnabled?: boolean;
   p2pRoomId?: string;
   p2pEncryptionKey?: string;
   /** Local-device custom signaling WebSocket URLs (never stored in pairing codes). */

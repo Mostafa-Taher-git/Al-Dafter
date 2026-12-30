@@ -2,6 +2,7 @@ import { Children, Fragment, useMemo } from 'react';
 import type { ChangeEvent, ReactElement, ReactNode, SelectHTMLAttributes } from 'react';
 import * as Select from '@radix-ui/react-select';
 import { Check, ChevronDown } from 'lucide-react';
+import { useModalLayer } from './RadixUI';
 
 interface Props extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> {
   value: string;
@@ -38,6 +39,7 @@ export function readOptions(children: ReactNode): Option[] {
 
 /** Notion-style dropdown built on Radix Select: portaled, collision-aware, fully keyboard accessible. */
 export function WorkspaceSelect({ value, onChange, children, className, style, id, disabled, title, ...rest }: Props): ReactElement {
+  const modalHost = useModalLayer();
   const options = useMemo(() => readOptions(children), [children]);
   const current = String(value ?? '');
   const selected = options.find((option) => option.value === current);
@@ -64,7 +66,7 @@ export function WorkspaceSelect({ value, onChange, children, className, style, i
         <Select.Value placeholder={selected?.label ?? current}>{selected?.label}</Select.Value>
         <Select.Icon className="ws-select-chevron" aria-hidden="true"><ChevronDown size={13} /></Select.Icon>
       </Select.Trigger>
-      <Select.Portal>
+      <Select.Portal container={modalHost ?? undefined}>
         <Select.Content
           className="ws-select-menu"
           position="popper"
@@ -74,7 +76,7 @@ export function WorkspaceSelect({ value, onChange, children, className, style, i
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
           onEscapeKeyDown={(event) => {
-            // Escape belongs to the dropdown only; never let it reach page/editor handlers.
+            // Escape belongs to the dropdown only; never let it reach parent dialog/page handlers.
             event.stopPropagation();
           }}
         >

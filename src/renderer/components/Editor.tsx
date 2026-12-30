@@ -117,7 +117,7 @@ export function Editor({
   const [coverTab, setCoverTab] = useState<'gallery' | 'upload' | 'link' | 'album'>('gallery');
   const [albumQuery, setAlbumQuery] = useState('');
   const albumInputRef = useRef<HTMLInputElement>(null);
-  const { coverAlbum, addCoverToAlbum, removeAlbumCover } = useCoverAlbum();
+  const { coverAlbum, addCoverToAlbum } = useCoverAlbum();
   const [coverLink, setCoverLink] = useState('');
   const [repositioning, setRepositioning] = useState(false);
   const [coverPosition, setCoverPosition] = useState(detail.page.coverPosition ?? 'center 50%');
@@ -133,6 +133,7 @@ export function Editor({
   const [localText, setLocalText] = useState<string | null>(null);
   const [marqueeBox, setMarqueeBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
   const blocksRef = useRef<HTMLDivElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const repositionRef = useRef<{ startY: number; startPosition: number; height: number } | null>(null);
@@ -436,7 +437,6 @@ export function Editor({
                     <button type="button" title={entry.name} onClick={() => { void onCoverSave(entry.cover, 'center 50%').then(() => setCoverMenu(false)).catch((error) => onError(error instanceof Error ? error.message : String(error))); }}>
                       <AlbumCover cover={entry.cover} alt={entry.name} />
                     </button>
-                    <button type="button" className="cover-album-remove" aria-label={`Remove ${entry.name} from album`} onClick={() => void removeAlbumCover(entry.id)}>×</button>
                   </div>
                 ))}
               </div>
@@ -491,11 +491,11 @@ export function Editor({
     void onInsert(null, 'paragraph');
   };
 
-  const handleCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || database || detail.page.locked) return;
+  const startCanvasMarquee = (event: PointerEvent | React.PointerEvent<HTMLElement>, hostEl: HTMLElement): void => {
+    if (event.button !== 0 || detail.page.locked) return;
     const target = event.target as HTMLElement | null;
-    // Ignore React synthetic events bubbling out of portaled popovers, dialogs, or menus.
-    if (!target || !event.currentTarget.contains(target)) return;
+    // Ignore events bubbling out of portaled popovers, dialogs, or menus.
+    if (!target || !hostEl.contains(target)) return;
     // Never intercept clicks on a native scrollbar track or thumb.
     if (target.scrollHeight > target.clientHeight || target.scrollWidth > target.clientWidth) {
       const rect = target.getBoundingClientRect();
@@ -511,61 +511,162 @@ export function Editor({
     // Touch devices keep immediate click-to-focus; Desktop/pointer devices support
     // Notion-style rubber-band marquee multi-block selection when dragging > 6px.
     if (event.pointerType === 'touch') {
-      focusBlocks('end');
+      if (!database) focusBlocks('end');
       return;
     }
-    const startX = event.clientX;
-    const startY = event.clientY;
+    // Anchor marquee start in scroll-container content coordinates so scrolling down
+    // (via mouse wheel or edge auto-scroll) keeps all blocks above the viewport selected.
+    const scroller = hostEl.matches('.main-scroll, .peek-content')
+      ? hostEl
+      : hostEl.closest<HTMLElement>('.main-scroll, .peek-content');
+    const getScrollerBox = (): { left: number; top: number; right: number; bottom: number; scrollLeft: number; scrollTop: number } => {
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, scrollLeft: scroller.scrollLeft, scrollTop: scroller.scrollTop };
+      }
+      return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight, scrollLeft: window.scrollX, scrollTop: window.scrollY };
+    };
+    const initialBox = getScrollerBox();
+    const startContentX = event.clientX - initialBox.left + initialBox.scrollLeft;
+    const startContentY = event.clientY - initialBox.top + initialBox.scrollTop;
+    let latestClientX = event.clientX;
+    let latestClientY = event.clientY;
     const activePageId = detail.page.id;
     let dragging = false;
+    let autoScrollRaf = 0;
 
-    const computeSelection = (left: number, top: number, right: number, bottom: number): string[] => {
+    const updateMarquee = (): void => {
+      const box = getScrollerBox();
+      const curContentX = latestClientX - box.left + box.scrollLeft;
+      const curContentY = latestClientY - box.top + box.scrollTop;
+      const cLeft = Math.min(startContentX, curContentX);
+      const cRight = Math.max(startContentX, curContentX);
+      const cTop = Math.min(startContentY, curContentY);
+      const cBottom = Math.max(startContentY, curContentY);
+
+      // Visual fixed rectangle clipped cleanly to the scroll container's visible bounds.
+      const anchorClientX = startContentX - box.scrollLeft + box.left;
+      const anchorClientY = startContentY - box.scrollTop + box.top;
+      const visLeft = Math.max(box.left, Math.min(anchorClientX, latestClientX));
+      const visRight = Math.min(box.right, Math.max(anchorClientX, latestClientX));
+      const visTop = Math.max(box.top, Math.min(anchorClientY, latestClientY));
+      const visBottom = Math.min(box.bottom, Math.max(anchorClientY, latestClientY));
+      setMarqueeBox({
+        left: visLeft,
+        top: visTop,
+        width: Math.max(0, visRight - visLeft),
+        height: Math.max(0, visBottom - visTop),
+      });
+
       const container = blocksRef.current;
-      if (!container) return [];
-      const ids: string[] = [];
-      for (const el of Array.from(container.querySelectorAll<HTMLElement>('.bn-block-outer[data-id]'))) {
-        const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) continue;
-        if (r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom) {
-          const id = el.getAttribute('data-id');
-          if (id) ids.push(id);
+      const blockIds: string[] = [];
+      if (container) {
+        for (const el of Array.from(container.querySelectorAll<HTMLElement>('.bn-block-outer[data-id]'))) {
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          const elLeft = r.left - box.left + box.scrollLeft;
+          const elRight = r.right - box.left + box.scrollLeft;
+          const elTop = r.top - box.top + box.scrollTop;
+          const elBottom = r.bottom - box.top + box.scrollTop;
+          if (elRight >= cLeft && elLeft <= cRight && elBottom >= cTop && elTop <= cBottom) {
+            const id = el.getAttribute('data-id');
+            if (id) blockIds.push(id);
+          }
         }
       }
-      return ids;
-    };
-
-    const onMove = (moveEvent: PointerEvent): void => {
-      const dx = moveEvent.clientX - startX;
-      const dy = moveEvent.clientY - startY;
-      if (!dragging && Math.hypot(dx, dy) < 6) return;
-      dragging = true;
-      const left = Math.min(startX, moveEvent.clientX);
-      const top = Math.min(startY, moveEvent.clientY);
-      const right = Math.max(startX, moveEvent.clientX);
-      const bottom = Math.max(startY, moveEvent.clientY);
-      setMarqueeBox({ left, top, width: right - left, height: bottom - top });
-      const blockIds = computeSelection(left, top, right, bottom);
       document.dispatchEvent(new CustomEvent('al-dafter:marquee-select', { detail: { pageId: activePageId, blockIds } }));
     };
 
+    const stopAutoScroll = (): void => {
+      if (autoScrollRaf) {
+        window.cancelAnimationFrame(autoScrollRaf);
+        autoScrollRaf = 0;
+      }
+    };
+
+    const stepAutoScroll = (): void => {
+      autoScrollRaf = 0;
+      if (!dragging || !scroller) return;
+      const r = scroller.getBoundingClientRect();
+      const EDGE = 56;
+      const MAX_STEP = 18;
+      let delta = 0;
+      if (latestClientY > r.bottom - EDGE) {
+        const ratio = Math.min(1, (latestClientY - (r.bottom - EDGE)) / EDGE);
+        delta = Math.max(2, Math.round(ratio * MAX_STEP));
+      } else if (latestClientY < r.top + EDGE) {
+        const ratio = Math.min(1, ((r.top + EDGE) - latestClientY) / EDGE);
+        delta = -Math.max(2, Math.round(ratio * MAX_STEP));
+      }
+      if (delta !== 0) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop = before + delta;
+        if (scroller.scrollTop !== before) updateMarquee();
+        autoScrollRaf = window.requestAnimationFrame(stepAutoScroll);
+      }
+    };
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      latestClientX = moveEvent.clientX;
+      latestClientY = moveEvent.clientY;
+      const box = getScrollerBox();
+      const curContentX = latestClientX - box.left + box.scrollLeft;
+      const curContentY = latestClientY - box.top + box.scrollTop;
+      if (!dragging && Math.hypot(curContentX - startContentX, curContentY - startContentY) < 6) return;
+      dragging = true;
+      updateMarquee();
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (latestClientY > r.bottom - 56 || latestClientY < r.top + 56) {
+          if (!autoScrollRaf) autoScrollRaf = window.requestAnimationFrame(stepAutoScroll);
+        } else {
+          stopAutoScroll();
+        }
+      }
+    };
+
+    const onScroll = (): void => {
+      if (dragging) updateMarquee();
+    };
+
     const onUp = (): void => {
+      stopAutoScroll();
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onUp, true);
+      scroller?.removeEventListener('scroll', onScroll);
       setMarqueeBox(null);
       if (!dragging) {
         document.dispatchEvent(new CustomEvent('al-dafter:marquee-select', { detail: { pageId: activePageId, blockIds: [] } }));
-        focusBlocks('end');
+        if (!database) focusBlocks('end');
       }
     };
 
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onUp, true);
+    scroller?.addEventListener('scroll', onScroll, { passive: true });
   };
 
+  const startCanvasMarqueeRef = useRef(startCanvasMarquee);
+  startCanvasMarqueeRef.current = startCanvasMarquee;
+
+  // Allow starting marquee selection from the empty side margins of .main-scroll / .peek-content
+  // (outside the centered max-width: 1000px .editor-page column on widescreen monitors).
+  useEffect(() => {
+    const article = articleRef.current;
+    const scroller = article?.closest<HTMLElement>('.main-scroll, .peek-content');
+    if (!scroller) return;
+    const onScrollerPointerDown = (event: PointerEvent): void => {
+      if (event.target !== scroller) return;
+      startCanvasMarqueeRef.current(event, scroller);
+    };
+    scroller.addEventListener('pointerdown', onScrollerPointerDown);
+    return () => scroller.removeEventListener('pointerdown', onScrollerPointerDown);
+  }, [detail.page.id]);
+
   return (
-    <article className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'} ${icon ? 'has-icon' : ''} ${database ? 'has-database' : ''}`} onPointerDown={handleCanvasPointerDown}>
+    <article ref={articleRef} className={`editor-page font-${detail.page.fontStyle} ${detail.page.smallText ? 'small-text' : ''} ${detail.page.fullWidth ? 'full-width' : ''} ${detail.page.locked ? 'is-locked' : ''} ${isBlank ? 'is-blank' : ''} ${detail.page.cover ? 'has-cover' : 'has-no-cover'} ${icon ? 'has-icon' : ''} ${database ? 'has-database' : ''}`} onPointerDown={(event) => startCanvasMarquee(event, event.currentTarget)}>
       <FindInPageBar />
       {marqueeBox && (
         <div

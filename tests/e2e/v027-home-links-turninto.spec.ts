@@ -73,8 +73,8 @@ test('Settings -> Home customizes Recently visited, Favorites, Quick notes archi
     await page.getByRole('option', { name: '24 hours', exact: true }).click();
     await qnSection.getByRole('combobox', { name: 'Quick notes archive destination' }).click();
     await page.getByRole('option', { name: 'Specific page', exact: true }).click();
-    await qnSection.getByRole('combobox', { name: 'Quick notes target page' }).click();
-    await page.getByRole('option', { name: /Daily Scratch Archive/ }).click();
+    await qnSection.getByRole('button', { name: 'Quick notes target page' }).click();
+    await page.locator('.ws-page-picker-popover').getByRole('menuitem', { name: /Daily Scratch Archive/ }).click();
 
     // Configure My tasks: Page checklists only + Grouped by source + Show completed ON + Max 20 tasks.
     const tasksSection = page.locator('[data-home-settings-section="tasks"]');

@@ -30,9 +30,9 @@ import { WorkspaceAlbumPanel } from './WorkspaceAlbumPanel';
 import { WorkspaceRingtonePanel } from './WorkspaceRingtonePanel';
 import { SectionPasswordDialog, type SectionPasswordDialogMode } from './SectionLockDialogs';
 import { WorkspaceSelect } from './WorkspaceSelect';
+import { WorkspacePagePicker } from './WorkspacePagePicker';
 import { WorkspaceAlertDialog, WorkspaceDialog } from './RadixUI';
 import { useMobilePlatform } from '../viewport';
-import { isUnicodeEmoji } from './emoji-search';
 
 interface Props {
   settings: AppSettings;
@@ -83,7 +83,7 @@ const SECTIONS: SectionDefinition[] = [
   { id: 'emoji', label: 'Emoji', description: 'See all workspace emojis and add new ones', group: 'Workspace', icon: Smile, keywords: 'emoji custom icons stickers upload workspace' },
   { id: 'album', label: 'Album', description: 'Reusable covers saved across the workspace', group: 'Workspace', icon: ImageIcon, keywords: 'cover album images uploads links workspace' },
   { id: 'ringtones', label: 'Ringtones', description: 'Built-in alert sounds and custom ringtones (max 512 KB).', group: 'Workspace', icon: BellRing, keywords: 'ringtones rings sounds alarm alert audio calendar reminders notifications upload' },
-  { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools claude codex cursor gemini devin figma config' },
+  { id: 'mcp', label: 'AL-Dafter MCP', description: 'Connect compatible desktop tools to your local workspace.', group: 'Connections', icon: Wrench, keywords: 'mcp agent tools stdio server pause disable disconnect config' },
   { id: 'sync', label: 'Sync & devices', description: 'Pair devices directly with encrypted peer-to-peer sync.', group: 'Connections', icon: Wifi, keywords: 'sync devices mobile pairing qr code webrtc p2p encrypted room peers offline' },
   { id: 'updates', label: 'Updates', description: 'Keep the desktop app current with published GitHub releases.', group: 'Connections', icon: Download, keywords: 'updates update release install download version' },
 ];
@@ -96,7 +96,6 @@ const SIDEBAR_TABS: Array<{ id: SidebarTabId; label: string; description?: strin
   { id: 'databases', label: 'Databases', icon: Database },
 ];
 
-const MCP_CLIENTS = ['Claude', 'Codex', 'Cursor', 'Gemini', 'Devin', 'Figma'];
 const TEXT_IMPORT_ACCEPT = '.txt,.md,.markdown,.html,.htm,.csv,.tsv,.docx,.zip,text/plain,text/markdown,text/html,text/csv,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const ALL_IMPORT_ACCEPT = TEXT_IMPORT_ACCEPT;
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -1164,7 +1163,25 @@ export function SettingsView({ settings, pages, databases = [], initialSection =
                 </SettingRow>
               </SettingsGroup>
               <SettingsGroup title="Custom landing page" description="Choose the exact page AL-Dafter opens every time it starts.">
-                <label className="settings-select-field" htmlFor="landing-page"><span>Landing page</span><WorkspaceSelect id="landing-page" value={settings.landingPageId ?? ''} onChange={(event) => void onSettings({ landingPageId: event.target.value || null })}><option value="">Home</option>{pages.filter((page) => (!page.hiddenInTree || page.id === settings.landingPageId) && !getLockedSectionForPage(page.id, pages, sidebarGroups, unlockedMap)).map((page) => <option key={page.id} value={page.id}>{isUnicodeEmoji(page.icon) ? `${page.icon} ` : ''}{page.title || 'Untitled'}</option>)}</WorkspaceSelect><small>Always opened on startup unless a direct page link is opened.</small></label>
+                <div className="settings-select-field">
+                  <label htmlFor="landing-page">Landing page</label>
+                  <WorkspacePagePicker
+                    id="landing-page"
+                    ariaLabel="Landing page"
+                    value={settings.landingPageId ?? null}
+                    pages={pages}
+                    isPageLocked={(pageId) => Boolean(getLockedSectionForPage(pageId, pages, sidebarGroups, unlockedMap))}
+                    emptyLabel="Home"
+                    emptyIcon={<Home size={14} aria-hidden="true" />}
+                    allowClear
+                    clearLabel="Home"
+                    clearIcon={<Home size={15} className="ws-move-root-icon" aria-hidden="true" />}
+                    placeholder="Search pages…"
+                    align="start"
+                    onChange={(pageId) => void onSettings({ landingPageId: pageId })}
+                  />
+                  <small>Always opened on startup unless a direct page link is opened.</small>
+                </div>
                 <div className="settings-info-card"><BookOpen size={18} /><div><strong>Consistent start on every device</strong><p>Opens Home by default, or your chosen page. Synced across paired devices.</p></div></div>
               </SettingsGroup>
               {!isMobile && api.desktop && (
@@ -1198,9 +1215,9 @@ export function SettingsView({ settings, pages, databases = [], initialSection =
                       label="Launch on system startup"
                     />
                   </SettingRow>
-                  <div className="workspace-icon-actions">
+                  <div className="settings-tray-actions">
                     <button type="button" className="secondary-button" disabled={!traySupported} onClick={() => void api.desktop?.hideToTray()}>Minimize to tray</button>
-                    <button type="button" className="text-button" onClick={() => void api.desktop?.quit()}>Quit AL-Dafter</button>
+                    <button type="button" className="secondary-button" onClick={() => void api.desktop?.quit()}>Quit AL-Dafter</button>
                   </div>
                 </SettingsGroup>
               )}
@@ -1669,20 +1686,38 @@ export function SettingsView({ settings, pages, databases = [], initialSection =
             </SettingsGroup>
           </>
         );
-      case 'mcp':
+      case 'mcp': {
+        const mcpActive = settings.mcpEnabled !== false;
         return (
           <>
-            <SettingsGroup title="MCP connection" description="Use AL-Dafter as a local tool connection in MCP-compatible desktop apps.">
-              <div className="agent-card-heading"><span className="agent-symbol"><Wrench size={20} /></span><div><strong>AL-Dafter local server</strong><p>{agent?.mode === 'packaged' ? 'Ready in the installed app. Node.js is not required.' : 'Source mode requires Node.js and the desktop host.'}</p></div><span className="protocol-badge">Local only</span></div>
+            <SettingsGroup title="MCP connection" description="Connect any standard stdio MCP client to your local AL-Dafter workspace.">
+              <div className="mcp-access-row">
+                <SettingRow
+                  title="Allow local MCP access"
+                  description="Turn off anytime to immediately pause external MCP clients without removing their configuration."
+                >
+                  <ToggleSwitch
+                    checked={mcpActive}
+                    onChange={() => void onSettings({ mcpEnabled: !mcpActive })}
+                    label="Allow local MCP access"
+                  />
+                </SettingRow>
+              </div>
+              <div className="agent-card-heading">
+                <span className="agent-symbol"><Wrench size={20} /></span>
+                <div>
+                  <strong>AL-Dafter local server</strong>
+                  <p>{agent?.mode === 'packaged' ? 'Ready in the installed app. Node.js is not required.' : 'Source mode requires Node.js and the desktop host.'}</p>
+                </div>
+                <span className={`protocol-badge ${mcpActive ? 'is-active' : 'is-paused'}`}>{mcpActive ? 'Local · Active' : 'Local · Paused'}</span>
+              </div>
               <textarea className="agent-config" value={config} readOnly dir="ltr" aria-label="AL-Dafter MCP connection settings" />
               <div className="agent-card-footer"><button type="button" className="secondary-button" disabled={!agent?.command} onClick={() => void copyConfig()}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy settings'}</button><span>{agent?.mode === 'packaged' ? <ExternalLink size={13} /> : <Monitor size={13} />}{agent?.mode === 'packaged' ? 'Works while AL-Dafter is closed.' : agent?.command ? 'Keep AL-Dafter running while using source mode.' : 'MCP configuration is available in the desktop app.'}</span></div>
-              <p className="security-note"><LockKeyhole size={13} />This is not a cloud login or built-in AI. Any process using these settings can access your local vault.</p>
-            </SettingsGroup>
-            <SettingsGroup title="Supported clients" description="Copy the settings above into the MCP configuration of a compatible client.">
-              <div className="mcp-client-grid">{MCP_CLIENTS.map((client) => <div key={client}><span className="client-monogram">{client.charAt(0)}</span><strong>{client}</strong><span>MCP client</span></div>)}</div>
+              <p className="security-note"><LockKeyhole size={13} />Works with any standard stdio MCP client. Password-locked sections are never exposed over MCP, and pausing access above immediately blocks all tool calls.</p>
             </SettingsGroup>
           </>
         );
+      }
       case 'emoji':
         return <WorkspaceEmojiPanel onError={onError} />;
       case 'album':

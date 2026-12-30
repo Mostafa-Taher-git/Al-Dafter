@@ -537,8 +537,8 @@ test('trashing a parent closes an open child editor', async () => {
     await parentRow.hover();
     await parentRow.getByRole('button', { name: 'Delete, duplicate, and more for Parent page', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Move to Trash', exact: true }).click();
-    await expect(page.locator('.editor-title')).not.toHaveValue('Child page');
-    await expect(page.locator('.editor-title')).toHaveValue('New page');
+    await expect(page.locator('.editor-title')).toHaveCount(0);
+    await expect(page.locator('.home-view')).toBeVisible();
   } finally {
     await app?.close();
     removeTestDir(dataDir);

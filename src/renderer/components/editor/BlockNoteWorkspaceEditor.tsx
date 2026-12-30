@@ -2771,10 +2771,36 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       convertLinkBlockDisplay(detail.blockId, detail.url, detail.mode);
     };
     const onRemoveBlock = (event: Event): void => {
-      const detail = (event as CustomEvent<{ blockId?: string }>).detail;
-      if (!detail?.blockId || locked) return;
+      const detail = (event as CustomEvent<{ blockId?: string; pageId?: string; sourcePageId?: string; handled?: boolean }>).detail;
+      if (!detail || locked) return;
+      if (detail.sourcePageId && detail.sourcePageId !== pageId) return;
       try {
-        if (editor.getBlock(detail.blockId)) editor.removeBlocks([detail.blockId]);
+        const matchIds = new Set<string>();
+        if (detail.blockId && editor.getBlock(detail.blockId)) matchIds.add(detail.blockId);
+        if (detail.pageId) {
+          const walk = (list: typeof editor.document): void => {
+            for (const item of list) {
+              if (item.type === 'inlinePage' && String((item.props as Record<string, unknown> | undefined)?.pageId ?? '') === detail.pageId) {
+                matchIds.add(item.id);
+              }
+              if (Array.isArray(item.children) && item.children.length > 0) walk(item.children as typeof editor.document);
+            }
+          };
+          walk(editor.document);
+        }
+        const ids = Array.from(matchIds);
+        if (ids.length === 0) return;
+        // Never remove every root block from BlockNote (can leave ProseMirror wedged);
+        // swap with a fresh empty paragraph when removing the sole remaining root block.
+        const rootIds = new Set(editor.document.map((b) => b.id));
+        const removesAllRoots = editor.document.length > 0 && editor.document.every((b) => matchIds.has(b.id));
+        if (removesAllRoots && rootIds.size === ids.length) {
+          editor.replaceBlocks(ids, [{ type: 'paragraph', content: '' }] as never);
+        } else {
+          editor.removeBlocks(ids);
+        }
+        detail.handled = true;
+        document.dispatchEvent(new CustomEvent('al-dafter:flush-blocks'));
       } catch { /* block not on this page */ }
     };
     document.addEventListener('al-dafter:convert-link-display', onConvertLink);
@@ -2783,7 +2809,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       document.removeEventListener('al-dafter:convert-link-display', onConvertLink);
       document.removeEventListener('al-dafter:remove-editor-block', onRemoveBlock);
     };
-  }, [convertLinkBlockDisplay, editor, locked]);
+  }, [convertLinkBlockDisplay, editor, locked, pageId]);
 
   // Notion-style marquee / rubber-band multi-block selection state, highlight, and keyboard actions.
   const [marqueeSelectedIds, setMarqueeSelectedIds] = useState<string[]>([]);
@@ -3281,6 +3307,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         ref={workspaceRef}
         className={`blocknote-workspace${pasteMenu ? ' is-paste-menu-open' : ''}`}
         data-page-id={pageId}
+        data-marquee-ids={marqueeSelectedIds.length > 0 ? marqueeSelectedIds.join(',') : undefined}
         onClick={(event) => {
           if (event.defaultPrevented || event.button !== 0 || event.altKey) return;
           const target = event.target as HTMLElement | null;

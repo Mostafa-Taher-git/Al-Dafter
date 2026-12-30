@@ -1024,6 +1024,72 @@ export default function App(): React.ReactElement {
     if (tab) openWorkspaceTab(tab);
   }, [openWorkspaceTab, tabs]);
 
+  const openLandingView = useCallback(async (availablePages?: PageRecord[]): Promise<void> => {
+    const list = availablePages ?? pagesRef.current;
+    const landingId = settingsRef.current.landingPageId;
+    const landing = landingId ? list.find((page) => page.id === landingId && !page.trashedAt) : undefined;
+    const landingUnlocked = landing
+      && !getLockedSectionForPage(landing.id, list, settingsRef.current.sidebarGroups, unlockedSectionsRef.current)
+      ? landing
+      : null;
+    if (landingUnlocked) {
+      await openPage(landingUnlocked.id);
+      return;
+    }
+    openSpecial('home');
+  }, [openPage, openSpecial]);
+
+  const navigateAfterRemovingPages = useCallback(async (
+    removedIds: ReadonlySet<string>,
+    remainingPages: PageRecord[],
+  ): Promise<void> => {
+    // Close Peek if the peeked page was trashed/deleted.
+    if (peekRef.current && !remainingPages.some((p) => p.id === peekRef.current!.pageId)) {
+      closePeek();
+    }
+    // Purge trashed pages from back/forward navigation history.
+    const survivingPageIds = new Set(remainingPages.map((p) => p.id));
+    const history = navigationHistoryRef.current;
+    const nextHistoryEntries = history.entries.filter((entry) => {
+      if (!entry.startsWith('page:')) return true;
+      return survivingPageIds.has(entry.slice('page:'.length));
+    });
+    if (nextHistoryEntries.length !== history.entries.length) {
+      const currentEntry = history.entries[history.index];
+      const nextIndex = currentEntry && nextHistoryEntries.includes(currentEntry)
+        ? nextHistoryEntries.indexOf(currentEntry)
+        : nextHistoryEntries.length - 1;
+      const updatedHistory = { entries: nextHistoryEntries, index: Math.max(-1, nextIndex) };
+      navigationHistoryRef.current = updatedHistory;
+      setNavigationHistory(updatedHistory);
+    }
+
+    const activePageRemoved = view?.kind === 'page' && (removedIds.has(view.id) || !survivingPageIds.has(view.id));
+    const activeIndex = tabs.findIndex((tab) => viewMatchesTab(view, tab));
+    const survivingTabs = tabs.filter((tab) => tab.kind !== 'page' || survivingPageIds.has(tab.id));
+
+    if (!activePageRemoved) return;
+
+    pageRequestRef.current += 1;
+    activePageIdRef.current = null;
+    setDetail(null);
+    setView(null);
+    changeEditorDirty(false);
+
+    if (survivingTabs.length > 0) {
+      // Switch to the immediately preceding open tab (or the next tab if the deleted tab was first),
+      // never opening an unrelated page the user never had open.
+      const targetIndex = activeIndex > 0 ? Math.min(activeIndex - 1, survivingTabs.length - 1) : 0;
+      const targetTab = survivingTabs[targetIndex]!;
+      setTabs(survivingTabs);
+      openWorkspaceTab(targetTab);
+      return;
+    }
+
+    setTabs([]);
+    await openLandingView(remainingPages);
+  }, [changeEditorDirty, closePeek, openLandingView, openWorkspaceTab, tabs, view]);
+
   const closeTab = useCallback((key: string): void => {
     const index = tabs.findIndex((item) => `${item.kind}:${item.id}` === key);
     if (index < 0) return;
@@ -1036,11 +1102,8 @@ export default function App(): React.ReactElement {
     if (!isActive) return;
     const next = remaining[Math.min(index, remaining.length - 1)];
     if (next) openWorkspaceTab(next);
-    else {
-      setTabs([{ id: 'home', kind: 'home' }]);
-      openSpecial('home');
-    }
-  }, [openSpecial, openWorkspaceTab, tabs, view]);
+    else void openLandingView();
+  }, [openLandingView, openWorkspaceTab, tabs, view]);
 
   /** Permanently remove a standalone database (import or leftover) and its rows. */
   const deleteDatabase = useCallback(async (id: string): Promise<void> => {
@@ -2127,18 +2190,13 @@ export default function App(): React.ReactElement {
 
   const trashCurrentPage = async (): Promise<void> => {
     if (!detail) return;
+    const targetId = detail.page.id;
     try {
       await pageMutationRef.current;
-      await api.pages.trash(detail.page.id);
-      await refreshPages();
+      await api.pages.trash(targetId);
       const remaining = await api.pages.list(false);
-      pageRequestRef.current += 1;
-      activePageIdRef.current = null;
-      setDetail(null);
-      setView(null);
-      const next = remaining.find((page) => !page.hiddenInTree);
-      if (next) await openPage(next.id);
-      else setView({ kind: 'home' });
+      await refreshPages();
+      await navigateAfterRemovingPages(new Set([targetId]), remaining);
       showNotice('Page moved to Trash.');
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -2153,21 +2211,9 @@ export default function App(): React.ReactElement {
     }
     try {
       await api.pages.trash(id);
+      const remaining = await api.pages.list(false);
       await refreshPages();
-      if (view?.kind === 'page') {
-        let stillOpen = true;
-        try { await api.pages.get(view.id); } catch { stillOpen = false; }
-        if (!stillOpen) {
-          const remaining = await api.pages.list(false);
-          pageRequestRef.current += 1;
-          activePageIdRef.current = null;
-          setDetail(null);
-          setView(null);
-          const next = remaining.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, remaining, settingsRef.current.sidebarGroups, unlockedSectionsRef.current));
-          if (next) await openPage(next.id);
-          else setView({ kind: 'home' });
-        }
-      }
+      await navigateAfterRemovingPages(new Set([id]), remaining);
       showNotice('Page moved to Trash.');
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -2718,18 +2764,9 @@ export default function App(): React.ReactElement {
     }
     try {
       for (const id of ids) await api.pages.trash(id);
+      const remaining = await api.pages.list(false);
       await refreshPages();
-      const openId = view?.kind === 'page' ? view.id : null;
-      if (openId && ids.includes(openId)) {
-        const remaining = await api.pages.list(false);
-        pageRequestRef.current += 1;
-        activePageIdRef.current = null;
-        setDetail(null);
-        setView(null);
-        const next = remaining.find((page) => !page.hiddenInTree && !getLockedSectionForPage(page.id, remaining, settingsRef.current.sidebarGroups, unlockedSectionsRef.current));
-        if (next) await openPage(next.id);
-        else setView({ kind: 'home' });
-      }
+      await navigateAfterRemovingPages(new Set(ids), remaining);
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
     }
@@ -3065,7 +3102,7 @@ export default function App(): React.ReactElement {
           isPageLocked={isPageLocked}
           onOpenPage={(id) => void openPage(id)} onRestore={restorePage}
           onDelete={deletePage} onEmptyTrash={emptyTrash}
-          onClose={() => { if (unlockedPages[0]) void openPage(unlockedPages[0].id); else setView({ kind: 'home' }); }}
+          onClose={() => { void openLandingView(); }}
         />
       );
     }
