@@ -1135,9 +1135,9 @@ html[dir='rtl'] .board-column-header .icon-button:first-of-type { margin-right: 
 .gallery-group-section { display: flex; flex-direction: column; gap: 8px; }
 .db-view-group-header { display: flex; align-items: center; gap: 8px; padding: 6px 2px 4px; color: var(--text); font-size: 13px; font-weight: 600; }
 .db-view-group-count { color: var(--muted); font-size: 12px; font-weight: 400; }
-.gallery-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; justify-content: start; align-items: stretch; }
-.gallery-view.gallery-size-small { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-.gallery-view.gallery-size-large { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.gallery-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 321px)); gap: 16px; justify-content: start; align-items: stretch; }
+.gallery-view.gallery-size-small { grid-template-columns: repeat(auto-fill, minmax(0, 264px)); }
+.gallery-view.gallery-size-large { grid-template-columns: repeat(auto-fill, minmax(0, 384px)); }
 .board-card, .gallery-card { cursor: pointer; }
 /* Notion gallery card: elevated preview canvas on top, crisp footer below. */
 .gallery-card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-raised); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); transition: border-color .12s ease, box-shadow .12s ease; }
