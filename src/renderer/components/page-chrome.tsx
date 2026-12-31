@@ -86,6 +86,8 @@ export const TEMPLATES: Array<{ name: string; description: string; blocks: NewBl
 export interface EditorProps {
   detail: PageDetail;
   pages: PageRecord[];
+  databases?: DatabaseRecord[];
+  rowDatabaseId?: string;
   profileName: string;
   database: DatabaseRecord | null;
   saving: boolean;

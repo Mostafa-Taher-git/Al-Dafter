@@ -106,9 +106,20 @@ export default function App(): React.ReactElement {
   const snoozedAlertsRef = useRef<Map<string, { event: CalendarEventEntry; occurrenceDate: string; fireAt: number }>>(new Map());
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarInstantToggle, setSidebarInstantToggle] = useState(false);
+  const sidebarInstantTimerRef = useRef<number | null>(null);
   const sidebarCollapsedRef = useRef(false);
   sidebarCollapsedRef.current = sidebarCollapsed;
   const sidebarAutoCollapsedForPeekRef = useRef(false);
+  const setSidebarCollapsedInstant = useCallback((collapsed: boolean): void => {
+    setSidebarInstantToggle(true);
+    setSidebarCollapsed(collapsed);
+    if (sidebarInstantTimerRef.current) window.clearTimeout(sidebarInstantTimerRef.current);
+    sidebarInstantTimerRef.current = window.setTimeout(() => {
+      sidebarInstantTimerRef.current = null;
+      setSidebarInstantToggle(false);
+    }, 180);
+  }, []);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const isMobileViewport = useMobilePlatform();
   const [imeOpen, setImeOpen] = useState(false);
@@ -220,9 +231,10 @@ export default function App(): React.ReactElement {
   const applyDetailPatch = useCallback((pageId: string, patch: (current: PageDetail) => PageDetail): void => {
     if (peekRef.current?.pageId === pageId) {
       setPeekDetail((current) => current?.page.id === pageId ? patch(current) : current);
-      return;
     }
-    if (activePageIdRef.current === pageId) setDetail((current) => current?.page.id === pageId ? patch(current) : current);
+    if (activePageIdRef.current === pageId) {
+      setDetail((current) => current?.page.id === pageId ? patch(current) : current);
+    }
   }, []);
   const isDetailTargetActive = useCallback((pageId: string): boolean =>
     peekRef.current?.pageId === pageId || activePageIdRef.current === pageId, []);
@@ -732,7 +744,7 @@ export default function App(): React.ReactElement {
     noteRecent(id);
     if (sidebarAutoCollapsedForPeekRef.current) {
       sidebarAutoCollapsedForPeekRef.current = false;
-      setSidebarCollapsed(false);
+      setSidebarCollapsedInstant(false);
     }
     setPeek(null);
     setPeekDetail(null);
@@ -764,7 +776,7 @@ export default function App(): React.ReactElement {
       recordHistory('home', 'home');
       closeMobileSidebar();
     }
-  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, requestUnlockSection, showError, noteRecent]);
+  }, [addTab, changeEditorDirty, closeMobileSidebar, recordHistory, requestUnlockSection, setSidebarCollapsedInstant, showError, noteRecent]);
 
   const openPeek = useCallback(async (
     id: string,
@@ -781,11 +793,11 @@ export default function App(): React.ReactElement {
       );
       return;
     }
-    // Auto-collapse the desktop left sidebar when Side Peek opens so the workspace
-    // and preview have clean breathing room (users can still reopen it manually).
+    // Auto-collapse the desktop left sidebar without a multi-frame width reflow
+    // when Side Peek opens so the workspace and preview open crisply at 60fps.
     if (mode === 'side' && !isMobilePlatform() && !sidebarCollapsedRef.current) {
       sidebarAutoCollapsedForPeekRef.current = true;
-      setSidebarCollapsed(true);
+      setSidebarCollapsedInstant(true);
     }
     setPeek({ pageId: id, mode, nav, isNew: options?.isNew, databaseId: options?.databaseId });
     if (mode === 'side') setPeekWidth(50);
@@ -802,11 +814,11 @@ export default function App(): React.ReactElement {
       setPeek(null);
       if (sidebarAutoCollapsedForPeekRef.current) {
         sidebarAutoCollapsedForPeekRef.current = false;
-        setSidebarCollapsed(false);
+        setSidebarCollapsedInstant(false);
       }
       showError(error instanceof Error ? error.message : String(error));
     }
-  }, [requestUnlockSection, showError]);
+  }, [requestUnlockSection, setSidebarCollapsedInstant, showError]);
 
   const closePeek = useCallback((): void => {
     setPeek(null);
@@ -816,9 +828,9 @@ export default function App(): React.ReactElement {
     peekRequestRef.current += 1;
     if (sidebarAutoCollapsedForPeekRef.current) {
       sidebarAutoCollapsedForPeekRef.current = false;
-      setSidebarCollapsed(false);
+      setSidebarCollapsedInstant(false);
     }
-  }, []);
+  }, [setSidebarCollapsedInstant]);
 
   const switchPeekMode = useCallback((nextMode: PeekMode): void => {
     setPeek((current) => (current ? { ...current, mode: nextMode } : null));
@@ -826,13 +838,13 @@ export default function App(): React.ReactElement {
       setPeekWidth(50);
       if (!isMobilePlatform() && !sidebarCollapsedRef.current) {
         sidebarAutoCollapsedForPeekRef.current = true;
-        setSidebarCollapsed(true);
+        setSidebarCollapsedInstant(true);
       }
     } else if (sidebarAutoCollapsedForPeekRef.current) {
       sidebarAutoCollapsedForPeekRef.current = false;
-      setSidebarCollapsed(false);
+      setSidebarCollapsedInstant(false);
     }
-  }, []);
+  }, [setSidebarCollapsedInstant]);
 
   const movePeekPage = async (parentId: string | null): Promise<void> => {
     if (!peek) return;
@@ -865,7 +877,7 @@ export default function App(): React.ReactElement {
     // yield only when a nested overlay or active drag exists so @dnd-kit's 50ms
     // post-click PointerSensor detach timer cannot swallow Escape on a freshly opened peek.
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape') return;
       if (document.querySelector('.board-card.is-dragging')) return;
       // Escape belongs to an open peek menu first (state is still true during
       // this event even if Radix has already requested the close).
@@ -873,9 +885,13 @@ export default function App(): React.ReactElement {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('[data-radix-popper-content-wrapper], .is-mobile-sheet')) return;
       const hasNestedOverlay = Boolean(document.querySelector(
-        '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .is-mobile-sheet, .mobile-sheet-backdrop, [data-peek-menu-open="true"], .peek-parent-menu, .peek-mode-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search',
+        '[role="menu"], [role="listbox"], [role="dialog"]:not(.page-peek), [role="alertdialog"], [data-radix-popper-content-wrapper], .is-mobile-sheet, .mobile-sheet-backdrop, [data-peek-menu-open="true"], .peek-parent-menu, .peek-mode-menu, .peek-more-menu, .layout-editor, .paste-as-menu, .database-search, .bn-suggestion-menu, .ws-slash-menu, .find-in-page-bar',
       ));
       if (hasNestedOverlay) return;
+      // ProseMirror calls preventDefault() on Escape merely to blur `.bn-editor`
+      // even when no slash menu or popover is open; allow Escape to close Peek cleanly.
+      const preventedOnlyByEditor = event.defaultPrevented && Boolean(target?.closest('.bn-editor'));
+      if (event.defaultPrevented && !preventedOnlyByEditor) return;
       closePeek();
     };
     document.addEventListener('keydown', onKeyDown);
@@ -1759,16 +1775,61 @@ export default function App(): React.ReactElement {
   });
 
   useEffect(() => {
+    const onPagesRemoved = (event: Event): void => {
+      const ids = (event as CustomEvent<{ pageIds?: string[] }>).detail?.pageIds;
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      const removed = new Set(ids);
+      if (peekRef.current && removed.has(peekRef.current.pageId)) {
+        closePeek();
+      }
+    };
+    window.addEventListener('al-dafter:pages-removed', onPagesRemoved);
+    return () => window.removeEventListener('al-dafter:pages-removed', onPagesRemoved);
+  }, [closePeek]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible' || workspaceRefreshRef.current) return;
-      // Never refresh the 16k-page list while unsaved editor work is pending:
-      // the synchronous save IPC would queue behind a full workspace reload.
-      if (editorDirtyRef.current) return;
       void (async () => {
         workspaceRefreshRef.current = true;
         try {
           const version = await api.changeVersion();
           if (version === changeVersionRef.current) return;
+          // While unsaved editor work is pending, skip the heavy workspace list
+          // refresh, EXCEPT verify the active/peek page was not externally trashed
+          // so a trashed page closes immediately without resurrecting stale drafts.
+          if (editorDirtyRef.current) {
+            const currentId = activePageIdRef.current;
+            if (currentId) {
+              try {
+                await api.pages.get(currentId);
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                if (/not found|deleted|trash/i.test(message) && activePageIdRef.current === currentId) {
+                  changeEditorDirty(false);
+                  const remaining = await api.pages.list(false);
+                  await refreshPages();
+                  const fallback = remaining.find((page) => !page.hiddenInTree);
+                  if (fallback) await openPage(fallback.id);
+                  else openSpecial('home');
+                  changeVersionRef.current = version;
+                }
+              }
+            }
+            const openPeekId = peekRef.current?.pageId;
+            if (openPeekId) {
+              try {
+                await api.pages.get(openPeekId);
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                if (/not found|deleted|trash/i.test(message) && peekRef.current?.pageId === openPeekId) {
+                  changeEditorDirty(false);
+                  closePeek();
+                }
+              }
+            }
+            return;
+          }
           const [, , settingsRefreshed] = await Promise.all([refreshPages(), refreshDatabases(), refreshSettings()]);
           if (!settingsRefreshed) return;
           const currentId = activePageIdRef.current;
@@ -1795,6 +1856,17 @@ export default function App(): React.ReactElement {
               else openSpecial('home');
             }
           }
+          const openPeekId = peekRef.current?.pageId;
+          if (openPeekId) {
+            try {
+              await api.pages.get(openPeekId);
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              if (/not found|deleted|trash/i.test(message) && peekRef.current?.pageId === openPeekId) {
+                closePeek();
+              }
+            }
+          }
           changeVersionRef.current = version;
         } finally {
           workspaceRefreshRef.current = false;
@@ -1802,7 +1874,7 @@ export default function App(): React.ReactElement {
       })().catch(() => undefined);
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [openPage, refreshDatabases, refreshPages, refreshSettings]);
+  }, [changeEditorDirty, closePeek, openPage, openSpecial, refreshDatabases, refreshPages, refreshSettings]);
 
   const createPage = async (title = '', parentId: string | null = null, groupId?: string, starterBlocks?: NewBlockInput[], openInPeek = false): Promise<void> => {
     try {
@@ -2088,10 +2160,20 @@ export default function App(): React.ReactElement {
       }));
       applyDetailPatch(pageId, (current) => ({ ...current, page }));
       patchPageInList(page);
+      window.dispatchEvent(new CustomEvent('al-dafter:page-updated', { detail: { pageId, page } }));
     } catch (error) {
-      applyFreshDetail(await api.pages.get(pageId));
-      if (isDetailTargetActive(pageId)) setEditorEpoch((value) => value + 1);
-      showError(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      if (/not found|deleted|trash/i.test(message)) {
+        if (peekRef.current?.pageId === pageId) closePeek();
+        return;
+      }
+      try {
+        applyFreshDetail(await api.pages.get(pageId));
+        if (isDetailTargetActive(pageId)) setEditorEpoch((value) => value + 1);
+      } catch {
+        if (peekRef.current?.pageId === pageId) closePeek();
+      }
+      showError(message);
       throw error;
     } finally {
       endSave();
@@ -2107,6 +2189,7 @@ export default function App(): React.ReactElement {
       }));
       applyDetailPatch(pageId, (current) => ({ ...current, page }));
       patchPageInList(page);
+      window.dispatchEvent(new CustomEvent('al-dafter:page-updated', { detail: { pageId, page } }));
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
       throw error;
@@ -2194,6 +2277,7 @@ export default function App(): React.ReactElement {
     try {
       await pageMutationRef.current;
       await api.pages.trash(targetId);
+      window.dispatchEvent(new CustomEvent('al-dafter:pages-removed', { detail: { pageIds: [targetId] } }));
       const remaining = await api.pages.list(false);
       await refreshPages();
       await navigateAfterRemovingPages(new Set([targetId]), remaining);
@@ -2211,6 +2295,7 @@ export default function App(): React.ReactElement {
     }
     try {
       await api.pages.trash(id);
+      window.dispatchEvent(new CustomEvent('al-dafter:pages-removed', { detail: { pageIds: [id] } }));
       const remaining = await api.pages.list(false);
       await refreshPages();
       await navigateAfterRemovingPages(new Set([id]), remaining);
@@ -2224,6 +2309,7 @@ export default function App(): React.ReactElement {
     try {
       await api.pages.restore(id);
       await refreshPages();
+      window.dispatchEvent(new CustomEvent('al-dafter:page-updated', { detail: { pageId: id } }));
       showNotice('Page restored.');
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error));
@@ -2412,11 +2498,21 @@ export default function App(): React.ReactElement {
       const emptyDraft = !content.replace(/<[^>]*>/g, '').trim();
       const revision = emptyDraft ? before.revision : expectedRevision;
       const updated = await api.blocks.update(id, { content, kind, checked, data, expectedRevision: revision });
-      try {
-        const fresh = await api.pages.get(pageId);
-        applyFreshDetail(fresh);
-      } catch (error) {
-        showNotice(`Saved locally. The page preview will refresh on the next poll: ${error instanceof Error ? error.message : String(error)}`);
+      const needsFullPageRefresh = updated.kind === 'syncedBlock' || Boolean(updated.data?.syncGroupId);
+      if (needsFullPageRefresh) {
+        try {
+          const fresh = await api.pages.get(pageId);
+          applyFreshDetail(fresh);
+        } catch (error) {
+          showNotice(`Saved locally. The page preview will refresh on the next poll: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      } else {
+        applyDetailPatch(pageId, (current) => ({
+          ...current,
+          blocks: current.blocks.some((block) => block.id === updated.id)
+            ? current.blocks.map((block) => block.id === updated.id ? updated : block)
+            : [...current.blocks, updated],
+        }));
       }
       return updated.revision;
     } catch (error) {
@@ -3022,7 +3118,7 @@ export default function App(): React.ReactElement {
       return (
         <Editor
           key={`${detail.page.id}-${editorEpoch}`}
-          detail={detail} pages={pages} profileName={settings.profileName} database={pageDatabase} saving={saving}
+          detail={detail} pages={pages} databases={databases} profileName={settings.profileName} database={pageDatabase} saving={saving}
           focusTitle={focusTitleId === detail.page.id} focusBlockId={focusBlockId}
           onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
           {...bindEditorHandlers(detail)}
@@ -3211,7 +3307,7 @@ export default function App(): React.ReactElement {
         {peekDetail?.page.id === peek.pageId ? (
           <Editor
             key={`peek-${peekDetail.page.id}-${peekEpoch}`}
-            detail={peekDetail} pages={pages} profileName={settings.profileName} database={peekDatabase} saving={saving}
+            detail={peekDetail} pages={pages} databases={databases} rowDatabaseId={peek.databaseId} profileName={settings.profileName} database={peekDatabase} saving={saving}
             focusTitle={false} focusBlockId={focusBlockId}
             onFocused={() => setFocusBlockId(null)} onDirtyChange={changeEditorDirty}
             {...bindEditorHandlers(peekDetail)}
@@ -3290,7 +3386,7 @@ export default function App(): React.ReactElement {
         pages={pages} databases={databases.filter((database) => !database.pageId)}
         currentPageId={null}
         currentDatabaseId={view?.kind === 'database' ? view.id : null}
-        special={activeSpecial} collapsed={sidebarCollapsed} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
+        special={activeSpecial} collapsed={sidebarCollapsed} instantToggle={sidebarInstantToggle} mobileOpen={mobileSidebarOpen} peekOpen={sidebarPeekOpen}
         collapseSectionsOnStartup={settings.sidebarSectionsCollapsedOnStartup === true}
         settingsReady={!loading}
         onPeekOpen={openSidebarPeek} onPeekClose={closeSidebarPeek}

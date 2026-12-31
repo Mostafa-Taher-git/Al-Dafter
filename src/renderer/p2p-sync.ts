@@ -29,8 +29,11 @@ const MSG_DELTA = 0x02;
 const MSG_PEER_INFO = 0x03;
 const MSG_PING = 0x04;
 const MSG_PONG = 0x05;
-const DEFAULT_CONNECTED_DEBOUNCE_MS = 450;
-const DEFAULT_OFFLINE_DEBOUNCE_MS = 4_000;
+const DEFAULT_CONNECTED_DEBOUNCE_MS = 1_500;
+const DEFAULT_OFFLINE_DEBOUNCE_MS = 6_000;
+const TYPING_QUIET_WINDOW_MS = 1_400;
+const HIDDEN_POLL_INTERVAL_MS = 15_000;
+const HIDDEN_HEARTBEAT_INTERVAL_MS = 30_000;
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const PEER_STALE_TIMEOUT_MS = 26_000;
 const PEER_TAG_RE = /^[a-z0-9]{8,32}$/i;
@@ -239,6 +242,9 @@ export class P2PSyncEngine {
   private localPollQueue = Promise.resolve();
   private disposed = false;
   private decryptionError = false;
+  private lastTypingActivityAt = 0;
+  private lastHiddenPollAt = 0;
+  private lastHiddenHeartbeatAt = 0;
   private readonly allowBackgroundReconnect: boolean;
   private readonly localDebounceMs: number;
   private readonly offlineDebounceMs: number;
@@ -251,6 +257,7 @@ export class P2PSyncEngine {
     window.addEventListener('offline', this.handleOffline);
     window.addEventListener('online', this.handleOnline);
     window.addEventListener('al-dafter:local-mutation', this.handleLocalMutation);
+    window.addEventListener('al-dafter:typing-activity', this.handleTypingActivity);
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
     }
@@ -384,18 +391,31 @@ export class P2PSyncEngine {
 
     this.attachDocUpdateHandler();
     this.startTransports();
-    // Idle external-write poller (e.g. local MCP writes): skips work while typing debounce is active
-    // or when changeToken is unchanged.
+    // Idle external-write poller (e.g. local MCP writes): skips work while typing debounce is active,
+    // during active keystrokes, or when changeToken is unchanged, and sleeps at 15s cadence when hidden.
     this.pollTimer = setInterval(() => {
       if (this.localDebounceTimer) return;
+      const now = Date.now();
+      const quietWindow = Math.min(TYPING_QUIET_WINDOW_MS, this.localDebounceMs);
+      if (now - this.lastTypingActivityAt < quietWindow) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (now - this.lastHiddenPollAt < HIDDEN_POLL_INTERVAL_MS) return;
+        this.lastHiddenPollAt = now;
+      }
       void this.pollLocal(false);
     }, 1000);
     // Encrypted liveness heartbeat: detects silent/backgrounded mobile sockets
     // promptly so stale half-open connections never accumulate as phantom duplicates.
+    // When hidden with zero connected peers, sleep at 30s cadence to save CPU/battery
+    // while keeping WebRTC signaling alive so mobile wakes Desktop immediately.
     this.heartbeatTimer = setInterval(() => {
       if (this.disposed || !this.credentials || !this.roomKey) return;
       const now = Date.now();
       const allPeers = Array.from(new Set([...this.webrtcPeers, ...this.peerJsPeers]));
+      if (allPeers.length === 0 && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (now - this.lastHiddenHeartbeatAt < HIDDEN_HEARTBEAT_INTERVAL_MS) return;
+        this.lastHiddenHeartbeatAt = now;
+      }
       for (const peerId of allPeers) {
         const lastSeen = this.peerLastSeen.get(peerId) ?? now;
         if (now - lastSeen > PEER_STALE_TIMEOUT_MS) {
@@ -898,6 +918,20 @@ export class P2PSyncEngine {
     return run;
   }
 
+  private readonly handleTypingActivity = (): void => {
+    this.lastTypingActivityAt = Date.now();
+    // Push back any pending debounced vault snapshot while the user is actively typing
+    // so full-vault CRDT encoding never contends with keystrokes or Backspace.
+    if (this.localDebounceTimer && this.credentials && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      clearTimeout(this.localDebounceTimer);
+      const delay = this.totalPeers() > 0 ? this.localDebounceMs : this.offlineDebounceMs;
+      this.localDebounceTimer = setTimeout(() => {
+        this.localDebounceTimer = null;
+        void this.pollLocal(false);
+      }, delay);
+    }
+  };
+
   private readonly handleLocalMutation = (): void => {
     this.localMutationVersion += 1;
     this.localDirty = true;
@@ -1027,6 +1061,7 @@ export class P2PSyncEngine {
     window.removeEventListener('offline', this.handleOffline);
     window.removeEventListener('online', this.handleOnline);
     window.removeEventListener('al-dafter:local-mutation', this.handleLocalMutation);
+    window.removeEventListener('al-dafter:typing-activity', this.handleTypingActivity);
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     }

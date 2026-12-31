@@ -403,7 +403,7 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
         }
         const element = item as Record<string, unknown>;
         const type = element.type;
-        const validType = type === 'pen' || type === 'rect' || type === 'ellipse' || type === 'line' || type === 'arrow' || type === 'text' || type === 'sticky';
+        const validType = type === 'pen' || type === 'rect' || type === 'ellipse' || type === 'line' || type === 'arrow' || type === 'text' || type === 'sticky' || type === 'image';
         const validNumbers = [element.x, element.y, element.width, element.height].every((number) => typeof number === 'number' && Number.isFinite(number));
         if (!validType || !validNumbers || typeof element.id !== 'string' || !element.id) {
           if (strict) throw new VaultError('validation', 'Whiteboard element shape is invalid.');
@@ -411,6 +411,24 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
         }
         const points = Array.isArray(element.points)
           ? element.points.slice(0, 2000).filter((point): point is { x: number; y: number } => Boolean(point && typeof point === 'object' && Number.isFinite((point as { x?: unknown }).x) && Number.isFinite((point as { y?: unknown }).y)))
+          : undefined;
+        const normalizeBinding = (raw: unknown): { elementId: string; anchor: 'top' | 'right' | 'bottom' | 'left' | 'center' } | undefined => {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+          const b = raw as { elementId?: unknown; anchor?: unknown };
+          if (typeof b.elementId !== 'string' || !b.elementId) return undefined;
+          const anchor = b.anchor === 'top' || b.anchor === 'right' || b.anchor === 'bottom' || b.anchor === 'left' || b.anchor === 'center'
+            ? b.anchor
+            : 'center';
+          return { elementId: b.elementId.slice(0, 200), anchor };
+        };
+        const startBinding = (type === 'arrow' || type === 'line') ? normalizeBinding(element.startBinding) : undefined;
+        const endBinding = (type === 'arrow' || type === 'line') ? normalizeBinding(element.endBinding) : undefined;
+        const rawSrc = typeof element.src === 'string' ? element.src.trim() : '';
+        const safeSrc = type === 'image' && rawSrc && /^(https?:\/\/|data:image\/|asset:[a-f0-9]{64}|\/)/i.test(rawSrc)
+          ? rawSrc.slice(0, rawSrc.startsWith('asset:') ? 128 : 4 * 1024 * 1024)
+          : undefined;
+        const fontSize = typeof element.fontSize === 'number' && Number.isFinite(element.fontSize)
+          ? Math.max(10, Math.min(120, Math.round(element.fontSize)))
           : undefined;
         elements.push({
           id: element.id.slice(0, 200), type,
@@ -421,6 +439,10 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
           ...(points ? { points } : {}),
           ...(typeof element.text === 'string' ? { text: element.text.slice(0, 20_000) } : {}),
           ...(typeof element.color === 'string' && /^#[\da-f]{6}$/i.test(element.color) ? { color: element.color } : {}),
+          ...(fontSize ? { fontSize } : {}),
+          ...(safeSrc ? { src: safeSrc } : {}),
+          ...(startBinding ? { startBinding } : {}),
+          ...(endBinding ? { endBinding } : {}),
         });
       }
       result.elements = elements;

@@ -1,24 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createReactBlockSpec } from '@blocknote/react';
 import {
-  ArrowUpRight, Circle, Eraser, Hand, Minus, MousePointer2, PenLine,
-  Redo2, RotateCcw, Square, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut,
+  ArrowUpRight, Circle, Eraser, Hand, ImagePlus, Minus, MousePointer2, PenLine,
+  Redo2, RotateCcw, Square, StickyNote, Trash2, Type, Undo2, Unlink2, ZoomIn, ZoomOut,
 } from 'lucide-react';
-import type { WhiteboardData, WhiteboardElement } from '../../../shared/types.js';
+import type { WhiteboardAnchor, WhiteboardBinding, WhiteboardData, WhiteboardElement } from '../../../shared/types.js';
+import { normalizeAssetReference, uploadAsset, useAssetUrl } from '../../assets';
+import { useEditorUI } from './editor-context';
 
 type Tool = 'select' | 'pan' | 'pen' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'sticky' | 'eraser';
+type ResizeDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 type Point = { x: number; y: number };
 type View = { x: number; y: number; scale: number };
+type SnapFeedback = { elementId: string; anchor: WhiteboardAnchor; point: Point } | null;
+
 type Gesture =
   | { kind: 'draw'; pointerId: number; base: WhiteboardData; element: WhiteboardElement }
-  | { kind: 'move'; pointerId: number; start: Point; original: WhiteboardElement; moved: boolean }
+  | { kind: 'move'; pointerId: number; start: Point; baseElements: WhiteboardElement[]; targetId: string; movedIds: Set<string>; moved: boolean }
+  | { kind: 'resize'; pointerId: number; dir: ResizeDir; start: Point; baseElements: WhiteboardElement[]; original: WhiteboardElement; moved: boolean }
+  | { kind: 'endpoint'; pointerId: number; end: 'start' | 'end'; baseElements: WhiteboardElement[]; original: WhiteboardElement; moved: boolean }
   | { kind: 'pan'; pointerId: number; start: Point; view: View };
+
 type Editing = { id: string; draft: WhiteboardElement; original: WhiteboardElement | null };
 type History = { past: WhiteboardData[]; future: WhiteboardData[] };
 
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
-const MIN_SIZE = 6;
+const MIN_SIZE = 16;
 const MAX_SIZE = 12_000;
 const WORLD_LIMIT = 100_000;
 const HISTORY_LIMIT = 60;
@@ -26,6 +34,19 @@ const DEFAULT_COLOR = '#37352f';
 const MIN_FRAME = { width: 320, height: 240 };
 const MAX_FRAME = { width: 4800, height: 3200 };
 const DEFAULT_FRAME_HEIGHT = 420;
+const SNAP_SCREEN_RADIUS = 22;
+const CONNECTABLE_TYPES = new Set<WhiteboardElement['type']>(['rect', 'ellipse', 'sticky', 'text', 'image']);
+const ANCHORS: WhiteboardAnchor[] = ['top', 'right', 'bottom', 'left'];
+const RESIZE_DIRS: Array<{ dir: ResizeDir; cursor: string; label: string }> = [
+  { dir: 'nw', cursor: 'nwse-resize', label: 'Resize top-left' },
+  { dir: 'n', cursor: 'ns-resize', label: 'Resize top' },
+  { dir: 'ne', cursor: 'nesw-resize', label: 'Resize top-right' },
+  { dir: 'e', cursor: 'ew-resize', label: 'Resize right' },
+  { dir: 'se', cursor: 'nwse-resize', label: 'Resize bottom-right' },
+  { dir: 's', cursor: 'ns-resize', label: 'Resize bottom' },
+  { dir: 'sw', cursor: 'nesw-resize', label: 'Resize bottom-left' },
+  { dir: 'w', cursor: 'ew-resize', label: 'Resize left' },
+];
 const WORKSPACE_COLORS = [
   { label: 'Default', value: '#37352f' }, { label: 'Gray', value: '#787774' },
   { label: 'Brown', value: '#9f6b53' }, { label: 'Orange', value: '#d9730d' },
@@ -58,28 +79,31 @@ function createId(): string {
   fallbackId += 1;
   return `whiteboard-${Date.now().toString(36)}-${fallbackId.toString(36)}`;
 }
-function copyData(data: WhiteboardData): WhiteboardData {
+function cloneElement(element: WhiteboardElement): WhiteboardElement {
   return {
-    elements: data.elements.map((element) => ({ ...element, points: element.points?.map((point) => ({ ...point })) })),
-    width: data.width, height: data.height, viewport: data.viewport ? { ...data.viewport } : undefined,
+    ...element,
+    points: element.points?.map((point) => ({ ...point })),
+    startBinding: element.startBinding ? { ...element.startBinding } : undefined,
+    endBinding: element.endBinding ? { ...element.endBinding } : undefined,
   };
 }
-function sameData(left: WhiteboardData, right: WhiteboardData): boolean {
-  if (left === right) return true;
-  if (left.width !== right.width || left.height !== right.height) return false;
-  return left.elements.length === right.elements.length && left.elements.every((element, index) => {
-    const other = right.elements[index];
-    return other && element.id === other.id && element.type === other.type && element.x === other.x && element.y === other.y
-      && element.width === other.width && element.height === other.height && element.text === other.text && element.color === other.color
-      && (element.points?.length ?? 0) === (other.points?.length ?? 0)
-      && (element.points ?? []).every((point, pointIndex) => point.x === other.points?.[pointIndex]?.x && point.y === other.points?.[pointIndex]?.y);
-  });
+function copyData(data: WhiteboardData): WhiteboardData {
+  return {
+    elements: data.elements.map(cloneElement),
+    width: data.width,
+    height: data.height,
+    viewport: data.viewport ? { ...data.viewport } : undefined,
+  };
 }
+
 export function parseWhiteboardData(raw: string): WhiteboardData {
   try {
     const parsed = JSON.parse(raw || '{}') as Partial<WhiteboardData>;
     return {
-      elements: Array.isArray(parsed.elements) ? parsed.elements.filter((element): element is WhiteboardElement => Boolean(element) && typeof element === 'object' && typeof (element as WhiteboardElement).id === 'string' && typeof (element as WhiteboardElement).type === 'string') : [],
+      elements: Array.isArray(parsed.elements)
+        ? parsed.elements.filter((element): element is WhiteboardElement =>
+          Boolean(element) && typeof element === 'object' && typeof (element as WhiteboardElement).id === 'string' && typeof (element as WhiteboardElement).type === 'string')
+        : [],
       width: typeof parsed.width === 'number' ? parsed.width : undefined,
       height: typeof parsed.height === 'number' ? parsed.height : undefined,
       viewport: parsed.viewport && typeof parsed.viewport.scale === 'number' ? parsed.viewport : undefined,
@@ -88,14 +112,17 @@ export function parseWhiteboardData(raw: string): WhiteboardData {
     return { elements: [] };
   }
 }
-function boxOf(element: WhiteboardElement): { x: number; y: number; width: number; height: number } {
+
+export function boxOf(element: WhiteboardElement): { x: number; y: number; width: number; height: number } {
   return {
-    x: finite(element.x), y: finite(element.y),
+    x: finite(element.x),
+    y: finite(element.y),
     width: clamp(Math.abs(finite(element.width)), 0, MAX_SIZE),
     height: clamp(Math.abs(finite(element.height)), 0, MAX_SIZE),
   };
 }
-function normalizeBox(start: Point, end: Point, minimum = MIN_SIZE): { x: number; y: number; width: number; height: number } {
+
+function normalizeBox(start: Point, end: Point, minimum = 0): { x: number; y: number; width: number; height: number } {
   return {
     x: clamp(Math.min(start.x, end.x), -WORLD_LIMIT, WORLD_LIMIT),
     y: clamp(Math.min(start.y, end.y), -WORLD_LIMIT, WORLD_LIMIT),
@@ -103,14 +130,155 @@ function normalizeBox(start: Point, end: Point, minimum = MIN_SIZE): { x: number
     height: clamp(Math.abs(end.y - start.y), minimum, MAX_SIZE),
   };
 }
-function makeElement(tool: WhiteboardElement['type'], point: Point, color: string): WhiteboardElement {
-  const base = { id: createId(), x: point.x, y: point.y, width: 0, height: 0, color };
-  if (tool === 'text') return { ...base, type: 'text', x: point.x, y: point.y - 10, width: 260, height: 96, text: '' };
-  if (tool === 'sticky') return { ...base, type: 'sticky', x: point.x - 95, y: point.y - 28, width: 190, height: 150, text: '' };
-  if (tool === 'pen') return { ...base, type: 'pen', points: [{ ...point }, { ...point }] };
-  return { ...base, type: tool, points: tool === 'arrow' || tool === 'line' ? [{ ...point }, { ...point }] : undefined };
+
+/** Compute the exact world-space coordinate of an element's connection anchor. */
+export function anchorPoint(element: WhiteboardElement, anchor: WhiteboardAnchor): Point {
+  const box = boxOf(element);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  switch (anchor) {
+    case 'top': return { x: cx, y: box.y };
+    case 'right': return { x: box.x + box.width, y: cy };
+    case 'bottom': return { x: cx, y: box.y + box.height };
+    case 'left': return { x: box.x, y: cy };
+    default: return { x: cx, y: cy };
+  }
 }
-function updateDrawn(element: WhiteboardElement, rawPoint: Point, shift: boolean): WhiteboardElement {
+
+/** Find the best connectable element + anchor near `point` (world space). */
+export function findSnapTarget(
+  elements: WhiteboardElement[],
+  point: Point,
+  scale = 1,
+  excludeElementId?: string,
+): SnapFeedback {
+  const radius = SNAP_SCREEN_RADIUS / Math.max(0.25, finite(scale, 1));
+  let best: { target: NonNullable<SnapFeedback>; dist: number } | null = null;
+  // Walk top-most elements first so overlapping cards prefer the front-most element.
+  for (let i = elements.length - 1; i >= 0; i -= 1) {
+    const el = elements[i]!;
+    if (!CONNECTABLE_TYPES.has(el.type) || el.id === excludeElementId) continue;
+    const box = boxOf(el);
+    if (box.width < 4 || box.height < 4) continue;
+    const pad = radius;
+    const nearBox = point.x >= box.x - pad && point.x <= box.x + box.width + pad
+      && point.y >= box.y - pad && point.y <= box.y + box.height + pad;
+    if (!nearBox) continue;
+    const inside = point.x >= box.x && point.x <= box.x + box.width
+      && point.y >= box.y && point.y <= box.y + box.height;
+    let closestAnchor: WhiteboardAnchor = 'top';
+    let closestPoint = anchorPoint(el, 'top');
+    let closestDist = Math.hypot(point.x - closestPoint.x, point.y - closestPoint.y);
+    for (const anchor of ANCHORS) {
+      const pt = anchorPoint(el, anchor);
+      const d = Math.hypot(point.x - pt.x, point.y - pt.y);
+      if (d < closestDist) {
+        closestDist = d;
+        closestAnchor = anchor;
+        closestPoint = pt;
+      }
+    }
+    if (closestDist <= radius || inside) {
+      const score = closestDist <= radius ? closestDist : closestDist * 0.5;
+      if (!best || score < best.dist) {
+        best = { target: { elementId: el.id, anchor: closestAnchor, point: closestPoint }, dist: score };
+      }
+    }
+  }
+  return best ? best.target : null;
+}
+
+/** Update any arrow/line endpoints whose `startBinding` or `endBinding` references a moved/resized element. */
+export function recomputeConnectedArrows(elements: WhiteboardElement[], skipArrowId?: string): WhiteboardElement[] {
+  const byId = new Map(elements.map((el) => [el.id, el]));
+  let changed = false;
+  const next = elements.map((el) => {
+    if ((el.type !== 'arrow' && el.type !== 'line') || el.id === skipArrowId) return el;
+    if (!el.startBinding && !el.endBinding) return el;
+    const currentStart = el.points?.[0] ?? { x: el.x, y: el.y };
+    const currentEnd = el.points?.at(-1) ?? { x: el.x + el.width, y: el.y + el.height };
+    let start = currentStart;
+    let end = currentEnd;
+    let startBinding = el.startBinding;
+    let endBinding = el.endBinding;
+
+    if (startBinding) {
+      const target = byId.get(startBinding.elementId);
+      if (target) start = anchorPoint(target, startBinding.anchor);
+      else startBinding = undefined;
+    }
+    if (endBinding) {
+      const target = byId.get(endBinding.elementId);
+      if (target) end = anchorPoint(target, endBinding.anchor);
+      else endBinding = undefined;
+    }
+    if (
+      start.x === currentStart.x && start.y === currentStart.y
+      && end.x === currentEnd.x && end.y === currentEnd.y
+      && startBinding === el.startBinding && endBinding === el.endBinding
+    ) {
+      return el;
+    }
+    changed = true;
+    const box = normalizeBox(start, end, 0);
+    return {
+      ...el,
+      ...box,
+      points: [{ ...start }, { ...end }],
+      startBinding,
+      endBinding,
+    };
+  });
+  return changed ? next : elements;
+}
+
+/** Guard against accidental zero-size clicks/taps that leave invisible ghost dots on the canvas. */
+export function shouldCommitDrawnElement(element: WhiteboardElement, scale = 1): boolean {
+  const inv = 1 / Math.max(0.25, scale);
+  if (element.type === 'pen') {
+    const pts = element.points ?? [];
+    if (pts.length < 2) return false;
+    let totalLen = 0;
+    for (let i = 1; i < pts.length; i += 1) {
+      totalLen += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y);
+    }
+    return totalLen >= 4 * inv || Math.hypot(element.width, element.height) >= 4 * inv;
+  }
+  if (element.type === 'line' || element.type === 'arrow') {
+    const start = element.points?.[0] ?? { x: element.x, y: element.y };
+    const end = element.points?.at(-1) ?? { x: element.x + element.width, y: element.y + element.height };
+    return Math.hypot(end.x - start.x, end.y - start.y) >= 8 * inv;
+  }
+  if (element.type === 'rect' || element.type === 'ellipse') {
+    return Math.hypot(element.width, element.height) >= 8 * inv && (element.width >= 4 * inv || element.height >= 4 * inv);
+  }
+  return true;
+}
+
+function makeElement(
+  tool: Exclude<WhiteboardElement['type'], 'image'>,
+  point: Point,
+  color: string,
+  startBinding?: WhiteboardBinding,
+): WhiteboardElement {
+  const base = { id: createId(), x: point.x, y: point.y, width: 0, height: 0, color };
+  if (tool === 'text') return { ...base, type: 'text', x: point.x, y: point.y - 10, width: 260, height: 96, fontSize: 18, text: '' };
+  if (tool === 'sticky') return { ...base, type: 'sticky', x: point.x - 95, y: point.y - 28, width: 190, height: 150, fontSize: 15, text: '' };
+  if (tool === 'pen') return { ...base, type: 'pen', points: [{ ...point }] };
+  return {
+    ...base,
+    type: tool,
+    points: tool === 'arrow' || tool === 'line' ? [{ ...point }, { ...point }] : undefined,
+    ...(startBinding ? { startBinding } : {}),
+  };
+}
+
+function updateDrawn(
+  element: WhiteboardElement,
+  rawPoint: Point,
+  shift: boolean,
+  endBinding?: WhiteboardBinding,
+): WhiteboardElement {
   if (element.type === 'pen') {
     const origin = element.points?.[0] ?? { x: element.x, y: element.y };
     const point = { x: clamp(rawPoint.x, origin.x - MAX_SIZE, origin.x + MAX_SIZE), y: clamp(rawPoint.y, origin.y - MAX_SIZE, origin.y + MAX_SIZE) };
@@ -129,7 +297,7 @@ function updateDrawn(element: WhiteboardElement, rawPoint: Point, shift: boolean
   if (shift && (element.type === 'rect' || element.type === 'ellipse')) {
     const size = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
     end = { x: start.x + Math.sign(end.x - start.x || 1) * size, y: start.y + Math.sign(end.y - start.y || 1) * size };
-  } else if (shift && (element.type === 'line' || element.type === 'arrow')) {
+  } else if (shift && !endBinding && (element.type === 'line' || element.type === 'arrow')) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     const distance = Math.hypot(dx, dy);
@@ -138,11 +306,93 @@ function updateDrawn(element: WhiteboardElement, rawPoint: Point, shift: boolean
       end = { x: start.x + Math.cos(snapped) * distance, y: start.y + Math.sin(snapped) * distance };
     }
   }
+  const isConnector = element.type === 'arrow' || element.type === 'line';
   return {
-    ...element, ...normalizeBox(start, end, element.type === 'arrow' || element.type === 'line' ? 12 : MIN_SIZE),
-    points: element.type === 'arrow' || element.type === 'line' ? [{ ...start }, { ...end }] : element.points,
+    ...element,
+    ...normalizeBox(start, end, 0),
+    points: isConnector ? [{ ...start }, { ...end }] : element.points,
+    ...(isConnector ? { endBinding } : {}),
   };
 }
+
+/** Resize any non-connector element cleanly from any of the 8 box handles. */
+export function resizeElementFromHandle(
+  original: WhiteboardElement,
+  dir: ResizeDir,
+  dx: number,
+  dy: number,
+  shiftKey: boolean,
+): WhiteboardElement {
+  const minW = original.type === 'sticky' ? 100 : original.type === 'text' ? 60 : original.type === 'image' ? 40 : MIN_SIZE;
+  const minH = original.type === 'sticky' ? 64 : original.type === 'text' ? 32 : original.type === 'image' ? 40 : MIN_SIZE;
+  const origBox = boxOf(original);
+  const origW = Math.max(minW, origBox.width);
+  const origH = Math.max(minH, origBox.height);
+
+  let left = origBox.x;
+  let right = origBox.x + origW;
+  let top = origBox.y;
+  let bottom = origBox.y + origH;
+
+  const isW = dir === 'w' || dir === 'nw' || dir === 'sw';
+  const isE = dir === 'e' || dir === 'ne' || dir === 'se';
+  const isN = dir === 'n' || dir === 'nw' || dir === 'ne';
+  const isS = dir === 's' || dir === 'sw' || dir === 'se';
+  const isCorner = (isW || isE) && (isN || isS);
+
+  if (isW) left = Math.min(right - minW, origBox.x + dx);
+  if (isE) right = Math.max(left + minW, origBox.x + origW + dx);
+  if (isN) top = Math.min(bottom - minH, origBox.y + dy);
+  if (isS) bottom = Math.max(top + minH, origBox.y + origH + dy);
+
+  let width = clamp(right - left, minW, MAX_SIZE);
+  let height = clamp(bottom - top, minH, MAX_SIZE);
+
+  // Preserve aspect ratio by default when corner-resizing images (or when Shift is held on shapes).
+  const keepRatio = isCorner && (original.type === 'image' ? !shiftKey : shiftKey);
+  if (keepRatio && origW > 0 && origH > 0) {
+    const ratio = origW / origH;
+    const scaleX = width / origW;
+    const scaleY = height / origH;
+    if (Math.abs(scaleX - 1) >= Math.abs(scaleY - 1)) {
+      height = clamp(width / ratio, minH, MAX_SIZE);
+      width = clamp(height * ratio, minW, MAX_SIZE);
+    } else {
+      width = clamp(height * ratio, minW, MAX_SIZE);
+      height = clamp(width / ratio, minH, MAX_SIZE);
+    }
+    if (isW) left = right - width;
+    if (isN) top = bottom - height;
+  }
+
+  const next: WhiteboardElement = {
+    ...cloneElement(original),
+    x: clamp(left, -WORLD_LIMIT, WORLD_LIMIT),
+    y: clamp(top, -WORLD_LIMIT, WORLD_LIMIT),
+    width: Math.round(width * 10) / 10,
+    height: Math.round(height * 10) / 10,
+  };
+
+  if (original.type === 'text' && isCorner) {
+    const baseFont = original.fontSize ?? 18;
+    const scaleFactor = Math.sqrt((width / origW) * (height / origH));
+    next.fontSize = clamp(Math.round(baseFont * scaleFactor), 10, 120);
+  } else if (original.type === 'sticky' && isCorner) {
+    const baseFont = original.fontSize ?? 15;
+    const scaleFactor = Math.sqrt((width / origW) * (height / origH));
+    next.fontSize = clamp(Math.round(baseFont * (0.5 + 0.5 * scaleFactor)), 11, 48);
+  } else if (original.type === 'pen' && original.points?.length) {
+    const sx = origBox.width > 0 ? width / origBox.width : 1;
+    const sy = origBox.height > 0 ? height / origBox.height : 1;
+    next.points = original.points.map((pt) => ({
+      x: left + (pt.x - origBox.x) * sx,
+      y: top + (pt.y - origBox.y) * sy,
+    }));
+  }
+
+  return next;
+}
+
 function srgbToLinear(channel: number): number {
   const normalized = channel / 255;
   return normalized <= 0.03928 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
@@ -156,15 +406,15 @@ export function readableTextColor(color: string): string {
   const value = Number.parseInt(hex, 16);
   const r = srgbToLinear((value >> 16) & 255);
   const g = srgbToLinear((value >> 8) & 255);
-  const b = srgbToLinear(value & 255);
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const contrastWhite = 1.05 / (luminance + 0.05);
-  const darkLum = 0.0097; // #191919 relative luminance
-  const contrastDark = (luminance + 0.05) / (darkLum + 0.05);
+  const b = srgbToLinear((value) & 255);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const contrastWhite = 1.05 / (lum + 0.05);
+  const darkLum = 0.0097;
+  const contrastDark = (lum + 0.05) / (darkLum + 0.05);
   return contrastWhite >= contrastDark ? '#ffffff' : '#191919';
 }
 function wrapText(text: string, width: number, fontSize: number): string[] {
-  const limit = Math.max(8, Math.floor((width - 24) / (fontSize * 0.58)));
+  const limit = Math.max(4, Math.floor((width - 20) / (fontSize * 0.58)));
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {
     if (!paragraph) { lines.push(''); continue; }
@@ -178,50 +428,112 @@ function wrapText(text: string, width: number, fontSize: number): string[] {
   }
   return lines.length ? lines : [''];
 }
+
+function WhiteboardImageShape({ element }: { element: WhiteboardElement }): React.ReactElement {
+  const box = boxOf(element);
+  const rawSrc = element.src ?? '';
+  const resolved = useAssetUrl(rawSrc || null);
+  const isAsyncAsset = rawSrc.startsWith('asset:');
+  const href = rawSrc ? (isAsyncAsset ? (resolved ?? '') : (resolved ?? normalizeAssetReference(rawSrc))) : '';
+  return (
+    <>
+      <rect {...box} rx={6} fill="transparent" pointerEvents="all" data-whiteboard-ui="true" />
+      {href ? (
+        <image
+          href={href}
+          x={box.x}
+          y={box.y}
+          width={Math.max(1, box.width)}
+          height={Math.max(1, box.height)}
+          preserveAspectRatio="none"
+          pointerEvents="none"
+        />
+      ) : (
+        <rect
+          {...box}
+          rx={6}
+          fill="var(--surface, rgba(127,127,127,0.12))"
+          stroke="var(--line-strong, rgba(127,127,127,0.35))"
+          strokeDasharray="4 4"
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+        />
+      )}
+    </>
+  );
+}
+
 function ElementShape({ element, isEditing = false }: { element: WhiteboardElement; isEditing?: boolean }): React.ReactElement {
   const box = boxOf(element), color = element.color ?? DEFAULT_COLOR;
   const inkColor = element.type !== 'sticky' && color.toLowerCase() === DEFAULT_COLOR ? 'var(--text, #37352f)' : color;
   const stroke = { fill: 'none', stroke: inkColor, strokeWidth: element.type === 'pen' ? 2.5 : 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, vectorEffect: 'non-scaling-stroke' as const };
+  if (element.type === 'image') {
+    return <WhiteboardImageShape element={element} />;
+  }
   if (element.type === 'pen') {
     const path = (element.points ?? []).map((point, index) => `${index ? 'L' : 'M'} ${finite(point.x)} ${finite(point.y)}`).join(' ');
-    return <><path d={path} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" data-whiteboard-ui="true" /><path d={path} {...stroke} pointerEvents="none" /></>;
+    return (
+      <>
+        <path d={path} fill="none" stroke="transparent" strokeWidth={18} pointerEvents="stroke" data-whiteboard-ui="true" />
+        <path d={path} {...stroke} pointerEvents="none" />
+      </>
+    );
   }
   const inset = element.type === 'sticky' ? 12 : 2;
   const lineStart = element.points?.[0];
   const lineEnd = element.points?.at(-1);
-  return <>
-    {element.type !== 'line' && element.type !== 'arrow' && (
-      <rect {...box} fill="transparent" pointerEvents="all" data-whiteboard-ui="true" />
-    )}
-    {element.type === 'rect' && <rect {...box} rx={6} {...stroke} pointerEvents="none" />}
-    {element.type === 'ellipse' && <ellipse cx={box.x + box.width / 2} cy={box.y + box.height / 2} rx={box.width / 2} ry={box.height / 2} {...stroke} pointerEvents="none" />}
-    {element.type === 'line' && lineStart && lineEnd && <>
-      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" data-whiteboard-ui="true" />
-      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} {...stroke} pointerEvents="none" />
-    </>}
-    {element.type === 'arrow' && lineStart && lineEnd && <>
-      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" data-whiteboard-ui="true" />
-      <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} {...stroke} pointerEvents="none" />
-      {Math.hypot(lineEnd.x - lineStart.x, lineEnd.y - lineStart.y) >= 3 && (
-        <path d={arrowHead(element)} {...stroke} pointerEvents="none" />
+  const fontSize = element.fontSize ?? (element.type === 'sticky' ? 15 : 18);
+  const lineHeight = Math.round(fontSize * 1.33);
+  const hitBox = {
+    x: box.width < 20 ? box.x - (20 - box.width) / 2 : box.x,
+    y: box.height < 20 ? box.y - (20 - box.height) / 2 : box.y,
+    width: Math.max(20, box.width),
+    height: Math.max(20, box.height),
+  };
+  return (
+    <>
+      {element.type !== 'line' && element.type !== 'arrow' && (
+        <rect {...hitBox} fill="transparent" pointerEvents="all" data-whiteboard-ui="true" />
       )}
-    </>}
-    {element.type === 'sticky' && <>
-      <rect {...box} rx={6} fill={color} pointerEvents="none" />
-      <path d={`M ${box.x + box.width - 18} ${box.y} H ${box.x + box.width} V ${box.y + 18} Z`} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />
-    </>}
-    {(element.type === 'text' || element.type === 'sticky') && !isEditing && <text
-      x={box.x + inset} y={box.y + (element.type === 'sticky' ? 12 : 2)}
-      fontSize={element.type === 'sticky' ? 15 : 18} fontWeight={element.type === 'sticky' ? 500 : 400}
-      fontFamily="var(--font-ui, system-ui), sans-serif" fill={element.type === 'sticky' ? readableTextColor(color) : inkColor}
-      dominantBaseline="text-before-edge" pointerEvents="none"
-    >
-      {wrapText(element.text ?? '', box.width, element.type === 'sticky' ? 15 : 18).map((lineText, index) => (
-        <tspan key={index} x={box.x + inset} dy={index === 0 ? 0 : (element.type === 'sticky' ? 20 : 24)}>{lineText || ' '}</tspan>
-      ))}
-    </text>}
-  </>;
+      {element.type === 'rect' && <rect {...box} rx={6} {...stroke} pointerEvents="none" />}
+      {element.type === 'ellipse' && <ellipse cx={box.x + box.width / 2} cy={box.y + box.height / 2} rx={box.width / 2} ry={box.height / 2} {...stroke} pointerEvents="none" />}
+      {element.type === 'line' && lineStart && lineEnd && (
+        <>
+          <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} fill="none" stroke="transparent" strokeWidth={16} pointerEvents="stroke" data-whiteboard-ui="true" />
+          <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} {...stroke} pointerEvents="none" />
+        </>
+      )}
+      {element.type === 'arrow' && lineStart && lineEnd && (
+        <>
+          <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} fill="none" stroke="transparent" strokeWidth={16} pointerEvents="stroke" data-whiteboard-ui="true" />
+          <line x1={finite(lineStart.x)} y1={finite(lineStart.y)} x2={finite(lineEnd.x)} y2={finite(lineEnd.y)} {...stroke} pointerEvents="none" />
+          {Math.hypot(lineEnd.x - lineStart.x, lineEnd.y - lineStart.y) >= 3 && (
+            <path d={arrowHead(element)} {...stroke} pointerEvents="none" />
+          )}
+        </>
+      )}
+      {element.type === 'sticky' && (
+        <>
+          <rect {...box} rx={6} fill={color} pointerEvents="none" />
+          <path d={`M ${box.x + box.width - 18} ${box.y} H ${box.x + box.width} V ${box.y + 18} Z`} fill="#ffffff" fillOpacity={0.28} pointerEvents="none" />
+        </>
+      )}
+      {(element.type === 'text' || element.type === 'sticky') && !isEditing && (
+        <text
+          x={box.x + inset} y={box.y + (element.type === 'sticky' ? 12 : 2)}
+          fontSize={fontSize} fontWeight={element.type === 'sticky' ? 500 : 400}
+          fontFamily="var(--font-ui, system-ui), sans-serif" fill={element.type === 'sticky' ? readableTextColor(color) : inkColor}
+          dominantBaseline="text-before-edge" pointerEvents="none"
+        >
+          {wrapText(element.text ?? '', box.width, fontSize).map((lineText, index) => (
+            <tspan key={index} x={box.x + inset} dy={index === 0 ? 0 : lineHeight}>{lineText || ' '}</tspan>
+          ))}
+        </text>
+      )}
+    </>
+  );
 }
+
 function arrowHead(element: WhiteboardElement): string {
   const start = element.points?.[0] ?? { x: element.x, y: element.y };
   const end = element.points?.at(-1) ?? { x: element.x + element.width, y: element.y + element.height };
@@ -232,17 +544,54 @@ function arrowHead(element: WhiteboardElement): string {
   return `M ${left.x} ${left.y} L ${end.x} ${end.y} L ${right.x} ${right.y}`;
 }
 
+function removeElementAndClearBindings(elements: WhiteboardElement[], idToRemove: string): WhiteboardElement[] {
+  return elements
+    .filter((item) => item.id !== idToRemove)
+    .map((item) => {
+      if (item.startBinding?.elementId !== idToRemove && item.endBinding?.elementId !== idToRemove) return item;
+      return {
+        ...item,
+        startBinding: item.startBinding?.elementId === idToRemove ? undefined : item.startBinding,
+        endBinding: item.endBinding?.elementId === idToRemove ? undefined : item.endBinding,
+      };
+    });
+}
+
+async function measureImageDimensions(file: File): Promise<{ width: number; height: number }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const size = { width: bitmap.width || 300, height: bitmap.height || 200 };
+      bitmap.close();
+      return size;
+    } catch { /* fall through */ }
+  }
+  const objUrl = URL.createObjectURL(file);
+  try {
+    return await new Promise<{ width: number; height: number }>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth || 300, height: img.naturalHeight || 200 });
+      img.onerror = () => resolve({ width: 300, height: 200 });
+      img.src = objUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
 export function WhiteboardCanvas({ data, width, height, onChange }: {
   data: WhiteboardData;
   width: number;
   height: number;
   onChange: (data: WhiteboardData) => void;
 }): React.ReactElement {
+  const ui = useEditorUI();
   const [board, setBoard] = useState(data);
   const [tool, setTool] = useState<Tool>('select');
   const [color, setColor] = useState(DEFAULT_COLOR);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [preview, setPreview] = useState<WhiteboardData | null>(null);
+  const [snapFeedback, setSnapFeedback] = useState<SnapFeedback>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [view, setView] = useState<View>(data.viewport ?? { x: 0, y: 0, scale: 1 });
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -252,6 +601,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const boardRef = useRef(board);
   const previewRef = useRef<WhiteboardData | null>(null);
   const editingRef = useRef<Editing | null>(null);
@@ -276,7 +626,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     emit(next);
   }, [emit, updateHistory]);
   const showPreview = useCallback((next: WhiteboardData): void => { previewRef.current = next; setPreview(next); }, []);
-  const clearPreview = useCallback((): void => { previewRef.current = null; setPreview(null); }, []);
+  const clearPreview = useCallback((): void => { previewRef.current = null; setPreview(null); setSnapFeedback(null); }, []);
   const updateView = useCallback((next: View): void => { viewRef.current = next; setView(next); }, []);
 
   useEffect(() => {
@@ -315,7 +665,9 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     if (cancel) { if (!current.original) setSelectedId(null); return; }
     const text = current.draft.text ?? '';
     if (!text.trim()) {
-      if (current.original) commit({ ...boardRef.current, elements: boardRef.current.elements.filter((element) => element.id !== current.id) });
+      if (current.original) {
+        commit({ ...boardRef.current, elements: removeElementAndClearBindings(boardRef.current.elements, current.id) });
+      }
       setSelectedId(null);
       return;
     }
@@ -325,6 +677,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
       commit({ ...boardRef.current, elements: boardRef.current.elements.map((element) => element.id === current.id ? { ...current.draft, text } : element) });
     }
   }, [clearPreview, commit]);
+
   const startEditing = useCallback((element: WhiteboardElement): void => {
     const original = boardRef.current.elements.find((item) => item.id === element.id) ?? null;
     const next = { id: element.id, draft: { ...element, text: element.text ?? '' }, original };
@@ -333,6 +686,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     setSelectedId(element.id);
     if (element.color) setColor(element.color);
   }, []);
+
   useEffect(() => {
     if (!editing) return;
     const frame = requestAnimationFrame(() => {
@@ -346,6 +700,43 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     return () => cancelAnimationFrame(frame);
   }, [editing?.id]);
 
+  const insertImageFile = useCallback(async (file: File): Promise<void> => {
+    if (!file.type.startsWith('image/')) {
+      ui.onError('Choose an image file (PNG, JPG, WebP, GIF, or SVG).');
+      return;
+    }
+    try {
+      const [dims, src] = await Promise.all([
+        measureImageDimensions(file),
+        uploadAsset(file, file.type === 'image/svg+xml' || file.type === 'image/gif' ? {} : { maxDimension: 1920, mime: 'image/webp', quality: 0.86 }),
+      ]);
+      const bounds = svgRef.current?.getBoundingClientRect();
+      const currentView = viewRef.current;
+      const centerWorld: Point = bounds
+        ? { x: (bounds.width / 2 - currentView.x) / currentView.scale, y: (bounds.height / 2 - currentView.y) / currentView.scale }
+        : { x: 200, y: 160 };
+      const maxInitialW = 320;
+      const scale = dims.width > maxInitialW ? maxInitialW / dims.width : 1;
+      const w = Math.max(60, Math.round(dims.width * scale));
+      const h = Math.max(40, Math.round(dims.height * scale));
+      const el: WhiteboardElement = {
+        id: createId(),
+        type: 'image',
+        x: Math.round(centerWorld.x - w / 2),
+        y: Math.round(centerWorld.y - h / 2),
+        width: w,
+        height: h,
+        src,
+      };
+      finishEditing();
+      commit({ ...boardRef.current, elements: [...boardRef.current.elements, el] });
+      setSelectedId(el.id);
+      setTool('select');
+    } catch (error) {
+      ui.onError(error instanceof Error ? error.message : String(error));
+    }
+  }, [commit, finishEditing, ui]);
+
   const undo = useCallback((): void => {
     finishEditing();
     const previous = historyRef.current.past.at(-1);
@@ -353,6 +744,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     updateHistory({ past: historyRef.current.past.slice(0, -1), future: [copyData(boardRef.current), ...historyRef.current.future] });
     setSelectedId(null); emit(previous);
   }, [emit, finishEditing, updateHistory]);
+
   const redo = useCallback((): void => {
     finishEditing();
     const next = historyRef.current.future[0];
@@ -360,11 +752,25 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     updateHistory({ past: [...historyRef.current.past, copyData(boardRef.current)], future: historyRef.current.future.slice(1) });
     setSelectedId(null); emit(next);
   }, [emit, finishEditing, updateHistory]);
+
   const deleteSelected = useCallback((): void => {
     if (!selectedId) return;
-    commit({ ...boardRef.current, elements: boardRef.current.elements.filter((element) => element.id !== selectedId) });
+    commit({ ...boardRef.current, elements: removeElementAndClearBindings(boardRef.current.elements, selectedId) });
     setSelectedId(null);
   }, [commit, selectedId]);
+
+  const detachSelectedArrow = useCallback((): void => {
+    if (!selectedId) return;
+    const target = boardRef.current.elements.find((el) => el.id === selectedId);
+    if (!target || (target.type !== 'arrow' && target.type !== 'line')) return;
+    if (!target.startBinding && !target.endBinding) return;
+    commit({
+      ...boardRef.current,
+      elements: boardRef.current.elements.map((el) =>
+        el.id === selectedId ? { ...el, startBinding: undefined, endBinding: undefined } : el),
+    });
+  }, [commit, selectedId]);
+
   const changeColor = useCallback((next: string): void => {
     setColor(next);
     const activeEdit = editingRef.current;
@@ -393,18 +799,64 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     if (event.button !== 0) return;
     if (tool === 'eraser') {
       event.stopPropagation(); event.preventDefault();
-      commit({ ...boardRef.current, elements: boardRef.current.elements.filter((item) => item.id !== element.id) });
+      commit({ ...boardRef.current, elements: removeElementAndClearBindings(boardRef.current.elements, element.id) });
       setSelectedId(null);
       return;
     }
     if (tool === 'pan' || spaceRef.current) return;
     event.stopPropagation(); event.preventDefault();
     if (editingRef.current) { finishEditing(); return; }
-    svgRef.current?.setPointerCapture(event.pointerId);
-    gestureRef.current = { kind: 'move', pointerId: event.pointerId, start: toWorld(event.clientX, event.clientY), original: element, moved: false };
+    try { svgRef.current?.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
+    // Moving an arrow/line moves the arrow AND any elements currently bound to its start/end!
+    const movedIds = new Set<string>([element.id]);
+    if (element.type === 'arrow' || element.type === 'line') {
+      if (element.startBinding?.elementId) movedIds.add(element.startBinding.elementId);
+      if (element.endBinding?.elementId) movedIds.add(element.endBinding.elementId);
+    }
+    gestureRef.current = {
+      kind: 'move',
+      pointerId: event.pointerId,
+      start: toWorld(event.clientX, event.clientY),
+      baseElements: boardRef.current.elements.map(cloneElement),
+      targetId: element.id,
+      movedIds,
+      moved: false,
+    };
     setSelectedId(element.id);
     if (element.color) setColor(element.color);
   };
+
+  const handleResizeHandlePointerDown = (event: React.PointerEvent<SVGRectElement>, element: WhiteboardElement, dir: ResizeDir): void => {
+    if (event.button !== 0) return;
+    event.stopPropagation(); event.preventDefault();
+    if (editingRef.current) finishEditing();
+    try { svgRef.current?.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
+    gestureRef.current = {
+      kind: 'resize',
+      pointerId: event.pointerId,
+      dir,
+      start: toWorld(event.clientX, event.clientY),
+      baseElements: boardRef.current.elements.map(cloneElement),
+      original: cloneElement(element),
+      moved: false,
+    };
+  };
+
+  const handleEndpointPointerDown = (event: React.PointerEvent<SVGCircleElement>, element: WhiteboardElement, end: 'start' | 'end'): void => {
+    if (event.button !== 0) return;
+    event.stopPropagation(); event.preventDefault();
+    if (editingRef.current) finishEditing();
+    try { svgRef.current?.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
+    gestureRef.current = {
+      kind: 'endpoint',
+      pointerId: event.pointerId,
+      end,
+      baseElements: boardRef.current.elements.map(cloneElement),
+      original: cloneElement(element),
+      moved: false,
+    };
+  };
+
   const handlePointerDown = (event: React.PointerEvent<SVGSVGElement>): void => {
     if (event.button !== 0 && event.button !== 1) return;
     event.preventDefault(); event.currentTarget.focus({ preventScroll: true });
@@ -416,14 +868,25 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     } else if (tool === 'eraser') {
       setSelectedId(null);
     } else {
-      const element = makeElement(tool as WhiteboardElement['type'], point, color);
+      let startPoint = point;
+      let startBinding: WhiteboardBinding | undefined;
+      if (tool === 'arrow' || tool === 'line') {
+        const snap = findSnapTarget(boardRef.current.elements, point, viewRef.current.scale);
+        if (snap) {
+          startPoint = snap.point;
+          startBinding = { elementId: snap.elementId, anchor: snap.anchor };
+          setSnapFeedback(snap);
+        }
+      }
+      const element = makeElement(tool as Exclude<WhiteboardElement['type'], 'image'>, startPoint, color, startBinding);
       setSelectedId(element.id);
       showPreview({ ...boardRef.current, elements: [...boardRef.current.elements, element] });
       if (tool === 'text' || tool === 'sticky') { startEditing(element); return; }
       gestureRef.current = { kind: 'draw', pointerId: event.pointerId, base: boardRef.current, element };
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
   };
+
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>): void => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
@@ -435,19 +898,71 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     if (gesture.kind === 'move') {
       if (!gesture.moved && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < 1 / viewRef.current.scale) return;
       gesture.moved = true;
-      const dx = point.x - gesture.start.x, dy = point.y - gesture.start.y;
-      const moved: WhiteboardElement = {
-        ...gesture.original,
-        x: clamp(gesture.original.x + dx, -WORLD_LIMIT, WORLD_LIMIT),
-        y: clamp(gesture.original.y + dy, -WORLD_LIMIT, WORLD_LIMIT),
-        points: gesture.original.points?.map((item) => ({ x: item.x + dx, y: item.y + dy })),
-      };
-      showPreview({ ...boardRef.current, elements: boardRef.current.elements.map((element) => element.id === moved.id ? moved : element) });
+      const dx = point.x - gesture.start.x;
+      const dy = point.y - gesture.start.y;
+      const translated = gesture.baseElements.map((el) => {
+        if (!gesture.movedIds.has(el.id)) return el;
+        return {
+          ...el,
+          x: clamp(el.x + dx, -WORLD_LIMIT, WORLD_LIMIT),
+          y: clamp(el.y + dy, -WORLD_LIMIT, WORLD_LIMIT),
+          points: el.points?.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })),
+        };
+      });
+      const synced = recomputeConnectedArrows(translated, gesture.targetId);
+      showPreview({ ...boardRef.current, elements: synced });
       return;
     }
-    gesture.element = updateDrawn(gesture.element, point, event.shiftKey);
+    if (gesture.kind === 'resize') {
+      const dx = point.x - gesture.start.x;
+      const dy = point.y - gesture.start.y;
+      if (!gesture.moved && Math.hypot(dx, dy) < 1 / viewRef.current.scale) return;
+      gesture.moved = true;
+      const resized = resizeElementFromHandle(gesture.original, gesture.dir, dx, dy, event.shiftKey);
+      const updated = gesture.baseElements.map((el) => (el.id === resized.id ? resized : el));
+      showPreview({ ...boardRef.current, elements: recomputeConnectedArrows(updated) });
+      return;
+    }
+    if (gesture.kind === 'endpoint') {
+      gesture.moved = true;
+      const otherBinding = gesture.end === 'start' ? gesture.original.endBinding : gesture.original.startBinding;
+      const snap = findSnapTarget(gesture.baseElements, point, viewRef.current.scale, otherBinding?.elementId);
+      setSnapFeedback(snap);
+      const targetPt = snap ? snap.point : point;
+      const nextBinding: WhiteboardBinding | undefined = snap ? { elementId: snap.elementId, anchor: snap.anchor } : undefined;
+      const oldStart = gesture.original.points?.[0] ?? { x: gesture.original.x, y: gesture.original.y };
+      const oldEnd = gesture.original.points?.at(-1) ?? { x: gesture.original.x + gesture.original.width, y: gesture.original.y + gesture.original.height };
+      const nextStart = gesture.end === 'start' ? targetPt : oldStart;
+      const nextEnd = gesture.end === 'end' ? targetPt : oldEnd;
+      const box = normalizeBox(nextStart, nextEnd, 0);
+      const updatedArrow: WhiteboardElement = {
+        ...gesture.original,
+        ...box,
+        points: [{ ...nextStart }, { ...nextEnd }],
+        startBinding: gesture.end === 'start' ? nextBinding : gesture.original.startBinding,
+        endBinding: gesture.end === 'end' ? nextBinding : gesture.original.endBinding,
+      };
+      showPreview({
+        ...boardRef.current,
+        elements: gesture.baseElements.map((el) => (el.id === updatedArrow.id ? updatedArrow : el)),
+      });
+      return;
+    }
+    // Drawing gesture
+    let targetPoint = point;
+    let endBinding: WhiteboardBinding | undefined;
+    if (gesture.element.type === 'arrow' || gesture.element.type === 'line') {
+      const snap = findSnapTarget(gesture.base.elements, point, viewRef.current.scale, gesture.element.startBinding?.elementId);
+      setSnapFeedback(snap);
+      if (snap) {
+        targetPoint = snap.point;
+        endBinding = { elementId: snap.elementId, anchor: snap.anchor };
+      }
+    }
+    gesture.element = updateDrawn(gesture.element, targetPoint, event.shiftKey, endBinding);
     showPreview({ ...gesture.base, elements: [...gesture.base.elements, gesture.element] });
   };
+
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>): void => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
@@ -455,7 +970,17 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     const final = previewRef.current;
     clearPreview();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (final && (gesture.kind === 'draw' || (gesture.kind === 'move' && gesture.moved))) commit(final);
+    if (gesture.kind === 'draw') {
+      if (final && shouldCommitDrawnElement(gesture.element, viewRef.current.scale)) {
+        commit(final);
+      } else {
+        setSelectedId(null);
+      }
+      return;
+    }
+    if (final && (gesture.kind === 'move' || gesture.kind === 'resize' || gesture.kind === 'endpoint') && gesture.moved) {
+      commit(final);
+    }
     if (gesture.kind === 'pan') emit({ ...boardRef.current, viewport: viewRef.current });
   };
   const cancelGesture = (): void => { gestureRef.current = null; clearPreview(); };
@@ -518,7 +1043,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
       svg.removeEventListener('touchend', onTouchEnd);
       svg.removeEventListener('touchcancel', onTouchEnd);
     };
-  }, []);
+  }, [clearPreview, emit, updateView]);
 
   const beginResize = (axis: 'right' | 'bottom' | 'corner', event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault(); event.stopPropagation();
@@ -557,21 +1082,44 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
     if (key === 'escape') { finishEditing(true); setSelectedId(null); return; }
     if (key === ' ') { event.preventDefault(); spaceRef.current = true; setSpaceHeld(true); return; }
     if (!modifier && !event.altKey) {
+      if (key === 'i') { event.preventDefault(); finishEditing(); imageInputRef.current?.click(); return; }
       const shortcut = TOOLS.find((item) => item.shortcut.toLowerCase() === key);
       if (shortcut) { event.preventDefault(); finishEditing(); setTool(shortcut.id); }
+    }
+  };
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>): void => {
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea')) return;
+    const files = Array.from(event.clipboardData?.files ?? []);
+    let imageFile = files.find((f) => f.type.startsWith('image/'));
+    if (!imageFile && event.clipboardData?.items) {
+      for (const item of Array.from(event.clipboardData.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const extracted = item.getAsFile();
+          if (extracted) { imageFile = extracted; break; }
+        }
+      }
+    }
+    if (imageFile) {
+      event.preventDefault();
+      event.stopPropagation();
+      void insertImageFile(imageFile);
     }
   };
 
   const displayed = preview ?? board;
   const selected = displayed.elements.find((element) => element.id === selectedId);
   const selectedBox = selected ? boxOf(selected) : null;
+  const isSelectedConnector = Boolean(selected && (selected.type === 'arrow' || selected.type === 'line'));
+  const isSelectedBound = Boolean(isSelectedConnector && (selected?.startBinding || selected?.endBinding));
   const selectionPadding = 6 / view.scale;
+  const handleSize = 9 / view.scale;
+  const endpointRadius = 6 / view.scale;
+  const snapTargetEl = snapFeedback ? displayed.elements.find((el) => el.id === snapFeedback.elementId) ?? null : null;
   const frameWidth = liveFrame?.width ?? (width || 0);
   const frameHeight = liveFrame?.height ?? (height || DEFAULT_FRAME_HEIGHT);
 
-  // BlockNote replaces the block node on the first mousedown inside a block, so
-  // a click can lose its mouseup. Run toolbar actions on pointerdown and let
-  // the follow-up click (keyboard activation) no-op.
   const pointerAction = (action: () => void) => {
     let fired = 0;
     return {
@@ -586,6 +1134,25 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
       {...pointerAction(() => changeColor(item.value))} />
   )), [changeColor, color]);
 
+  const handleCoords = (box: { x: number; y: number; width: number; height: number }, dir: ResizeDir): Point => {
+    const x1 = box.x - selectionPadding;
+    const x2 = box.x + box.width + selectionPadding;
+    const xm = (x1 + x2) / 2;
+    const y1 = box.y - selectionPadding;
+    const y2 = box.y + box.height + selectionPadding;
+    const ym = (y1 + y2) / 2;
+    switch (dir) {
+      case 'nw': return { x: x1, y: y1 };
+      case 'n': return { x: xm, y: y1 };
+      case 'ne': return { x: x2, y: y1 };
+      case 'e': return { x: x2, y: ym };
+      case 'se': return { x: x2, y: y2 };
+      case 's': return { x: xm, y: y2 };
+      case 'sw': return { x: x1, y: y2 };
+      case 'w': return { x: x1, y: ym };
+    }
+  };
+
   return (
     <div
       className={`whiteboard${spaceHeld ? ' whiteboard-is-panning' : ''}`}
@@ -595,6 +1162,7 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={handleKeyDown}
+      onPasteCapture={handlePaste}
       onKeyUp={(event) => { if (event.key === ' ') { spaceRef.current = false; setSpaceHeld(false); } }}
       onBlur={() => { spaceRef.current = false; setSpaceHeld(false); }}
     >
@@ -605,6 +1173,27 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
               aria-pressed={tool === item.id} aria-label={item.label} title={`${item.label} (${item.shortcut})`}
               {...pointerAction(() => { finishEditing(); setTool(item.id); })}>{item.icon}</button>
           ))}
+          <button
+            type="button"
+            className="whiteboard-tool"
+            aria-label="Insert image"
+            title="Insert image (I)"
+            onClick={(event) => { event.stopPropagation(); finishEditing(); imageInputRef.current?.click(); }}
+          >
+            <ImagePlus size={15} />
+          </button>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/*"
+            className="visually-hidden"
+            aria-label="Upload whiteboard image"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void insertImageFile(file);
+            }}
+          />
         </div>
         <div className="whiteboard-tool-group">
           <div className="whiteboard-colors" role="group" aria-label="Color palette">{palette}
@@ -612,7 +1201,14 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
           </div>
           <button type="button" className="whiteboard-action" disabled={!history.past.length} {...pointerAction(undo)} title="Undo (Ctrl/Command+Z)" aria-label="Undo"><Undo2 size={14} /></button>
           <button type="button" className="whiteboard-action" disabled={!history.future.length} {...pointerAction(redo)} title="Redo (Ctrl/Command+Shift+Z)" aria-label="Redo"><Redo2 size={14} /></button>
-          {selected && (selected.type === 'text' || selected.type === 'sticky') && <button type="button" className="whiteboard-action" {...pointerAction(() => startEditing(selected))}>Edit text</button>}
+          {selected && (selected.type === 'text' || selected.type === 'sticky') && (
+            <button type="button" className="whiteboard-action" {...pointerAction(() => startEditing(selected))}>Edit text</button>
+          )}
+          {isSelectedBound && (
+            <button type="button" className="whiteboard-action" {...pointerAction(detachSelectedArrow)} title="Detach connected endpoints" aria-label="Detach arrow">
+              <Unlink2 size={14} />
+            </button>
+          )}
           <button type="button" className="whiteboard-action" disabled={!selectedId} {...pointerAction(deleteSelected)} aria-label="Delete selection"><Trash2 size={14} /></button>
           <button type="button" className="whiteboard-action" disabled={!board.elements.length} {...pointerAction(() => { finishEditing(); commit({ ...boardRef.current, elements: [] }); setSelectedId(null); })} aria-label="Clear whiteboard"><RotateCcw size={14} /></button>
         </div>
@@ -633,11 +1229,138 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
                 <ElementShape element={element} isEditing={editing?.id === element.id} />
               </g>
             ))}
-            {selected && selectedBox && (
-              <rect className="whiteboard-selection" data-whiteboard-ui="true"
-                x={selectedBox.x - selectionPadding} y={selectedBox.y - selectionPadding}
-                width={selectedBox.width + selectionPadding * 2} height={selectedBox.height + selectionPadding * 2}
-                fill="none" stroke="#2563eb" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+
+            {/* Active snap target highlight while connecting an arrow/line endpoint */}
+            {snapTargetEl && snapFeedback && (
+              <g className="whiteboard-snap-overlay" data-whiteboard-ui="true" pointerEvents="none">
+                {(() => {
+                  const sb = boxOf(snapTargetEl);
+                  return (
+                    <>
+                      <rect
+                        x={sb.x - 4 / view.scale} y={sb.y - 4 / view.scale}
+                        width={sb.width + 8 / view.scale} height={sb.height + 8 / view.scale}
+                        rx={8 / view.scale} fill="none" stroke="#2563eb" strokeWidth={1.5}
+                        strokeDasharray="4 3" vectorEffect="non-scaling-stroke" opacity={0.85}
+                      />
+                      {ANCHORS.map((anchor) => {
+                        const pt = anchorPoint(snapTargetEl, anchor);
+                        const isActive = snapFeedback.anchor === anchor;
+                        return (
+                          <circle
+                            key={anchor}
+                            cx={pt.x} cy={pt.y}
+                            r={(isActive ? 6 : 4) / view.scale}
+                            fill={isActive ? '#2563eb' : '#ffffff'}
+                            stroke="#2563eb" strokeWidth={2}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        );
+                      })}
+                    </>
+                  );
+                })()}
+              </g>
+            )}
+
+            {/* Selection box + 8-direction resize handles for shapes/text/sticky/image/pen */}
+            {selected && selectedBox && !isSelectedConnector && !editing && (
+              <g className="whiteboard-selection-group" data-whiteboard-ui="true">
+                <rect className="whiteboard-selection" data-whiteboard-ui="true"
+                  x={selectedBox.x - selectionPadding} y={selectedBox.y - selectionPadding}
+                  width={selectedBox.width + selectionPadding * 2} height={selectedBox.height + selectionPadding * 2}
+                  fill="none" stroke="#2563eb" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                {tool === 'select' && RESIZE_DIRS.map(({ dir, cursor, label }) => {
+                  const pt = handleCoords(selectedBox, dir);
+                  const hitPad = (typeof document !== 'undefined' && document.documentElement.dataset.mobile === 'true' ? 32 : 18) / view.scale;
+                  return (
+                    <g key={dir} data-whiteboard-ui="true">
+                      <rect
+                        className="whiteboard-el-resize-handle"
+                        data-wb-resize={dir}
+                        data-whiteboard-ui="true"
+                        role="button"
+                        aria-label={label}
+                        x={pt.x - hitPad / 2}
+                        y={pt.y - hitPad / 2}
+                        width={hitPad}
+                        height={hitPad}
+                        fill="transparent"
+                        style={{ cursor }}
+                        onPointerDown={(event) => handleResizeHandlePointerDown(event, selected, dir)}
+                      />
+                      <rect
+                        data-whiteboard-ui="true"
+                        x={pt.x - handleSize / 2}
+                        y={pt.y - handleSize / 2}
+                        width={handleSize}
+                        height={handleSize}
+                        rx={2 / view.scale}
+                        fill="#ffffff"
+                        stroke="#2563eb"
+                        strokeWidth={1.75}
+                        vectorEffect="non-scaling-stroke"
+                        pointerEvents="none"
+                      />
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
+            {/* Draggable Start/End connector handles for selected arrow/line */}
+            {selected && isSelectedConnector && (
+              <g className="whiteboard-connector-handles" data-whiteboard-ui="true">
+                {(() => {
+                  const startPt = selected.points?.[0] ?? { x: selected.x, y: selected.y };
+                  const endPt = selected.points?.at(-1) ?? { x: selected.x + selected.width, y: selected.y + selected.height };
+                  const endpointHitRadius = Math.max(endpointRadius, 13 / view.scale);
+                  return (
+                    <>
+                      <circle
+                        className="whiteboard-endpoint-handle"
+                        data-wb-endpoint="start"
+                        data-wb-bound={selected.startBinding ? 'true' : 'false'}
+                        data-whiteboard-ui="true"
+                        role="button"
+                        aria-label={selected.startBinding ? 'Drag start point (connected)' : 'Drag start point'}
+                        cx={startPt.x} cy={startPt.y} r={endpointHitRadius}
+                        fill="transparent"
+                        style={{ cursor: 'grab' }}
+                        onPointerDown={(event) => handleEndpointPointerDown(event, selected, 'start')}
+                      />
+                      <circle
+                        data-whiteboard-ui="true"
+                        cx={startPt.x} cy={startPt.y} r={endpointRadius}
+                        fill={selected.startBinding ? '#2563eb' : '#ffffff'}
+                        stroke={selected.startBinding ? '#ffffff' : '#2563eb'}
+                        strokeWidth={2} vectorEffect="non-scaling-stroke"
+                        pointerEvents="none"
+                      />
+                      <circle
+                        className="whiteboard-endpoint-handle"
+                        data-wb-endpoint="end"
+                        data-wb-bound={selected.endBinding ? 'true' : 'false'}
+                        data-whiteboard-ui="true"
+                        role="button"
+                        aria-label={selected.endBinding ? 'Drag tip (connected)' : 'Drag tip'}
+                        cx={endPt.x} cy={endPt.y} r={endpointHitRadius}
+                        fill="transparent"
+                        style={{ cursor: 'grab' }}
+                        onPointerDown={(event) => handleEndpointPointerDown(event, selected, 'end')}
+                      />
+                      <circle
+                        data-whiteboard-ui="true"
+                        cx={endPt.x} cy={endPt.y} r={endpointRadius}
+                        fill={selected.endBinding ? '#2563eb' : '#ffffff'}
+                        stroke={selected.endBinding ? '#ffffff' : '#2563eb'}
+                        strokeWidth={2} vectorEffect="non-scaling-stroke"
+                        pointerEvents="none"
+                      />
+                    </>
+                  );
+                })()}
+              </g>
             )}
           </g>
         </svg>
@@ -653,8 +1376,8 @@ export function WhiteboardCanvas({ data, width, height, onChange }: {
               width: Math.max(100, editing.draft.width * view.scale),
               height: Math.max(70, editing.draft.height * view.scale),
               padding: `${(editing.draft.type === 'sticky' ? 12 : 2) * view.scale}px`,
-              fontSize: `${(editing.draft.type === 'sticky' ? 15 : 18) * view.scale}px`,
-              lineHeight: `${(editing.draft.type === 'sticky' ? 20 : 24) * view.scale}px`,
+              fontSize: `${(editing.draft.fontSize ?? (editing.draft.type === 'sticky' ? 15 : 18)) * view.scale}px`,
+              lineHeight: `${Math.round((editing.draft.fontSize ?? (editing.draft.type === 'sticky' ? 15 : 18)) * 1.33) * view.scale}px`,
               fontWeight: editing.draft.type === 'sticky' ? 500 : 400,
               color: editing.draft.type === 'sticky'
                 ? readableTextColor(editing.draft.color ?? DEFAULT_COLOR)

@@ -590,7 +590,15 @@ function insertBlocksFast(pageId: string, inputs: NewBlockInput[]): BlockRecord[
 function databaseDetailCurrent(databaseId: string): DatabaseDetail {
   const databaseRecord = state.snapshot.databases.find((item) => item.id === databaseId);
   if (!databaseRecord) throw new Error('Database not found.');
-  return { database: databaseRecord, rows: state.snapshot.databaseRows.filter((row) => row.databaseId === databaseId).sort((a, b) => a.position - b.position) };
+  const rows = state.snapshot.databaseRows
+    .filter((row) => {
+      if (row.databaseId !== databaseId) return false;
+      if (!row.pageId) return true;
+      const linked = pageById.get(row.pageId);
+      return !linked || linked.trashedAt === null;
+    })
+    .sort((a, b) => a.position - b.position || a.createdAt - b.createdAt);
+  return { database: databaseRecord, rows };
 }
 
 function snippetFor(pageId: string): string {
@@ -842,6 +850,22 @@ export const localApi: ALDafterApi = {
       Object.assign(page, safePatch, { expectedRevision: undefined, revision: page.revision + 1, updatedAt: now() });
       delete (page as PageRecord & { expectedRevision?: number }).expectedRevision;
       markPut('pages', page.id, page);
+      // Mirror SQLite vault behavior: keep linked database rows in sync when a row's page title/icon/cover updates.
+      if (safePatch.title !== undefined || safePatch.cover !== undefined || safePatch.icon !== undefined) {
+        for (const row of state.snapshot.databaseRows) {
+          if (row.pageId !== page.id) continue;
+          const db = state.snapshot.databases.find((item) => item.id === row.databaseId);
+          const titleCol = db?.columns.find((col) => col.id === 'title') ?? db?.columns[0];
+          if (titleCol && safePatch.title !== undefined) {
+            row.cells = { ...row.cells, [titleCol.id]: page.title || 'Untitled' };
+          }
+          if (safePatch.cover !== undefined) row.cover = page.cover ?? null;
+          if (safePatch.icon !== undefined) row.icon = page.icon ? (sanitizeIconValue(page.icon) || null) : null;
+          row.revision += 1;
+          row.updatedAt = page.updatedAt;
+          markPut('databaseRows', row.id, row);
+        }
+      }
       return clone(page);
     }),
     move: async (pageId, parentId, position) => mutateFast(() => {
@@ -1239,6 +1263,32 @@ export const localApi: ALDafterApi = {
       row.revision += 1;
       row.updatedAt = now();
       markPut('databaseRows', row.id, row);
+      // Keep the row's linked page title/icon/cover aligned with table edits.
+      if (row.pageId) {
+        const linkedPage = state.snapshot.pages.find((item) => item.id === row.pageId);
+        if (linkedPage && !linkedPage.locked) {
+          const db = state.snapshot.databases.find((item) => item.id === row.databaseId);
+          const titleCol = db?.columns.find((col) => col.id === 'title') ?? db?.columns[0];
+          let pageChanged = false;
+          if (titleCol && typeof row.cells[titleCol.id] === 'string') {
+            const nextTitle = String(row.cells[titleCol.id] || 'Untitled');
+            if (linkedPage.title !== nextTitle) { linkedPage.title = nextTitle; pageChanged = true; }
+          }
+          if (appearance?.cover !== undefined && linkedPage.cover !== appearance.cover) {
+            linkedPage.cover = appearance.cover;
+            pageChanged = true;
+          }
+          if (appearance?.icon !== undefined) {
+            const nextIcon = appearance.icon ? sanitizeIconValue(appearance.icon) : '';
+            if (linkedPage.icon !== nextIcon) { linkedPage.icon = nextIcon; pageChanged = true; }
+          }
+          if (pageChanged) {
+            linkedPage.revision += 1;
+            linkedPage.updatedAt = row.updatedAt;
+            markPut('pages', linkedPage.id, linkedPage);
+          }
+        }
+      }
       return clone(row);
     }),
     reorder: async (databaseId, orderedRowIds) => mutateFast(() => {

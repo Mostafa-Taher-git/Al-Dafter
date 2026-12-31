@@ -151,9 +151,16 @@ export interface PageRecord {
   hiddenInTree: boolean;
 }
 
+export type WhiteboardAnchor = 'top' | 'right' | 'bottom' | 'left' | 'center';
+
+export interface WhiteboardBinding {
+  elementId: string;
+  anchor: WhiteboardAnchor;
+}
+
 export interface WhiteboardElement {
   id: string;
-  type: 'pen' | 'rect' | 'ellipse' | 'arrow' | 'line' | 'text' | 'sticky';
+  type: 'pen' | 'rect' | 'ellipse' | 'arrow' | 'line' | 'text' | 'sticky' | 'image';
   x: number;
   y: number;
   width: number;
@@ -161,6 +168,13 @@ export interface WhiteboardElement {
   points?: Array<{ x: number; y: number }>;
   text?: string;
   color?: string;
+  /** Optional custom font size for text/sticky elements (scaled when resizing). */
+  fontSize?: number;
+  /** Image source (`asset:<sha256>`, `data:image/...`, or `https://...`) for `image` elements. */
+  src?: string;
+  /** Optional start/end connector bindings for `arrow` and `line` elements. */
+  startBinding?: WhiteboardBinding;
+  endBinding?: WhiteboardBinding;
 }
 
 export interface WhiteboardData {

@@ -5,6 +5,7 @@ import type { BlockKind, NewBlockInput, PageRecord } from '../../shared/types.js
 import { defaultPageLayout, normalizePageLayout } from '../../shared/types.js';
 import { coverUrl, isCoverGradient, PageIcon } from './PageIcon';
 import { IconPicker } from './IconPicker';
+import { DatabaseRowProperties } from './database/DatabaseRowProperties';
 import { uploadAsset, useAssetUrl } from '../assets';
 import { useCoverAlbum } from '../cover-album-context';
 import { shouldAutoFocusInput } from '../viewport';
@@ -97,7 +98,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
 }
 
 export function Editor({
-  detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
+  detail, pages, databases = [], rowDatabaseId, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBatch, onInsertBlocks, onCreateChildPage, onCreateDatabase,
   onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, activePeekPageId, onError, onNotice, onDatabaseChanged,
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked, onRequireUnlockPage,
@@ -139,7 +140,8 @@ export function Editor({
   const repositionRef = useRef<{ startY: number; startPosition: number; height: number } | null>(null);
   const titleDirtyRef = useRef(false);
   const titleGenerationRef = useRef(0);
-  const titleCommitRef = useRef<() => Promise<void>>(async () => undefined);
+  const titleSaveTimerRef = useRef<number | null>(null);
+  const titleCommitRef = useRef<(options?: { normalizeInput?: boolean }) => Promise<void>>(async () => undefined);
   const titleSnapshotRef = useRef({ title, icon, pageId: detail.page.id, pageTitle: detail.page.title, onTitleSave, onError });
   const dirtySourcesRef = useRef(new Set<string>());
   const handledCommentTokenRef = useRef<number | null>(null);
@@ -164,7 +166,10 @@ export function Editor({
   useEffect(() => {
     setIcon(detail.page.icon);
     setCoverPosition(detail.page.coverPosition ?? 'center 50%');
-    if (!titleDirtyRef.current) setTitle(detail.page.title);
+    const titleFocused = document.activeElement === titleRef.current;
+    if (!titleDirtyRef.current && !(titleFocused && titleSnapshotRef.current.title.trim() === detail.page.title)) {
+      setTitle(detail.page.title);
+    }
   }, [detail.page.id, detail.page.title, detail.page.icon, detail.page.coverPosition, detail.page.revision]);
 
   useEffect(() => {
@@ -221,17 +226,28 @@ export function Editor({
   };
 
   titleSnapshotRef.current = { title, icon, pageId: detail.page.id, pageTitle: detail.page.title, onTitleSave, onError };
-  const commitTitle = async (): Promise<void> => {
+  const commitTitle = async (options?: { normalizeInput?: boolean }): Promise<void> => {
+    const normalizeInput = options?.normalizeInput !== false;
+    if (titleSaveTimerRef.current) {
+      window.clearTimeout(titleSaveTimerRef.current);
+      titleSaveTimerRef.current = null;
+    }
     if (!titleDirtyRef.current) return;
     const snapshot = titleSnapshotRef.current;
     const generation = titleGenerationRef.current;
     const next = snapshot.title.trim() || 'Untitled';
-    if (next !== snapshot.title) setTitle(next);
-    titleDirtyRef.current = false;
-    markTitleDirty(false);
+    if (normalizeInput && next !== snapshot.title) setTitle(next);
+    if (normalizeInput || snapshot.title === next) {
+      titleDirtyRef.current = false;
+      markTitleDirty(false);
+    }
     if (next === snapshot.pageTitle) return;
     try {
       await snapshot.onTitleSave(next, snapshot.icon);
+      if (generation === titleGenerationRef.current && normalizeInput) {
+        titleDirtyRef.current = false;
+        markTitleDirty(false);
+      }
     } catch (error) {
       if (generation === titleGenerationRef.current) {
         titleDirtyRef.current = true;
@@ -243,7 +259,7 @@ export function Editor({
   titleCommitRef.current = commitTitle;
 
   useEffect(() => {
-    const flushTitle = (): void => { void titleCommitRef.current(); };
+    const flushTitle = (): void => { void titleCommitRef.current({ normalizeInput: true }); };
     document.addEventListener('al-dafter:flush-blocks', flushTitle);
     window.addEventListener('pagehide', flushTitle);
     return () => {
@@ -252,17 +268,31 @@ export function Editor({
     };
   }, []);
 
-  useEffect(() => () => { void titleCommitRef.current(); }, []);
+  useEffect(() => () => {
+    if (titleSaveTimerRef.current) {
+      window.clearTimeout(titleSaveTimerRef.current);
+      titleSaveTimerRef.current = null;
+    }
+    void titleCommitRef.current({ normalizeInput: true });
+  }, []);
 
   const selectIcon = (next: string): void => {
     setIcon(next);
     setIconMenu(false);
-    void onTitleSave(title.trim() || 'Untitled', next).catch((error) => onError(error instanceof Error ? error.message : String(error)));
+    const liveTitle = title.trim() || 'Untitled';
+    window.dispatchEvent(new CustomEvent('al-dafter:page-title-live', {
+      detail: { pageId: detail.page.id, title: liveTitle, icon: next },
+    }));
+    void onTitleSave(liveTitle, next).catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
   const removeIcon = (): void => {
     setIcon('');
     setIconMenu(false);
-    void onTitleSave(title.trim() || 'Untitled', '').catch((error) => onError(error instanceof Error ? error.message : String(error)));
+    const liveTitle = title.trim() || 'Untitled';
+    window.dispatchEvent(new CustomEvent('al-dafter:page-title-live', {
+      detail: { pageId: detail.page.id, title: liveTitle, icon: '' },
+    }));
+    void onTitleSave(liveTitle, '').catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
 
   // Starter reference pages (`Studue Web`, `Notes & drafts`, `Graphic Design`) seed an
@@ -767,8 +797,16 @@ export function Editor({
                 titleSnapshotRef.current = { ...titleSnapshotRef.current, title: nextTitle };
                 setTitle(nextTitle);
                 markTitleDirty(true);
+                window.dispatchEvent(new CustomEvent('al-dafter:page-title-live', {
+                  detail: { pageId: detail.page.id, title: nextTitle.trim() || 'Untitled', icon },
+                }));
+                if (titleSaveTimerRef.current) window.clearTimeout(titleSaveTimerRef.current);
+                titleSaveTimerRef.current = window.setTimeout(() => {
+                  titleSaveTimerRef.current = null;
+                  void titleCommitRef.current({ normalizeInput: false });
+                }, 240);
               }}
-              onBlur={() => void commitTitle()}
+              onBlur={() => void commitTitle({ normalizeInput: true })}
               onPaste={(event) => {
                 const rawText = event.clipboardData?.getData('text/plain') ?? '';
                 if (!rawText || !/\r?\n/.test(rawText)) return;
@@ -810,6 +848,19 @@ export function Editor({
             />
           )}
           {database && layout.showDescription && <p className="editor-description" dir="auto">{databaseDescription(database)}</p>}
+          {!database && (rowDatabaseId || detail.page.hiddenInTree) && (
+            <DatabaseRowProperties
+              pageId={detail.page.id}
+              parentPageId={detail.page.parentId}
+              hiddenInTree={Boolean(detail.page.hiddenInTree)}
+              locked={detail.page.locked}
+              profileName={profileName}
+              databases={databases}
+              preferredDatabaseId={rowDatabaseId}
+              onDatabaseChanged={onDatabaseChanged}
+              onError={onError}
+            />
+          )}
         </div>
       </header>
 

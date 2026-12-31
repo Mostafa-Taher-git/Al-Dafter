@@ -48,6 +48,7 @@ interface Props {
   currentDatabaseId: string | null;
   special: 'home' | 'favorites' | 'trash' | 'graph' | 'meetings' | 'library' | 'settings' | null;
   collapsed: boolean;
+  instantToggle?: boolean;
   collapseSectionsOnStartup?: boolean;
   settingsReady?: boolean;
   mobileOpen: boolean;
@@ -475,7 +476,7 @@ function SidebarFooter({
 }
 
 function SidebarBase({
-  pages, databases, currentPageId, currentDatabaseId, special, collapsed, collapseSectionsOnStartup = false, settingsReady = true, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
+  pages, databases, currentPageId, currentDatabaseId, special, collapsed, instantToggle = false, collapseSectionsOnStartup = false, settingsReady = true, mobileOpen, peekOpen, onPeekOpen, onPeekClose,
   workspaceName, workspaceIcon, p2pStatus, groups, unlockedSections, onRequestUnlockSection, onLockSection, sidebarWidth, onSidebarWidthChange,
   onToggle, onMobileClose, onOpenHome, onOpenGraph, onOpenMeetings, onOpenLibrary, onOpenPage, onOpenDatabase, onDeleteDatabase, onOpenSettings,
   onOpenTrash, onExport, onUseTemplate, onAddGroup, onNewPage, onSearch, onTrashPage, onDuplicatePage, onMovePage, isPageLocked, onRequireUnlockPage,
@@ -797,7 +798,7 @@ function SidebarBase({
     <>
     <aside
       ref={sidebarRef}
-      className={`sidebar ${mobileOpen ? 'is-mobile-open' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${isPeeking ? 'is-peeking' : ''} ${resizing ? 'is-resizing' : ''}`}
+      className={`sidebar ${mobileOpen ? 'is-mobile-open' : ''} ${isCollapsed ? 'is-collapsed' : ''} ${isPeeking ? 'is-peeking' : ''} ${resizing ? 'is-resizing' : ''} ${instantToggle ? 'is-instant-toggle' : ''}`}
       style={!isMobile ? { width, flexBasis: width } : undefined}
       aria-label="Workspace navigation"
       inert={sidebarHidden || (isCollapsed && !isPeeking)}

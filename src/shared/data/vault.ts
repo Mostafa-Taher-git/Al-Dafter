@@ -793,8 +793,12 @@ export class Vault {
   getDatabase(id: string): DatabaseDetail {
     const row = this.db.prepare('SELECT * FROM databases WHERE id = ?').get(id);
     if (!row) throw new VaultError('not_found', `Database ${id} was not found.`);
-    const rows = this.db.prepare('SELECT * FROM database_rows WHERE database_id = ? ORDER BY position, created_at')
-      .all(id).map((item) => mapDataRow(asRow<DataRow>(item)));
+    const rows = this.db.prepare(
+      `SELECT dr.* FROM database_rows dr
+       LEFT JOIN pages p ON p.id = dr.page_id
+       WHERE dr.database_id = ? AND (dr.page_id IS NULL OR p.trashed_at IS NULL)
+       ORDER BY dr.position, dr.created_at`,
+    ).all(id).map((item) => mapDataRow(asRow<DataRow>(item)));
     return { database: mapDatabase(asRow<DatabaseRow>(row)), rows };
   }
 

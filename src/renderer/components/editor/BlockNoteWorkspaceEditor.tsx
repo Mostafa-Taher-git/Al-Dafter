@@ -50,6 +50,7 @@ import { MobileEditorToolbar } from '../mobile/MobileEditorToolbar.js';
 import {
   parseRichHtmlToBlocks,
   parseRichMarkdownToBlocks,
+  sanitizePasteBlocks,
   shouldUseRichHtmlPaste,
   shouldUseRichMarkdownPaste,
   type ParsedPasteBlock,
@@ -131,6 +132,7 @@ function useBlockNotePersistence(options: {
   blocks: BlockRecord[];
   locked: boolean;
   blockDirOverridesRef: React.MutableRefObject<Map<string, TextDirection>>;
+  suppressSyncFlushRef?: React.MutableRefObject<boolean>;
   onDirtyChange: (dirty: boolean) => void;
   onSaveBlock: BlockNoteWorkspaceEditorProps['onSaveBlock'];
   onInsert: BlockNoteWorkspaceEditorProps['onInsert'];
@@ -140,7 +142,7 @@ function useBlockNotePersistence(options: {
   onRecordEdit: BlockNoteWorkspaceEditorProps['onRecordEdit'];
   onError: (message: string) => void;
 }): () => void {
-  const { editor, pageId, blocks, locked, blockDirOverridesRef, onDirtyChange, onSaveBlock, onInsert, onDeleteBlock, onRecordEdit, onError } = options;
+  const { editor, pageId, blocks, locked, blockDirOverridesRef, suppressSyncFlushRef, onDirtyChange, onSaveBlock, onInsert, onDeleteBlock, onRecordEdit, onError } = options;
   const latestRef = useRef(options);
   latestRef.current = options;
   const blocksRef = useRef(blocks);
@@ -152,6 +154,8 @@ function useBlockNotePersistence(options: {
   const attemptsRef = useRef(new Map<string, number>());
   const runningRef = useRef(false);
   const timerRef = useRef<number | null>(null);
+  const flushTimerRef = useRef<number | null>(null);
+  const lastTypingNotifyRef = useRef(0);
   const mountedRef = useRef(true);
   const pageIdRef = useRef(pageId);
   pageIdRef.current = pageId;
@@ -649,6 +653,13 @@ function useBlockNotePersistence(options: {
             const message = error instanceof Error ? error.message : String(error);
             const attempts = (attemptsRef.current.get(id) ?? 0) + 1;
             attemptsRef.current.set(id, attempts);
+            if (/in Trash|not found/i.test(message)) {
+              attemptsRef.current.delete(id);
+              dirtyRef.current = false;
+              onDirtyChange(false);
+              conflictHit = true;
+              break;
+            }
             if (message.startsWith('CONFLICT:')) {
               const current = baselineRef.current.get(id);
               const supersededByFlush = Boolean(
@@ -715,13 +726,24 @@ function useBlockNotePersistence(options: {
     if (reconcilingRef.current || latestRef.current.locked) return;
     dirtyRef.current = true;
     onDirtyChange(true);
-    // A synchronous flush keeps an immediate app close from losing the last
-    // edit (tests/e2e/editor-save.spec.ts requires it). The async save loop
-    // below still does the batching work.
-    flushSync();
+    const nowMs = Date.now();
+    if (nowMs - lastTypingNotifyRef.current >= 200) {
+      lastTypingNotifyRef.current = nowMs;
+      window.dispatchEvent(new Event('al-dafter:typing-activity'));
+    }
+    // Debounce synchronous IPC durability flushes so fast typing/Backspace stays
+    // 60fps on the main thread; beforeunload/pagehide/visibilitychange/unmount
+    // still flush synchronously with force=true so immediate app close never loses edits.
+    if (!suppressSyncFlushRef?.current) {
+      if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = window.setTimeout(() => {
+        flushTimerRef.current = null;
+        if (!suppressSyncFlushRef?.current) flushSync();
+      }, 180);
+    }
     if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => void run(), 350);
-  }, [flushSync, onDirtyChange, run]);
+    timerRef.current = window.setTimeout(() => void run(), 450);
+  }, [flushSync, onDirtyChange, run, suppressSyncFlushRef]);
 
   // BlockNoteView and the page shell re-render while typing, so the
   // subscription must not depend on callback identity: a re-subscribing effect
@@ -740,7 +762,11 @@ function useBlockNotePersistence(options: {
 
   useEffect(() => {
     mountedRef.current = true;
-    const handler = (): void => { flushRef.current(true); void runRef.current(); };
+    const handler = (): void => {
+      if (flushTimerRef.current) { window.clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
+      flushRef.current(true);
+      void runRef.current();
+    };
     const visibility = (): void => { if (document.visibilityState === 'hidden') handler(); };
     // Mobile / Web IndexedDB mode (no Electron synchronous flushSync IPC):
     // flush committed IME text promptly on compositionend or true editor blur,
@@ -776,6 +802,7 @@ function useBlockNotePersistence(options: {
       document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('al-dafter:flush-blocks', handler);
       document.removeEventListener('al-dafter:flush-editors', handler);
+      if (flushTimerRef.current) { window.clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
       if (timerRef.current) window.clearTimeout(timerRef.current);
       flushRef.current(true);
     };
@@ -1964,6 +1991,9 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   pagesRef.current = pages;
   const blockDirOverridesRef = useRef(new Map<string, TextDirection>());
   const plainTextPasteNextRef = useRef(false);
+  const pastingBulkRef = useRef(false);
+  const bulkPasteCancelRef = useRef(0);
+  const scheduleSaveRef = useRef<() => void>(() => undefined);
   const initialContent = useMemo(() => {
     const converted = blocksToBlockNote(blocks);
     // BlockNote requires a non-empty initial document; an empty page starts
@@ -1971,7 +2001,13 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     return (converted.length ? converted : [{ type: 'paragraph' }]) as never;
   }, [pageId]);
 
-  const insertParsedBlocksAtCursor = useCallback((targetEditor: AlDafterEditor, parsedBlocks: ParsedPasteBlock[]): void => {
+  useEffect(() => () => {
+    bulkPasteCancelRef.current += 1;
+    pastingBulkRef.current = false;
+  }, [pageId]);
+
+  const insertParsedBlocksAtCursor = useCallback((targetEditor: AlDafterEditor, rawParsedBlocks: ParsedPasteBlock[]): void => {
+    const parsedBlocks = sanitizePasteBlocks(rawParsedBlocks);
     if (parsedBlocks.length === 0) return;
     let cursorBlock: (typeof targetEditor.document)[number] | undefined;
     try {
@@ -2000,14 +2036,87 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       return;
     }
 
-    const inserted = isEmptyParagraph
-      ? targetEditor.replaceBlocks([cursorBlock.id], parsedBlocks as never).insertedBlocks
-      : targetEditor.insertBlocks(parsedBlocks as never, cursorBlock.id, 'after');
-    const last = inserted[inserted.length - 1];
-    if (last?.id) {
-      try { targetEditor.setTextCursorPosition(last.id, 'end'); } catch { /* non-text block */ }
+    const insertChunkSafe = (chunk: ParsedPasteBlock[], anchorId: string, replaceAnchor: boolean): string | null => {
+      try {
+        const inserted = replaceAnchor
+          ? targetEditor.replaceBlocks([anchorId], chunk as never).insertedBlocks
+          : targetEditor.insertBlocks(chunk as never, anchorId, 'after');
+        return inserted[inserted.length - 1]?.id ?? anchorId;
+      } catch {
+        // One malformed block must never abort the whole chunk: insert item-by-item,
+        // falling back to a plain paragraph for any individual rejected block.
+        let currentAnchor = anchorId;
+        let replaced = false;
+        for (const item of chunk) {
+          try {
+            const res = replaceAnchor && !replaced
+              ? targetEditor.replaceBlocks([currentAnchor], [item] as never).insertedBlocks
+              : targetEditor.insertBlocks([item] as never, currentAnchor, 'after');
+            replaced = true;
+            currentAnchor = res[res.length - 1]?.id ?? currentAnchor;
+          } catch {
+            const fallbackText = inlinePlainText(item.content).trim();
+            if (!fallbackText) continue;
+            try {
+              const fb = { type: 'paragraph', content: [{ type: 'text', text: fallbackText, styles: {} }] };
+              const res = replaceAnchor && !replaced
+                ? targetEditor.replaceBlocks([currentAnchor], [fb] as never).insertedBlocks
+                : targetEditor.insertBlocks([fb] as never, currentAnchor, 'after');
+              replaced = true;
+              currentAnchor = res[res.length - 1]?.id ?? currentAnchor;
+            } catch { /* skip unrecoverable item */ }
+          }
+        }
+        return currentAnchor;
+      }
+    };
+
+    const CHUNK_SIZE = 40;
+    if (parsedBlocks.length <= CHUNK_SIZE) {
+      const lastId = insertChunkSafe(parsedBlocks, cursorBlock.id, isEmptyParagraph);
+      if (lastId) {
+        try { targetEditor.setTextCursorPosition(lastId, 'end'); } catch { /* non-text block */ }
+      }
+      return;
     }
-  }, []);
+
+    // Large full-page paste (Obsidian / Notion 100–2000+ blocks): insert across animation
+    // frames while pausing sync-IPC flushes so the UI never freezes or hangs.
+    const pasteToken = ++bulkPasteCancelRef.current;
+    pastingBulkRef.current = true;
+    let offset = 0;
+    let anchorId = cursorBlock.id;
+    let replaceAnchor = isEmptyParagraph;
+
+    const pump = (): void => {
+      if (bulkPasteCancelRef.current !== pasteToken) return;
+      const chunk = parsedBlocks.slice(offset, offset + CHUNK_SIZE);
+      if (chunk.length === 0) {
+        pastingBulkRef.current = false;
+        if (anchorId) {
+          try { targetEditor.setTextCursorPosition(anchorId, 'end'); } catch { /* non-text block */ }
+        }
+        scheduleSaveRef.current();
+        onNotice?.(`Pasted ${parsedBlocks.length} blocks.`);
+        return;
+      }
+      const nextAnchor = insertChunkSafe(chunk, anchorId, replaceAnchor);
+      if (nextAnchor) anchorId = nextAnchor;
+      replaceAnchor = false;
+      offset += chunk.length;
+      if (offset >= parsedBlocks.length) {
+        pastingBulkRef.current = false;
+        if (anchorId) {
+          try { targetEditor.setTextCursorPosition(anchorId, 'end'); } catch { /* non-text block */ }
+        }
+        scheduleSaveRef.current();
+        onNotice?.(`Pasted ${parsedBlocks.length} blocks.`);
+        return;
+      }
+      window.requestAnimationFrame(pump);
+    };
+    pump();
+  }, [onNotice]);
 
   const editor = useCreateBlockNote({
     schema: alDafterSchema,
@@ -2089,10 +2198,14 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       // lists never flatten into plain text or lose structure.
       const isExplicitNotionHtml = /data-block-id|notion-page-content|notion-selectable/i.test(htmlText);
       if (isExplicitNotionHtml) {
-        const parsedHtml = parseRichHtmlToBlocks(htmlText);
-        if (parsedHtml.blocks.length > 0) {
-          insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsedHtml.blocks);
-          return true;
+        try {
+          const parsedHtml = parseRichHtmlToBlocks(htmlText);
+          if (parsedHtml.blocks.length > 0) {
+            insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsedHtml.blocks);
+            return true;
+          }
+        } catch {
+          // Fall through to Markdown / plain-text parser below.
         }
       }
 
@@ -2115,10 +2228,14 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       // blockquotes, code blocks) so pasting H1/lists into a non-empty paragraph creates
       // real structured blocks instead of flattening into inline text.
       if (shouldUseRichHtmlPaste(htmlText)) {
-        const parsedHtml = parseRichHtmlToBlocks(htmlText);
-        if (parsedHtml.blocks.length > 0) {
-          insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsedHtml.blocks);
-          return true;
+        try {
+          const parsedHtml = parseRichHtmlToBlocks(htmlText);
+          if (parsedHtml.blocks.length > 0) {
+            insertParsedBlocksAtCursor(activeEditor as unknown as AlDafterEditor, parsedHtml.blocks);
+            return true;
+          }
+        } catch {
+          // Fall through cleanly to default/plain fallback.
         }
       }
 
@@ -2145,13 +2262,15 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }, [pageId]);
 
   const scheduleSave = useBlockNotePersistence({
-    editor, pageId, blocks, locked, blockDirOverridesRef,
+    editor, pageId, blocks, locked, blockDirOverridesRef, suppressSyncFlushRef: pastingBulkRef,
     onDirtyChange, onSaveBlock, onInsert, onInsertBatch, onMoveBlock, onDeleteBlock, onRecordEdit, onError,
   });
+  scheduleSaveRef.current = scheduleSave;
 
   // Delegate Topbar Undo/Redo buttons directly to BlockNote's native ProseMirror
   // history stack and keep Topbar disabled states in sync with ProseMirror depth.
-  const emitHistoryState = useCallback((): void => {
+  const lastHistoryStateRef = useRef<{ canUndo: boolean; canRedo: boolean } | null>(null);
+  const emitHistoryState = useCallback((force = false): void => {
     let canUndo = false;
     let canRedo = false;
     try {
@@ -2170,23 +2289,26 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         canRedo = Boolean(activeHist.redoCommand(state));
       }
     } catch { /* editor unmounting */ }
+    const prev = lastHistoryStateRef.current;
+    if (!force && prev && prev.canUndo === canUndo && prev.canRedo === canRedo) return;
+    lastHistoryStateRef.current = { canUndo, canRedo };
     document.dispatchEvent(new CustomEvent('al-dafter:editor-history-state', { detail: { canUndo, canRedo } }));
   }, [editor]);
 
   useEffect(() => {
-    emitHistoryState();
+    emitHistoryState(true);
     const unsubscribe = editor.onChange(() => { emitHistoryState(); });
     const onUndo = (): void => {
       if (locked) return;
       editor.undo();
       scheduleSave();
-      emitHistoryState();
+      emitHistoryState(true);
     };
     const onRedo = (): void => {
       if (locked) return;
       editor.redo();
       scheduleSave();
-      emitHistoryState();
+      emitHistoryState(true);
     };
     document.addEventListener('al-dafter:editor-undo', onUndo);
     document.addEventListener('al-dafter:editor-redo', onRedo);
@@ -2194,6 +2316,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       unsubscribe();
       document.removeEventListener('al-dafter:editor-undo', onUndo);
       document.removeEventListener('al-dafter:editor-redo', onRedo);
+      lastHistoryStateRef.current = null;
       document.dispatchEvent(new CustomEvent('al-dafter:editor-history-state', { detail: { canUndo: false, canRedo: false } }));
     };
   }, [editor, emitHistoryState, locked, pageId, scheduleSave]);

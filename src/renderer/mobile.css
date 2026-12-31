@@ -259,6 +259,29 @@ html[data-mobile='true'] .data-table thead .table-select-cell input[type='checkb
 html[data-mobile='true'] .text-table-select-head input:checked,
 html[data-mobile='true'] .text-table-select-head input:indeterminate { opacity: 1; }
 html[data-mobile='true'] .board-card-actions button { min-width: 34px; min-height: 34px; }
+html[data-mobile='true'] .list-row { gap: 6px; padding-inline: 6px; }
+html[data-mobile='true'] .list-row > .row-delete,
+html[data-mobile='true'] .list-row > .row-action {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  left: auto !important;
+  flex: 0 0 auto;
+  margin-inline-start: 2px;
+}
+html[data-mobile='true'] .whiteboard-toolbar {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+html[data-mobile='true'] .whiteboard-toolbar::-webkit-scrollbar { display: none; }
+html[data-mobile='true'] .whiteboard-tool-group,
+html[data-mobile='true'] .whiteboard-colors {
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+}
 html[data-mobile='true'] .library-open-button { display: none !important; }
 
 /* ---------- Stacked mobile Document Card footer (zero filename clipping) ---------- */

@@ -40,6 +40,7 @@ export interface DatabaseBoardViewProps {
   cardActions: (row: DatabaseRowRecord) => React.ReactElement;
   cardPropertyPills: (row: DatabaseRowRecord, limit?: number) => BoardCardPill[];
   openRow: (row: DatabaseRowRecord) => void;
+  activePeekPageId?: string | null;
   onCardContextMenu: (row: DatabaseRowRecord, element: HTMLElement) => void;
   onAddRow: (status?: string, extraCells?: Record<string, CellValue>) => Promise<void>;
   onMoveRow: (row: DatabaseRowRecord, columnId: string, value: string) => Promise<boolean>;
@@ -101,12 +102,13 @@ function BoardCardPreview({
 }
 
 function SortableBoardCard({
-  row, columnKey, children, color, onClick, onContextMenu,
+  row, columnKey, children, color, isPeekActive, onClick, onContextMenu,
 }: {
   row: DatabaseRowRecord;
   columnKey: string;
   children: React.ReactNode;
   color?: string;
+  isPeekActive?: boolean;
   onClick: () => void;
   onContextMenu: (event: React.MouseEvent<HTMLElement>) => void;
 }): React.ReactElement {
@@ -123,7 +125,7 @@ function SortableBoardCard({
   return (
     <article
       ref={setNodeRef}
-      className={`board-card${isDragging ? ' is-dragging' : ''}`}
+      className={`board-card${isDragging ? ' is-dragging' : ''}${isPeekActive ? ' is-peek-active' : ''}`}
       data-row-id={row.id}
       style={{
         transform: CSS.Transform.toString(transform),
@@ -149,7 +151,7 @@ function SortableBoardCard({
 export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactElement {
   const {
     rows, groupColumn, optionOrder, viewType, titleColumn, subitems, childrenByParentRows, conditionalRowColors,
-    renderTitle, cardActions, cardPropertyPills, openRow, onCardContextMenu, onAddRow, onMoveRow, onReorderCards, onSortByName,
+    renderTitle, cardActions, cardPropertyPills, openRow, activePeekPageId, onCardContextMenu, onAddRow, onMoveRow, onReorderCards, onSortByName,
     columnColors, colorColumns = true, hiddenGroups, hideBoardCount = false, showPageIcon = true, cardPreview, cardSize,
     onUpdateConfig, onEditGroups, onCreateGroup, onDeleteGroup, onDropPage,
   } = props;
@@ -293,6 +295,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                 cardActions={cardActions}
                 cardPropertyPills={cardPropertyPills}
                 openRow={openRow}
+                activePeekPageId={activePeekPageId}
                 onCardContextMenu={onCardContextMenu}
                 onAddRow={() => void onAddRow(status, extraCells)}
                 menuOpen={columnMenu === column.key}
@@ -401,7 +404,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
 
 function BoardColumn({
   columnKey, label, count, color, highlighted, columnRows, titleColumn, subitems, viewType, childrenByParentRows,
-  conditionalRowColors, renderTitle, cardActions, cardPropertyPills, openRow, onCardContextMenu, onAddRow,
+  conditionalRowColors, renderTitle, cardActions, cardPropertyPills, openRow, activePeekPageId, onCardContextMenu, onAddRow,
   menuOpen, menuAnchor, onMenuOpenChange, onOpenMenu, onSortByName, onEditGroups, hideCount, onToggleCount,
   onHideGroup, canDeleteGroup, canDeleteOption, onDeleteGroup, columnColor, onSetColor, showPageIcon, cardPreview, onDropPage,
 }: {
@@ -420,6 +423,7 @@ function BoardColumn({
   cardActions: (row: DatabaseRowRecord) => React.ReactElement;
   cardPropertyPills: (row: DatabaseRowRecord, limit?: number) => BoardCardPill[];
   openRow: (row: DatabaseRowRecord) => void;
+  activePeekPageId?: string | null;
   onCardContextMenu: (row: DatabaseRowRecord, element: HTMLElement) => void;
   onAddRow: () => void;
   menuOpen: boolean;
@@ -538,6 +542,7 @@ function BoardColumn({
               columnKey={columnKey}
               key={row.id}
               color={conditionalRowColors.get(row.id)}
+              isPeekActive={Boolean(activePeekPageId && row.pageId === activePeekPageId)}
               onClick={() => openRow(row)}
               onContextMenu={(event) => { event.preventDefault(); onCardContextMenu(row, event.currentTarget); }}
             >

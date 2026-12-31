@@ -215,6 +215,86 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   }, [activeViewTypeForEffects, timelineScrollTick, databaseId]);
 
   useEffect(() => {
+    const onLiveTitle = (event: Event): void => {
+      const payload = (event as CustomEvent<{ pageId?: string; title?: string; icon?: string }>).detail;
+      if (!payload?.pageId) return;
+      setDetail((current) => {
+        if (!current) return current;
+        if (!current.rows.some((row) => row.pageId === payload.pageId)) return current;
+        const titleCol = current.database.columns.find((column) => column.id === 'title') ?? current.database.columns[0];
+        return {
+          ...current,
+          rows: current.rows.map((row) => {
+            if (row.pageId !== payload.pageId) return row;
+            return {
+              ...row,
+              ...(payload.icon !== undefined ? { icon: payload.icon || null } : {}),
+              ...(titleCol && payload.title !== undefined
+                ? { cells: { ...row.cells, [titleCol.id]: payload.title } }
+                : {}),
+            };
+          }),
+        };
+      });
+    };
+    const onPageUpdated = (event: Event): void => {
+      const payload = (event as CustomEvent<{ pageId?: string; page?: { title?: string; icon?: string; cover?: string | null } }>).detail;
+      if (!payload?.pageId) return;
+      let matched = false;
+      setDetail((current) => {
+        if (!current) return current;
+        if (!current.rows.some((row) => row.pageId === payload.pageId)) return current;
+        matched = true;
+        const titleCol = current.database.columns.find((column) => column.id === 'title') ?? current.database.columns[0];
+        const nextPage = payload.page;
+        if (!nextPage) return current;
+        return {
+          ...current,
+          rows: current.rows.map((row) => {
+            if (row.pageId !== payload.pageId) return row;
+            return {
+              ...row,
+              ...(nextPage.icon !== undefined ? { icon: nextPage.icon || null } : {}),
+              ...(nextPage.cover !== undefined ? { cover: nextPage.cover } : {}),
+              ...(titleCol && nextPage.title !== undefined
+                ? { cells: { ...row.cells, [titleCol.id]: nextPage.title || 'Untitled' } }
+                : {}),
+            };
+          }),
+        };
+      });
+      if (matched) void load(true);
+    };
+    const onDbUpdated = (event: Event): void => {
+      const payload = (event as CustomEvent<{ databaseId?: string }>).detail;
+      if (payload?.databaseId === databaseId) void load(true);
+    };
+    const onPagesRemoved = (event: Event): void => {
+      const ids = (event as CustomEvent<{ pageIds?: string[] }>).detail?.pageIds;
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      const removed = new Set(ids);
+      let affected = false;
+      setDetail((current) => {
+        if (!current) return current;
+        if (!current.rows.some((row) => row.pageId && removed.has(row.pageId))) return current;
+        affected = true;
+        return { ...current, rows: current.rows.filter((row) => !row.pageId || !removed.has(row.pageId)) };
+      });
+      if (affected) void load(true);
+    };
+    window.addEventListener('al-dafter:page-title-live', onLiveTitle);
+    window.addEventListener('al-dafter:page-updated', onPageUpdated);
+    window.addEventListener('al-dafter:database-updated', onDbUpdated);
+    window.addEventListener('al-dafter:pages-removed', onPagesRemoved);
+    return () => {
+      window.removeEventListener('al-dafter:page-title-live', onLiveTitle);
+      window.removeEventListener('al-dafter:page-updated', onPageUpdated);
+      window.removeEventListener('al-dafter:database-updated', onDbUpdated);
+      window.removeEventListener('al-dafter:pages-removed', onPagesRemoved);
+    };
+  }, [databaseId, load]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       void api.changeVersion().then((version) => {
@@ -346,6 +426,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       }
       await load(true);
       await onChanged();
+      window.dispatchEvent(new CustomEvent('al-dafter:database-updated', { detail: { databaseId } }));
       return true;
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
@@ -363,6 +444,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const deleteBulkSelected = async (): Promise<void> => {
     const ids = [...bulkSelected];
     if (ids.length === 0) return;
+    const removedPageIds = (detail?.rows ?? [])
+      .filter((row) => ids.includes(row.id) && row.pageId)
+      .map((row) => row.pageId!);
+    if (removedPageIds.length > 0) {
+      window.dispatchEvent(new CustomEvent('al-dafter:pages-removed', { detail: { pageIds: removedPageIds } }));
+    }
     setBulkSelected(new Set());
     setBulkPropertyId('');
     setBulkValue('');
@@ -447,7 +534,36 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   /** Patch one saved view (active or not) and persist the view list. */
   const updateView = async (viewId: string, patch: Partial<SavedDatabaseView>): Promise<void> => {
     await flushPendingFilters();
-    const nextViews = viewsRef.current.map((view) => view.id === viewId ? { ...view, ...patch } : view);
+    const defaultLayoutNames: Record<DatabaseViewType, string> = {
+      table: 'Table', board: 'Board', gallery: 'Gallery', list: 'List', calendar: 'Calendar', timeline: 'Timeline', feed: 'Feed',
+    };
+    const defaultNameSet = new Set(Object.values(defaultLayoutNames));
+    let workingDatabase = detail?.database;
+    if ((patch.type === 'calendar' || patch.type === 'timeline') && workingDatabase && !workingDatabase.columns.some((column) => column.type === 'date')) {
+      const saved = await mutateColumns((columns) => [...columns, { id: 'date', name: 'Date', type: 'date', width: 160 }]);
+      if (saved) workingDatabase = (await api.databases.get(databaseId)).database;
+    }
+    const nextViews = viewsRef.current.map((view) => {
+      if (view.id !== viewId) return view;
+      const merged: SavedDatabaseView = { ...view, ...patch };
+      if (patch.type && patch.type !== view.type) {
+        if (!patch.name && defaultNameSet.has(view.name)) {
+          merged.name = defaultLayoutNames[patch.type];
+        }
+        if (patch.type === 'board' && !merged.config.groupBy && workingDatabase) {
+          const groupCandidate = workingDatabase.columns.find((column) => column.type === 'status')
+            ?? workingDatabase.columns.find((column) => column.type === 'select' || column.type === 'multiSelect');
+          if (groupCandidate) {
+            merged.config = { ...merged.config, groupBy: groupCandidate.id, boardColumns: groupCandidate.options ?? [] };
+          }
+        }
+        if ((patch.type === 'calendar' || patch.type === 'timeline') && !merged.config.dateColumnId && workingDatabase) {
+          const dateCol = workingDatabase.columns.find((column) => column.type === 'date');
+          if (dateCol) merged.config = { ...merged.config, dateColumnId: dateCol.id };
+        }
+      }
+      return merged;
+    });
     setViews(nextViews);
     viewsRef.current = nextViews;
     setViewMenuFor(null);
@@ -491,6 +607,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         await api.databases.updateColumns(databaseId, columns, latest.database.updatedAt);
         await load(true);
         await onChanged();
+        window.dispatchEvent(new CustomEvent('al-dafter:database-updated', { detail: { databaseId } }));
         return true;
       } catch (error) {
         onError(error instanceof Error ? error.message : String(error));
@@ -661,9 +778,15 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       // Deleting a parent deletes its sub-items too (help: "all of the sub-items
       // will be deleted as well"), then links/edges are pruned.
       const descendants = descendantIds(subitemLinks, rowId);
+      const removed = new Set([rowId, ...descendants]);
+      const removedPageIds = (detail?.rows ?? [])
+        .filter((row) => removed.has(row.id) && row.pageId)
+        .map((row) => row.pageId!);
+      if (removedPageIds.length > 0) {
+        window.dispatchEvent(new CustomEvent('al-dafter:pages-removed', { detail: { pageIds: removedPageIds } }));
+      }
       for (const id of descendants) await api.databaseRows.delete(id);
       await api.databaseRows.delete(rowId);
-      const removed = new Set([rowId, ...descendants]);
       const pruned = pruneSubitemState(subitemLinks, dependencyEdges, removed);
       const changed = Object.keys(pruned.links).length !== Object.keys(subitemLinks).length || pruned.edges.length !== dependencyEdges.length;
       if (changed) await persistDatabaseSettings({ subitemLinks: pruned.links, dependencyEdges: pruned.edges });
@@ -726,7 +849,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     }
     const currentViews = viewsRef.current;
     const count = currentViews.filter((item) => item.type === type).length + 1;
-    const baseName = type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : 'Table';
+    const baseName = type === 'board' ? 'Board' : type === 'gallery' ? 'Gallery' : type === 'list' ? 'List' : type === 'calendar' ? 'Calendar' : type === 'timeline' ? 'Timeline' : type === 'feed' ? 'Feed' : 'Table';
     // Group a new board by a real property that exists: status, then any select.
     const groupCandidate = workingDatabase.columns.find((column) => column.type === 'status')
       ?? workingDatabase.columns.find((column) => column.type === 'select' || column.type === 'multiSelect');
@@ -2256,6 +2379,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           cardActions={cardActions}
           cardPropertyPills={cardPropertyPills}
           openRow={openRow}
+          activePeekPageId={activePeekPageId}
           onCardContextMenu={(row, element) => { setCardMenuAnchor(element); setCardMenuRowId(row.id); }}
           onAddRow={addRow}
           onMoveRow={(row, columnId, value) => saveCell(row, columnId, value, row.revision)}
@@ -2280,128 +2404,159 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
       )}
 
       {viewType === 'gallery' && (
-        <div className={`gallery-view${config.cardSize ? ` gallery-size-${config.cardSize}` : ''}${config.cardPreview === 'none' ? ' no-preview' : ''}`}>
-          {rows.map((row) => {
-            const pillTypes = new Set(['status', 'select', 'multiSelect']);
-            const showPreview = config.cardPreview !== 'none';
-            // Notion: an explicit cover preview wins; otherwise the card shows a
-            // real snippet of the page body (never an empty stretched box).
-            const coverPreview = showPreview && config.cardPreview !== 'content' && Boolean(row.cover);
-            const previewLines = row.pageId ? galleryPreviews[row.pageId] ?? [] : [];
-            return (
-              <article
-                className="gallery-card"
-                data-row-id={row.id}
-                key={row.id}
-                onClick={(event) => {
-                  if ((event.target as HTMLElement).closest('input, select, button')) return;
-                  if (row.pageId) openRow(row);
-                }}
-                onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
-              >
-                {showPreview && (
-                  <div className="gallery-preview">
-                    {coverPreview ? (
-                      <AssetImage reference={row.cover!} alt="" loading="lazy" />
-                    ) : (
-                      <div className="gallery-preview-content" dir="auto" data-preview-lines={previewLines.length}>
-                        {previewLines.length > 0 ? previewLines.map((line, index) => (
-                          <div key={`${line.kind}-${index}`} className={`gallery-preview-line is-${line.kind}`}>{line.text}</div>
-                        )) : (
-                          <div className="gallery-preview-empty" aria-hidden="true"><FileText size={20} /></div>
-                        )}
-                      </div>
-                    )}
-                    {cardActions(row)}
-                  </div>
-                )}
-                <div className="gallery-card-body">
-                  <div className="gallery-card-title">
-                    {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={17} />}
-                    <span className="gallery-card-title-text">{titleColumn ? String(row.cells[titleColumn.id] ?? '') : 'Untitled'}</span>
-                  </div>
-                  <div className="gallery-properties">
-                    {cardPropertyPills(row, 4).map((pill) => (
-                      pillTypes.has(database.columns.find((column) => column.id === pill.id)?.type ?? '')
-                        ? <span key={pill.id} className={`gallery-badge${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
-                        : <span key={pill.id} className="gallery-prop">{pill.label}</span>
-                    ))}
-                  </div>
-                  {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
-                    <div className="card-subitems" aria-label="Sub-items">
-                      {childrenByParentRows.get(row.id)!.map((child) => (
-                        <button
-                          type="button" key={child.id} className="card-subitem"
-                          aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
-                          onClick={(event) => { event.stopPropagation(); openRow(child); }}
-                        ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
-                      ))}
-                    </div>
-                  ) : null}
+        <div className="gallery-groups-wrap">
+          {tableGroups.map((group) => (
+            <div key={group.key || '__all'} className="gallery-group-section">
+              {group.label && (
+                <div className="db-view-group-header">
+                  <strong>{group.label}</strong>
+                  <span className="db-view-group-count">{group.rows.length}</span>
                 </div>
-                {!showPreview && cardActions(row)}
-              </article>
-            );
-          })}
-          <button type="button" className="gallery-new-card" onClick={() => void addRow()}><Plus size={14} /><span>New page</span></button>
+              )}
+              <div className={`gallery-view${config.cardSize ? ` gallery-size-${config.cardSize}` : ''}${config.cardPreview === 'none' ? ' no-preview' : ''}`}>
+                {group.rows.map((row) => {
+                  const pillTypes = new Set(['status', 'select', 'multiSelect']);
+                  const showPreview = config.cardPreview !== 'none';
+                  const coverPreview = showPreview && config.cardPreview !== 'content' && Boolean(row.cover);
+                  const previewLines = row.pageId ? galleryPreviews[row.pageId] ?? [] : [];
+                  const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+                  return (
+                    <article
+                      className={`gallery-card${isPeekActive ? ' is-peek-active' : ''}`}
+                      data-row-id={row.id}
+                      key={row.id}
+                      onClick={(event) => {
+                        if ((event.target as HTMLElement).closest('input, select, button')) return;
+                        if (row.pageId) openRow(row);
+                      }}
+                      onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
+                    >
+                      {showPreview && (
+                        <div className="gallery-preview">
+                          {coverPreview ? (
+                            <AssetImage reference={row.cover!} alt="" loading="lazy" />
+                          ) : (
+                            <div className="gallery-preview-content" dir="auto" data-preview-lines={previewLines.length}>
+                              {previewLines.length > 0 ? previewLines.map((line, index) => (
+                                <div key={`${line.kind}-${index}`} className={`gallery-preview-line is-${line.kind}`}>{line.text}</div>
+                              )) : (
+                                <div className="gallery-preview-empty" aria-hidden="true"><FileText size={20} /></div>
+                              )}
+                            </div>
+                          )}
+                          {cardActions(row)}
+                        </div>
+                      )}
+                      <div className="gallery-card-body">
+                        <div className="gallery-card-title">
+                          {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={17} />}
+                          <span className="gallery-card-title-text">{titleColumn ? String(row.cells[titleColumn.id] ?? '') : 'Untitled'}</span>
+                        </div>
+                        <div className="gallery-properties">
+                          {cardPropertyPills(row, 4).map((pill) => (
+                            pillTypes.has(database.columns.find((column) => column.id === pill.id)?.type ?? '')
+                              ? <span key={pill.id} className={`gallery-badge${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
+                              : <span key={pill.id} className="gallery-prop">{pill.label}</span>
+                          ))}
+                        </div>
+                        {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
+                          <div className="card-subitems" aria-label="Sub-items">
+                            {childrenByParentRows.get(row.id)!.map((child) => (
+                              <button
+                                type="button" key={child.id} className="card-subitem"
+                                aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
+                                onClick={(event) => { event.stopPropagation(); openRow(child); }}
+                              ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                      {!showPreview && cardActions(row)}
+                    </article>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="gallery-new-card"
+                  onClick={() => void addRow(undefined, group.key && groupColumn ? { [groupColumn.id]: group.key } : undefined)}
+                ><Plus size={14} /><span>New page</span></button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
       {viewType === 'feed' && (
         <div className="feed-view">
-          {rows.map((row) => (
-            <article
-              key={row.id}
-              className="feed-card"
-              data-row-id={row.id}
-              style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
-              onClick={(event) => {
-                if ((event.target as HTMLElement).closest('input, select, button')) return;
-                openRow(row);
-              }}
-            >
-              <div className="feed-card-header">
-                <PageIcon name={row.icon ?? '📄'} size={26} />
-                <span className="feed-card-title">{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
-                {renderRowActions(row)}
-              </div>
-              {feedVisibleColumns.length > 0 ? (
-                <div className="feed-card-properties">
-                  {feedVisibleColumns.map((column) => {
-                    const value = String(row.cells[column.id] ?? '');
-                    if (!value) return null;
-                    return (
-                      <span key={column.id} className="feed-card-property">
-                        <span className="feed-card-property-name">{column.name}</span>
-                        <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} compact readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
-                      </span>
-                    );
-                  })}
+          {rows.map((row) => {
+            const previewLines = row.pageId ? galleryPreviews[row.pageId] ?? [] : [];
+            const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+            return (
+              <article
+                key={row.id}
+                className={`feed-card${isPeekActive ? ' is-peek-active' : ''}`}
+                data-row-id={row.id}
+                style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('input, select, button')) return;
+                  openRow(row);
+                }}
+              >
+                <div className="feed-card-header">
+                  {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={24} />}
+                  <span className="feed-card-title">{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
+                  {renderRowActions(row)}
                 </div>
-              ) : null}
-            </article>
-          ))}
+                {previewLines.length > 0 && (
+                  <div className="feed-card-snippet" dir="auto">
+                    {previewLines.slice(0, 3).map((line, index) => (
+                      <div key={`${line.kind}-${index}`} className={`feed-snippet-line is-${line.kind}`}>{line.text}</div>
+                    ))}
+                  </div>
+                )}
+                {feedVisibleColumns.length > 0 ? (
+                  <div className="feed-card-properties">
+                    {feedVisibleColumns.map((column) => {
+                      const value = String(row.cells[column.id] ?? '');
+                      if (!value) return null;
+                      return (
+                        <span key={column.id} className="feed-card-property">
+                          <span className="feed-card-property-name">{column.name}</span>
+                          <DatabaseCell column={column} value={row.cells[column.id] ?? ''} revision={row.revision} compact readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
           <button type="button" className="feed-new-card" onClick={() => void addRow()}><Plus size={14} /><span>New page</span></button>
         </div>
       )}
 
-      {viewType === 'list' && (
-        <div className="list-view">
-          {rows.map((row) => (
+      {viewType === 'list' && (() => {
+        const listVisibleColumns = tableColumns.filter((column) => column.id !== titleColumn?.id && !hiddenColumnIds.has(column.id)).slice(0, 4);
+        const renderListRow = (row: DatabaseRowRecord): React.ReactElement => {
+          const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+          return (
             <div
-              className={`list-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}`}
+              className={`list-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}${isPeekActive ? ' is-peek-active' : ''}`}
               key={row.id}
+              data-row-id={row.id}
               data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}
               style={{
                 ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}),
                 ...(subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
-                  ? { paddingLeft: `${12 + (subitemMeta.get(row.id)?.depth ?? 0) * 22}px` }
+                  ? { paddingInlineStart: `${12 + (subitemMeta.get(row.id)?.depth ?? 0) * 22}px` }
                   : {}),
               }}
               onClick={(event) => {
-              if ((event.target as HTMLElement).closest('input, select, button')) return;
-              openRow(row);
-            }}>
+                if ((event.target as HTMLElement).closest('input, select, button')) return;
+                openRow(row);
+              }}
+              onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
+            >
               <div className="list-row-title">
                 {subitems.enabled && subitems.showNestingToggle && subitemDisplayFor(subitems, viewType) === 'nested' && subitemMeta.get(row.id)?.hasChildren ? (
                   <button
@@ -2411,22 +2566,52 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
                   ><ChevronDown size={13} /></button>
                 ) : null}
-                {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={22} />}{renderTitle(row)}
+                {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={18} />}
+                {renderTitle(row)}
                 {showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
                   <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
                 ) : null}
               </div>
               <div className="list-row-properties">
-                {database.columns.filter((column) => column.id !== titleColumn?.id).slice(0, 3).map((column) => (
-                  <DatabaseCell key={column.id} column={column} value={row.cells[column.id] ?? ''} revision={row.revision} compact readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
-                ))}
+                {listVisibleColumns.map((column) => {
+                  const val = row.cells[column.id];
+                  const hasVal = val !== null && val !== undefined && val !== '' && !(column.type === 'checkbox' && val !== true);
+                  if (!hasVal && !READ_ONLY_PROPERTY_TYPES.has(column.type)) return null;
+                  return (
+                    <DatabaseCell key={column.id} column={column} value={val ?? ''} revision={row.revision} compact readOnlyValue={READ_ONLY_PROPERTY_TYPES.has(column.type) ? readOnlyCellValue(column, row) : undefined} onSave={(value, expectedRevision) => saveCell(row, column.id, value, expectedRevision)} />
+                  );
+                })}
               </div>
               {renderRowActions(row)}
             </div>
-          ))}
-          <button type="button" className="list-new-page" onClick={() => void addRow()}><Plus size={14} />New page</button>
-        </div>
-      )}
+          );
+        };
+        return (
+          <div className="list-view">
+            {tableGroups.map((group) => (
+              <div key={group.key || '__all'} className="list-group-section">
+                {group.label && (
+                  <div className="db-view-group-header">
+                    <strong>{group.label}</strong>
+                    <span className="db-view-group-count">{group.rows.length}</span>
+                  </div>
+                )}
+                {group.rows.map(renderListRow)}
+                {group.label && (
+                  <button
+                    type="button"
+                    className="list-new-page"
+                    onClick={() => void addRow(undefined, group.key && groupColumn ? { [groupColumn.id]: group.key } : undefined)}
+                  ><Plus size={14} />New page</button>
+                )}
+              </div>
+            ))}
+            {!(config.groupBy && groupColumn) && (
+              <button type="button" className="list-new-page" onClick={() => void addRow()}><Plus size={14} />New page</button>
+            )}
+          </div>
+        );
+      })()}
 
       {viewType === 'calendar' && (
         <div className="calendar-view">
@@ -2457,15 +2642,37 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     void addRow(undefined, { [calendarDateColumn.id]: key });
                   }}
                 >
-                  <span className="calendar-day-number">{day.getDate()}</span>
-                  {dayRows.map((row) => (
-                    <button type="button" className="calendar-event" key={row.id} style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined} onClick={() => openRow(row)}>
-                      <PageIcon name={row.icon ?? '📄'} size={14} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
-                      {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
-                        <span className="calendar-subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>+{subitemMeta.get(row.id)!.childIds.length}</span>
-                      ) : null}
-                    </button>
-                  ))}
+                  <div className="calendar-cell-top">
+                    <span className="calendar-day-number">{day.getDate()}</span>
+                    {calendarDateColumn && (
+                      <button
+                        type="button"
+                        className="calendar-cell-add"
+                        aria-label={`Add item on ${key}`}
+                        title="Add an item"
+                        onClick={(event) => { event.stopPropagation(); void addRow(undefined, { [calendarDateColumn.id]: key }); }}
+                      ><Plus size={12} /></button>
+                    )}
+                  </div>
+                  {dayRows.map((row) => {
+                    const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+                    return (
+                      <button
+                        type="button"
+                        className={`calendar-event${isPeekActive ? ' is-peek-active' : ''}`}
+                        data-row-id={row.id}
+                        key={row.id}
+                        style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
+                        onClick={() => openRow(row)}
+                      >
+                        {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={14} />}
+                        <span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
+                        {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
+                          <span className="calendar-subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>+{subitemMeta.get(row.id)!.childIds.length}</span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -2473,73 +2680,80 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {undatedRows.length > 0 && (
             <div className="calendar-undated">
               <strong>No date ({undatedRows.length})</strong>
-              {undatedRows.map((row) => <button type="button" key={row.id} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</button>)}
+              {undatedRows.map((row) => <button type="button" data-row-id={row.id} key={row.id} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</button>)}
             </div>
           )}
         </div>
       )}
 
-      {viewType === 'timeline' && (
-        <div className="timeline-view">
-          <div className="timeline-toolbar">
-            <div>
-              <button type="button" aria-label="Previous timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
-              <button type="button" onClick={() => { setTimelineAnchor(new Date()); timelineScrollToTodayTickRef.current += 1; setTimelineScrollTick(timelineScrollToTodayTickRef.current); }}>Today</button>
-              <button type="button" aria-label="Next timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
-              <strong>Month</strong>
-            </div>
-            <div>
-              <WorkspaceSelect aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
-                {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </WorkspaceSelect>
-              <WorkspaceSelect aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
-                <option value="">Same as start</option>
-                {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </WorkspaceSelect>
-              <button type="button" className={config.showTable ? 'is-active' : ''} onClick={() => updateConfig({ showTable: !config.showTable })}>Show table</button>
-            </div>
-          </div>
-          <div className="timeline-scroll" ref={timelineScrollRef}>
-            <div className="timeline-inner" style={{ width: 200 + timelineDays.length * 40 }}>
-              <div className="timeline-header">
-                <div className="timeline-corner">Name</div>
-                <div className="timeline-month-row" style={{ width: timelineDays.length * 40 }}>
-                  {timelineMonthGroups.map((month) => <div key={month.label} style={{ width: month.days * 40 }}>{month.label}</div>)}
-                </div>
-                <div className="timeline-day-row" style={{ width: timelineDays.length * 40 }}>
-                  {timelineDays.map((day) => <span key={dateKey(day)} className={day.getDay() === 0 || day.getDay() === 6 ? 'is-weekend' : ''}>{day.getDate()}</span>)}
-                </div>
+      {viewType === 'timeline' && (() => {
+        const showTimelineTable = config.showTable !== false;
+        return (
+          <div className={`timeline-view${showTimelineTable ? '' : ' is-table-hidden'}`}>
+            <div className="timeline-toolbar">
+              <div>
+                <button type="button" aria-label="Previous timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() - 1, 1))}>‹</button>
+                <button type="button" onClick={() => { setTimelineAnchor(new Date()); timelineScrollToTodayTickRef.current += 1; setTimelineScrollTick(timelineScrollToTodayTickRef.current); }}>Today</button>
+                <button type="button" aria-label="Next timeline month" onClick={() => setTimelineAnchor((date) => new Date(date.getFullYear(), date.getMonth() + 1, 1))}>›</button>
+                <strong>Month</strong>
               </div>
-              {rows.map((row) => {
-                const range = timelineDateColumn ? dateRange(row.cells[timelineDateColumn.id]) : null;
-                const endRange = timelineEndColumn ? dateRange(row.cells[timelineEndColumn.id]) : null;
-                const start = range?.start ?? timelineStart.getTime();
-                const end = endRange?.end ?? range?.end ?? start;
-                const startIndex = Math.max(0, Math.min(timelineDays.length - 1, Math.floor((start - timelineStart.getTime()) / 86_400_000)));
-                const endIndex = Math.max(startIndex, Math.min(timelineDays.length - 1, Math.floor((end - timelineStart.getTime()) / 86_400_000)));
-                return (
-                  <div className={`timeline-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}`} key={row.id} data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}>
-                    <button
-                      type="button" className="timeline-row-title"
-                      style={subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
-                        ? { marginLeft: `${(subitemMeta.get(row.id)?.depth ?? 0) * 18}px` }
-                        : undefined}
-                      onClick={() => openRow(row)}
-                    ><PageIcon name={row.icon ?? '📄'} size={15} /><span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span></button>
-                    <div className="timeline-track" style={{ width: timelineDays.length * 40 }}>
-                      {timelineTodayIndex >= 0 && <span className="timeline-today" style={{ left: timelineTodayIndex * 40 }} />}
-                      {range && <button type="button" className="timeline-bar" style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40, ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}) }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
-                    </div>
-                  </div>
-                );
-              })}
+              <div>
+                <WorkspaceSelect aria-label="Timeline start date" value={timelineDateColumn?.id ?? ''} onChange={(event) => updateConfig({ dateColumnId: event.target.value })}>
+                  {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                </WorkspaceSelect>
+                <WorkspaceSelect aria-label="Timeline end date" value={timelineEndColumn?.id ?? ''} onChange={(event) => updateConfig({ endDateColumnId: event.target.value || undefined })}>
+                  <option value="">Same as start</option>
+                  {database.columns.filter((column) => column.type === 'date').map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                </WorkspaceSelect>
+                <button type="button" className={showTimelineTable ? 'is-active' : ''} onClick={() => updateConfig({ showTable: !showTimelineTable })}>Show table</button>
+              </div>
             </div>
+            <div className="timeline-scroll" ref={timelineScrollRef}>
+              <div className="timeline-inner" style={{ width: (showTimelineTable ? 200 : 0) + timelineDays.length * 40 }}>
+                <div className="timeline-header">
+                  {showTimelineTable && <div className="timeline-corner">Name</div>}
+                  <div className="timeline-month-row" style={{ width: timelineDays.length * 40 }}>
+                    {timelineMonthGroups.map((month) => <div key={month.label} style={{ width: month.days * 40 }}>{month.label}</div>)}
+                  </div>
+                  <div className="timeline-day-row" style={{ width: timelineDays.length * 40 }}>
+                    {timelineDays.map((day) => <span key={dateKey(day)} className={day.getDay() === 0 || day.getDay() === 6 ? 'is-weekend' : ''}>{day.getDate()}</span>)}
+                  </div>
+                </div>
+                {rows.map((row) => {
+                  const range = timelineDateColumn ? dateRange(row.cells[timelineDateColumn.id]) : null;
+                  const endRange = timelineEndColumn ? dateRange(row.cells[timelineEndColumn.id]) : null;
+                  const start = range?.start ?? timelineStart.getTime();
+                  const end = endRange?.end ?? range?.end ?? start;
+                  const startIndex = Math.max(0, Math.min(timelineDays.length - 1, Math.floor((start - timelineStart.getTime()) / 86_400_000)));
+                  const endIndex = Math.max(startIndex, Math.min(timelineDays.length - 1, Math.floor((end - timelineStart.getTime()) / 86_400_000)));
+                  const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+                  return (
+                    <div className={`timeline-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}${isPeekActive ? ' is-peek-active' : ''}`} key={row.id} data-row-id={row.id} data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}>
+                      {showTimelineTable && (
+                        <button
+                          type="button" className="timeline-row-title"
+                          style={subitems.enabled && subitemDisplayFor(subitems, viewType) === 'nested' && (subitemMeta.get(row.id)?.depth ?? 0) > 0
+                            ? { paddingInlineStart: `${10 + (subitemMeta.get(row.id)?.depth ?? 0) * 18}px` }
+                            : undefined}
+                          onClick={() => openRow(row)}
+                        >{config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={15} />}<span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span></button>
+                      )}
+                      <div className="timeline-track" style={{ width: timelineDays.length * 40 }}>
+                        {timelineTodayIndex >= 0 && <span className="timeline-today" style={{ left: timelineTodayIndex * 40 }} />}
+                        {range && <button type="button" className={`timeline-bar${isPeekActive ? ' is-peek-active' : ''}`} style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40, ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}) }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <button type="button" className="list-new-page timeline-new-page" onClick={() => void addRow(undefined, timelineDateColumn ? { [timelineDateColumn.id]: dateKey(new Date()) } : undefined)}><Plus size={14} />New page</button>
+            {rows.some((row) => !timelineDateColumn || !row.cells[timelineDateColumn.id]) && (
+              <div className="timeline-undated"><strong>No date</strong>{rows.filter((row) => !timelineDateColumn || !row.cells[timelineDateColumn.id]).map((row) => <button type="button" data-row-id={row.id} key={row.id} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</button>)}</div>
+            )}
           </div>
-          {rows.some((row) => !timelineDateColumn || !row.cells[timelineDateColumn.id]) && (
-            <div className="timeline-undated"><strong>No date</strong>{rows.filter((row) => !timelineDateColumn || !row.cells[timelineDateColumn.id]).map((row) => <button type="button" key={row.id} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</button>)}</div>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {viewType === 'table' && (
         <DatabaseTableView

@@ -67,6 +67,7 @@ interface InlineStyle {
   underline?: boolean;
   strike?: boolean;
   code?: boolean;
+  textColor?: string;
   backgroundColor?: string;
 }
 
@@ -575,16 +576,17 @@ export function parseMarkdownInline(
       }
     }
 
-    // Autolink <https://...>
+    // Autolink <https://...> and inline HTML formatting tags via sticky /y regexes (O(1), zero text.slice(i) copies).
     if (ch === '<') {
-      const autoMatch = /^<(https?:\/\/[^\s<>]+)>/.exec(text.slice(i));
+      RE_INLINE_AUTOLINK.lastIndex = i;
+      const autoMatch = RE_INLINE_AUTOLINK.exec(text);
       if (autoMatch?.[1]) {
         out.push({ type: 'link', href: autoMatch[1], content: [{ type: 'text', text: autoMatch[1], styles: {} }] });
         i += autoMatch[0].length;
         continue;
       }
-      // Simple inline HTML formatting tags: <u>, <mark>, <strong>, <b>, <em>, <i>, <s>, <del>, <code>, <a href="...">
-      const tagMatch = /^<(u|mark|strong|b|em|i|s|del|code|sub|sup)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(text.slice(i));
+      RE_INLINE_TAG.lastIndex = i;
+      const tagMatch = RE_INLINE_TAG.exec(text);
       if (tagMatch) {
         const tag = tagMatch[1]!.toLowerCase();
         const inner = tagMatch[2] ?? '';
@@ -595,11 +597,12 @@ export function parseMarkdownInline(
                 : tag === 's' || tag === 'del' ? { strike: true }
                   : tag === 'code' ? { code: true }
                     : {};
-        out.push(...parseMarkdownInline(inner, pageLookup, { ...styles, ...delta }));
+        out.push(...parseMarkdownInline(inner, pageLookup, { ...styles, ...delta }, options));
         i += tagMatch[0].length;
         continue;
       }
-      const aMatch = /^<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i.exec(text.slice(i));
+      RE_INLINE_ANCHOR.lastIndex = i;
+      const aMatch = RE_INLINE_ANCHOR.exec(text);
       if (aMatch) {
         const href = safeHref(aMatch[1] ?? '');
         const label = decodeBasicEntities((aMatch[2] ?? '').replace(/<[^>]+>/g, ''));
@@ -611,10 +614,10 @@ export function parseMarkdownInline(
         i += aMatch[0].length;
         continue;
       }
-      // Strip benign inline span/font wrappers keeping inner text
-      const spanMatch = /^<(?:span|font)\b[^>]*>([\s\S]*?)<\/(?:span|font)>/i.exec(text.slice(i));
+      RE_INLINE_SPAN.lastIndex = i;
+      const spanMatch = RE_INLINE_SPAN.exec(text);
       if (spanMatch) {
-        out.push(...parseMarkdownInline(spanMatch[1] ?? '', pageLookup, styles));
+        out.push(...parseMarkdownInline(spanMatch[1] ?? '', pageLookup, styles, options));
         i += spanMatch[0].length;
         continue;
       }
@@ -1260,7 +1263,7 @@ export function parseRichMarkdownToBlocks(
     if (h1Text) derivedTitle = h1Text.slice(0, 500);
   }
 
-  return { title: derivedTitle, blocks, hadFrontmatter, frontmatter };
+  return { title: derivedTitle, blocks: sanitizePasteBlocks(blocks), hadFrontmatter, frontmatter };
 }
 
 interface NumberedImportBlock {
@@ -1481,11 +1484,22 @@ function parseDomListItems(listEl: Element, kind: 'bulletListItem' | 'numberedLi
 }
 
 function parseDomTable(tableEl: Element): ParsedPasteBlock | null {
-  const rowEls = Array.from(tableEl.querySelectorAll('tr'));
-  if (rowEls.length === 0) return null;
-  const maxCols = rowEls.reduce((max, row) => Math.max(max, row.querySelectorAll(':scope > th, :scope > td').length), 0);
+  // Collect only rows owned directly by this table (never rows inside nested sub-tables).
+  const rowEls: Element[] = [];
+  for (const child of Array.from(tableEl.children)) {
+    const cTag = child.tagName.toLowerCase();
+    if (cTag === 'tr') rowEls.push(child);
+    else if (cTag === 'thead' || cTag === 'tbody' || cTag === 'tfoot') {
+      for (const tr of Array.from(child.children)) {
+        if (tr.tagName.toLowerCase() === 'tr') rowEls.push(tr);
+      }
+    }
+  }
+  const clampedRows = rowEls.slice(0, 500);
+  if (clampedRows.length === 0) return null;
+  const maxCols = Math.min(50, clampedRows.reduce((max, row) => Math.max(max, row.querySelectorAll(':scope > th, :scope > td').length), 0));
   if (maxCols === 0) return null;
-  const rows = rowEls.map((rowEl) => {
+  const rows = clampedRows.map((rowEl) => {
     const cellEls = Array.from(rowEl.querySelectorAll(':scope > th, :scope > td'));
     const cells = Array.from({ length: maxCols }, (_, idx) => {
       const cellEl = cellEls[idx];
@@ -1651,8 +1665,178 @@ export function parseRichHtmlToBlocks(htmlText: string): RichMarkdownParseResult
         .trim();
       if (h1Text) derivedTitle = h1Text.slice(0, 500);
     }
-    return { ...empty, title: derivedTitle, blocks };
+    return { ...empty, title: derivedTitle, blocks: sanitizePasteBlocks(blocks) };
   } catch {
     return empty;
   }
+}
+
+const RE_INLINE_AUTOLINK = /<(https?:\/\/[^\s<>]+)>/y;
+const RE_INLINE_TAG = /<(u|mark|strong|b|em|i|s|del|code|sub|sup)\b[^>]*>([\s\S]*?)<\/\1>/iy;
+const RE_INLINE_ANCHOR = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/iy;
+const RE_INLINE_SPAN = /<(?:span|font)\b[^>]*>([\s\S]*?)<\/(?:span|font)>/iy;
+
+const ALLOWED_PASTE_BLOCK_TYPES = new Set([
+  'paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'checkListItem',
+  'toggle', 'quote', 'callout', 'codeBlock', 'divider', 'image', 'video', 'audio',
+  'file', 'bookmark', 'embed', 'equation', 'mermaid', 'html', 'table', 'toc',
+  'breadcrumb', 'tabs', 'whiteboard', 'textTable', 'syncedBlock', 'inlinePage',
+]);
+const LEAF_ONLY_PASTE_BLOCK_TYPES = new Set([
+  'divider', 'image', 'video', 'audio', 'file', 'bookmark', 'embed', 'equation',
+  'mermaid', 'html', 'table', 'toc', 'breadcrumb', 'tabs', 'whiteboard', 'textTable',
+  'inlinePage', 'codeBlock',
+]);
+const ALLOWED_INLINE_STYLE_KEYS = new Set(['bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'backgroundColor']);
+const MAX_PASTE_NESTING_DEPTH = 5;
+
+function sanitizeInlineStyleObj(raw: unknown): InlineStyle {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean: InlineStyle = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!ALLOWED_INLINE_STYLE_KEYS.has(k)) continue;
+    if ((k === 'textColor' || k === 'backgroundColor') && typeof v === 'string' && v) {
+      clean[k] = v;
+    } else if (v === true) {
+      (clean as Record<string, unknown>)[k] = true;
+    }
+  }
+  return clean;
+}
+
+function sanitizeInlineArray(raw: unknown): InlineNode[] {
+  if (!Array.isArray(raw)) return [];
+  const clean: InlineNode[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const node = item as Record<string, unknown>;
+    if (node.type === 'text') {
+      const text = typeof node.text === 'string' ? node.text : '';
+      if (!text) continue;
+      clean.push({ type: 'text', text, styles: sanitizeInlineStyleObj(node.styles) });
+      continue;
+    }
+    if (node.type === 'link') {
+      const href = typeof node.href === 'string' ? safeHref(node.href) : null;
+      const inner = sanitizeInlineArray(node.content).filter((child) => child.type === 'text');
+      if (href && inner.length > 0) {
+        clean.push({ type: 'link', href, content: inner });
+      } else if (inner.length > 0) {
+        clean.push(...inner);
+      } else if (href) {
+        clean.push({ type: 'link', href, content: [{ type: 'text', text: href, styles: {} }] });
+      }
+      continue;
+    }
+    if (node.type === 'pageLink' || node.type === 'mention' || node.type === 'inlineEquation') {
+      if (node.props && typeof node.props === 'object') {
+        clean.push({ type: node.type, props: { ...(node.props as Record<string, unknown>) } });
+      }
+    }
+  }
+  return clean;
+}
+
+function sanitizeTableContent(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as { type?: unknown; rows?: unknown };
+  if (obj.type !== 'tableContent' || !Array.isArray(obj.rows) || obj.rows.length === 0) return null;
+  const sourceRows = obj.rows.slice(0, 500) as Array<{ cells?: unknown }>;
+  const colCount = Math.min(
+    50,
+    sourceRows.reduce((max, row) => Math.max(max, Array.isArray(row?.cells) ? row.cells.length : 0), 0),
+  );
+  if (colCount === 0) return null;
+  const rows = sourceRows.map((row) => {
+    const rawCells = Array.isArray(row?.cells) ? row.cells : [];
+    const cells = Array.from({ length: colCount }, (_, idx) => {
+      const rawCell = rawCells[idx] as { content?: unknown; props?: Record<string, unknown> } | unknown[] | undefined;
+      const content = Array.isArray(rawCell)
+        ? sanitizeInlineArray(rawCell)
+        : sanitizeInlineArray(rawCell && typeof rawCell === 'object' ? rawCell.content : []);
+      const props = rawCell && typeof rawCell === 'object' && !Array.isArray(rawCell) && rawCell.props && typeof rawCell.props === 'object'
+        ? {
+          textColor: typeof rawCell.props.textColor === 'string' ? rawCell.props.textColor : 'default',
+          backgroundColor: typeof rawCell.props.backgroundColor === 'string' ? rawCell.props.backgroundColor : 'default',
+          textAlignment: typeof rawCell.props.textAlignment === 'string' ? rawCell.props.textAlignment : 'left',
+        }
+        : { textColor: 'default', backgroundColor: 'default', textAlignment: 'left' };
+      return { type: 'tableCell', content, props };
+    });
+    return { cells };
+  });
+  return { type: 'tableContent', rows };
+}
+
+/**
+ * Guarantee every parsed paste block conforms strictly to BlockNote's alDafterSchema
+ * so a single malformed block inside a 500+ block Obsidian or Notion paste can never
+ * throw and drop the entire clipboard payload.
+ */
+export function sanitizePasteBlocks(blocks: ParsedPasteBlock[], depth = 0): ParsedPasteBlock[] {
+  const out: ParsedPasteBlock[] = [];
+  for (const raw of blocks) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rawType = typeof raw.type === 'string' && ALLOWED_PASTE_BLOCK_TYPES.has(raw.type)
+      ? raw.type
+      : 'paragraph';
+    const rawChildren = Array.isArray(raw.children) ? raw.children : [];
+    const sanitizedChildren = rawChildren.length > 0 ? sanitizePasteBlocks(rawChildren, depth + 1) : [];
+
+    const block: ParsedPasteBlock = { type: rawType };
+    const props = raw.props && typeof raw.props === 'object' ? { ...raw.props } : undefined;
+
+    if (rawType === 'table') {
+      const tableContent = sanitizeTableContent(raw.content);
+      if (!tableContent) {
+        if (sanitizedChildren.length > 0) out.push(...sanitizedChildren);
+        continue;
+      }
+      block.content = tableContent;
+    } else if (rawType === 'divider' || rawType === 'toc' || rawType === 'breadcrumb') {
+      if (props) block.props = props;
+    } else if (rawType === 'image' || rawType === 'video' || rawType === 'audio' || rawType === 'file' || rawType === 'bookmark' || rawType === 'embed') {
+      if (props) block.props = props;
+    } else if (rawType === 'equation' || rawType === 'mermaid' || rawType === 'html' || rawType === 'tabs' || rawType === 'whiteboard' || rawType === 'textTable' || rawType === 'inlinePage') {
+      if (props) block.props = props;
+    } else if (rawType === 'codeBlock') {
+      const lang = typeof props?.language === 'string' ? safeCodeLanguage(props.language) : 'text';
+      block.props = { ...(props ?? {}), language: lang };
+      if (typeof raw.content === 'string') {
+        block.content = raw.content;
+      } else {
+        block.content = sanitizeInlineArray(raw.content).filter((n) => n.type === 'text');
+      }
+    } else if (rawType === 'heading') {
+      const rawLevel = Number(props?.level ?? 1);
+      const level = Number.isFinite(rawLevel) ? Math.min(4, Math.max(1, Math.round(rawLevel))) : 1;
+      block.props = { ...(props ?? {}), level };
+      block.content = sanitizeInlineArray(raw.content);
+    } else if (rawType === 'checkListItem') {
+      block.props = { ...(props ?? {}), checked: Boolean(props?.checked) };
+      block.content = sanitizeInlineArray(raw.content);
+    } else if (rawType === 'callout') {
+      block.props = {
+        ...(props ?? {}),
+        icon: safeCalloutIcon(typeof props?.icon === 'string' ? props.icon : '💡'),
+        color: typeof props?.color === 'string' && props.color ? props.color : 'gray',
+      };
+      block.content = sanitizeInlineArray(raw.content);
+    } else {
+      if (props) block.props = props;
+      block.content = sanitizeInlineArray(raw.content);
+    }
+
+    if (sanitizedChildren.length > 0) {
+      if (LEAF_ONLY_PASTE_BLOCK_TYPES.has(rawType) || depth >= MAX_PASTE_NESTING_DEPTH) {
+        out.push(block, ...sanitizedChildren);
+      } else {
+        block.children = sanitizedChildren;
+        out.push(block);
+      }
+    } else {
+      out.push(block);
+    }
+  }
+  return out;
 }
