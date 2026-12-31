@@ -161,6 +161,8 @@ test('v0.28.0: marquee scroll selection, inline subpage drop into database, link
     await expect(page.locator('.editor-title')).toHaveValue('Links & Sheets Page');
     const linkEl = page.locator('.bn-editor a[href="https://example.org/course"]').first();
     await expect(linkEl).toBeVisible();
+    // Park pointer away from the link so step 2's dragTo cursor never leaves linkEl in :hover state.
+    await page.mouse.move(4, 4);
     const beforeColor = await linkEl.evaluate((el) => getComputedStyle(el).color);
 
     const selectLinkText = async (): Promise<void> => {
@@ -204,6 +206,7 @@ test('v0.28.0: marquee scroll selection, inline subpage drop into database, link
     await expect(colorTrigger).toBeVisible({ timeout: 5000 });
     await colorTrigger.click();
     await page.getByRole('menuitem', { name: /Auto/i }).first().click();
+    await page.mouse.move(4, 4);
     await expect.poll(readLinkColor).toBe(beforeColor);
     await page.evaluate(() => { document.dispatchEvent(new Event('al-dafter:flush-blocks')); });
     await page.waitForTimeout(350);
@@ -211,6 +214,7 @@ test('v0.28.0: marquee scroll selection, inline subpage drop into database, link
     await page.waitForSelector('.app-shell');
     await page.evaluate((id) => { window.location.hash = `#page=${id}`; }, seeded.richPageId);
     await expect(linkEl).toBeVisible();
+    await page.mouse.move(4, 4);
     expect(await readLinkColor()).toBe(beforeColor);
 
     // --- 4) EX Table sheet tab drag-and-drop reorder persists and preserves cross-sheet formulas ---
