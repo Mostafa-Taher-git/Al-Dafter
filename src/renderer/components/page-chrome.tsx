@@ -118,6 +118,7 @@ export interface EditorProps {
   /** Duplicate a page without navigating to it (page-block menu). */
   onDuplicatePage?: (id: string) => Promise<string | null>;
   onError: (message: string) => void;
+  onNotice?: (message: string) => void;
   onDatabaseChanged: () => Promise<void>;
   onCustomizeLayout?: (anchor: { left: number; top: number }) => void;
   onImport?: () => void;
@@ -141,6 +142,7 @@ export function Backlinks({ pageId, revision, mode = 'popover', onOpenPage, onEr
   mode?: 'popover' | 'expanded';
   onOpenPage: (id: string) => void;
   onError: (message: string) => void;
+  onNotice?: (message: string) => void;
   isPageLocked?: (pageId: string) => boolean;
 }): React.ReactElement | null {
   const [links, setLinks] = useState<BacklinkRecord[]>([]);

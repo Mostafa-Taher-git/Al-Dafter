@@ -99,7 +99,7 @@ function GetStartedBar({ items }: { items: GetStartedItem[] }): React.ReactEleme
 export function Editor({
   detail, pages, profileName, database, saving, focusTitle, focusBlockId, onFocused, onDirtyChange,
   onTitleSave, onCoverSave, onInsert, onInsertBatch, onInsertBlocks, onCreateChildPage, onCreateDatabase,
-  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, activePeekPageId, onError, onDatabaseChanged,
+  onSaveBlock, onRecordEdit, onMoveBlock, onDeleteBlock, onDuplicateBlock, commentsRequest, onConsumeCommentsRequest, onCommentCountChange, onOpenPage, onOpenDatabase, onOpenPeek, activePeekPageId, onError, onNotice, onDatabaseChanged,
   onCustomizeLayout, onImport, onPageDrop, onRefreshPages, onDuplicatePage, isPageLocked, onRequireUnlockPage,
 }: EditorProps): React.ReactElement {
   const layout = detail.page.layout ?? defaultPageLayout();
@@ -265,8 +265,22 @@ export function Editor({
     void onTitleSave(title.trim() || 'Untitled', '').catch((error) => onError(error instanceof Error ? error.message : String(error)));
   };
 
+  // Starter reference pages (`Studue Web`, `Notes & drafts`, `Graphic Design`) seed an
+  // intro paragraph that duplicates `databaseDescription(database)`. Only suppress those
+  // exact seeded intro blocks — NEVER hide user-authored blocks above/below a database!
+  const SEEDED_DB_INTRO_TEXTS = new Set([
+    'Click into a course card to view lecture notes, homework, and course details. Use the New button when you need to add new courses to your semester.',
+    'Click through the different database tabs to see other views.',
+    'Design queue',
+    'Current experiments and the weekly routine behind them.',
+  ]);
   const sourceBlocks = database
-    ? detail.blocks.filter((block, index) => !(index < 2 && (block.kind === 'paragraph' || (index === 0 && block.kind === 'heading2'))))
+    ? detail.blocks.filter((block, index) => {
+      if (index >= 2) return true;
+      if (block.kind !== 'paragraph' && !(index === 0 && block.kind === 'heading2')) return true;
+      const text = plainText(block.content);
+      return !(text && SEEDED_DB_INTRO_TEXTS.has(text));
+    })
     : detail.blocks;
   // Customize layout → Subpages: Off hides inline subpage blocks (the sidebar tree remains intact).
   const visibleBlocks = layout.subpages === 'off' ? sourceBlocks.filter((block) => block.kind !== 'page') : sourceBlocks;
@@ -849,6 +863,7 @@ export function Editor({
               onComment={focusComments}
               profileName={profileName}
               onError={onError}
+              onNotice={onNotice}
               onPageDrop={onPageDrop}
               isPageLocked={isPageLocked}
               onRequireUnlockPage={onRequireUnlockPage}
@@ -860,16 +875,8 @@ export function Editor({
             <DatabaseView key={database.id} databaseId={database.id} embedded onError={onError} onChanged={onDatabaseChanged} onOpenPage={onOpenPage} onOpenDatabase={onOpenDatabase} onOpenPeek={onOpenPeek} activePeekPageId={activePeekPageId} profileName={profileName} isPageLocked={isPageLocked} onRequireUnlockPage={onRequireUnlockPage}
               layoutConfig={{ mode: databaseLayout.propertiesMode, properties: databaseLayout.properties, propertyIcons: databaseLayout.propertyIcons, templates: databaseLayout.databaseTemplates }}
               onAddBlockBelow={async () => {
-                // Database hosts filter the first two paragraph blocks out of the
-                // editor (title scaffolding), so on a near-empty host insert enough
-                // paragraphs for the last one to sit at a visible index.
-                const total = detail.blocks.length;
-                const inserts = total >= 3 ? 1 : 3 - total;
-                let anchor = detail.blocks[total - 1]?.id ?? null;
-                for (let index = 0; index < inserts; index += 1) {
-                  await onInsert(anchor, 'paragraph');
-                  anchor = null;
-                }
+                const anchor = detail.blocks[detail.blocks.length - 1]?.id ?? null;
+                await onInsert(anchor, 'paragraph');
                 // The new block mounts asynchronously (vault -> page refresh -> editor
                 // reconcile), so retry focusing the document end until the caret lands.
                 for (let attempt = 0; attempt < 50; attempt += 1) {

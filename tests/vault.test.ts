@@ -565,6 +565,10 @@ describe('Vault', () => {
     expect(callout?.data.icon).toBe('⚠️');
     expect(code?.data).toMatchObject({ language: 'JavaScript', wrap: true });
     expect(image?.data).toMatchObject({ align: 'right', width: 50, alt: 'A test image', mask: 'circle' });
+    const [pixelImage] = vault.insertBlocks(page.page.id, [
+      { kind: 'image', data: { url: 'data:image/png;base64,AA==', width: 640 } },
+    ]);
+    expect(pixelImage?.data.width).toBe(640);
   });
 
   it('propagates synced-block edits across pages and makes references independent when the source is deleted', () => {

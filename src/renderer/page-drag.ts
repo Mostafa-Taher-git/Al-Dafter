@@ -14,11 +14,19 @@ export interface PageDragPayload {
 
 let activePageDrag: PageDragPayload | null = null;
 
-export function startPageDrag(event: React.DragEvent, payload: PageDragPayload): void {
+export function startPageDrag(
+  event: React.DragEvent | DragEvent,
+  payload: PageDragPayload,
+  options?: { skipPlainText?: boolean },
+): void {
   activePageDrag = payload;
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData(PAGE_DRAG_MIME, JSON.stringify(payload));
-  event.dataTransfer.setData('text/plain', payload.pageId);
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    try { event.dataTransfer.setData(PAGE_DRAG_MIME, JSON.stringify(payload)); } catch { /* ignore */ }
+    if (!options?.skipPlainText) {
+      try { event.dataTransfer.setData('text/plain', payload.pageId); } catch { /* ignore */ }
+    }
+  }
 }
 
 export function endPageDrag(): void {

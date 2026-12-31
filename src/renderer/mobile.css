@@ -672,3 +672,72 @@ html[data-mobile='true'] .peek-parent-menu.is-mobile-sheet .peek-parent-caret {
   height: 38px;
   flex-basis: 34px;
 }
+
+/* Mobile Image Block touch ergonomics */
+html[data-mobile='true'] .image-block-frame {
+  max-width: 100%;
+}
+/* Never reveal hover-triggered controls before tap selection on touch devices */
+html[data-mobile='true'] .image-block-frame:hover .image-resize-handle,
+html[data-mobile='true'] .image-block-frame:focus-within .image-resize-handle {
+  opacity: 0;
+}
+html[data-mobile='true'] .image-block-root.is-selected .image-resize-handle,
+html[data-mobile='true'] .image-block-root.is-resizing .image-resize-handle {
+  opacity: 1;
+}
+html[data-mobile='true'] .image-block-toolbar.is-mobile-above {
+  position: static;
+  inset: auto;
+  margin-bottom: 8px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  gap: 2px;
+  padding: 4px;
+  opacity: 1;
+  pointer-events: auto;
+}
+html[data-mobile='true'] .image-block-tool {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+}
+html[data-mobile='true'] .image-block-popover.is-mobile-sheet {
+  width: min(100vw - 16px, 560px);
+  padding: 12px;
+}
+html[data-mobile='true'] .image-popover-item {
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 14.5px;
+}
+html[data-mobile='true'] .image-replace-upload,
+html[data-mobile='true'] .image-replace-link input,
+html[data-mobile='true'] .image-replace-link button {
+  min-height: 44px;
+  height: 44px;
+  font-size: 14px;
+}
+html[data-mobile='true'] .image-block-caption-input {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 14.5px;
+}
+html[data-mobile='true'] .image-resize-handle.is-corner {
+  width: 20px;
+  height: 20px;
+}
+html[data-mobile='true'] .image-resize-handle.is-nw { top: -8px; left: -8px; }
+html[data-mobile='true'] .image-resize-handle.is-ne { top: -8px; right: -8px; }
+html[data-mobile='true'] .image-resize-handle.is-sw { bottom: -8px; left: -8px; }
+html[data-mobile='true'] .image-resize-handle.is-se { bottom: -8px; right: -8px; }
+html[data-mobile='true'] .image-fullscreen-actions {
+  top: max(14px, env(safe-area-inset-top));
+  inset-inline-end: 12px;
+}
+html[data-mobile='true'] .image-fullscreen-btn,
+html[data-mobile='true'] .image-fullscreen-close-btn {
+  min-height: 44px;
+}

@@ -10,6 +10,7 @@ import { dateReminderSpec, inlineEquationSpec, inlineIconSpec, mentionSpec, page
 import { whiteboardSpec } from './WhiteboardBlock.js';
 import { codeBlockSpec } from './code-block.js';
 import { documentFileSpec } from './DocumentFileBlock.js';
+import { imageBlockSpec } from './ImageBlock.js';
 
 /**
  * AL-Dafter's clean-slate BlockNote schema.
@@ -23,6 +24,7 @@ import { documentFileSpec } from './DocumentFileBlock.js';
 export const alDafterSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    image: imageBlockSpec,
     file: documentFileSpec,
     codeBlock: codeBlockSpec,
     whiteboard: whiteboardSpec,

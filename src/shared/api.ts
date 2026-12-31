@@ -58,6 +58,7 @@ export interface ALDafterApi {
     hideToTray(): Promise<void>;
     quit(): Promise<void>;
     editAction(action: 'cut' | 'copy' | 'paste' | 'pastePlain' | 'selectAll'): Promise<void>;
+    copyImage?(pngBytes: Uint8Array): Promise<boolean>;
     showNotification?(input: { title: string; body?: string; silent?: boolean; eventId?: string }): Promise<boolean>;
     onNotificationClick?(listener: (eventId?: string) => void): () => void;
     pickImportFolder?(): Promise<{ folderName: string; files: Array<{ path: string; data: Uint8Array }> } | null>;

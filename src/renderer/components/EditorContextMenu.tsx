@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { isMobilePlatform } from '../viewport';
 import { getBlockDirectionMode, type TextDirection } from './editor/bidi.js';
+import { copyImageToClipboard, downloadMediaAsset } from './editor/image-actions.js';
 
 interface ContextMenuState {
   x: number;
@@ -11,6 +12,7 @@ interface ContextMenuState {
   hasSelection: boolean;
   selectedText: string;
   linkHref: string | null;
+  imageTarget: { rawUrl: string; name: string; element: HTMLImageElement } | null;
   targetInput: HTMLInputElement | HTMLTextAreaElement | null;
   targetEditor: HTMLElement | null;
   savedRange: Range | null;
@@ -105,12 +107,19 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
         ?? '';
       const linkHref = /^(https?:|mailto:)/i.test(rawHref) ? rawHref : null;
 
-      // Only open inside editable fields/editors, link text, or content areas where Copy/Select All makes sense.
+      const imgEl = target.closest<HTMLImageElement>('img');
+      const imgRawUrl = imgEl ? (imgEl.dataset.imageUrl || imgEl.currentSrc || imgEl.getAttribute('src') || '') : '';
+      const imageTarget = imgEl && imgRawUrl && !imgEl.closest('.sidebar, .topbar, .icon-picker')
+        ? { rawUrl: imgRawUrl, name: imgEl.dataset.imageName || imgEl.alt || '', element: imgEl }
+        : null;
+
+      // Only open inside editable fields/editors, images, link text, or content areas where Copy/Select All makes sense.
       const inPageSurface = Boolean(
         editableHost
         || hasSelection
         || linkHref
-        || target.closest('.editor-page, .page-comments, .home-view, .doc-viewer'),
+        || imageTarget
+        || target.closest('.editor-page, .page-comments, .home-view, .doc-viewer, .embed-fullscreen-overlay'),
       );
       if (!inPageSurface) return;
 
@@ -151,6 +160,7 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
         hasSelection,
         selectedText,
         linkHref,
+        imageTarget,
         targetInput: inputEl,
         targetEditor: editorEl ?? contentEditableEl ?? null,
         savedRange,
@@ -328,6 +338,31 @@ export function EditorContextMenu({ onNotice }: { onNotice?: (message: string) =
   const mod = isMac ? '⌘' : 'Ctrl+';
 
   const items: Array<{ id: string; label: string; shortcut?: string; disabled?: boolean; onClick: () => void }> = [];
+  if (menu.imageTarget) {
+    const imgTarget = menu.imageTarget;
+    items.push(
+      {
+        id: 'copyImage',
+        label: 'Copy image',
+        onClick: () => {
+          close();
+          void copyImageToClipboard(imgTarget.rawUrl, imgTarget.element)
+            .then(() => onNotice?.('Image copied.'))
+            .catch((err) => onNotice?.(err instanceof Error ? err.message : 'Could not copy image.'));
+        },
+      },
+      {
+        id: 'downloadImage',
+        label: 'Download image',
+        onClick: () => {
+          close();
+          void downloadMediaAsset(imgTarget.rawUrl, imgTarget.name, 'image/png', imgTarget.element)
+            .then((filename) => onNotice?.(`Downloaded "${filename}".`))
+            .catch((err) => onNotice?.(err instanceof Error ? err.message : 'Could not download image.'));
+        },
+      },
+    );
+  }
   if (menu.editable) {
     items.push(
       { id: 'cut', label: 'Cut', shortcut: `${mod}X`, disabled: !menu.hasSelection, onClick: () => void runEditAction('cut') },

@@ -124,7 +124,7 @@ export function MobileEditorToolbar({
   useEffect(() => {
     const onFocusIn = (event: FocusEvent): void => {
       const target = event.target as HTMLElement | null;
-      setFocused(Boolean(target?.closest('.blocknote-workspace') && !target?.closest('.text-table-block, .database-view')));
+      setFocused(Boolean(target?.closest('.blocknote-workspace') && !target?.closest('.text-table-block, .database-view, .image-block-root')));
     };
     const onFocusOut = (event: FocusEvent): void => {
       const next = event.relatedTarget as HTMLElement | null;

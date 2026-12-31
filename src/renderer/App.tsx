@@ -3028,7 +3028,7 @@ export default function App(): React.ReactElement {
           {...bindEditorHandlers(detail)}
           onRecordEdit={recordBlockEdit}
           commentsRequest={commentsRequest} onConsumeCommentsRequest={consumeCommentsRequest} onCommentCountChange={setCommentCount}
-          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} onError={showError}
+          onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} onError={showError} onNotice={showNotice}
           onRefreshPages={async () => { await refreshPages(false); }}
           onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
           onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}
@@ -3217,7 +3217,7 @@ export default function App(): React.ReactElement {
             {...bindEditorHandlers(peekDetail)}
             onRecordEdit={recordBlockEdit}
             commentsRequest={null} onCommentCountChange={() => undefined}
-            onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} onError={showError}
+            onOpenPage={(id) => void openPage(id)} onOpenDatabase={openDatabase} onOpenPeek={(id, mode, nav, databaseId) => void openPeek(id, mode, nav, { databaseId })} activePeekPageId={peek?.pageId ?? null} onError={showError} onNotice={showNotice}
             onRefreshPages={async () => { await refreshPages(false); }}
             onDuplicatePage={(id) => duplicatePage(id, { navigate: false })}
             onDatabaseChanged={async () => { await Promise.all([refreshDatabases(), refreshPages(false)]); }}

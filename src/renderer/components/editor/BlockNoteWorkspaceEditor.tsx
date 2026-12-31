@@ -34,7 +34,8 @@ import { parseYouTubeId, type LinkPreview } from '../../../shared/link-preview.j
 import { CODE_BLOCK_LANGUAGE_LIST, codeLanguageLabel, normalizeCodeLanguage } from './code-block.js';
 import { loomEmbedUrl, videoEmbedUrl } from './embed-urls.js';
 import { PageOutlineRail } from './PageOutlineRail';
-import { endPageDrag, getActivePageDrag, readPageDrag } from '../../page-drag';
+import { endPageDrag, getActivePageDrag, readPageDrag, startPageDrag } from '../../page-drag';
+import { copyImageToClipboard, downloadMediaAsset } from './image-actions.js';
 import { shouldAutoFocusInput, useMobileViewport } from '../../viewport';
 import {
   AlignLeft, ArrowLeftRight, ArrowUpRight, Baseline, Bookmark, ChevronRight, Columns2, Columns3, Columns4, Copy,
@@ -86,6 +87,7 @@ export interface BlockNoteWorkspaceEditorProps {
   onComment: () => void;
   profileName?: string;
   onError: (message: string) => void;
+  onNotice?: (message: string) => void;
   /** Refresh the workspace page list after the grip menu mutates a linked page. */
   onRefreshPages?: () => Promise<void> | void;
   onOpenPeek?: (id: string, mode: 'side' | 'center') => void;
@@ -233,10 +235,12 @@ function useBlockNotePersistence(options: {
     if (documentText) return;
     const baselineOnlyEmpty = [...baselineRef.current.values()].every((entry) => !(entry.input.content ?? '').trim());
     if (!baselineOnlyEmpty) return;
-    const incoming = blocks.some((block) => !baselineRef.current.has(block.id));
+    const liveBlocks = blocks.filter((block) => !deletedRef.current.has(block.id));
+    if (liveBlocks.length === 0) return;
+    const incoming = liveBlocks.some((block) => !baselineRef.current.has(block.id));
     if (!incoming) return;
-    editor.replaceBlocks(editor.document, blocksToBlockNote(blocks) as never);
-    baselineRef.current = new Map(blocks.map((block) => [block.id, {
+    editor.replaceBlocks(editor.document, blocksToBlockNote(liveBlocks) as never);
+    baselineRef.current = new Map(liveBlocks.map((block) => [block.id, {
       input: { kind: block.kind, content: block.content, checked: block.checked, data: block.data },
       revision: block.revision,
     }]));
@@ -350,7 +354,8 @@ function useBlockNotePersistence(options: {
     if (runningRef.current || dirtyRef.current) { pendingExternalRef.current = true; return; }
     const baseline = baselineRef.current;
     const incoming = new Map<string, BaselineEntry>();
-    for (const block of blocksRef.current) {
+    const liveRecords = blocksRef.current.filter((block) => !deletedRef.current.has(block.id));
+    for (const block of liveRecords) {
       const base = baseline.get(block.id);
       // Revisions are monotonic per block: a fetched detail at or below the
       // revision a save already acknowledged is just a normalized echo of our
@@ -408,7 +413,7 @@ function useBlockNotePersistence(options: {
           }
         }
       } else {
-        editor.replaceBlocks(editor.document, blocksToBlockNote(blocksRef.current) as never);
+        editor.replaceBlocks(editor.document, blocksToBlockNote(liveRecords) as never);
         replacedDocument = true;
       }
     } finally {
@@ -1006,10 +1011,10 @@ function BlockHandleMenu({
     const ids = highlightIds.map((id) => CSS.escape(id));
     const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
     const overlaySelector = ids
-      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block`)
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block, .image-block-frame) > .bn-block`)
       .join(', ');
     const overlayAfter = ids
-      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block::after`)
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block, .image-block-frame) > .bn-block::after`)
       .join(', ');
     const style = document.createElement('style');
     style.setAttribute('data-handle-highlight', 'true');
@@ -1073,40 +1078,13 @@ function BlockHandleMenu({
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const resolveMediaUrl = async (): Promise<string> => mediaUrl.startsWith('asset:') ? api.assets.resolve(mediaUrl.slice('asset:'.length)) : mediaUrl;
   const downloadMediaFile = async (): Promise<void> => {
-    const href = await resolveMediaUrl();
-    if (!href) throw new Error('No file attached to download.');
-    const filename = String(mediaProps.name || '').trim() || 'download';
-    const triggerDownload = (url: string): void => {
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.rel = 'noopener';
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-    };
-    if (/^https?:\/\//i.test(href)) {
-      let sameOrigin = false;
-      try { sameOrigin = new URL(href).origin === window.location.origin; } catch { sameOrigin = false; }
-      if (!sameOrigin) {
-        throw new Error(navigator.onLine
-          ? 'Remote links cannot be downloaded directly; use "Open in browser".'
-          : 'Cannot download remote file while offline.');
-      }
-      let response: Response;
-      try {
-        response = await fetch(href);
-      } catch {
-        throw new Error('Could not download file; try "Open in browser".');
-      }
-      if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      triggerDownload(objectUrl);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-      return;
-    }
-    triggerDownload(href);
+    const fallbackMime = mediaType === 'image' ? 'image/png' : mediaType === 'video' ? 'video/mp4' : mediaType === 'audio' ? 'audio/mpeg' : 'application/octet-stream';
+    const filename = await downloadMediaAsset(mediaUrl, String(mediaProps.name || '').trim(), fallbackMime);
+    ui.onNotice?.(`Downloaded "${filename}".`);
+  };
+  const copyMediaImage = async (): Promise<void> => {
+    await copyImageToClipboard(mediaUrl);
+    ui.onNotice?.('Image copied.');
   };
   useEffect(() => {
     if (!mediaFullscreen) return;
@@ -1489,8 +1467,9 @@ function BlockHandleMenu({
             <span className="ws-block-menu-glyph" aria-hidden="true"><Smile size={13} /></span><span>Edit icon</span><ChevronRight size={13} className="ws-block-menu-chevron" />
           </button>
         )}
+        {caps.canCopyImage && mediaUrl && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { void copyMediaImage().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="ws-block-menu-glyph" aria-hidden="true"><Copy size={13} /></span><span>Copy image</span></button>}
         {caps.canReplaceMedia && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => replaceInputRef.current?.click()}><span className="ws-block-menu-glyph" aria-hidden="true"><ArrowLeftRight size={13} /></span><span>Replace</span></button>}
-        {caps.canDownloadFile && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="ws-block-menu-glyph" aria-hidden="true"><Download size={13} /></span><span>Download</span></button>}
+        {(caps.canDownloadFile || (caps.canDownloadMedia && Boolean(mediaUrl))) && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => { void downloadMediaFile().catch((error) => onError(error instanceof Error ? error.message : String(error))); close(); }}><span className="ws-block-menu-glyph" aria-hidden="true"><Download size={13} /></span><span>Download</span></button>}
         {caps.canEditMediaCaption && <button type="button" role="menuitem" className="ws-block-menu-item" onClick={() => setMediaField({ field: 'caption', value: String(mediaProps.caption ?? '') })}><span className="ws-block-menu-glyph" aria-hidden="true"><Type size={13} /></span><span>Caption</span></button>}
         {caps.canAlignMedia && (
           <button type="button" role="menuitem" className="ws-block-menu-item" data-submenu-trigger="align" aria-expanded={flyout?.id === 'align'} onMouseEnter={(event) => flyoutIntent.handleTriggerEnter('align', event)} onClick={(event) => flyoutIntent.openImmediately('align', event.currentTarget)}>
@@ -1974,7 +1953,7 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   const {
     pageId, blocks, pages, locked, inlineComments, focusBlockId, onFocused, onDirtyChange,
     onSaveBlock, onInsert, onInsertBatch, onMoveBlock, onDeleteBlock, onDuplicateBlock, onRecordEdit, onOpenPage,
-    onCreatePage, onCreateDatabase, onComment, profileName, onError, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage, isPageLocked, onRequireUnlockPage,
+    onCreatePage, onCreateDatabase, onComment, profileName, onError, onNotice, onPageDrop, onRefreshPages, onOpenPeek, onDuplicatePage, isPageLocked, onRequireUnlockPage,
   } = props;
   const theme = useColorScheme();
   const mobileViewport = useMobileViewport();
@@ -2790,6 +2769,12 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
         }
         const ids = Array.from(matchIds);
         if (ids.length === 0) return;
+        // If this drop originated from BlockNote's ⋮⋮ side-menu grip handle, cleanly
+        // end the side-menu drag state before mutating the document so ProseMirror
+        // never keeps a stale drag preview or frozen side-menu state.
+        try {
+          (editor.getExtension(SideMenuExtension) as { blockDragEnd?: () => void } | undefined)?.blockDragEnd?.();
+        } catch { /* ignore */ }
         // Never remove every root block from BlockNote (can leave ProseMirror wedged);
         // swap with a fresh empty paragraph when removing the sole remaining root block.
         const rootIds = new Set(editor.document.map((b) => b.id));
@@ -2830,10 +2815,10 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
     const ids = marqueeSelectedIds.map((id) => CSS.escape(id));
     const selector = ids.map((id) => `.bn-block-outer[data-id="${id}"] > .bn-block`).join(', ');
     const overlaySelector = ids
-      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block`)
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block, .image-block-frame) > .bn-block`)
       .join(', ');
     const overlayAfter = ids
-      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block) > .bn-block::after`)
+      .map((id) => `.bn-block-outer[data-id="${id}"]:has(.text-table-block, .whiteboard-block, .doc-file-card, .doc-viewer, .embed-block, .bookmark-card, .callout-block, .image-block-frame) > .bn-block::after`)
       .join(', ');
     const style = document.createElement('style');
     style.setAttribute('data-marquee-highlight', 'true');
@@ -3082,8 +3067,40 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
   }, [focusBlockId, editor, onFocused]);
 
   const ui = useMemo(() => ({
-    pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked, onRequireUnlockPage,
-  }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onCreateDatabase, isPageLocked, onRequireUnlockPage]);
+    pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onNotice, onCreateDatabase, isPageLocked, onRequireUnlockPage,
+  }), [pageId, pages, locked, inlineComments, onOpenPage, onCreatePage, onComment, onError, onNotice, onCreateDatabase, isPageLocked, onRequireUnlockPage]);
+
+  // Dragging an inline subpage via its ⋮⋮ block grip handle must also publish the
+  // page-drag payload so dropping onto an embedded Database (Table/Board/List/Gallery)
+  // or Sidebar attaches the page cleanly without breaking normal editor block reordering.
+  useEffect(() => {
+    const onDragStartCapture = (event: DragEvent): void => {
+      const target = event.target instanceof Element ? event.target : null;
+      const grip = target?.closest('[data-test="dragHandle"], .bn-side-menu');
+      if (!grip) return;
+      const sideBlock = editor.getExtension(SideMenuExtension)?.store.state?.block ?? null;
+      const fallbackId = grip.closest('.bn-block-outer[data-id], .bn-block[data-id]')?.getAttribute('data-id') ?? null;
+      const draggedBlock = sideBlock ?? (fallbackId ? editor.getBlock(fallbackId) : null);
+      if (!draggedBlock || draggedBlock.type !== 'inlinePage') return;
+      const subpageId = String((draggedBlock.props as { pageId?: unknown } | undefined)?.pageId ?? '');
+      if (!subpageId) return;
+      startPageDrag(event, {
+        pageId: subpageId,
+        source: 'editor',
+        sourcePageId: pageId,
+        sourceBlockId: draggedBlock.id,
+      }, { skipPlainText: true });
+    };
+    const onDragEndCapture = (): void => {
+      if (getActivePageDrag()?.source === 'editor') endPageDrag();
+    };
+    document.addEventListener('dragstart', onDragStartCapture, true);
+    window.addEventListener('dragend', onDragEndCapture, true);
+    return () => {
+      document.removeEventListener('dragstart', onDragStartCapture, true);
+      window.removeEventListener('dragend', onDragEndCapture, true);
+    };
+  }, [editor, pageId]);
 
   // Mobile IME: BlockNote's formatting toolbar may only appear for real,
   // non-empty text selections - never for a collapsed cursor - and the active
@@ -3202,17 +3219,31 @@ export function BlockNoteWorkspaceEditor(props: BlockNoteWorkspaceEditorProps): 
       item('Web bookmark', 'Media', <Bookmark size={16} />, () => insert({ type: 'bookmark' }), { aliases: ['bookmark', 'link preview'], caption: 'Save a link as a visual bookmark.' }),
     ];
 
+    const createDb = (viewType: DatabaseViewType): void => {
+      close();
+      try {
+        const cur = current();
+        const isEmptyParagraph = cur.type === 'paragraph'
+          && (!Array.isArray(cur.content) || cur.content.length === 0 || cur.content.every((c) => typeof c === 'object' && c && 'text' in c && !String((c as { text?: unknown }).text ?? '').trim()));
+        if (isEmptyParagraph && editor.document.length > 1) {
+          editor.removeBlocks([cur.id]);
+        }
+      } catch { /* ignore */ }
+      document.dispatchEvent(new Event('al-dafter:flush-blocks'));
+      void onCreateDatabase(viewType);
+    };
+
     const database: EditorSlashItem[] = [
-      item('Table view', 'Database', glyph('▦'), () => onCreateDatabase('table'), { aliases: ['database', 'table'], caption: 'Open a database as a table.' }),
+      item('Table view', 'Database', glyph('▦'), () => createDb('table'), { aliases: ['database', 'table'], caption: 'Open a database as a table.' }),
       item('EX Table', 'Database', glyph('▦'), () => insert({ type: 'textTable' }), { aliases: ['ex table', 'table', 'text table', 'excel', 'spreadsheet'], caption: 'Multi-sheet Excel-style table with formulas — creates no pages.' }),
-      item('Board view', 'Database', <Columns3 size={16} />, () => onCreateDatabase('board'), { aliases: ['kanban', 'board'], caption: 'Group rows into kanban columns.' }),
-      item('Gallery view', 'Database', glyph('▤'), () => onCreateDatabase('gallery'), { aliases: ['cards', 'gallery'], caption: 'Show rows as a card gallery.' }),
-      item('List view', 'Database', glyph('≡'), () => onCreateDatabase('list'), { aliases: ['list'], caption: 'Show rows as a simple list.' }),
-      item('Feed view', 'Database', glyph('☰'), () => onCreateDatabase('feed'), { aliases: ['feed', 'updates'], caption: 'Show rows as a feed of updates.' }),
-      item('Calendar view', 'Database', glyph('▥'), () => onCreateDatabase('calendar'), { aliases: ['calendar', 'dates'], caption: 'Place rows on a calendar by date.' }),
-      item('Timeline view', 'Database', glyph('↔'), () => onCreateDatabase('timeline'), { aliases: ['timeline', 'gantt'], caption: 'Arrange rows along a timeline.' }),
-      item('Database - Inline', 'Database', glyph('▦'), () => onCreateDatabase('table'), { aliases: ['inline database'], caption: 'Add a database inside this page.' }),
-      item('Database - Full page', 'Database', glyph('▩'), () => onCreateDatabase('table'), { aliases: ['full page database'], caption: 'Add a database view to this page.' }),
+      item('Board view', 'Database', <Columns3 size={16} />, () => createDb('board'), { aliases: ['kanban', 'board'], caption: 'Group rows into kanban columns.' }),
+      item('Gallery view', 'Database', glyph('▤'), () => createDb('gallery'), { aliases: ['cards', 'gallery'], caption: 'Show rows as a card gallery.' }),
+      item('List view', 'Database', glyph('≡'), () => createDb('list'), { aliases: ['list'], caption: 'Show rows as a simple list.' }),
+      item('Feed view', 'Database', glyph('☰'), () => createDb('feed'), { aliases: ['feed', 'updates'], caption: 'Show rows as a feed of updates.' }),
+      item('Calendar view', 'Database', glyph('▥'), () => createDb('calendar'), { aliases: ['calendar', 'dates'], caption: 'Place rows on a calendar by date.' }),
+      item('Timeline view', 'Database', glyph('↔'), () => createDb('timeline'), { aliases: ['timeline', 'gantt'], caption: 'Arrange rows along a timeline.' }),
+      item('Database - Inline', 'Database', glyph('▦'), () => createDb('table'), { aliases: ['inline database'], caption: 'Add a database inside this page.' }),
+      item('Database - Full page', 'Database', glyph('▩'), () => createDb('table'), { aliases: ['full page database'], caption: 'Add a database view to this page.' }),
     ];
 
     const advanced: EditorSlashItem[] = [

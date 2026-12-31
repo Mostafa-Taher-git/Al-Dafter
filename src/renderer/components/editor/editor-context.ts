@@ -11,6 +11,7 @@ export interface EditorUIContextValue {
   onCreatePage: () => Promise<PageRecord | null>;
   onComment: () => void;
   onError: (message: string) => void;
+  onNotice?: (message: string) => void;
   onCreateDatabase?: (type: DatabaseViewType) => Promise<void>;
   isPageLocked?: (pageId: string) => boolean;
   /** Prompt section unlock if `pageId` belongs to a locked section; returns true when blocked. */

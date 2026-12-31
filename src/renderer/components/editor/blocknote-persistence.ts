@@ -401,7 +401,7 @@ export function blockRecordToBlockNote(block: BlockRecord): AnyPartialBlock {
       const board = whiteboardProps(data);
       return { ...base, type: 'whiteboard', props: { data: JSON.stringify(board), width: board.width ?? 0, height: board.height ?? 0 } };
     }
-    case 'image': return { ...base, type: 'image', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), name: String(data.name ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left', ...(typeof data.width === 'number' ? { previewWidth: data.width } : {}) } };
+    case 'image': return { ...base, type: 'image', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), name: String(data.name ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left', previewWidth: typeof data.width === 'number' && data.width > 0 ? data.width : 0 } };
     case 'video': return { ...base, type: 'video', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left' } };
     case 'audio': return { ...base, type: 'audio', props: { url: String(data.url ?? ''), caption: String(data.caption ?? ''), textAlignment: data.align === 'center' || data.align === 'right' ? data.align : 'left' } };
     case 'file': return {
@@ -544,7 +544,7 @@ function recordData(block: AnyBlock, depth: number): Json {
       data.url = String(props.url ?? '');
       data.caption = String(props.caption ?? '');
       data.name = String(props.name ?? '');
-      if (typeof props.previewWidth === 'number') data.width = props.previewWidth;
+      if (typeof props.previewWidth === 'number' && props.previewWidth > 0) data.width = props.previewWidth;
       if (props.textAlignment && props.textAlignment !== 'left') data.align = String(props.textAlignment);
       break;
     case 'video': case 'audio':

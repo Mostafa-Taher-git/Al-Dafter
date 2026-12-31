@@ -1,5 +1,20 @@
 # AL-Dafter Changelog
 
+## [0.29.0] - 2026-12-31
+
+### First-Party Image Block Overhaul (Copy, Download, Select-Only Floating Toolbar & 8-Direction Resize), Grip-Handle Subpage → Database Drag & Database Host Block Preservation
+
+- **First-Party `ImageBlock` Overhaul (`ImageBlock.tsx`, `image-actions.ts`, `schema.ts`, `EditorFormattingToolbar.tsx`, `EditorContextMenu.tsx`, `block-menu-capabilities.ts`, `vault-helpers.ts`, `main/index.ts`, `preload/index.ts`, `styles.css`, `mobile.css`):**
+  - **Native Copy Image (Inside AL-Dafter & External Apps):** Added trusted desktop `desktop:copy-image` IPC (`nativeImage` + `clipboard.write`) with Async Clipboard API (`ClipboardItem` PNG) fallback on Web/Mobile so copying an image from the selection toolbar, right-click context menu (`Copy image`), `⋮⋮` block grip menu, Fullscreen lightbox, or `Ctrl+C` writes a real PNG image to the OS clipboard for pasting both back into AL-Dafter and into external apps.
+  - **Working Download Image & Filename Preservation:** Replaced BlockNote's broken default download button with `downloadMediaAsset` supporting `asset:<sha256>`, `local:`, `data:`, `blob:`, bundled `/covers/...`, and `http(s):` media, and fixed `vault-helpers.ts` so `data.name` is preserved on `image`, `video`, and `audio` blocks.
+  - **Clean Select-Only Floating Image Toolbar:** Removed BlockNote's cryptic `A` rename and toggle-preview buttons and suppressed the redundant `.bn-formatting-toolbar` and stray full-width ProseMirror selection box on images. Selecting an image (click/tap, never hover — keeping it completely distinct from the `⋮⋮` block grip menu) reveals a clean, tooltipped 7-action toolbar (`Copy image`, `Download image`, `Full screen`, `Align`, `Caption`, `Replace`, `Delete`), portaled and clamped inside `.main-pane` / `.peek-content` cleanly above the image on desktop (flipping below at the top edge, hiding during resize/fullscreen, and never clipping into the sidebar on narrow images), and rendered as a single non-wrapping touch-safe row above the frame on mobile (`mobileSheet` `44px` `Align`/`Replace` popovers, zero accidental tap-downloads, and IME-safe caption scrolling).
+  - **8-Direction Proportional Resize & Pixel-Width Persistence:** Added 4 corner (`nw`, `ne`, `sw`, `se`) and 4 edge (`n`, `s`, `e`, `w`) proportional resize handles with live dimension readout and fixed `vault-helpers.ts` clamping (`25..4000`) so resized pixel widths persist across reloads while legacy percentage widths (`25..100`) stay backwards-compatible.
+- **Inline Subpage `⋮⋮` Grip-Handle Drag into Embedded Databases & IDB v4 Resurrection Fix (`BlockNoteWorkspaceEditor.tsx`, `page-drag.ts`):**
+  - Published `startPageDrag` (with `skipPlainText: true`) on capture-phase `dragstart` from BlockNote's `[data-test="dragHandle"]` / `.bn-side-menu` when dragging an `inlinePage` block and ended `SideMenuExtension` drag state cleanly before removing the dropped block so dragging via the `⋮⋮` grip handle attaches the subpage as a database row and removes the inline block immediately with zero ghosts or dangling drag previews.
+  - Filtered `deletedRef.current` in both `useBlockNotePersistence` reconciliation effects so stale `blocks` props during async IndexedDB v4 deletes can never resurrect a removed block under a fresh UUID.
+- **Embedded Database Host Page Block Preservation (`Editor.tsx`, `BlockNoteWorkspaceEditor.tsx`):**
+  - Removed the blind `index < 2` block-hiding filter on database host pages (limiting suppression strictly to the 4 exact seeded reference intro texts on starter pages) so creating a database via `/table view` (or any database slash command) preserves 100% of pre-existing user blocks above/below it cleanly across reloads, flushes pending edits, removes empty slash trigger paragraphs, and simplifies `+ Add block below database`.
+
 ## [0.28.0] - 2026-12-30
 
 ### Scroll-Safe Marquee Selection, Inline Subpage → Database Drag-and-Drop, Hierarchical Settings Page Pickers, EX Table Sheet Reordering, Link Color Preservation & MCP Upgrades

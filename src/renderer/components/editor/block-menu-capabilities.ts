@@ -43,7 +43,9 @@ export interface BlockMenuCapabilities {
   canEditCalloutIcon: boolean;
   canManageLinkedPage: boolean;
   canReplaceMedia: boolean;
+  canCopyImage: boolean;
   canDownloadFile: boolean;
+  canDownloadMedia: boolean;
   canEditMediaCaption: boolean;
   canRenameFile: boolean;
   canAlignMedia: boolean;
@@ -170,7 +172,9 @@ export function getBlockMenuCapabilities(
     canEditCalloutIcon: single && primaryFamily === 'callout',
     canManageLinkedPage,
     canReplaceMedia: single && (primaryFamily === 'visualMedia' || primaryFamily === 'audio' || primaryFamily === 'file'),
+    canCopyImage: single && primaryBlock?.type === 'image',
     canDownloadFile: single && primaryFamily === 'file',
+    canDownloadMedia: single && (primaryFamily === 'visualMedia' || primaryFamily === 'audio'),
     canEditMediaCaption: single && (primaryFamily === 'visualMedia' || primaryFamily === 'audio' || primaryFamily === 'file'),
     canRenameFile: single && primaryFamily === 'file',
     canAlignMedia: single && primaryFamily === 'visualMedia',

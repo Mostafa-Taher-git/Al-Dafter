@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, session, shell, Tray, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem as ElectronClipboardItem, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, session, shell, Tray, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -1134,6 +1134,23 @@ function registerIpc(): void {
     else if (action === 'paste') sender.paste();
     else if (action === 'pastePlain') sender.pasteAndMatchStyle();
     else if (action === 'selectAll') sender.selectAll();
+  });
+  handleTrusted('desktop:copy-image', async (_event, raw: unknown) => {
+    if (!(raw instanceof Uint8Array)) return false;
+    if (raw.byteLength === 0 || raw.byteLength > 32 * 1024 * 1024) return false;
+    const buf = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+    const image = nativeImage.createFromBuffer(buf);
+    if (image.isEmpty()) return false;
+    const legacy = clipboard as unknown as { writeImage?: (img: Electron.NativeImage) => void };
+    if (typeof legacy.writeImage === 'function') {
+      legacy.writeImage(image);
+      return true;
+    }
+    const png = image.toPNG();
+    const copy = new Uint8Array(png.byteLength);
+    copy.set(png);
+    await clipboard.write([new ElectronClipboardItem({ 'image/png': new Blob([copy], { type: 'image/png' }) })]);
+    return true;
   });
   handleTrusted('import:pick-folder', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];

@@ -41,6 +41,7 @@ const api: ALDafterApi = {
     hideToTray: () => ipcRenderer.invoke('desktop:hide-to-tray'),
     quit: () => ipcRenderer.invoke('desktop:quit'),
     editAction: (action) => ipcRenderer.invoke('desktop:edit-action', action),
+    copyImage: (pngBytes) => ipcRenderer.invoke('desktop:copy-image', pngBytes),
     showNotification: (input) => ipcRenderer.invoke('desktop:show-notification', input),
     onNotificationClick: (listener) => {
       const handler = (_event: unknown, eventId?: string): void => listener(typeof eventId === 'string' ? eventId : undefined);

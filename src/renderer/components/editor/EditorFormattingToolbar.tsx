@@ -17,9 +17,6 @@ import {
   CreateLinkButton,
   FileCaptionButton,
   FileDeleteButton,
-  FileDownloadButton,
-  FilePreviewButton,
-  FileRenameButton,
   FileReplaceButton,
   FormattingToolbar,
   TableCellMergeButton,
@@ -35,6 +32,7 @@ import {
   ChevronDown,
   Code,
   Copy,
+  Download,
   Eraser,
   IndentDecrease,
   IndentIncrease,
@@ -45,6 +43,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditorUI } from './editor-context.js';
+import { downloadMediaAsset } from './image-actions.js';
 
 type TextAlignment = DefaultProps['textAlignment'];
 type OpenMenu = 'align' | 'more' | null;
@@ -83,7 +82,7 @@ function useAvailableToolbarWidth(): number {
 }
 
 export function EditorFormattingToolbar() {
-  const { inlineComments, onComment } = useEditorUI();
+  const { inlineComments, onComment, onError, onNotice } = useEditorUI();
   const editor = useBlockNoteEditor<BlockSchema, InlineContentSchema, StyleSchema>();
   const availableWidth = useAvailableToolbarWidth();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
@@ -148,6 +147,8 @@ export function EditorFormattingToolbar() {
       return {
         hasInlineText,
         isFileBlock,
+        fileBlockType: isFileBlock ? firstBlock.type : null,
+        fileBlockProps: isFileBlock ? (firstBlock.props as Record<string, unknown>) : null,
         isTableBlock,
         textAlignment,
         alignableBlocks,
@@ -220,14 +221,35 @@ export function EditorFormattingToolbar() {
   if (!state) return null;
 
   // Contextual media/file block toolbar (no text buttons or empty dividers).
+  // Image and Document File blocks render their own rich first-party toolbars
+  // with Copy/Download/Fullscreen/Caption/Align/Replace/Delete.
   if (state.isFileBlock && !state.hasInlineText) {
+    if (state.fileBlockType === 'image' || state.fileBlockType === 'file') {
+      return null;
+    }
+    const rawMediaUrl = String(state.fileBlockProps?.url ?? '');
+    const mediaName = String(state.fileBlockProps?.name ?? '');
+    const fallbackMime = state.fileBlockType === 'video' ? 'video/mp4' : 'audio/mpeg';
     return (
       <FormattingToolbar>
         <FileCaptionButton key="fileCaptionButton" />
         <FileReplaceButton key="replaceFileButton" />
-        <FileRenameButton key="fileRenameButton" />
-        <FileDownloadButton key="fileDownloadButton" />
-        <FilePreviewButton key="filePreviewButton" />
+        {rawMediaUrl && (
+          <button
+            type="button"
+            className="bn-ak-button bn-ak-secondary bn-button"
+            aria-label="Download media"
+            title="Download"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              void downloadMediaAsset(rawMediaUrl, mediaName, fallbackMime)
+                .then((filename) => onNotice?.(`Downloaded "${filename}".`))
+                .catch((error) => onError(error instanceof Error ? error.message : String(error)));
+            }}
+          >
+            <Download size={15} strokeWidth={1.9} />
+          </button>
+        )}
         <FileDeleteButton key="fileDeleteButton" />
       </FormattingToolbar>
     );
