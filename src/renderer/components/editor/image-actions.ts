@@ -78,7 +78,29 @@ export async function loadMediaBlob(rawUrl: string, fallbackMime = 'application/
   }
 
   const resolved = normalizeAssetReference(url);
-  if (/^https?:\/\//i.test(resolved) || resolved.startsWith('file://')) {
+  if (/^https?:\/\//i.test(resolved)) {
+    let sameOrigin = false;
+    try {
+      sameOrigin = typeof window !== 'undefined' && new URL(resolved).origin === window.location.origin;
+    } catch {
+      sameOrigin = false;
+    }
+    if (!sameOrigin) {
+      throw new Error(typeof navigator !== 'undefined' && !navigator.onLine
+        ? 'Cannot download remote file while offline.'
+        : 'Remote links cannot be downloaded directly; use "Open in browser".');
+    }
+    let response: Response;
+    try {
+      response = await fetch(resolved);
+    } catch {
+      throw new Error('Could not download file; try "Open in browser".');
+    }
+    if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
+    const blob = await response.blob();
+    return { blob, mime: blob.type || fallbackMime };
+  }
+  if (resolved.startsWith('file://')) {
     const response = await fetch(resolved);
     if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
     const blob = await response.blob();
@@ -207,25 +229,17 @@ export async function downloadMediaAsset(
     blob = loaded.blob;
     mime = loaded.mime;
   } catch (err) {
-    // If a cross-origin http(s) image failed CORS fetch, try rasterizing a clean loaded <img>;
-    // otherwise open externally so the user can still save it.
+    // If a cross-origin http(s) image is already painted clean on an <img> element,
+    // rasterize it locally; otherwise surface the actionable error toast instead of
+    // silently launching an external browser window on Download.
     if (imgElement) {
       try {
         const png = await rasterizeImageToPng(null, imgElement);
         blob = png.pngBlob;
         mime = 'image/png';
       } catch {
-        if (/^https?:\/\//i.test(url)) {
-          if (typeof api.openExternal === 'function') await api.openExternal(url);
-          else window.open(url, '_blank', 'noopener,noreferrer');
-          return inferMediaFilename(url, name, mime, fallbackMime.startsWith('image/') ? 'image' : 'media');
-        }
         throw err;
       }
-    } else if (/^https?:\/\//i.test(url)) {
-      if (typeof api.openExternal === 'function') await api.openExternal(url);
-      else window.open(url, '_blank', 'noopener,noreferrer');
-      return inferMediaFilename(url, name, mime, fallbackMime.startsWith('image/') ? 'image' : 'media');
     } else {
       throw err;
     }
