@@ -453,7 +453,8 @@ export function createDefaultCalendarDraft(
 ): CalendarEventEntry {
   const dateIso = toIsoDate(selectedDate);
   const now = new Date();
-  const nextHour = Math.min(22, now.getHours() + 1);
+  const hourAdvance = now.getMinutes() >= 45 ? 2 : 1;
+  const nextHour = Math.min(22, now.getHours() + hourAdvance);
   const startTime = `${String(nextHour).padStart(2, '0')}:00`;
   const endTime = `${String(Math.min(23, nextHour + 1)).padStart(2, '0')}:00`;
   return {

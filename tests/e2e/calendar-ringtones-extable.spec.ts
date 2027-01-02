@@ -81,9 +81,12 @@ test('Calendar Event & Reminder composer, Settings -> Ringtones (5 built-in + 51
     await expect(customSection.locator('.ringtone-default-pill')).toBeVisible();
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
 
-    // 2) Meetings view: clicking "Add for this day" opens CalendarEventModal (NOT a blank page!).
+    // 2) Meetings view: pick a future date (15th of next month so live alarms never interrupt mid-test),
+    // then click "Add for this day" to open CalendarEventModal (NOT a blank page!).
     await page.getByRole('button', { name: 'Meetings', exact: true }).click();
     await expect(page.locator('.meetings-view')).toBeVisible();
+    await page.locator('.meetings-calendar').getByRole('button', { name: 'Next month', exact: true }).click();
+    await page.locator('.meetings-day:not(.is-outside)').filter({ hasText: /^15$/ }).first().click();
     await page.getByRole('button', { name: /Add for this day/i }).click();
     const modal = page.locator('.calendar-composer-dialog');
     await expect(modal).toBeVisible();
@@ -130,6 +133,8 @@ test('Calendar Event & Reminder composer, Settings -> Ringtones (5 built-in + 51
     await page.reload();
     await page.waitForSelector('.app-shell');
     await page.getByRole('button', { name: 'Meetings', exact: true }).click();
+    await page.locator('.meetings-calendar').getByRole('button', { name: 'Next month', exact: true }).click();
+    await page.locator('.meetings-day:not(.is-outside)').filter({ hasText: /^15$/ }).first().click();
     await expect(page.locator('.meetings-agenda')).toContainText('Product Demo Sync');
     await expect(page.locator('.meetings-agenda')).toContainText('Send release notes');
     const p2pCheck = await page.evaluate(async () => {
