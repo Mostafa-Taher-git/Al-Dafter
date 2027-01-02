@@ -868,12 +868,15 @@ export function Editor({
         // An explicit 💬 / Add comment request always shows the discussions
         // module, even when the page has it off or hosts an embedded database.
         const showDiscussions = commentsForced || (!database && detail.page.pageDiscussions && layout.discussions !== 'off');
+        const isDatabaseRowPage = Boolean(!database && (rowDatabaseId || detail.page.hiddenInTree));
         const commentsSection = showDiscussions ? (
           <div className={`comments-section comments-${layout.discussions}`} key="discussions">
             <PageComments
               pageId={detail.page.id}
               profileName={profileName}
               open={commentsOpen}
+              alwaysShowPlaceholder={isDatabaseRowPage}
+              onRequestOpen={() => setCommentsOpen(true)}
               onError={onError}
               onCountChange={onCommentCountChange}
               pendingAnchor={pendingCommentAnchor}

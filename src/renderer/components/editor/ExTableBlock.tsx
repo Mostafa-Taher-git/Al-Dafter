@@ -552,7 +552,7 @@ export const exTableSpec = createReactBlockSpec(
       }, [columnById, evaluator, search, sheet.columns, sheet.filter, sheet.id, sheet.rows, sheet.sort]);
 
       // Keep activeCell strictly null until the user clicks or focuses a cell so
-      // opening a page never leaves A2 pre-highlighted; clear if the active row/column is removed.
+      // opening a page never leaves A1 pre-highlighted; clear if the active row/column is removed.
       const resolvedActiveCell = useMemo(() => {
         if (activeCell && rowIndexById.has(activeCell.rowId) && colIndexById.has(activeCell.columnId)) {
           return activeCell;
@@ -620,12 +620,12 @@ export const exTableSpec = createReactBlockSpec(
       const addRowWithFocus = (focusColumnId?: string): void => {
         const currentSheet = getActiveSheet(dataRef.current);
         const prevRow = currentSheet.rows[currentSheet.rows.length - 1];
-        const prevRowNum = currentSheet.rows.length + 1;
-        const newRowNum = currentSheet.rows.length + 2;
+        const prevRowNum = currentSheet.rows.length;
+        const newRowNum = currentSheet.rows.length + 1;
         const initialCells: Record<string, string> = {};
         for (const col of currentSheet.columns) {
           const prevVal = prevRow?.cells[col.id] ?? '';
-          if (prevRow && isFormulaValue(prevVal)) {
+          if (prevRow && prevRowNum >= 1 && isFormulaValue(prevVal)) {
             const shifted = shiftRowFormula(prevVal, prevRowNum, newRowNum);
             if (shifted) { initialCells[col.id] = shifted; continue; }
           }
@@ -821,10 +821,10 @@ export const exTableSpec = createReactBlockSpec(
         if (isOverwriteSafe && activeCol) {
           const colIdx = currentSheet.columns.findIndex((c) => c.id === activeCol.id);
           const colLetter = colIndexToLetter(colIdx);
-          const endExcelRow = activeRowIdx + 1; // strictly above active row (Excel row activeRowIdx + 2) -> never #CIRC!
+          const endExcelRow = activeRowIdx; // strictly above active row (1-based row activeRowIdx + 1) -> never #CIRC!
           const formula = fnName === 'IF'
-            ? `=IF(${colLetter}2>0, "Yes", "No")`
-            : `=${fnName}(${colLetter}2:${colLetter}${Math.max(2, endExcelRow)})`;
+            ? `=IF(${colLetter}1>0, "Yes", "No")`
+            : `=${fnName}(${colLetter}1:${colLetter}${Math.max(1, endExcelRow)})`;
           setFormulaBarDraft(formula);
           updateCell(currentSheet.rows[activeRowIdx]!.id, activeCol.id, formula);
           return;
@@ -839,10 +839,10 @@ export const exTableSpec = createReactBlockSpec(
         const targetColIdx = currentSheet.columns.findIndex((c) => c.id === targetColId);
         if (targetColIdx < 0 || currentSheet.rows.length === 0) return;
         const colLetter = colIndexToLetter(targetColIdx);
-        const lastDataExcelRow = currentSheet.rows.length + 1;
+        const lastDataExcelRow = currentSheet.rows.length;
         const formula = fnName === 'IF'
-          ? `=IF(${colLetter}2>0, "Yes", "No")`
-          : `=${fnName}(${colLetter}2:${colLetter}${lastDataExcelRow})`;
+          ? `=IF(${colLetter}1>0, "Yes", "No")`
+          : `=${fnName}(${colLetter}1:${colLetter}${lastDataExcelRow})`;
         const firstTextCol = currentSheet.columns.find((c) => c.type === 'text');
         const label = fnName === 'SUM' ? 'Total' : fnName === 'AVERAGE' ? 'Average' : fnName === 'MIN' ? 'Min' : fnName === 'MAX' ? 'Max' : fnName === 'COUNT' ? 'Count' : 'Formula';
         const newRow: ExTableRow = {
@@ -1382,7 +1382,7 @@ export const exTableSpec = createReactBlockSpec(
                   dir={isFormulaBarExpression || isActiveColNumeric ? 'ltr' : 'auto'}
                   className={`ex-formula-input${isFormulaBarExpression ? ' is-formula-active' : ''}`}
                   aria-label="Formula bar"
-                  placeholder={isActiveColNumeric || isFormulaBarExpression ? '=B2*C2' : 'Value or =formula'}
+                  placeholder={isActiveColNumeric || isFormulaBarExpression ? '=B1*C1' : 'Value or =formula'}
                   disabled={rows.length === 0 || visibleColumns.length === 0}
                   value={formulaBarDraft}
                   onFocus={() => {
@@ -1701,7 +1701,7 @@ export const exTableSpec = createReactBlockSpec(
               <tbody>
                 {rows.map((row, rowIndex) => {
                   const origRowIdx = rowIndexById.get(row.id) ?? rowIndex;
-                  const excelRowNum = origRowIdx + 2;
+                  const excelRowNum = origRowIdx + 1;
                   const isMenuOpenHere = rowMenu === row.id;
                   const isDropBefore = dropTarget?.rowId === row.id && dropTarget.place === 'before';
                   const isDropAfter = dropTarget?.rowId === row.id && dropTarget.place === 'after';
@@ -2262,7 +2262,7 @@ export const exTableSpec = createReactBlockSpec(
           {/* Unified EX Table Row Menu (left of grip handle, zero Move up/down clutter) */}
           {rowMenu && rowMenuAnchor && (() => {
             const origIdx = rowIndexById.get(rowMenu);
-            const rowNumLabel = origIdx !== undefined ? `Row ${origIdx + 2}` : 'Row';
+            const rowNumLabel = origIdx !== undefined ? `Row ${origIdx + 1}` : 'Row';
             const anchorRect = rowMenuAnchor.getBoundingClientRect();
             const isRtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
             const rowMenuSide = isRtl

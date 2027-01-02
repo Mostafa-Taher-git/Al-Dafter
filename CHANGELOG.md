@@ -1,5 +1,24 @@
 # AL-Dafter Changelog
 
+## [0.31.0] - 2027-01-02
+
+### Database & All 7 Views Polish (Full Group Panel, Board Inline Creation/Edit & Column Menu, List/Feed/Table/Gallery/Timeline Craft, Side Peek Discussions) & EX Table 1-Based Row Numbering
+
+- **Full `Group` Panel Across Database Views (`DatabaseGroupPanel.tsx`, `database-dnd.ts`, `DatabaseView.tsx`, `styles.css`, `mobile.css`):**
+  - Replaced the stub Group dropdown with a complete `Group` panel (and touch-friendly mobile bottom sheet) offering `Group by`, `Sort` (`Manual`, `Alphabetical`, `Reverse alphabetical`), `Hide empty groups` switch, `Color columns` switch, `Groups` header with blue `Hide all` / `Show all` bulk toggle, `dnd-kit` drag-reorderable group pills with row counts, and per-group `Eye`/`EyeOff` visibility toggles.
+  - Persisted `groupSort`, `hideEmptyGroups`, `hiddenGroups`, and manual `boardColumns` order cleanly to SQLite + Yjs and wired them consistently across Board, Table, List, and Gallery views (reachable from both the toolbar `Group` button and Board column `•••` → `Edit groups`).
+- **Board View Craft Polish (`DatabaseBoardView.tsx`, `DatabaseView.tsx`, `styles.css`, `mobile.css`):**
+  - Reordered column header actions to `•••` before `+` with accent-tinted styling on colored columns, rounded `10px` tinted columns and card fills, bordered column-tinted `+ New page` slots, and a floating `[New group] [Done ↵]` creator bar directly beneath `+ New group`.
+  - Streamlined the column `•••` menu to `Edit groups`, `Show/Hide aggregation`, `Hide group`, `Move to Trash` (inline confirmation), and a single-column vertical `Colors` list with `16px` rounded swatches and checkmark indicator.
+  - Switched resting Board cards to clean static title text (with muted `New page` placeholder for untitled rows and direct click-to-open Side Peek), added immediate auto-focused inline `Type a name...` card creation (at top via header `+`, at bottom via `+ New page`), and added the hover `[✎ | •••]` pill switching to `[◫ | •••]` during inline editing (with `86px` mobile inline-end clearance and logical RTL margins so mobile/RTL pills never overlap card text).
+- **List, Table, Gallery, Feed, Timeline, Calendar & Side Peek Polish (`DatabaseView.tsx`, `PageComments.tsx`, `Editor.tsx`, `DatabaseRowProperties.tsx`, `database-cells.tsx`, `styles.css`, `mobile.css`):**
+  - **Side Peek Row `Discussions` & `Empty` Placeholders:** Database item pages opened in Side Peek, Center Peek, or Full Page now render muted `Empty` placeholders on empty Row Properties cells followed by a `Discussions` heading and clickable `[Avatar] Add a comment...` trigger above a hairline divider before the body (while keeping regular non-row pages clean at rest).
+  - **List & Feed Views:** Replaced exposed raw trash icons with a clean hover-revealed `•••` action menu (`Open page`, `Open in side peek`, `Rename`, `Duplicate`, `Move to group…`, `Copy link`, `Delete`), fixed desktop `.list-row-properties` flex shrinking so Status/Select pills never truncate (preserving strict `30px` row height and static flex flow on mobile/RTL), and added subtle author + relative edit timestamp headers to Feed cards.
+  - **Table, Gallery, Timeline & Calendar:** Added crisp top and bottom hairlines to Table column headers while preserving exact `36px` header height and AL-Dafter's signature blue top accent line on active view tabs across all 7 views; cleaned up empty Gallery previews and added inline Gallery card renaming (preserving exact `321px` / `264px` / `384px` card tracks); added icons + readable minimum widths (`76px`) and tooltips to Timeline bars and icons to Calendar `No date` chips.
+- **EX Table 1-Based Row Numbering & Lossless Legacy Formula Migration (`ex-table-engine.ts`, `ExTableBlock.tsx`, `vault-helpers.ts`, `src/mcp/server.ts`):**
+  - Switched EX Table row gutters, coordinates (`A1`, `B1`), AutoSum, quick formulas, row-add shifting, and default/blank sheet templates from 2-based (`2, 3, 4…`) to intuitive 1-based row numbering (`1, 2, 3…`).
+  - Added an automatic, tokenizer-safe, idempotent migration (`rowBase: 1`) in `parseExTableData` that shifts legacy pre-`v0.31` 2-based formulas (`=C2*D2`, `=SUM('Sheet 1'!E2:E4)`, `=$C$5`) down by 1 row without touching string literals (`"E2"`), sheet names (`Sheet2!`), or new 1-based MCP payloads that already reference row 1.
+
 ## [0.30.0] - 2027-01-01
 
 ### Whiteboard Overhaul (Universal 8-Handle Resize, Smart Connected Arrows & Image Support), All 7 Database Views & Row Properties Panel, Zero-Lag Typing & Smart P2P Sleep, and Freeze-Free Large Obsidian/Notion Paste

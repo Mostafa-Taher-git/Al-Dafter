@@ -279,7 +279,7 @@ export function createServer(): McpServer {
 
   server.registerTool('al_dafter_append_block', {
     title: 'Append block',
-    description: 'Append a block to a page, or insert it after a block. Content accepts Markdown or safe HTML. For plain tables use kind="table" with data.rows (string[][]). For EX Tables (multi-sheet formulas/typed columns) use kind="textTable" with data.table (JSON string or object) or top-level { name, icon, activeSheetId, sheets: [{ id, name, icon, columns, rows }] }.',
+    description: 'Append a block to a page, or insert it after a block. Content accepts Markdown or safe HTML. For plain tables use kind="table" with data.rows (string[][]). For EX Tables (multi-sheet formulas/typed columns, 1-based data rows A1/B1) use kind="textTable" with data.table (JSON string or object) or top-level { rowBase: 1, name, icon, activeSheetId, sheets: [{ id, name, icon, columns, rows }] }.',
     inputSchema: z.object({
       pageId: z.string().min(1),
       kind: blockKind.default('paragraph'),

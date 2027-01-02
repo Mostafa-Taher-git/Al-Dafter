@@ -81,6 +81,7 @@ for (const era of ['legacy', 'modern'] as const) {
             pageId: page.id,
             kind: 'textTable',
             data: {
+              rowBase: 1,
               name: 'Consoles EX',
               activeSheetId: 'ps',
               sheets: [
@@ -100,7 +101,7 @@ for (const era of ['legacy', 'modern'] as const) {
                     { id: 'c1', name: 'Name', type: 'text' },
                     { id: 'c2', name: 'Total', type: 'number' },
                   ],
-                  rows: [{ id: 'r1', cells: { c1: 'Total', c2: '=PS!B2+1' } }],
+                  rows: [{ id: 'r1', cells: { c1: 'Total', c2: '=PS!B1+1' } }],
                 },
               ],
             },
@@ -112,7 +113,7 @@ for (const era of ['legacy', 'modern'] as const) {
         const parsedEx = parseExTableData(exBlock.data.table!);
         expect(parsedEx.name).toBe('Consoles EX');
         expect(parsedEx.sheets.map((s) => s.name)).toEqual(['PS', 'Xbox']);
-        expect(parsedEx.sheets[1]!.rows[0]!.cells.c2).toBe('=PS!B2+1');
+        expect(parsedEx.sheets[1]!.rows[0]!.cells.c2).toBe('=PS!B1+1');
 
         await client.callTool({
           name: 'al_dafter_update_block',

@@ -47,6 +47,35 @@ export interface BoardColumnGroup {
   count: number;
 }
 
+export type GroupSortMode = 'manual' | 'asc' | 'desc';
+
+export function normalizeGroupSort(value: unknown): GroupSortMode {
+  return value === 'asc' || value === 'desc' ? value : 'manual';
+}
+
+/**
+ * Applies `Group` panel sort (`manual` / `asc` / `desc`) and optional
+ * `hideEmpty` filtering to board columns without mutating the source array.
+ */
+export function applyBoardGroupOptions<T extends { key: string; label: string; count: number }>(
+  columns: readonly T[],
+  options: { sort?: GroupSortMode; hideEmpty?: boolean } = {},
+): T[] {
+  let result = columns.slice();
+  if (options.sort === 'asc' || options.sort === 'desc') {
+    const dir = options.sort === 'asc' ? 1 : -1;
+    result.sort((a, b) => {
+      // Keep the empty bucket grouped cleanly at the end in descending, start in ascending?
+      // Match Notion: sort alphabetically by display label (numeric + case-insensitive).
+      return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+    });
+  }
+  if (options.hideEmpty) {
+    result = result.filter((col) => col.key === BOARD_ALL_COLUMN || col.count > 0);
+  }
+  return result;
+}
+
 /**
  * Strict property-based board grouping.
  *

@@ -75,6 +75,8 @@ export interface ExTableSheet {
 
 export interface ExTableData {
   version: 2;
+  /** Row numbering base for cell coordinates and formulas (`1` = first data row is `1` / `A1`). */
+  rowBase?: 1;
   name: string;
   icon?: string;
   hideTitle: boolean;
@@ -117,6 +119,7 @@ export function nextExId(prefix: string): string {
 export function createDefaultExTableData(): ExTableData {
   return {
     version: 2,
+    rowBase: 1,
     name: 'EX Table',
     hideTitle: false,
     activeSheetId: 'sheet-1',
@@ -133,9 +136,9 @@ export function createDefaultExTableData(): ExTableData {
           { id: 'col-done', name: 'Done', type: 'checkbox', width: 102 },
         ],
         rows: [
-          { id: 'row-1', cells: { 'col-name': 'Draft the spec', 'col-status': 'In progress', 'col-qty': '4', 'col-price': '120', 'col-total': '=C2*D2', 'col-done': 'false' } },
-          { id: 'row-2', cells: { 'col-name': 'Review with the team', 'col-status': 'Not started', 'col-qty': '2', 'col-price': '150', 'col-total': '=C3*D3', 'col-done': 'false' } },
-          { id: 'row-3', cells: { 'col-name': 'Ship the release', 'col-status': 'Done', 'col-qty': '5', 'col-price': '200', 'col-total': '=C4*D4', 'col-done': 'true' } },
+          { id: 'row-1', cells: { 'col-name': 'Draft the spec', 'col-status': 'In progress', 'col-qty': '4', 'col-price': '120', 'col-total': '=C1*D1', 'col-done': 'false' } },
+          { id: 'row-2', cells: { 'col-name': 'Review with the team', 'col-status': 'Not started', 'col-qty': '2', 'col-price': '150', 'col-total': '=C2*D2', 'col-done': 'false' } },
+          { id: 'row-3', cells: { 'col-name': 'Ship the release', 'col-status': 'Done', 'col-qty': '5', 'col-price': '200', 'col-total': '=C3*D3', 'col-done': 'true' } },
         ],
         hidden: [],
         sort: null,
@@ -151,9 +154,9 @@ export function createDefaultExTableData(): ExTableData {
           { id: 'sum-notes', name: 'Notes', type: 'text', width: 220 },
         ],
         rows: [
-          { id: 'srow-1', cells: { 'sum-metric': 'Grand Total', 'sum-value': "=SUM('Sheet 1'!E2:E4)", 'sum-notes': 'Cross-sheet sum from Sheet 1' } },
-          { id: 'srow-2', cells: { 'sum-metric': 'Average Line', 'sum-value': "=AVERAGE('Sheet 1'!E2:E4)", 'sum-notes': 'Mean line total on Sheet 1' } },
-          { id: 'srow-3', cells: { 'sum-metric': 'Done Total', 'sum-value': '=SUMIF(\'Sheet 1\'!B2:B4, "Done", \'Sheet 1\'!E2:E4)', 'sum-notes': 'Completed rows only' } },
+          { id: 'srow-1', cells: { 'sum-metric': 'Grand Total', 'sum-value': "=SUM('Sheet 1'!E1:E3)", 'sum-notes': 'Cross-sheet sum from Sheet 1' } },
+          { id: 'srow-2', cells: { 'sum-metric': 'Average Line', 'sum-value': "=AVERAGE('Sheet 1'!E1:E3)", 'sum-notes': 'Mean line total on Sheet 1' } },
+          { id: 'srow-3', cells: { 'sum-metric': 'Done Total', 'sum-value': '=SUMIF(\'Sheet 1\'!B1:B3, "Done", \'Sheet 1\'!E1:E3)', 'sum-notes': 'Completed rows only' } },
         ],
         hidden: [],
         sort: null,
@@ -179,7 +182,7 @@ export function createBlankSheet(index: number): ExTableSheet {
       { id: colD, name: 'Total', type: 'currency', width: 130 },
     ],
     rows: [
-      { id: nextExId('row'), cells: { [colA]: '', [colB]: '1', [colC]: '0', [colD]: '=B2*C2' } },
+      { id: nextExId('row'), cells: { [colA]: '', [colB]: '1', [colC]: '0', [colD]: '=B1*C1' } },
     ],
     hidden: [],
     sort: null,
@@ -272,22 +275,176 @@ function sanitizeSheet(raw: Partial<ExTableSheet>, fallbackId: string, fallbackN
 }
 
 /**
+ * Losslessly shifts legacy pre-v0.31 2-based EX Table cell references (e.g. `=C2*D2`,
+ * `=SUM('Sheet 1'!E2:E4)`, `=$C$5`) down by 1 row to 1-based (`=C1*D1`,
+ * `=SUM('Sheet 1'!E1:E3)`, `=$C$4`) without altering string literals, quoted/unquoted
+ * sheet names, or function identifiers.
+ */
+export function migrateLegacyTwoBasedFormula(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('=')) return raw;
+  const leadLen = raw.indexOf('=');
+  const prefix = raw.slice(0, leadLen + 1);
+  const expr = raw.slice(leadLen + 1);
+  let out = prefix;
+  let i = 0;
+  const len = expr.length;
+
+  while (i < len) {
+    const ch = expr[i]!;
+    // Single-quoted sheet name: 'Sheet 2'!
+    if (ch === "'") {
+      const start = i;
+      i += 1;
+      while (i < len) {
+        if (expr[i] === "'" && expr[i + 1] === "'") { i += 2; continue; }
+        if (expr[i] === "'") { i += 1; break; }
+        i += 1;
+      }
+      if (expr[i] === '!') i += 1;
+      out += expr.slice(start, i);
+      continue;
+    }
+    // Double-quoted string literal: "E2"
+    if (ch === '"') {
+      const start = i;
+      i += 1;
+      while (i < len) {
+        if (expr[i] === '"' && expr[i + 1] === '"') { i += 2; continue; }
+        if (expr[i] === '"') { i += 1; break; }
+        i += 1;
+      }
+      out += expr.slice(start, i);
+      continue;
+    }
+    // Identifier / cell reference / unquoted sheet reference
+    if (/[$A-Za-z_]/.test(ch)) {
+      const start = i;
+      while (i < len && /[$A-Za-z0-9_]/.test(expr[i]!)) i += 1;
+      const ident = expr.slice(start, i);
+      // Unquoted sheet prefix (e.g. Sheet2!) or function call (e.g. LOG10(): keep untouched)
+      let look = i;
+      while (look < len && /\s/.test(expr[look]!)) look += 1;
+      if (expr[i] === '!' || expr[look] === '(') {
+        out += ident;
+        continue;
+      }
+      const match = /^(\$?[A-Za-z]+)(\$?)([0-9]+)$/.exec(ident);
+      if (match) {
+        const colLetters = match[1]!.replace(/\$/g, '');
+        const rowNum = Number.parseInt(match[3]!, 10);
+        if (letterToColIndex(colLetters) >= 0 && Number.isFinite(rowNum) && rowNum >= 2) {
+          out += `${match[1]!}${match[2]!}${rowNum - 1}`;
+          continue;
+        }
+      }
+      out += ident;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function formulaHasRowOneRef(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('=')) return false;
+  const expr = raw.slice(raw.indexOf('=') + 1);
+  let i = 0;
+  const len = expr.length;
+  while (i < len) {
+    const ch = expr[i]!;
+    if (ch === "'") {
+      i += 1;
+      while (i < len) {
+        if (expr[i] === "'" && expr[i + 1] === "'") { i += 2; continue; }
+        if (expr[i] === "'") { i += 1; break; }
+        i += 1;
+      }
+      if (expr[i] === '!') i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      i += 1;
+      while (i < len) {
+        if (expr[i] === '"' && expr[i + 1] === '"') { i += 2; continue; }
+        if (expr[i] === '"') { i += 1; break; }
+        i += 1;
+      }
+      continue;
+    }
+    if (/[$A-Za-z_]/.test(ch)) {
+      const start = i;
+      while (i < len && /[$A-Za-z0-9_]/.test(expr[i]!)) i += 1;
+      const ident = expr.slice(start, i);
+      let look = i;
+      while (look < len && /\s/.test(expr[look]!)) look += 1;
+      if (expr[i] === '!' || expr[look] === '(') continue;
+      const match = /^(\$?[A-Za-z]+)(\$?)([0-9]+)$/.exec(ident);
+      if (match) {
+        const colLetters = match[1]!.replace(/\$/g, '');
+        const rowNum = Number.parseInt(match[3]!, 10);
+        if (letterToColIndex(colLetters) >= 0 && rowNum === 1) return true;
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return false;
+}
+
+function migrateLegacySheetsToOneBased(sheets: ExTableSheet[]): ExTableSheet[] {
+  // Valid pre-v0.31 2-based workbooks never reference Row 1 (it returned #REF!).
+  // If any formula already references Row 1 (e.g. a new MCP payload omitting rowBase),
+  // treat the workbook as already 1-based and skip shifting.
+  for (const sheet of sheets) {
+    for (const row of sheet.rows) {
+      for (const value of Object.values(row.cells)) {
+        if (typeof value === 'string' && formulaHasRowOneRef(value)) return sheets;
+      }
+    }
+  }
+  return sheets.map((sheet) => ({
+    ...sheet,
+    rows: sheet.rows.map((row) => {
+      let changed = false;
+      const nextCells: Record<string, string> = {};
+      for (const [k, v] of Object.entries(row.cells)) {
+        if (typeof v === 'string' && v.trim().startsWith('=')) {
+          const migrated = migrateLegacyTwoBasedFormula(v);
+          if (migrated !== v) changed = true;
+          nextCells[k] = migrated;
+        } else {
+          nextCells[k] = v;
+        }
+      }
+      return changed ? { ...row, cells: nextCells } : row;
+    }),
+  }));
+}
+
+/**
  * Parses both v2 multi-sheet `ExTableData` and legacy v1 single-sheet `TextTableData`.
+ * Automatically upgrades pre-v0.31 2-based workbooks (`rowBase !== 1`) to 1-based rows.
  */
 export function parseExTableData(raw: string): ExTableData {
   try {
     const parsed = JSON.parse(raw || '{}') as Record<string, unknown>;
+    const needsOneBasedMigration = parsed.rowBase !== 1;
     if (Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
-      const sheets = parsed.sheets
+      const rawSheets = parsed.sheets
         .map((entry, idx) => sanitizeSheet((entry ?? {}) as Partial<ExTableSheet>, `sheet-${idx + 1}`, `Sheet ${idx + 1}`))
         .filter((sheet): sheet is ExTableSheet => sheet !== null);
-      if (sheets.length > 0) {
+      if (rawSheets.length > 0) {
+        const sheets = needsOneBasedMigration ? migrateLegacySheetsToOneBased(rawSheets) : rawSheets;
         const activeSheetId = typeof parsed.activeSheetId === 'string' && sheets.some((s) => s.id === parsed.activeSheetId)
           ? parsed.activeSheetId
           : sheets[0]!.id;
         const icon = typeof parsed.icon === 'string' ? sanitizeIconValue(parsed.icon.trim()).slice(0, 80) : '';
         return {
           version: 2,
+          rowBase: 1,
           name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'EX Table',
           ...(icon ? { icon } : {}),
           hideTitle: parsed.hideTitle === true,
@@ -300,14 +457,16 @@ export function parseExTableData(raw: string): ExTableData {
     // Legacy v1 single-sheet migration
     const legacy = sanitizeSheet(parsed as Partial<ExTableSheet>, 'sheet-1', 'Sheet 1');
     if (legacy) {
+      const migratedSheets = needsOneBasedMigration ? migrateLegacySheetsToOneBased([legacy]) : [legacy];
       const icon = typeof parsed.icon === 'string' ? sanitizeIconValue(parsed.icon.trim()).slice(0, 80) : '';
       return {
         version: 2,
+        rowBase: 1,
         name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'EX Table',
         ...(icon ? { icon } : {}),
         hideTitle: parsed.hideTitle === true,
-        activeSheetId: legacy.id,
-        sheets: [legacy],
+        activeSheetId: migratedSheets[0]!.id,
+        sheets: migratedSheets,
       };
     }
     return createDefaultExTableData();
@@ -343,19 +502,19 @@ export function letterToColIndex(letters: string): number {
   return result - 1;
 }
 
-/** Excel coordinate where Row 1 is the header and data rows start at Row 2. */
+/** 1-based data row coordinate where the first data row is Row 1 (`A1`, `B1`, ...). */
 export function parseCellCoord(coord: string): { rowIdx: number; colIdx: number } | null {
   const cleaned = coord.trim().replace(/\$/g, '');
   const match = /^([A-Za-z]+)([0-9]+)$/.exec(cleaned);
   if (!match) return null;
   const colIdx = letterToColIndex(match[1]!);
   const rowNum = Number.parseInt(match[2]!, 10);
-  if (colIdx < 0 || !Number.isFinite(rowNum) || rowNum < 2) return null;
-  return { colIdx, rowIdx: rowNum - 2 };
+  if (colIdx < 0 || !Number.isFinite(rowNum) || rowNum < 1) return null;
+  return { colIdx, rowIdx: rowNum - 1 };
 }
 
 export function formatCellCoord(rowIdx: number, colIdx: number): string {
-  return `${colIndexToLetter(colIdx)}${rowIdx + 2}`;
+  return `${colIndexToLetter(colIdx)}${rowIdx + 1}`;
 }
 
 export function isFormulaValue(raw: string): boolean {
@@ -1071,7 +1230,7 @@ export function aggregateEvaluatedColumn(
 export function buildAutoSumFormula(colIdx: number, targetRowIdx: number): string | null {
   if (targetRowIdx < 1) return null;
   const letter = colIndexToLetter(colIdx);
-  return `=SUM(${letter}2:${letter}${targetRowIdx + 1})`;
+  return `=SUM(${letter}1:${letter}${targetRowIdx})`;
 }
 
 const KNOWN_FORMULA_FN_PREFIX = /^(SUM|AVERAGE|AVG|MIN|MAX|COUNT|COUNTA|COUNTIF|SUMIF|IF|ROUND|ABS|FLOOR|CEIL|CEILING|CONCAT|CONCATENATE|LEN|UPPER|LOWER|AND|OR|NOT)\s*\(/i;

@@ -1,24 +1,24 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core';
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDownUp, Check, ChevronRight, Eye, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
+import { Check, Eye, EyeOff, LayoutGrid, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import type { CellValue, DatabaseColumn, DatabaseRowRecord } from '../../../shared/types.js';
 import { AssetImage } from '../../assets';
 import { PageIcon } from '../PageIcon';
-import { WorkspacePopover } from '../RadixUI';
+import { WorkspacePopover, WorkspaceTooltip } from '../RadixUI';
 import type { SavedDatabaseView } from '../database-shared';
 import type { SubitemSettings } from '../subitems';
 import { subitemDisplayFor } from '../subitems';
 import {
-  BOARD_ALL_COLUMN, BOARD_COLOR_NAMES, boardColumnDroppableId, boardRowsByColumn, buildBoardColumns, groupAssignmentFor,
-  normalizeBoardColor, normalizeColumnColors, normalizeHiddenGroups, parseBoardColumnDroppableId, reorderCardIds,
+  BOARD_ALL_COLUMN, BOARD_COLOR_NAMES, applyBoardGroupOptions, boardColumnDroppableId, boardRowsByColumn, buildBoardColumns, groupAssignmentFor,
+  normalizeBoardColor, normalizeColumnColors, normalizeGroupSort, normalizeHiddenGroups, parseBoardColumnDroppableId, reorderCardIds,
   resolveColumnColor, splitHiddenBoardColumns,
 } from './database-dnd';
-import type { BoardColorName } from './database-dnd';
+import type { BoardColorName, GroupSortMode } from './database-dnd';
 import { endPageDrag, hasPageDrag, readPageDrag, type PageDragPayload } from '../../page-drag';
 
 export interface BoardCardPill {
@@ -31,24 +31,28 @@ export interface DatabaseBoardViewProps {
   rows: DatabaseRowRecord[];
   groupColumn?: DatabaseColumn;
   optionOrder?: string[];
+  groupSort?: GroupSortMode;
+  hideEmptyGroups?: boolean;
   viewType: SavedDatabaseView['type'];
   titleColumn?: DatabaseColumn;
   subitems: SubitemSettings;
   childrenByParentRows: Map<string, DatabaseRowRecord[]>;
   conditionalRowColors: Map<string, string>;
-  renderTitle: (row: DatabaseRowRecord, card?: boolean) => React.ReactElement;
-  cardActions: (row: DatabaseRowRecord) => React.ReactElement;
+  cardActions: (row: DatabaseRowRecord, options?: { isEditing?: boolean; onStartEdit?: () => void }) => React.ReactElement;
   cardPropertyPills: (row: DatabaseRowRecord, limit?: number) => BoardCardPill[];
   openRow: (row: DatabaseRowRecord) => void;
   activePeekPageId?: string | null;
   onCardContextMenu: (row: DatabaseRowRecord, element: HTMLElement) => void;
-  onAddRow: (status?: string, extraCells?: Record<string, CellValue>) => Promise<void>;
+  onAddRow: (status?: string, extraCells?: Record<string, CellValue>, position?: 'top' | 'bottom') => Promise<DatabaseRowRecord | null>;
+  onRenameRow: (row: DatabaseRowRecord, title: string) => Promise<boolean>;
   onMoveRow: (row: DatabaseRowRecord, columnId: string, value: string) => Promise<boolean>;
   onReorderCards: (nextOrder: string[]) => void;
-  onSortByName: () => void;
+  /** Externally requested card inline edit (e.g. from card `•••` → Rename). */
+  editingRowId?: string | null;
+  onEditingRowIdChange?: (rowId: string | null) => void;
   /** Per-column color overrides persisted in `viewConfig.columnColors`. */
   columnColors?: Record<string, string>;
-  /** `viewConfig.colorColumns !== false` tints columns with their Notion palette. */
+  /** `viewConfig.colorColumns !== false` tints columns with their palette. */
   colorColumns?: boolean;
   /** Group keys hidden from this board (`viewConfig.hiddenGroups`). */
   hiddenGroups?: string[];
@@ -81,6 +85,11 @@ const BOARD_COLOR_LABELS: Record<BoardColorName, string> = {
   green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red',
 };
 
+function isDefaultUntitled(raw: string): boolean {
+  const trimmed = raw.trim();
+  return !trimmed || trimmed === 'Untitled';
+}
+
 function BoardCardPreview({
   row, title, pills, color,
 }: {
@@ -89,9 +98,15 @@ function BoardCardPreview({
   pills: BoardCardPill[];
   color?: string;
 }): React.ReactElement {
+  const placeholder = isDefaultUntitled(title);
   return (
     <article className="board-card board-card-overlay" data-row-id={row.id} style={color ? { backgroundColor: color } : undefined}>
-      <div className="board-card-title"><PageIcon name={row.icon ?? '📄'} size={17} /><span className="board-card-title-text">{title}</span></div>
+      <div className="board-card-title">
+        <PageIcon name={row.icon ?? '📄'} size={17} />
+        <span className={`board-card-title-text${placeholder ? ' is-placeholder' : ''}`} dir="auto">
+          {placeholder ? 'New page' : title}
+        </span>
+      </div>
       {pills.map((pill) => (
         <div className="board-card-pill-row" key={pill.id}>
           <span className={`board-card-pill${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
@@ -101,14 +116,75 @@ function BoardCardPreview({
   );
 }
 
+function BoardCardInlineEditor({
+  initialTitle,
+  onCommit,
+  onCancel,
+}: {
+  initialTitle: string;
+  onCommit: (nextTitle: string) => void;
+  onCancel: () => void;
+}): React.ReactElement {
+  const [draft, setDraft] = useState(() => (isDefaultUntitled(initialTitle) ? '' : initialTitle));
+  const inputRef = useRef<HTMLInputElement>(null);
+  const doneRef = useRef(false);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, []);
+
+  const commit = (): void => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCommit(draft.trim());
+  };
+
+  const cancel = (): void => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onCancel();
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      className="board-card-inline-input"
+      value={draft}
+      placeholder="Type a name..."
+      aria-label="Card title"
+      dir="auto"
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          commit();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        }
+      }}
+    />
+  );
+}
+
 function SortableBoardCard({
-  row, columnKey, children, color, isPeekActive, onClick, onContextMenu,
+  row, columnKey, children, color, isPeekActive, isEditing, onClick, onContextMenu,
 }: {
   row: DatabaseRowRecord;
   columnKey: string;
   children: React.ReactNode;
   color?: string;
   isPeekActive?: boolean;
+  isEditing?: boolean;
   onClick: () => void;
   onContextMenu: (event: React.MouseEvent<HTMLElement>) => void;
 }): React.ReactElement {
@@ -117,6 +193,7 @@ function SortableBoardCard({
     data: { rowId: row.id, columnKey } satisfies DragCardData,
   });
   const handlePointerDown = (event: React.PointerEvent<HTMLElement>): void => {
+    if (isEditing) return;
     const target = event.target as HTMLElement | null;
     if (!target || !event.currentTarget.contains(target)) return;
     if (target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return;
@@ -125,17 +202,18 @@ function SortableBoardCard({
   return (
     <article
       ref={setNodeRef}
-      className={`board-card${isDragging ? ' is-dragging' : ''}${isPeekActive ? ' is-peek-active' : ''}`}
+      className={`board-card${isDragging ? ' is-dragging' : ''}${isPeekActive ? ' is-peek-active' : ''}${isEditing ? ' is-editing' : ''}`}
       data-row-id={row.id}
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
         ...(color ? { backgroundColor: color } : {}),
       }}
-      {...attributes}
-      {...listeners}
+      {...(isEditing ? {} : attributes)}
+      {...(isEditing ? {} : listeners)}
       onPointerDown={handlePointerDown}
       onClick={(event) => {
+        if (isEditing) return;
         const target = event.target as HTMLElement | null;
         if (!target || !event.currentTarget.contains(target)) return;
         if (target.closest('input, select, button')) return;
@@ -150,8 +228,9 @@ function SortableBoardCard({
 
 export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactElement {
   const {
-    rows, groupColumn, optionOrder, viewType, titleColumn, subitems, childrenByParentRows, conditionalRowColors,
-    renderTitle, cardActions, cardPropertyPills, openRow, activePeekPageId, onCardContextMenu, onAddRow, onMoveRow, onReorderCards, onSortByName,
+    rows, groupColumn, optionOrder, groupSort, hideEmptyGroups = false, viewType, titleColumn, subitems, childrenByParentRows, conditionalRowColors,
+    cardActions, cardPropertyPills, openRow, activePeekPageId, onCardContextMenu, onAddRow, onRenameRow, onMoveRow, onReorderCards,
+    editingRowId, onEditingRowIdChange,
     columnColors, colorColumns = true, hiddenGroups, hideBoardCount = false, showPageIcon = true, cardPreview, cardSize,
     onUpdateConfig, onEditGroups, onCreateGroup, onDeleteGroup, onDropPage,
   } = props;
@@ -159,6 +238,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overColumnKey, setOverColumnKey] = useState<string | null>(null);
   const [optimistic, setOptimistic] = useState<Record<string, string>>({});
+  const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
   const [columnMenuAnchor, setColumnMenuAnchor] = useState<HTMLElement | null>(null);
   const [hiddenGroupsAnchor, setHiddenGroupsAnchor] = useState<HTMLElement | null>(null);
@@ -167,8 +247,15 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
   const [newGroupSaving, setNewGroupSaving] = useState(false);
   const pendingRef = useRef(0);
 
+  const activeEditingCardId = editingRowId !== undefined ? editingRowId : internalEditingId;
+  const setEditingCardId = (next: string | null): void => {
+    setInternalEditingId(next);
+    onEditingRowIdChange?.(next);
+  };
+
   const normalizedColors = useMemo(() => normalizeColumnColors(columnColors), [columnColors]);
   const hiddenGroupKeys = useMemo(() => normalizeHiddenGroups(hiddenGroups), [hiddenGroups]);
+  const resolvedGroupSort = normalizeGroupSort(groupSort);
 
   const effectiveRows = useMemo(() => {
     if (!groupColumn || Object.keys(optimistic).length === 0) return rows;
@@ -177,13 +264,17 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
       : row);
   }, [rows, optimistic, groupColumn]);
 
-  const allBoardColumns = useMemo(
+  const rawBoardColumns = useMemo(
     () => buildBoardColumns(effectiveRows, groupColumn, optionOrder),
     [effectiveRows, groupColumn, optionOrder],
   );
+  const orderedBoardColumns = useMemo(
+    () => applyBoardGroupOptions(rawBoardColumns, { sort: resolvedGroupSort, hideEmpty: hideEmptyGroups }),
+    [rawBoardColumns, resolvedGroupSort, hideEmptyGroups],
+  );
   const { visible: boardColumns, hidden: hiddenColumnGroups } = useMemo(
-    () => splitHiddenBoardColumns(allBoardColumns, hiddenGroupKeys),
-    [allBoardColumns, hiddenGroupKeys],
+    () => splitHiddenBoardColumns(orderedBoardColumns, hiddenGroupKeys),
+    [orderedBoardColumns, hiddenGroupKeys],
   );
   const rowsByColumn = useMemo(
     () => boardRowsByColumn(effectiveRows, groupColumn, optionOrder),
@@ -246,6 +337,17 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
     onUpdateConfig({ columnColors: Object.keys(next).length > 0 ? next : undefined });
   };
 
+  const handleAddCard = async (
+    status: string | undefined,
+    extraCells: Record<string, CellValue> | undefined,
+    position: 'top' | 'bottom',
+  ): Promise<void> => {
+    const created = await onAddRow(status, extraCells, position);
+    if (created) {
+      setEditingCardId(created.id);
+    }
+  };
+
   const commitNewGroup = async (): Promise<void> => {
     const value = newGroupDraft.trim();
     if (!value || newGroupSaving) return;
@@ -281,6 +383,7 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
               <BoardColumn
                 key={column.key}
                 columnKey={column.key}
+                isEmptyGroup={column.key === ''}
                 label={label}
                 count={column.count}
                 color={color}
@@ -291,13 +394,22 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                 viewType={viewType}
                 childrenByParentRows={childrenByParentRows}
                 conditionalRowColors={conditionalRowColors}
-                renderTitle={renderTitle}
+                editingCardId={activeEditingCardId}
+                onStartEditCard={(rowId) => setEditingCardId(rowId)}
+                onCommitCardTitle={(row, nextTitle) => {
+                  setEditingCardId(null);
+                  const current = String(row.cells[titleColumn?.id ?? 'title'] ?? '');
+                  const resolved = nextTitle || 'Untitled';
+                  if (resolved !== current) void onRenameRow(row, resolved);
+                }}
+                onCancelEditCard={() => setEditingCardId(null)}
                 cardActions={cardActions}
                 cardPropertyPills={cardPropertyPills}
                 openRow={openRow}
                 activePeekPageId={activePeekPageId}
                 onCardContextMenu={onCardContextMenu}
-                onAddRow={() => void onAddRow(status, extraCells)}
+                onAddRowTop={() => void handleAddCard(status, extraCells, 'top')}
+                onAddRowBottom={() => void handleAddCard(status, extraCells, 'bottom')}
                 menuOpen={columnMenu === column.key}
                 menuAnchor={columnMenuAnchor}
                 onMenuOpenChange={(open) => { if (!open) setColumnMenu(null); }}
@@ -305,13 +417,11 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                   setColumnMenuAnchor(element);
                   setColumnMenu((current) => current === column.key ? null : column.key);
                 }}
-                onSortByName={onSortByName}
                 onEditGroups={() => { setColumnMenu(null); onEditGroups(); }}
                 hideCount={hideBoardCount}
-                onToggleCount={() => onUpdateConfig({ hideBoardCount: !hideBoardCount })}
+                onToggleCount={() => { onUpdateConfig({ hideBoardCount: !hideBoardCount }); setColumnMenu(null); }}
                 onHideGroup={() => { onUpdateConfig({ hiddenGroups: [...hiddenGroupKeys, column.key] }); setColumnMenu(null); }}
                 canDeleteGroup={Boolean(groupColumn) && column.key !== BOARD_ALL_COLUMN}
-                canDeleteOption={Boolean(groupColumn?.options?.includes(column.key))}
                 onDeleteGroup={() => { setColumnMenu(null); void onDeleteGroup(column.key); }}
                 columnColor={color}
                 onSetColor={(next) => setColumnColor(column.key, next)}
@@ -328,7 +438,14 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
           })}
           {canCreateGroup && (
             <div className="board-new-group">
-              {newGroupOpen ? (
+              <button
+                type="button"
+                className={`board-new-group-trigger${newGroupOpen ? ' is-open' : ''}`}
+                onClick={() => setNewGroupOpen((open) => !open)}
+              >
+                <Plus size={14} /><span>New group</span>
+              </button>
+              {newGroupOpen && (
                 <div className="board-new-group-editor">
                   <input
                     autoFocus
@@ -341,10 +458,15 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
                       if (event.key === 'Escape') { event.preventDefault(); setNewGroupOpen(false); setNewGroupDraft(''); }
                     }}
                   />
-                  <button type="button" className="board-new-group-done" disabled={!newGroupDraft.trim() || newGroupSaving} onClick={() => void commitNewGroup()}>Done ↵</button>
+                  <button
+                    type="button"
+                    className="board-new-group-done"
+                    disabled={!newGroupDraft.trim() || newGroupSaving}
+                    onClick={() => void commitNewGroup()}
+                  >
+                    Done ↵
+                  </button>
                 </div>
-              ) : (
-                <button type="button" className="board-new-group-trigger" onClick={() => setNewGroupOpen(true)}><Plus size={14} /><span>New group</span></button>
               )}
             </div>
           )}
@@ -403,12 +525,14 @@ export function DatabaseBoardView(props: DatabaseBoardViewProps): React.ReactEle
 }
 
 function BoardColumn({
-  columnKey, label, count, color, highlighted, columnRows, titleColumn, subitems, viewType, childrenByParentRows,
-  conditionalRowColors, renderTitle, cardActions, cardPropertyPills, openRow, activePeekPageId, onCardContextMenu, onAddRow,
-  menuOpen, menuAnchor, onMenuOpenChange, onOpenMenu, onSortByName, onEditGroups, hideCount, onToggleCount,
-  onHideGroup, canDeleteGroup, canDeleteOption, onDeleteGroup, columnColor, onSetColor, showPageIcon, cardPreview, onDropPage,
+  columnKey, isEmptyGroup, label, count, color, highlighted, columnRows, titleColumn, subitems, viewType, childrenByParentRows,
+  conditionalRowColors, editingCardId, onStartEditCard, onCommitCardTitle, onCancelEditCard, cardActions, cardPropertyPills,
+  openRow, activePeekPageId, onCardContextMenu, onAddRowTop, onAddRowBottom,
+  menuOpen, menuAnchor, onMenuOpenChange, onOpenMenu, onEditGroups, hideCount, onToggleCount,
+  onHideGroup, canDeleteGroup, onDeleteGroup, columnColor, onSetColor, showPageIcon, cardPreview, onDropPage,
 }: {
   columnKey: string;
+  isEmptyGroup: boolean;
   label: string;
   count: number;
   color: BoardColorName;
@@ -419,24 +543,26 @@ function BoardColumn({
   viewType: SavedDatabaseView['type'];
   childrenByParentRows: Map<string, DatabaseRowRecord[]>;
   conditionalRowColors: Map<string, string>;
-  renderTitle: (row: DatabaseRowRecord, card?: boolean) => React.ReactElement;
-  cardActions: (row: DatabaseRowRecord) => React.ReactElement;
+  editingCardId: string | null;
+  onStartEditCard: (rowId: string) => void;
+  onCommitCardTitle: (row: DatabaseRowRecord, nextTitle: string) => void;
+  onCancelEditCard: () => void;
+  cardActions: (row: DatabaseRowRecord, options?: { isEditing?: boolean; onStartEdit?: () => void }) => React.ReactElement;
   cardPropertyPills: (row: DatabaseRowRecord, limit?: number) => BoardCardPill[];
   openRow: (row: DatabaseRowRecord) => void;
   activePeekPageId?: string | null;
   onCardContextMenu: (row: DatabaseRowRecord, element: HTMLElement) => void;
-  onAddRow: () => void;
+  onAddRowTop: () => void;
+  onAddRowBottom: () => void;
   menuOpen: boolean;
   menuAnchor: HTMLElement | null;
   onMenuOpenChange: (open: boolean) => void;
   onOpenMenu: (element: HTMLElement) => void;
-  onSortByName: () => void;
   onEditGroups: () => void;
   hideCount: boolean;
   onToggleCount: () => void;
   onHideGroup: () => void;
   canDeleteGroup: boolean;
-  canDeleteOption: boolean;
   onDeleteGroup: () => void;
   columnColor: BoardColorName;
   onSetColor: (color: BoardColorName) => void;
@@ -478,30 +604,63 @@ function BoardColumn({
         onDropPage(payload);
       }}
     >
-      <header className="board-column-header">
-        <span className={`board-column-pill board-color-${color}`}>
+      <header className={`board-column-header${menuOpen ? ' is-menu-open' : ''}`}>
+        <span className={`board-column-pill board-color-${color}${isEmptyGroup ? ' is-empty-group' : ''}`}>
           <strong dir="auto">{label}</strong>
         </span>
         {!hideCount && <span className="board-count">{count}</span>}
-        <button type="button" className="icon-button small" onClick={onAddRow} aria-label={`Add to ${label}`} title={`Add to ${columnKey}`}><Plus size={14} /></button>
-        <button type="button" className="icon-button small" title="Column options" aria-label={`${columnKey} options`} onClick={(event) => onOpenMenu(event.currentTarget)}><MoreHorizontal size={14} /></button>
+        <div className="board-column-header-actions">
+          <WorkspaceTooltip label="Column options" side="top" disabled={menuOpen}>
+            <button
+              type="button"
+              className="icon-button small board-column-menu-btn"
+              aria-label={`${columnKey} options`}
+              aria-expanded={menuOpen}
+              onClick={(event) => onOpenMenu(event.currentTarget)}
+            >
+              <MoreHorizontal size={14} />
+            </button>
+          </WorkspaceTooltip>
+          <WorkspaceTooltip label="New page" side="top">
+            <button
+              type="button"
+              className="icon-button small board-column-add-btn"
+              onClick={onAddRowTop}
+              aria-label={`Add to ${label}`}
+            >
+              <Plus size={14} />
+            </button>
+          </WorkspaceTooltip>
+        </div>
         {menuOpen && menuAnchor && (
           <WorkspacePopover
             open
-            onOpenChange={onMenuOpenChange}
+            onOpenChange={(open) => { if (!open) setConfirmDelete(false); onMenuOpenChange(open); }}
             anchor={menuAnchor}
             className="database-popover column-popover"
             side="bottom"
-            align="end"
+            align="start"
+            mobileSheet
           >
-            <button type="button" onClick={onAddRow}><Plus size={14} />Add card</button>
-            <button type="button" onClick={onEditGroups}><ChevronRight size={14} />Edit groups</button>
-            <button type="button" onClick={onToggleCount}>{hideCount ? <Eye size={14} /> : <Eye size={14} />}{hideCount ? 'Show aggregation' : 'Hide aggregation'}</button>
-            <button type="button" onClick={onHideGroup}><Eye size={14} />Hide group</button>
-            <button type="button" onClick={() => { onSortByName(); onMenuOpenChange(false); }}><ArrowDownUp size={14} />Sort by name</button>
+            <button type="button" onClick={onEditGroups}><LayoutGrid size={14} />Edit groups</button>
+            <button type="button" onClick={onToggleCount}>{hideCount ? <Eye size={14} /> : <EyeOff size={14} />}{hideCount ? 'Show aggregation' : 'Hide aggregation'}</button>
+            <button type="button" onClick={onHideGroup}><EyeOff size={14} />Hide group</button>
+            {confirmDelete ? (
+              <div className="column-delete-confirm" role="alertdialog" aria-label="Delete group">
+                <span>Delete {count} page{count === 1 ? '' : 's'}?</span>
+                <div>
+                  <button type="button" className="danger-menu-item" onClick={() => { setConfirmDelete(false); onDeleteGroup(); }}><Trash2 size={13} />Delete</button>
+                  <button type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="danger-menu-item" disabled={!canDeleteGroup} onClick={() => setConfirmDelete(true)}>
+                <Trash2 size={14} />Move to Trash
+              </button>
+            )}
             <div className="menu-separator" />
             <div className="column-color-heading">Colors</div>
-            <div className="column-color-grid" role="group" aria-label="Column color">
+            <div className="column-color-list" role="group" aria-label="Column color">
               {BOARD_COLOR_NAMES.map((name) => (
                 <button
                   key={name}
@@ -513,61 +672,68 @@ function BoardColumn({
                 >
                   <span className={`board-color-swatch board-color-${name}`} aria-hidden="true" />
                   <span>{BOARD_COLOR_LABELS[name]}</span>
-                  {columnColor === name && <Check size={12} />}
+                  {columnColor === name && <Check size={13} />}
                 </button>
               ))}
             </div>
-            <div className="menu-separator" />
-            {confirmDelete ? (
-              <div className="column-delete-confirm" role="alertdialog" aria-label="Delete group">
-                <span>Delete {count} page{count === 1 ? '' : 's'}?</span>
-                <div>
-                  <button type="button" className="danger-menu-item" onClick={() => { setConfirmDelete(false); onDeleteGroup(); }}><Trash2 size={13} />Delete</button>
-                  <button type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
-                </div>
-              </div>
-            ) : (
-              <button type="button" className="danger-menu-item" disabled={!canDeleteGroup} onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={14} />{canDeleteOption ? 'Delete group option' : 'Delete group'}
-              </button>
-            )}
           </WorkspacePopover>
         )}
       </header>
       <SortableContext items={columnRows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
         <div className="board-cards">
-          {columnRows.map((row) => (
-            <SortableBoardCard
-              row={row}
-              columnKey={columnKey}
-              key={row.id}
-              color={conditionalRowColors.get(row.id)}
-              isPeekActive={Boolean(activePeekPageId && row.pageId === activePeekPageId)}
-              onClick={() => openRow(row)}
-              onContextMenu={(event) => { event.preventDefault(); onCardContextMenu(row, event.currentTarget); }}
-            >
-              {cardPreview === 'cover' && row.cover ? <div className="board-card-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
-              <div className="board-card-title">{showPageIcon && <PageIcon name={row.icon ?? '📄'} size={17} />}{renderTitle(row, true)}</div>
-              {cardPropertyPills(row).map((pill) => (
-                <div className="board-card-pill-row" key={pill.id}>
-                  <span className={`board-card-pill${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
+          {columnRows.map((row) => {
+            const rawTitle = String(titleColumn ? row.cells[titleColumn.id] ?? '' : '');
+            const isPlaceholder = isDefaultUntitled(rawTitle);
+            const isEditing = editingCardId === row.id;
+            return (
+              <SortableBoardCard
+                row={row}
+                columnKey={columnKey}
+                key={row.id}
+                color={conditionalRowColors.get(row.id)}
+                isPeekActive={Boolean(activePeekPageId && row.pageId === activePeekPageId)}
+                isEditing={isEditing}
+                onClick={() => openRow(row)}
+                onContextMenu={(event) => { event.preventDefault(); onCardContextMenu(row, event.currentTarget); }}
+              >
+                {cardPreview === 'cover' && row.cover ? <div className="board-card-cover"><AssetImage reference={row.cover} alt="" loading="lazy" /></div> : null}
+                <div className="board-card-title">
+                  {showPageIcon && (isEditing || !isPlaceholder || (row.icon && row.icon !== '📄')) && (
+                    <PageIcon name={row.icon ?? '📄'} size={17} />
+                  )}
+                  {isEditing ? (
+                    <BoardCardInlineEditor
+                      initialTitle={rawTitle}
+                      onCommit={(nextTitle) => onCommitCardTitle(row, nextTitle)}
+                      onCancel={onCancelEditCard}
+                    />
+                  ) : (
+                    <span className={`board-card-title-text${isPlaceholder ? ' is-placeholder' : ''}`} dir="auto">
+                      {isPlaceholder ? 'New page' : rawTitle}
+                    </span>
+                  )}
                 </div>
-              ))}
-              {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
-                <div className="card-subitems" aria-label="Sub-items">
-                  {childrenByParentRows.get(row.id)!.map((child) => (
-                    <button
-                      type="button" key={child.id} className="card-subitem"
-                      aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
-                      onClick={(event) => { event.stopPropagation(); openRow(child); }}
-                    ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
-                  ))}
-                </div>
-              ) : null}
-              {cardActions(row)}
-            </SortableBoardCard>
-          ))}
-          <button type="button" className="board-new-page" onClick={onAddRow}><Plus size={14} /><span>New page</span></button>
+                {cardPropertyPills(row).map((pill) => (
+                  <div className="board-card-pill-row" key={pill.id}>
+                    <span className={`board-card-pill${pill.tone ? ` database-status ${pill.tone}` : ''}`}>{pill.label}</span>
+                  </div>
+                ))}
+                {subitems.enabled && subitemDisplayFor(subitems, viewType) === 'card' && (childrenByParentRows.get(row.id)?.length ?? 0) > 0 ? (
+                  <div className="card-subitems" aria-label="Sub-items">
+                    {childrenByParentRows.get(row.id)!.map((child) => (
+                      <button
+                        type="button" key={child.id} className="card-subitem"
+                        aria-label={`Open sub-item ${String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}`}
+                        onClick={(event) => { event.stopPropagation(); openRow(child); }}
+                      ><PageIcon name={child.icon ?? '📄'} size={12} /><span>{String(child.cells[titleColumn?.id ?? 'title'] ?? 'Untitled')}</span></button>
+                    ))}
+                  </div>
+                ) : null}
+                {cardActions(row, { isEditing, onStartEdit: () => onStartEditCard(row.id) })}
+              </SortableBoardCard>
+            );
+          })}
+          <button type="button" className="board-new-page" onClick={onAddRowBottom}><Plus size={14} /><span>New page</span></button>
         </div>
       </SortableContext>
     </section>

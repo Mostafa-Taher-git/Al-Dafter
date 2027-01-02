@@ -207,10 +207,10 @@ test('Calendar Event & Reminder composer, Settings -> Ringtones (5 built-in + 51
     await formulaInput.click();
     await page.keyboard.press('Control+a');
     await page.keyboard.press('Backspace');
-    await page.keyboard.type('C2*D2+10');
+    await page.keyboard.type('C1*D1+10');
     await page.keyboard.press('Enter');
     await expect(page.locator('.editor-title')).toHaveValue(titleBefore);
-    await expect(formulaInput).toHaveValue('=C2*D2+10');
+    await expect(formulaInput).toHaveValue('=C1*D1+10');
     await expect(ex.getByLabel('Total cell').first()).toHaveValue('490.00');
 
     expect(errors).toEqual([]);

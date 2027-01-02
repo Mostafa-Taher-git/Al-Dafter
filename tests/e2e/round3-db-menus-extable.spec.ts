@@ -264,11 +264,11 @@ test('Round 3 Part 2: EX Table multi-sheet formulas, cross-sheet live recalc, sh
     await expect(sheetTabs.getByRole('tab', { name: 'Sheet 1', exact: true })).toBeVisible();
     await expect(sheetTabs.getByRole('tab', { name: 'Summary', exact: true })).toBeVisible();
 
-    // Formula =C2*D2 evaluates to 480.00 in Total column (row 1: Qty 4 * 120 = 480) and Sum = 1,780.00.
+    // Formula =C1*D1 evaluates to 480.00 in Total column (row 1: Qty 4 * 120 = 480) and Sum = 1,780.00.
     await expect(ex.getByLabel('Total cell').first()).toHaveValue('480.00');
     await expect(ex.locator('tfoot .text-table-calc-value').first()).toHaveText('1,780.00');
 
-    // Switch to Summary sheet and confirm cross-sheet formula =SUM('Sheet 1'!E2:E4) evaluates to 1,780.00.
+    // Switch to Summary sheet and confirm cross-sheet formula =SUM('Sheet 1'!E1:E3) evaluates to 1,780.00.
     await sheetTabs.getByRole('tab', { name: 'Summary', exact: true }).click();
     await expect(ex.getByLabel('Value cell').first()).toHaveValue('1,780.00');
 
@@ -294,7 +294,7 @@ test('Round 3 Part 2: EX Table multi-sheet formulas, cross-sheet live recalc, sh
     await sheetTabs.getByRole('tab', { name: 'Summary', exact: true }).click();
     await expect(ex.getByLabel('Value cell').first()).toHaveValue('2,500.00');
     await ex.getByLabel('Value cell').first().click();
-    await expect(ex.getByLabel('Formula bar')).toHaveValue("=SUM('Q1 Budget'!E2:E4)");
+    await expect(ex.getByLabel('Formula bar')).toHaveValue("=SUM('Q1 Budget'!E1:E3)");
 
     // Add a 3rd sheet via + Add sheet, add rows, and use AutoSum on the Qty column.
     await sheetTabs.getByRole('button', { name: 'Add sheet', exact: true }).click();

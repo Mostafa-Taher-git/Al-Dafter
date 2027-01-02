@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import type { DatabaseColumn, DatabaseRowRecord } from '../src/shared/types.js';
 import {
-  BOARD_ALL_COLUMN, appendGroupOption, applyCardOrder, arrayMove, boardColumnDroppableId, boardColumnLabel, boardRowsByColumn,
+  BOARD_ALL_COLUMN, appendGroupOption, applyBoardGroupOptions, applyCardOrder, arrayMove, boardColumnDroppableId, boardColumnLabel, boardRowsByColumn,
   buildBoardColumns, cellGroupKey, columnKeyForCard, computeCrossColumnDrop, groupAssignmentFor,
-  isBoardColumnDroppableId, normalizeBoardColor, normalizeColumnColors, normalizeHiddenGroups, parseBoardColumnDroppableId,
+  isBoardColumnDroppableId, normalizeBoardColor, normalizeColumnColors, normalizeGroupSort, normalizeHiddenGroups, parseBoardColumnDroppableId,
   reorderCardIds, reorderColumnIds, reorderDatabaseColumns, resolveColumnColor, splitHiddenBoardColumns,
 } from '../src/renderer/components/database/database-dnd.js';
 
@@ -206,5 +206,18 @@ describe('board colors, hidden groups and new group options', () => {
     expect(appendGroupOption(columns, 'missing', 'X')).toBe(columns);
     // Persisted view config round-trips the new option order.
     expect(normalizeColumnColors({ Doing: 'green' })).toEqual({ Doing: 'green' });
+  });
+
+  test('group sort and hideEmptyGroups transform board columns cleanly', () => {
+    const rows = [row('a', { status: 'Todo' }), row('b', { status: 'Done' })];
+    const columns = buildBoardColumns(rows, statusColumn); // Todo(1), Doing(0), Done(1)
+    expect(normalizeGroupSort('asc')).toBe('asc');
+    expect(normalizeGroupSort('desc')).toBe('desc');
+    expect(normalizeGroupSort('unknown')).toBe('manual');
+
+    expect(applyBoardGroupOptions(columns, { sort: 'asc' }).map((c) => c.key)).toEqual(['Doing', 'Done', 'Todo']);
+    expect(applyBoardGroupOptions(columns, { sort: 'desc' }).map((c) => c.key)).toEqual(['Todo', 'Done', 'Doing']);
+    expect(applyBoardGroupOptions(columns, { hideEmpty: true }).map((c) => c.key)).toEqual(['Todo', 'Done']);
+    expect(applyBoardGroupOptions(columns, { sort: 'asc', hideEmpty: true }).map((c) => c.key)).toEqual(['Done', 'Todo']);
   });
 });

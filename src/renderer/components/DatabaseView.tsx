@@ -36,8 +36,12 @@ import type { SavedDatabaseView } from './database-shared';
 import { WorkspaceSelect } from './WorkspaceSelect';
 import { DatabaseTableView } from './database/DatabaseTableView';
 import { DatabaseBoardView } from './database/DatabaseBoardView';
+import { DatabaseGroupPanel } from './database/DatabaseGroupPanel';
 import { ViewSettingsPanel } from './database/ViewSettingsPanel';
-import { applyCardOrder, buildBoardColumns, groupAssignmentFor, reorderDatabaseColumns } from './database/database-dnd';
+import {
+  applyBoardGroupOptions, applyCardOrder, buildBoardColumns, groupAssignmentFor,
+  normalizeGroupSort, normalizeHiddenGroups, reorderDatabaseColumns, type GroupSortMode,
+} from './database/database-dnd';
 import { csvRowToCells, parseCsvRows, resolveCsvMergePlan } from './database/database-csv';
 import { galleryPreviewLines, type GalleryPreviewLine } from './database/gallery-preview';
 import { endPageDrag, hasPageDrag, readPageDrag, type PageDragPayload } from '../page-drag';
@@ -85,6 +89,8 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
   const [sortDescending, setSortDescending] = useState(false);
   const [timelineAnchor, setTimelineAnchor] = useState(() => new Date());
   const [cardMenuRowId, setCardMenuRowId] = useState<string | null>(null);
+  const [editingCardRowId, setEditingCardRowId] = useState<string | null>(null);
+  const [inlineCardDraft, setInlineCardDraft] = useState('');
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [renamePopoverOpen, setRenamePopoverOpen] = useState(false);
@@ -319,28 +325,44 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     }).catch(() => undefined);
   }, [databaseId]);
 
-  const addRow = async (status?: string, extraCells?: Record<string, CellValue>): Promise<void> => {
-    if (!detail) return;
+  const addRow = async (
+    status?: string,
+    extraCells?: Record<string, CellValue>,
+    position: 'top' | 'bottom' = 'bottom',
+  ): Promise<DatabaseRowRecord | null> => {
+    if (!detail) return null;
     const titleColumn = detail.database.columns.find((column) => column.id === 'title') ?? detail.database.columns[0];
     const statusColumn = detail.database.columns.find((column) => column.id === 'status');
-    const template = viewsRef.current.find((view) => view.id === activeViewIdRef.current)?.config.template as DatabaseRowTemplate | undefined;
+    const activeForAdd = viewsRef.current.find((view) => view.id === activeViewIdRef.current);
+    const template = activeForAdd?.config.template as DatabaseRowTemplate | undefined;
     try {
       const propertyDefaults = Object.fromEntries(
         detail.database.columns
           .filter((column) => column.default !== undefined && column.default !== null && column.default !== '')
           .map((column) => [column.id, column.default as CellValue]),
       );
-      await api.databaseRows.add(databaseId, {
+      const created = await api.databaseRows.add(databaseId, {
         ...propertyDefaults,
         ...(template?.cells ?? {}),
         ...extraCells,
         ...(titleColumn ? { [titleColumn.id]: extraCells?.[titleColumn.id] ?? template?.cells[titleColumn.id] ?? 'Untitled' } : {}),
         ...(statusColumn && status ? { [statusColumn.id]: status } : {}),
       }, { icon: '📄' });
+      if (position === 'top') {
+        const currentIds = rows.map((row) => row.id).filter((id) => id !== created.id);
+        const existingOrder = Array.isArray(activeForAdd?.config.cardOrder)
+          ? (activeForAdd.config.cardOrder as unknown[]).filter((id): id is string => typeof id === 'string' && id !== created.id)
+          : currentIds;
+        const nextOrder = [created.id, ...existingOrder, ...currentIds.filter((id) => !existingOrder.includes(id))];
+        await api.databaseRows.reorder(databaseId, nextOrder).catch(() => undefined);
+        if (!activeViewLocked()) updateConfig({ cardOrder: nextOrder });
+      }
       await load(true);
       await onChanged();
+      return created;
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
+      return null;
     }
   };
 
@@ -1130,6 +1152,10 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     columnColors?: Record<string, string>;
     /** Board groups hidden from the board (unhide chip at the right end). */
     hiddenGroups?: string[];
+    /** Group ordering mode from the Group panel (`manual` | `asc` | `desc`). */
+    groupSort?: GroupSortMode;
+    /** Hide zero-row groups across Board and grouped views. */
+    hideEmptyGroups?: boolean;
     /** Board aggregation badge visibility. */
     hideBoardCount?: boolean;
     /** Toggles from the View settings panel. */
@@ -1421,16 +1447,81 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     <DatabaseCell column={titleColumn} value={row.cells[titleColumn.id] ?? ''} revision={row.revision} compact={card} onSave={(value, expectedRevision) => saveCell(row, titleColumn.id, value, expectedRevision)} />
   ) : <span>Untitled</span>;
 
-  /** Shared Board/Gallery card hover pill and right-click menu. */
-  const cardActions = (row: DatabaseRowRecord): React.ReactElement => {
+  const isDefaultUntitled = (raw: string): boolean => {
+    const trimmed = raw.trim();
+    return !trimmed || trimmed === 'Untitled';
+  };
+  const startInlineRowEdit = (row: DatabaseRowRecord): void => {
+    const raw = String(titleColumn ? row.cells[titleColumn.id] ?? '' : '');
+    setInlineCardDraft(isDefaultUntitled(raw) ? '' : raw);
+    setEditingCardRowId(row.id);
+  };
+  const commitInlineRowEdit = (row: DatabaseRowRecord, nextDraft: string): void => {
+    setEditingCardRowId(null);
+    if (!titleColumn) return;
+    const current = String(row.cells[titleColumn.id] ?? '');
+    const resolved = nextDraft.trim() || 'Untitled';
+    if (resolved !== current) void saveCell(row, titleColumn.id, resolved, row.revision);
+  };
+  const formatFeedTime = (timestamp: number): string => {
+    const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+    if (diffSec < 60) return 'Edited just now';
+    if (diffSec < 3600) return `Edited ${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `Edited ${Math.floor(diffSec / 3600)}h ago`;
+    return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  };
+
+  /** Shared Board/Gallery/List/Feed hover pill and context menu. */
+  const cardActions = (
+    row: DatabaseRowRecord,
+    options?: { isEditing?: boolean; onStartEdit?: () => void; hideEdit?: boolean },
+  ): React.ReactElement => {
     const title = String(row.cells[titleColumn?.id ?? 'title'] ?? 'row');
+    const isEditingHere = Boolean(options?.isEditing);
+    const isMenuHere = cardMenuRowId === row.id;
     return (
-      <div className="board-card-actions" onPointerDown={(event) => event.stopPropagation()}>
-        <button type="button" className="row-action board-card-edit" aria-label="Open in side peek" title="Open"
-          onClick={(event) => { event.stopPropagation(); openRow(row); }}><Pencil size={13} /></button>
-        <button type="button" className="row-action board-card-more" aria-label={`More actions for ${title}`} title="More actions"
-          onClick={(event) => { event.stopPropagation(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId((current) => current === row.id ? null : row.id); }}><MoreHorizontal size={13} /></button>
-        {cardMenuRowId === row.id && cardMenuAnchor && (
+      <div className={`board-card-actions${isEditingHere ? ' is-editing' : ''}${options?.hideEdit ? ' is-single' : ''}`} onPointerDown={(event) => event.stopPropagation()}>
+        {!options?.hideEdit && (
+          isEditingHere ? (
+            <WorkspaceTooltip label="Open in side peek" side="top">
+              <button
+                type="button"
+                className="row-action board-card-edit"
+                aria-label="Open in side peek"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => { event.stopPropagation(); setEditingCardRowId(null); openRow(row); }}
+              ><PanelRightOpen size={13} /></button>
+            </WorkspaceTooltip>
+          ) : (
+            <WorkspaceTooltip label="Edit" side="top">
+              <button
+                type="button"
+                className="row-action board-card-edit"
+                aria-label="Edit card title"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (options?.onStartEdit) options.onStartEdit();
+                  else startInlineRowEdit(row);
+                }}
+              ><Pencil size={13} /></button>
+            </WorkspaceTooltip>
+          )
+        )}
+        <WorkspaceTooltip label="Rename, delete, move to and more..." side="top" disabled={isMenuHere}>
+          <button
+            type="button"
+            className="row-action board-card-more"
+            aria-label={`More actions for ${title}`}
+            aria-expanded={isMenuHere}
+            onMouseDown={isEditingHere ? (event) => event.preventDefault() : undefined}
+            onClick={(event) => {
+              event.stopPropagation();
+              setCardMenuAnchor(event.currentTarget);
+              setCardMenuRowId((current) => current === row.id ? null : row.id);
+            }}
+          ><MoreHorizontal size={13} /></button>
+        </WorkspaceTooltip>
+        {isMenuHere && cardMenuAnchor && (
           <WorkspacePopover
             open
             onOpenChange={(open) => { if (!open) setCardMenuRowId(null); }}
@@ -1444,33 +1535,34 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           >
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); openRow(row); }}><Maximize2 size={14} />Open page</button>
             {onOpenPeek && row.pageId && (
-              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row)); }}><PanelRightOpen size={14} />Open in side peek</button>
+              <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); onOpenPeek(row.pageId!, 'side', navFor(row), detail?.database.id ?? databaseId); }}><PanelRightOpen size={14} />Open in side peek</button>
             )}
+            <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); startInlineRowEdit(row); }}><Pencil size={14} />Rename</button>
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); void duplicateRow(row); }}><Copy size={14} />Duplicate</button>
             {(() => {
-              const groupColumn = database.columns.find((column) => column.id === config.groupBy)
+              const targetGroupCol = database.columns.find((column) => column.id === config.groupBy)
                 ?? database.columns.find((column) => column.type === 'status' || column.type === 'select');
-              if (!groupColumn) return null;
-              const options = Array.from(new Set([
-                ...(groupColumn.options ?? []),
-                ...(detail?.rows ?? []).map((item) => String(item.cells[groupColumn.id] ?? '')).filter(Boolean),
+              if (!targetGroupCol) return null;
+              const optionsList = Array.from(new Set([
+                ...(targetGroupCol.options ?? []),
+                ...(detail?.rows ?? []).map((item) => String(item.cells[targetGroupCol.id] ?? '')).filter(Boolean),
               ]));
-              if (options.length === 0) return null;
+              if (optionsList.length === 0) return null;
               return (
                 <div className="board-card-move" role="group" aria-label="Move to group">
                   <span>Move to group…</span>
-                  {options.map((option) => (
+                  {optionsList.map((option) => (
                     <button
                       type="button" role="menuitem" key={option}
-                      className={String(row.cells[groupColumn.id] ?? '') === option ? 'is-active' : ''}
-                      onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void saveCell(row, groupColumn.id, option, row.revision); }}
+                      className={String(row.cells[targetGroupCol.id] ?? '') === option ? 'is-active' : ''}
+                      onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void saveCell(row, targetGroupCol.id, option, row.revision); }}
                     >{option}</button>
                   ))}
                 </div>
               );
             })()}
             <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void navigator.clipboard.writeText(row.pageId ? `#page=${row.pageId}` : `#row=${row.id}`).catch(() => onError('Could not copy the link.')); }}><Link2 size={14} />Copy link</button>
-            <button type="button" role="menuitem" className="danger-menu-item" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />Delete card</button>
+            <button type="button" role="menuitem" className="danger-menu-item" onClick={(event) => { event.stopPropagation(); setCardMenuRowId(null); void removeRow(row.id); }}><Trash2 size={14} />{viewType === 'board' || viewType === 'gallery' ? 'Delete card' : 'Delete'}</button>
           </WorkspacePopover>
         )}
       </div>
@@ -1497,9 +1589,26 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
     return pills;
   };
 
-  const tableGroups = config.groupBy && groupColumn
-    ? groupDatabaseRows(rows, groupColumn, config.boardColumns)
-    : [{ key: '', label: '', rows }];
+  const resolvedGroupSort = normalizeGroupSort(config.groupSort);
+  const resolvedHiddenGroups = normalizeHiddenGroups(config.hiddenGroups);
+  const resolvedHideEmptyGroups = config.hideEmptyGroups === true;
+  const allGroupsForPanel = groupColumn
+    ? applyBoardGroupOptions(buildBoardColumns(rows, groupColumn, config.boardColumns), { sort: resolvedGroupSort, hideEmpty: false })
+    : [];
+  const tableGroups = (() => {
+    if (!config.groupBy || !groupColumn) return [{ key: '', label: '', rows }];
+    const base = groupDatabaseRows(rows, groupColumn, config.boardColumns);
+    const hiddenSet = new Set(resolvedHiddenGroups);
+    const mapped = base.filter((group) => {
+      const normalizedKey = group.label === 'No value' && group.key.startsWith('\u0000') ? '' : group.key;
+      return !hiddenSet.has(normalizedKey);
+    });
+    if (resolvedGroupSort === 'asc' || resolvedGroupSort === 'desc') {
+      const dir = resolvedGroupSort === 'asc' ? 1 : -1;
+      mapped.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }) * dir);
+    }
+    return mapped;
+  })();
 
   const beginTitleEdit = (): void => { setTitleDraft(database.name); setTitleEditing(true); };
   const saveDatabaseIcon = async (icon: string): Promise<void> => {
@@ -2348,19 +2457,47 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
             onOpenChange={(open) => setToolbarPopover(open ? 'group' : null)}
             anchor={groupButtonRef.current ?? undefined}
             className="database-popover group-popover"
+            role="dialog"
+            ariaLabel="Group"
             side="bottom"
             align="end"
             mobileSheet
+            onOpenAutoFocus={(event) => event.preventDefault()}
           >
-              <div className="popover-title">Group</div>
-              <WorkspaceSelect aria-label="Group property" value={config.groupBy ?? ''} onChange={(event) => {
-                const column = database.columns.find((item) => item.id === event.target.value);
-                updateConfig({ groupBy: event.target.value || undefined, boardColumns: column?.options ?? [] });
-              }}>
-                <option value="">None</option>
-                {database.columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-              </WorkspaceSelect>
-              {config.groupBy && <button type="button" onClick={() => updateConfig({ groupBy: undefined, boardColumns: [] })}><X size={14} />Remove grouping</button>}
+            <DatabaseGroupPanel
+              columns={database.columns}
+              groupColumn={groupColumn}
+              groupBy={config.groupBy}
+              groupSort={resolvedGroupSort}
+              hideEmptyGroups={resolvedHideEmptyGroups}
+              colorColumns={config.colorColumns !== false}
+              isBoardView={viewType === 'board'}
+              groups={allGroupsForPanel}
+              hiddenGroups={resolvedHiddenGroups}
+              columnColors={config.columnColors}
+              onSelectGroupBy={(columnId) => {
+                const column = database.columns.find((item) => item.id === columnId);
+                updateConfig({
+                  groupBy: columnId || undefined,
+                  boardColumns: column?.options ?? [],
+                  hiddenGroups: undefined,
+                });
+              }}
+              onChangeGroupSort={(nextSort) => updateConfig({ groupSort: nextSort === 'manual' ? undefined : nextSort })}
+              onToggleHideEmpty={(next) => updateConfig({ hideEmptyGroups: next || undefined })}
+              onToggleColorColumns={(next) => updateConfig({ colorColumns: next })}
+              onToggleGroupHidden={(groupKey, hide) => {
+                const next = new Set(resolvedHiddenGroups);
+                if (hide) next.add(groupKey);
+                else next.delete(groupKey);
+                updateConfig({ hiddenGroups: next.size > 0 ? [...next] : undefined });
+              }}
+              onHideAllGroups={() => updateConfig({ hiddenGroups: allGroupsForPanel.map((group) => group.key) })}
+              onShowAllGroups={() => updateConfig({ hiddenGroups: undefined })}
+              onReorderGroups={(nextOrder) => updateConfig({ boardColumns: nextOrder, groupSort: undefined })}
+              onRemoveGrouping={() => updateConfig({ groupBy: undefined, boardColumns: [], hiddenGroups: undefined, hideEmptyGroups: undefined, groupSort: undefined })}
+              onClose={() => setToolbarPopover(null)}
+            />
           </WorkspacePopover>
         </div>
       </div>
@@ -2370,21 +2507,24 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           rows={rows}
           groupColumn={groupColumn}
           optionOrder={config.boardColumns}
+          groupSort={resolvedGroupSort}
+          hideEmptyGroups={resolvedHideEmptyGroups}
           viewType={viewType}
           titleColumn={titleColumn}
           subitems={subitems}
           childrenByParentRows={childrenByParentRows}
           conditionalRowColors={conditionalRowColors}
-          renderTitle={renderTitle}
           cardActions={cardActions}
           cardPropertyPills={cardPropertyPills}
           openRow={openRow}
           activePeekPageId={activePeekPageId}
           onCardContextMenu={(row, element) => { setCardMenuAnchor(element); setCardMenuRowId(row.id); }}
           onAddRow={addRow}
+          onRenameRow={(row, nextTitle) => titleColumn ? saveCell(row, titleColumn.id, nextTitle, row.revision) : Promise.resolve(false)}
           onMoveRow={(row, columnId, value) => saveCell(row, columnId, value, row.revision)}
           onReorderCards={(nextOrder) => updateConfig({ cardOrder: nextOrder })}
-          onSortByName={() => setSortDescending((value) => !value)}
+          editingRowId={editingCardRowId}
+          onEditingRowIdChange={setEditingCardRowId}
           columnColors={config.columnColors}
           colorColumns={config.colorColumns !== false}
           hiddenGroups={config.hiddenGroups}
@@ -2420,12 +2560,16 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   const coverPreview = showPreview && config.cardPreview !== 'content' && Boolean(row.cover);
                   const previewLines = row.pageId ? galleryPreviews[row.pageId] ?? [] : [];
                   const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+                  const rawTitle = titleColumn ? String(row.cells[titleColumn.id] ?? '') : '';
+                  const isPlaceholder = isDefaultUntitled(rawTitle);
+                  const isEditingCard = editingCardRowId === row.id;
                   return (
                     <article
-                      className={`gallery-card${isPeekActive ? ' is-peek-active' : ''}`}
+                      className={`gallery-card${isPeekActive ? ' is-peek-active' : ''}${isEditingCard ? ' is-editing' : ''}`}
                       data-row-id={row.id}
                       key={row.id}
                       onClick={(event) => {
+                        if (isEditingCard) return;
                         if ((event.target as HTMLElement).closest('input, select, button')) return;
                         if (row.pageId) openRow(row);
                       }}
@@ -2440,17 +2584,38 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                               {previewLines.length > 0 ? previewLines.map((line, index) => (
                                 <div key={`${line.kind}-${index}`} className={`gallery-preview-line is-${line.kind}`}>{line.text}</div>
                               )) : (
-                                <div className="gallery-preview-empty" aria-hidden="true"><FileText size={20} /></div>
+                                <div className="gallery-preview-empty" aria-hidden="true" />
                               )}
                             </div>
                           )}
-                          {cardActions(row)}
+                          {cardActions(row, { isEditing: isEditingCard, onStartEdit: () => startInlineRowEdit(row) })}
                         </div>
                       )}
                       <div className="gallery-card-body">
                         <div className="gallery-card-title">
                           {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={17} />}
-                          <span className="gallery-card-title-text">{titleColumn ? String(row.cells[titleColumn.id] ?? '') : 'Untitled'}</span>
+                          {isEditingCard ? (
+                            <input
+                              autoFocus
+                              type="text"
+                              className="board-card-inline-input"
+                              value={inlineCardDraft}
+                              placeholder="Type a name..."
+                              aria-label="Card title"
+                              dir="auto"
+                              onClick={(event) => event.stopPropagation()}
+                              onChange={(event) => setInlineCardDraft(event.target.value)}
+                              onBlur={() => commitInlineRowEdit(row, inlineCardDraft)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') { event.preventDefault(); commitInlineRowEdit(row, inlineCardDraft); }
+                                if (event.key === 'Escape') { event.preventDefault(); setEditingCardRowId(null); }
+                              }}
+                            />
+                          ) : (
+                            <span className={`gallery-card-title-text${isPlaceholder ? ' is-placeholder' : ''}`} dir="auto">
+                              {isPlaceholder ? 'New page' : rawTitle}
+                            </span>
+                          )}
                         </div>
                         <div className="gallery-properties">
                           {cardPropertyPills(row, 4).map((pill) => (
@@ -2471,7 +2636,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                           </div>
                         ) : null}
                       </div>
-                      {!showPreview && cardActions(row)}
+                      {!showPreview && cardActions(row, { isEditing: isEditingCard, onStartEdit: () => startInlineRowEdit(row) })}
                     </article>
                   );
                 })}
@@ -2491,21 +2656,54 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {rows.map((row) => {
             const previewLines = row.pageId ? galleryPreviews[row.pageId] ?? [] : [];
             const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+            const rawTitle = titleColumn ? String(row.cells[titleColumn.id] ?? '') : '';
+            const isPlaceholder = isDefaultUntitled(rawTitle);
+            const isEditingCard = editingCardRowId === row.id;
             return (
               <article
                 key={row.id}
-                className={`feed-card${isPeekActive ? ' is-peek-active' : ''}`}
+                className={`feed-card${isPeekActive ? ' is-peek-active' : ''}${isEditingCard ? ' is-editing' : ''}`}
                 data-row-id={row.id}
                 style={conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : undefined}
                 onClick={(event) => {
+                  if (isEditingCard) return;
                   if ((event.target as HTMLElement).closest('input, select, button')) return;
                   openRow(row);
                 }}
+                onContextMenu={(event) => { event.preventDefault(); setCardMenuAnchor(event.currentTarget); setCardMenuRowId(row.id); }}
               >
                 <div className="feed-card-header">
-                  {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={24} />}
-                  <span className="feed-card-title">{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
-                  {renderRowActions(row)}
+                  {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={22} />}
+                  <div className="feed-card-head-text">
+                    {isEditingCard ? (
+                      <input
+                        autoFocus
+                        type="text"
+                        className="board-card-inline-input"
+                        value={inlineCardDraft}
+                        placeholder="Type a name..."
+                        aria-label="Card title"
+                        dir="auto"
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={(event) => setInlineCardDraft(event.target.value)}
+                        onBlur={() => commitInlineRowEdit(row, inlineCardDraft)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') { event.preventDefault(); commitInlineRowEdit(row, inlineCardDraft); }
+                          if (event.key === 'Escape') { event.preventDefault(); setEditingCardRowId(null); }
+                        }}
+                      />
+                    ) : (
+                      <span className={`feed-card-title${isPlaceholder ? ' is-placeholder' : ''}`} dir="auto">
+                        {isPlaceholder ? 'New page' : rawTitle}
+                      </span>
+                    )}
+                    <span className="feed-card-meta">
+                      <span>{profileName || 'Local user'}</span>
+                      <span aria-hidden="true">·</span>
+                      <time>{formatFeedTime(row.updatedAt)}</time>
+                    </span>
+                  </div>
+                  {cardActions(row, { isEditing: isEditingCard, onStartEdit: () => startInlineRowEdit(row) })}
                 </div>
                 {previewLines.length > 0 && (
                   <div className="feed-card-snippet" dir="auto">
@@ -2539,9 +2737,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
         const listVisibleColumns = tableColumns.filter((column) => column.id !== titleColumn?.id && !hiddenColumnIds.has(column.id)).slice(0, 4);
         const renderListRow = (row: DatabaseRowRecord): React.ReactElement => {
           const isPeekActive = Boolean(activePeekPageId && row.pageId === activePeekPageId);
+          const rawTitle = titleColumn ? String(row.cells[titleColumn.id] ?? '') : '';
+          const isPlaceholder = isDefaultUntitled(rawTitle);
+          const isEditingRow = editingCardRowId === row.id;
           return (
             <div
-              className={`list-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}${isPeekActive ? ' is-peek-active' : ''}`}
+              className={`list-row${subitemMeta.get(row.id)?.depth ? ' is-subitem' : ''}${isPeekActive ? ' is-peek-active' : ''}${isEditingRow ? ' is-editing' : ''}`}
               key={row.id}
               data-row-id={row.id}
               data-parent-id={subitemMeta.get(row.id)?.parentId ?? undefined}
@@ -2552,6 +2753,7 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   : {}),
               }}
               onClick={(event) => {
+                if (isEditingRow) return;
                 if ((event.target as HTMLElement).closest('input, select, button')) return;
                 openRow(row);
               }}
@@ -2566,8 +2768,33 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                     onClick={(event) => { event.stopPropagation(); toggleSubitemCollapse(row.id); }}
                   ><ChevronDown size={13} /></button>
                 ) : null}
-                {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={18} />}
-                {renderTitle(row)}
+                {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={17} />}
+                {isEditingRow ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    className="board-card-inline-input list-row-inline-input"
+                    value={inlineCardDraft}
+                    placeholder="Type a name..."
+                    aria-label="Row title"
+                    dir="auto"
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) => setInlineCardDraft(event.target.value)}
+                    onBlur={() => commitInlineRowEdit(row, inlineCardDraft)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') { event.preventDefault(); commitInlineRowEdit(row, inlineCardDraft); }
+                      if (event.key === 'Escape') { event.preventDefault(); setEditingCardRowId(null); }
+                    }}
+                  />
+                ) : (
+                  <span
+                    className={`list-row-title-text${isPlaceholder ? ' is-placeholder' : ''}`}
+                    dir="auto"
+                    onDoubleClick={(event) => { event.stopPropagation(); startInlineRowEdit(row); }}
+                  >
+                    {isPlaceholder ? 'New page' : rawTitle}
+                  </span>
+                )}
                 {showSubitemCount && (subitemMeta.get(row.id)?.childIds.length ?? 0) > 0 ? (
                   <span className="subitem-count" aria-label={`${subitemMeta.get(row.id)!.childIds.length} sub-items`}>{subitemMeta.get(row.id)!.childIds.length}</span>
                 ) : null}
@@ -2582,7 +2809,18 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                   );
                 })}
               </div>
-              {renderRowActions(row)}
+              <div className="list-row-trailing-actions">
+                {subitems.enabled ? (
+                  <button
+                    type="button"
+                    className="row-action row-add-subitem"
+                    aria-label={`Add sub-item to ${rawTitle || 'row'}`}
+                    title="Add sub-item"
+                    onClick={(event) => { event.stopPropagation(); void addSubItem(row); }}
+                  ><CornerDownRight size={13} /></button>
+                ) : null}
+                {cardActions(row, { isEditing: isEditingRow, onStartEdit: () => startInlineRowEdit(row), hideEdit: true })}
+              </div>
             </div>
           );
         };
@@ -2680,7 +2918,12 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
           {undatedRows.length > 0 && (
             <div className="calendar-undated">
               <strong>No date ({undatedRows.length})</strong>
-              {undatedRows.map((row) => <button type="button" data-row-id={row.id} key={row.id} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</button>)}
+              {undatedRows.map((row) => (
+                <button type="button" data-row-id={row.id} key={row.id} onClick={() => openRow(row)}>
+                  {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={13} />}
+                  <span>{titleColumn ? String(row.cells[titleColumn.id] ?? 'Untitled') : 'Untitled'}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -2740,7 +2983,21 @@ export function DatabaseView({ databaseId, embedded = false, onError, onChanged,
                       )}
                       <div className="timeline-track" style={{ width: timelineDays.length * 40 }}>
                         {timelineTodayIndex >= 0 && <span className="timeline-today" style={{ left: timelineTodayIndex * 40 }} />}
-                        {range && <button type="button" className={`timeline-bar${isPeekActive ? ' is-peek-active' : ''}`} style={{ left: startIndex * 40, width: (endIndex - startIndex + 1) * 40, ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}) }} onClick={() => openRow(row)}>{titleColumn ? String(row.cells[titleColumn.id] ?? '') : ''}</button>}
+                        {range && (() => {
+                          const barTitle = titleColumn ? String(row.cells[titleColumn.id] ?? '') : '';
+                          return (
+                            <button
+                              type="button"
+                              className={`timeline-bar${isPeekActive ? ' is-peek-active' : ''}`}
+                              title={barTitle || 'New page'}
+                              style={{ left: startIndex * 40, width: Math.max(76, (endIndex - startIndex + 1) * 40), ...(conditionalRowColors.get(row.id) ? { backgroundColor: conditionalRowColors.get(row.id) } : {}) }}
+                              onClick={() => openRow(row)}
+                            >
+                              {config.showPageIcon !== false && <PageIcon name={row.icon ?? '📄'} size={13} />}
+                              <span>{isDefaultUntitled(barTitle) ? 'New page' : barTitle}</span>
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
                   );

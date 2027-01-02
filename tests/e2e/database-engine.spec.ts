@@ -202,7 +202,7 @@ test('board engine groups by the real property and persists dnd-kit cross-column
     const deltaBox = await page.locator(`.board-card[data-row-id="${ids.Delta}"]`).boundingBox();
     const alphaBox = await page.locator(`.board-card[data-row-id="${ids.Alpha}"]`).boundingBox();
     await drag(page, { x: deltaBox!.x + 5, y: deltaBox!.y + 5 }, { x: alphaBox!.x + 5, y: alphaBox!.y + 5 });
-    await expect.poll(() => page.locator('.board-column').first().locator('.board-card').evaluateAll((cards) => cards.map((card) => card.querySelector('input')?.value ?? card.textContent))).toEqual(['Delta', 'Alpha', 'Bravo']);
+    await expect.poll(() => page.locator('.board-column').first().locator('.board-card').evaluateAll((cards) => cards.map((card) => card.querySelector<HTMLInputElement>('input')?.value ?? card.querySelector('.board-card-title-text')?.textContent ?? card.textContent))).toEqual(['Delta', 'Alpha', 'Bravo']);
     await expect.poll(() => page.evaluate(async (id) => {
       const detail = await window.alDafter.databases.get(id);
       const views = detail.database.viewConfig.views as Array<{ config?: { cardOrder?: string[] } }> | undefined;
@@ -227,7 +227,7 @@ test('board engine groups by the real property and persists dnd-kit cross-column
     await openDatabaseRow(page, 'Engine board DB');
     await expect(page.locator('.board-column')).toHaveCount(3);
     expect(await page.locator('.board-count').allTextContents()).toEqual(['2', '1', '1']);
-    expect(await page.locator('.board-column').first().locator('.board-card').evaluateAll((cards) => cards.map((card) => card.querySelector('input')?.value ?? card.textContent))).toEqual(['Delta', 'Bravo']);
+    expect(await page.locator('.board-column').first().locator('.board-card').evaluateAll((cards) => cards.map((card) => card.querySelector<HTMLInputElement>('input')?.value ?? card.querySelector('.board-card-title-text')?.textContent ?? card.textContent))).toEqual(['Delta', 'Bravo']);
     await expect(page.locator(`.board-column`).filter({ has: page.locator('.board-column-header strong', { hasText: 'Done' }) }).locator(`.board-card[data-row-id="${ids.Alpha}"]`)).toHaveCount(1);
 
     // Click vs drag safety: a plain card click still opens the row page.

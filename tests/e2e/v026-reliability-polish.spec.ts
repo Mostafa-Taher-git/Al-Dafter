@@ -27,7 +27,7 @@ test.describe('v0.26.0 Reliability, Polish & Power-User Workflows', () => {
       await page.locator('.tree-page-link', { hasText: 'EX Audit Page' }).click();
       await expect(page.locator('.ex-table-block')).toBeVisible();
 
-      // 1) Untouched page open: NO cell A2 auto-highlighted!
+      // 1) Untouched page open: NO cell A1 auto-highlighted!
       await expect(page.locator('.ex-cell.is-active-cell')).toHaveCount(0);
       await expect(page.locator('.ex-cell-coord')).toHaveText('—');
 
@@ -35,7 +35,7 @@ test.describe('v0.26.0 Reliability, Polish & Power-User Workflows', () => {
       const firstCell = page.locator('.ex-table .text-table-input').first();
       await firstCell.click();
       await expect(page.locator('.ex-cell.is-active-cell')).toHaveCount(1);
-      await expect(page.locator('.ex-cell-coord')).toHaveText('A2');
+      await expect(page.locator('.ex-cell-coord')).toHaveText('A1');
 
       const caretAndSel = await firstCell.evaluate((el) => {
         const cs = getComputedStyle(el);

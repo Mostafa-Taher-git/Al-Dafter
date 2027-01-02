@@ -764,3 +764,59 @@ html[data-mobile='true'] .image-fullscreen-btn,
 html[data-mobile='true'] .image-fullscreen-close-btn {
   min-height: 44px;
 }
+
+/* v0.31.0 Mobile Database Polish (Board, Group panel, List, Feed) */
+html[data-mobile='true'] .board-card-title,
+html[data-mobile='true'] .gallery-card-title {
+  padding-inline-end: 86px;
+}
+html[data-mobile='true'] .board-column-header .icon-button {
+  opacity: 1;
+  width: 34px;
+  height: 34px;
+}
+html[data-mobile='true'] .board-new-page {
+  min-height: 40px;
+}
+html[data-mobile='true'] .list-row-properties {
+  flex: 0 1 auto;
+  max-width: 48%;
+  overflow: hidden;
+}
+html[data-mobile='true'] .list-row-trailing-actions .board-card-actions {
+  opacity: 1;
+}
+html[data-mobile='true'] .list-row-trailing-actions .board-card-actions .row-action {
+  width: 32px;
+  height: 28px;
+}
+html[data-mobile='true'] .group-popover.is-mobile-sheet {
+  width: min(100vw - 16px, 560px);
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+}
+html[data-mobile='true'] .group-panel-row,
+html[data-mobile='true'] .group-panel-toggle,
+html[data-mobile='true'] .group-panel-item,
+html[data-mobile='true'] .group-panel-remove {
+  min-height: 40px;
+}
+html[data-mobile='true'] .group-panel-drag {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 36px;
+}
+html[data-mobile='true'] .group-panel-eye {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+}
+html[data-mobile='true'] .group-panel-bulk-link {
+  min-height: 34px;
+  padding: 0 10px;
+}
+html[data-mobile='true'] .column-popover.is-mobile-sheet .column-color-option {
+  min-height: 40px;
+}
+html[data-mobile='true'] .page-comments-placeholder-trigger {
+  min-height: 40px;
+}

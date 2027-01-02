@@ -9,9 +9,9 @@ import { WorkspacePopover } from './RadixUI';
 
 /** Notion-style option picker: clean pill badge (no native select arrows) + popover + option creation. */
 function StatusSelect({
-  column, draft, disabled, statusSaveFailed, compact, onFocus, onBlur, onChoose, onAddOption,
+  column, draft, disabled, statusSaveFailed, compact, emptyPlaceholder, onFocus, onBlur, onChoose, onAddOption,
 }: {
-  column: DatabaseColumn; draft: string; disabled: boolean; statusSaveFailed: boolean; compact: boolean;
+  column: DatabaseColumn; draft: string; disabled: boolean; statusSaveFailed: boolean; compact: boolean; emptyPlaceholder?: string;
   onFocus: () => void; onBlur: () => void; onChoose: (value: string) => void; onAddOption?: (value: string) => Promise<void> | void;
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
@@ -72,7 +72,7 @@ function StatusSelect({
               onBlur={onBlur}
             >
               {selectedValues.length === 0 ? (
-                <span className="status-pill-empty">—</span>
+                <span className="status-pill-empty">{emptyPlaceholder ?? '—'}</span>
               ) : (
                 selectedValues.map((val, idx) => (
                   <span key={`${val}-${idx}`} className={`status-pill ${statusClass(val, column.optionColors)}`}>{val}</span>
@@ -93,7 +93,7 @@ function StatusSelect({
               onBlur={onBlur}
             >
               {isStatus && draft && <span className="status-dot" aria-hidden="true" />}
-              <span className="status-pill-label">{draft || '—'}</span>
+              <span className="status-pill-label">{draft || (emptyPlaceholder ?? '—')}</span>
               <ChevronDown size={12} className="status-trigger-chevron" aria-hidden="true" />
             </button>
           )
@@ -127,8 +127,8 @@ function StatusSelect({
   );
 }
 
-/** Clean date cell + Notion calendar popover; blank when unset. */
-function DateCell({ column, value, onSave }: { column: DatabaseColumn; value: CellValue; onSave: (value: string) => void }): React.ReactElement {
+/** Clean date cell + calendar popover; blank when unset (or subtle Empty label in row properties). */
+function DateCell({ column, value, emptyPlaceholder, onSave }: { column: DatabaseColumn; value: CellValue; emptyPlaceholder?: string; onSave: (value: string) => void }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState<Date>(() => {
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
@@ -151,7 +151,11 @@ function DateCell({ column, value, onSave }: { column: DatabaseColumn; value: Ce
         mobileSheet
         trigger={
           <button type="button" className={`database-date-trigger ${current ? '' : 'is-empty'}`} aria-label="Date" aria-haspopup="dialog">
-            {current ? <span className="database-date-value">{current}</span> : <span className="database-date-empty" aria-hidden="true" />}
+            {current
+              ? <span className="database-date-value">{current}</span>
+              : emptyPlaceholder
+                ? <span className="database-cell-empty-placeholder">{emptyPlaceholder}</span>
+                : <span className="database-date-empty" aria-hidden="true" />}
           </button>
         }
       >
@@ -177,7 +181,7 @@ function DateCell({ column, value, onSave }: { column: DatabaseColumn; value: Ce
 }
 
 export function DatabaseCell({
-  column, value, revision, onSave, compact = false, readOnlyValue, onAddOption,
+  column, value, revision, onSave, compact = false, readOnlyValue, emptyPlaceholder, onAddOption,
 }: {
   column: DatabaseColumn;
   value: CellValue;
@@ -185,6 +189,7 @@ export function DatabaseCell({
   onSave: (value: CellValue, expectedRevision: number) => Promise<boolean>;
   compact?: boolean;
   readOnlyValue?: string;
+  emptyPlaceholder?: string;
   onAddOption?: (columnId: string, value: string) => Promise<void> | void;
 }): React.ReactElement {
   const [draft, setDraft] = useState(String(value ?? ''));
@@ -257,6 +262,7 @@ export function DatabaseCell({
         disabled={statusSaving}
         statusSaveFailed={statusSaveFailed}
         compact={compact}
+        emptyPlaceholder={emptyPlaceholder}
         onFocus={() => {
           statusFocusedRef.current = true;
           if (statusSaveFailedRef.current) statusRetriedRef.current = false;
@@ -281,7 +287,7 @@ export function DatabaseCell({
     );
   }
   if (column.type === 'date') {
-    return <DateCell column={column} value={value} onSave={(next) => { if (!dirtyRef.current) baseRevisionRef.current = revision; dirtyRef.current = true; draftRef.current = next; setDraft(next); void onSave(next, baseRevisionRef.current); }} />;
+    return <DateCell column={column} value={value} emptyPlaceholder={emptyPlaceholder} onSave={(next) => { if (!dirtyRef.current) baseRevisionRef.current = revision; dirtyRef.current = true; draftRef.current = next; setDraft(next); void onSave(next, baseRevisionRef.current); }} />;
   }
   if (READ_ONLY_PROPERTY_TYPES.has(column.type)) {
     return <span className={`database-readonly ${compact ? 'is-compact' : ''}`} title={readOnlyValue}>{readOnlyValue ?? '—'}</span>;
@@ -342,6 +348,7 @@ export function DatabaseCell({
       type={column.type === 'number' && !showFormatted ? 'number' : column.type === 'email' ? 'email' : column.type === 'url' ? 'url' : 'text'}
       autoFocus={column.type === 'number' && numberFocused && (column.showAs === 'bar' || column.showAs === 'ring')}
       value={showFormatted ? formattedNumber : draft}
+      placeholder={emptyPlaceholder}
       onFocus={() => { if (column.type === 'number') setNumberFocused(true); }}
       onChange={(event) => {
         if (!dirtyRef.current) baseRevisionRef.current = revision;

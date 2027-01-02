@@ -214,6 +214,7 @@ export function DatabaseRowProperties({
                   value={row.cells[column.id] ?? ''}
                   revision={row.revision}
                   compact
+                  emptyPlaceholder="Empty"
                   readOnlyValue={isReadOnly ? (readOnlyText || 'Empty') : undefined}
                   onSave={(value, rev) => savePropertyCell(column.id, value, rev)}
                   onAddOption={addOptionToColumn}

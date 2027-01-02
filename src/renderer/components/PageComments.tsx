@@ -67,7 +67,10 @@ function commentTime(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export function PageComments({ pageId, profileName, open, onError, onCountChange, pendingAnchor, onClearPendingAnchor, onDismiss }: {
+export function PageComments({
+  pageId, profileName, open, onError, onCountChange, pendingAnchor, onClearPendingAnchor, onDismiss,
+  alwaysShowPlaceholder = false, onRequestOpen,
+}: {
   pageId: string;
   profileName: string;
   open: boolean;
@@ -76,6 +79,8 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
   pendingAnchor?: { blockId: string; text: string } | null;
   onClearPendingAnchor?: () => void;
   onDismiss?: () => void;
+  alwaysShowPlaceholder?: boolean;
+  onRequestOpen?: () => void;
 }): React.ReactElement | null {
   const [comments, setComments] = useState<PageComment[]>([]);
   const [draft, setDraft] = useState('');
@@ -327,10 +332,23 @@ export function PageComments({ pageId, profileName, open, onError, onCountChange
     </article>
   );
 
-  if (roots.length === 0 && !showComposer) return null;
+  if (roots.length === 0 && !showComposer && !alwaysShowPlaceholder) return null;
 
   return (
-    <section ref={sectionRef} className="page-comments" aria-label="Page comments">
+    <section ref={sectionRef} className={`page-comments${alwaysShowPlaceholder ? ' is-row-discussions' : ''}`} aria-label="Page comments">
+      {alwaysShowPlaceholder && (
+        <div className="page-discussions-heading">Discussions</div>
+      )}
+      {alwaysShowPlaceholder && !showComposer && (
+        <button
+          type="button"
+          className="page-comments-placeholder-trigger"
+          onClick={() => onRequestOpen?.()}
+        >
+          <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />
+          <span>Add a comment...</span>
+        </button>
+      )}
       {showComposer && (
         <div className="page-comments-composer">
           <ProfileAvatar size="small" letter={profileName.trim().charAt(0).toUpperCase() || 'M'} />

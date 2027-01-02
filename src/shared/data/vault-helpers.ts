@@ -529,7 +529,7 @@ export function normalizeBlockData(kind: BlockKind, value: unknown, strict = tru
       typeof source.name === 'string'
     ) {
       const payload: Record<string, unknown> = {};
-      for (const key of ['name', 'icon', 'hideTitle', 'toolbarMinimized', 'activeSheetId', 'sheets', 'columns', 'rows', 'sort', 'filter', 'aggregate', 'hidden', 'frozenUpTo'] as const) {
+      for (const key of ['version', 'rowBase', 'name', 'icon', 'hideTitle', 'toolbarMinimized', 'activeSheetId', 'sheets', 'columns', 'rows', 'sort', 'filter', 'aggregate', 'hidden', 'frozenUpTo'] as const) {
         if (source[key] !== undefined) payload[key] = source[key];
       }
       result.table = JSON.stringify(payload).slice(0, 5_000_000);
